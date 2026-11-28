@@ -18,12 +18,12 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t myfinances:ci .
 
       # -- Docker image scan ---------------------------------------------------
       - name: Image -- vulnerability gate (fixable CRITICAL/HIGH)
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: myfinances:ci
           format: table
@@ -33,7 +33,7 @@ jobs:
           trivy-config: trivy.yaml
       - name: Image -- full report (all severities, SARIF)
         if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: myfinances:ci
           format: sarif
@@ -42,7 +42,7 @@ jobs:
       - name: Image -- upload to Security tab
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-image.sarif
           category: trivy-image
@@ -50,7 +50,7 @@ jobs:
       # -- Filesystem scan (secrets gate + full vuln/secret SARIF report) ------
       - name: Filesystem -- secret gate (block on hardcoded secrets in source)
         if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: '.'
@@ -60,7 +60,7 @@ jobs:
           trivy-config: trivy.yaml
       - name: Filesystem -- full report (vuln + secret, all severities, SARIF)
         if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: fs
           scan-ref: '.'
@@ -71,7 +71,7 @@ jobs:
       - name: Filesystem -- upload to Security tab
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs
@@ -79,7 +79,7 @@ jobs:
       # -- IaC / misconfiguration scan -----------------------------------------
       - name: IaC -- misconfiguration report (SARIF, informational)
         if: always()
-        uses: aquasecurity/trivy-action@v0.36.0
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: config
           scan-ref: '.'
@@ -89,7 +89,7 @@ jobs:
       - name: IaC -- upload to Security tab
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v4
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-iac.sarif
           category: trivy-iac

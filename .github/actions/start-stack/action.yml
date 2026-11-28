@@ -31,7 +31,7 @@ runs:
         # (see the description). Best effort: a runner without sudo still
         # gets the socket wait below.
         sudo sysctl -w net.ipv4.ip_local_reserved_ports=32900 || echo "::warning::could not reserve port 32900"
-    - uses: actions/download-artifact@v8
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
         name: stack-images
         path: ${{ runner.temp }}/stack-images
