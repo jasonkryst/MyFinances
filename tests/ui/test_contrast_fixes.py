@@ -11,7 +11,7 @@ the stylesheet, so a later override or opacity is caught too.
 
 import pytest
 
-from tests.conftest import BASE_URL, open_settings, seed_state, wait_for_app_ready
+from tests.conftest import BASE_URL, assert_no_errors, open_settings, pin_clock, seed_state, wait_for_app_ready
 from tests.ui.contrast_utils import color_contrast, set_theme, text_contrast
 
 AA_TEXT = 4.5
@@ -289,3 +289,155 @@ def test_amount_and_status_text_contrast(app_page, dark, tag, cls):
     }""", [tag, cls])
     m = text_contrast(page.locator('#probeAmount'))
     assert m['ratio'] >= AA_TEXT, m
+
+
+# --- #754: archived / paused financial cards -------------------------------
+
+INACTIVE_CARDS = [
+    ('account', 'accounts', '.acct-card--archived', '.acct-archived-badge', 'Archived'),
+    ('sinking', 'savings', '.sinking-card--archived', '.sinking-archived-badge', 'Archived'),
+    ('paused', 'recurring', '.recurring-card--paused:not(.recurring-card--archived)',
+     '.recurring-badge--paused', 'Paused'),
+    ('archived', 'recurring', '.recurring-card--archived:not(.recurring-card--paused)',
+     '.recurring-badge--archived', 'Archived'),
+    ('archived-paused', 'recurring', '.recurring-card--archived.recurring-card--paused',
+     '.recurring-badge--archived', 'Archived'),
+]
+
+
+def _seed_inactive_cards(page, page_name):
+    pin_clock(page, '2026-11-15')
+    template = {'type': 'subscription', 'amount': 40, 'frequency': 'monthly',
+                'dayOfMonth': 5, 'category': 'Other', 'accountId': 1,
+                'startDate': '2026-01-01'}
+    seed_state(page, {
+        'accounts': [
+            {'id': 1, 'name': 'Current Checking', 'type': 'Checking', 'startingBalance': 2500},
+            {'id': 2, 'name': 'Old Savings', 'type': 'Savings', 'startingBalance': 500,
+             'archived': True, 'interestRate': 2, 'notes': 'Archived account note'},
+        ],
+        'sinkingFunds': [{'id': 1, 'name': 'Completed Goal', 'accountId': 1,
+                          'targetAmount': 1000, 'currentAmount': 1000,
+                          'monthlyAllocation': 100, 'archived': True, 'order': 1,
+                          'completedDate': '2026-10-01', 'notes': 'Archived goal note'}],
+        'recurringTemplates': [
+            dict(template, id=1, name='Paused Subscription', paused=True, pauseUntil='2026-12-01'),
+            dict(template, id=2, name='Archived Subscription', archived=True),
+            dict(template, id=3, name='Archived Paused Subscription', archived=True, paused=True),
+        ],
+        'settings': [{'key': key, 'value': True} for key in
+                     ('showArchivedAccounts', 'showArchivedSinkingFunds', 'showArchivedRecurring')],
+    })
+    page.evaluate('(name) => window.app.switchPage(name)', page_name)
+    if page_name == 'savings':
+        page.click('[data-savings-subtab="sinking"]')
+
+
+def _card_text_measurements(card):
+    """Every visible direct text owner, including badges, metadata and buttons.
+
+    Measure parent text separately from nested labels (e.g. the resume date).
+    Emoji-only decorative icons have no text contrast requirement.
+    """
+    measurements = []
+    for element in card.locator(':scope, :scope *').all():
+        if element.is_visible() and element.evaluate(r"""el =>
+            [...el.childNodes].some(n => n.nodeType === Node.TEXT_NODE && /[\p{L}\p{N}]/u.test(n.textContent))
+        """):
+            measurements.append((element.inner_text().strip(), text_contrast(element)))
+    assert measurements, 'The rendered card has no measurable text'
+    return measurements
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize('dark', THEMES)
+@pytest.mark.parametrize('width', [pytest.param(1280, id='desktop'), pytest.param(390, id='phone')])
+@pytest.mark.parametrize('state,page_name,selector,badge,label', INACTIVE_CARDS,
+                         ids=[case[0] for case in INACTIVE_CARDS])
+def test_inactive_card_text_contrast(app_page, dark, width, state, page_name, selector, badge, label):
+    page = app_page
+    page.set_viewport_size({'width': width, 'height': 900})
+    _seed_inactive_cards(page, page_name)
+    set_theme(page, dark=dark)
+    card = page.locator(selector)
+    card.wait_for(state='visible')
+    _settle(page, f'{selector}, {selector} *')
+    measurements = _card_text_measurements(card)
+    failures = [(text, m) for text, m in measurements if m['ratio'] < AA_TEXT or m['opacity'] != 1]
+    assert not failures, (state, dark, failures)
+    assert card.locator(badge).is_visible(), f'{state} needs a visible text state indicator'
+    assert label in card.locator(badge).inner_text()
+    assert card.evaluate('el => el.scrollWidth <= el.clientWidth'), 'Card content overflows'
+    bounds = card.bounding_box()
+    assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width, bounds
+    if state == 'paused':
+        note = card.locator('.recurring-pause-resume-note')
+        assert note.is_visible()
+        assert 'Dec' in note.inner_text() and '1' in note.inner_text()
+        assert text_contrast(note)['ratio'] >= AA_TEXT
+        assert text_contrast(note)['opacity'] == 1
+    assert_no_errors(page)
+
+
+@pytest.mark.ui
+@pytest.mark.parametrize('dark', THEMES)
+@pytest.mark.parametrize('state,page_name,selector,badge,label', INACTIVE_CARDS,
+                         ids=[case[0] for case in INACTIVE_CARDS])
+def test_inactive_card_restore_control(app_page, dark, state, page_name, selector, badge, label):
+    """Labels stay readable on hover/focus; Enter still restores or resumes."""
+    page = app_page
+    _seed_inactive_cards(page, page_name)
+    set_theme(page, dark=dark)
+    card = page.locator(selector)
+    card.wait_for(state='visible')
+    action = 'unpause' if state == 'paused' else 'unarchive'
+    resource = state if state in ('account', 'sinking') else 'recurring'
+    control = card.locator(f'button[data-{resource}-action="{action}"]')
+    control.hover()
+    _settle(page, 'button')
+    assert text_contrast(control)['ratio'] >= AA_TEXT, 'hover label'
+    page.mouse.move(0, 0)
+    control.focus()
+    page.keyboard.press('Shift+Tab')
+    page.keyboard.press('Tab')
+    _settle(page, 'button')
+    assert control.evaluate('el => el === document.activeElement')
+    assert text_contrast(control)['ratio'] >= AA_TEXT, 'focused label'
+    focus = control.evaluate("""el => {
+        const cs = getComputedStyle(el);
+        return { width: parseFloat(cs.outlineWidth), style: cs.outlineStyle, color: cs.outlineColor };
+    }""")
+    assert focus['width'] > 0 and focus['style'] != 'none', focus
+    background = 'rgb({},{},{})'.format(*text_contrast(card)['bg'])
+    assert color_contrast(focus['color'], background) >= AA_NON_TEXT, focus
+    control.press('Enter')
+    card.wait_for(state='detached')
+    assert_no_errors(page)
+
+
+@pytest.mark.ui
+def test_contrast_measurement_composites_opaque_badges_and_nested_opacity(app_page):
+    """Negative control: an opaque badge must not hide its dimmed ancestors.
+
+    Black text on white, in two 50%-opaque groups over black, renders as
+    rgb(63.75, 63.75, 63.75) on rgb(127.5, 127.5, 127.5).
+    """
+    page = app_page
+    page.evaluate("""() => {
+        const outer = document.createElement('div');
+        outer.style.backgroundColor = 'rgb(0,0,0)';
+        const group = document.createElement('div');
+        group.style.backgroundColor = 'rgb(255,255,255)';
+        group.style.opacity = '0.5';
+        const badge = document.createElement('span');
+        badge.id = 'dimmedBadgeProbe'; badge.textContent = 'Badge';
+        badge.style.backgroundColor = 'rgb(255,255,255)';
+        badge.style.color = 'rgb(0,0,0)'; badge.style.opacity = '0.5';
+        group.appendChild(badge); outer.appendChild(group);
+        document.querySelector('.container').appendChild(outer);
+    }""")
+    m = text_contrast(page.locator('#dimmedBadgeProbe'))
+    assert m['opacity'] == 0.25
+    assert m['fg'] == pytest.approx([63.75] * 3)
+    assert m['bg'] == pytest.approx([127.5] * 3)
+    assert m['ratio'] < AA_TEXT, m

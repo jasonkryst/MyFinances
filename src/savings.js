@@ -403,6 +403,7 @@ function renderSinkingFundsContent(app) {
           <div class="sinking-card-header">
             <div>
               <div class="sinking-name">${escapeHtml(fund.name)}${orderLabel}</div>
+              ${fund.archived ? `<span class="sinking-archived-badge">${escapeHtml(t('savings.archivedBadge'))}</span>` : ''}
               <div class="sinking-account">${escapeHtml(accountName)}</div>
             </div>
             <div class="sinking-badge ${badgeClass}">${isFullyFunded ? `✓ ${t('savings.funded')}` : `${progressPercent}%`}</div>
