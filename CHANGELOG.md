@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.8.7] — 2026-11-29
+
+### Fixed
+- **Archived and paused cards are readable (#754).** Archived accounts and sinking funds and paused or archived recurring items no longer dim the whole card with `opacity`, which pushed their text below the 4.5:1 contrast minimum. They keep a dashed border, a muted heading and a text badge instead; sinking funds gain an "Archived" badge (English, Spanish, Polish). Hovering a Restore or Resume button keeps its label readable. Thanks to @dansonofbass for the fix.
+
+### Changed
+- Test strength: the contrast helper now composites opaque badge backgrounds and every ancestor's `opacity`, so a dimmed card can no longer hide behind an opaque badge, and a regression test covers each inactive card state in both themes and at phone width.
+
 ## [8.8.6] — 2026-11-26
 
 ### Fixed
