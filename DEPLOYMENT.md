@@ -217,6 +217,10 @@ Access at: `http://localhost:32900`
 - `cap_drop: ALL` with only `CHOWN`, `SETUID`, `SETGID`, `NET_BIND_SERVICE` re-added
 - Built-in healthcheck via `wget`
 
+The `server` and `postgres` services are hardened the same way (#757), each keeping only what it needs:
+- `server`: `no-new-privileges:true`, `cap_drop: ALL` (nothing added back), `read_only: true` with a `/tmp` tmpfs
+- `postgres`: `no-new-privileges:true`, `cap_drop: ALL` with `CHOWN`, `SETUID`, `SETGID`, `FOWNER`, `DAC_OVERRIDE` re-added (the official entrypoint needs them to prepare the data volume and drop to the postgres user); not read-only, because Postgres writes its socket and lock files outside the data volume
+
 ### Google Analytics (Optional)
 
 MyFinances ships with no analytics of any kind by default. If you want to see

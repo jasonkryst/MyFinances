@@ -58,6 +58,20 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    # Hardening (#757), like the nginx service. The official entrypoint starts
+    # as root to prepare the data directory, then drops to the postgres user,
+    # so it keeps exactly the capabilities that step needs. Not read_only:
+    # Postgres writes its socket and lock files outside the data volume.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETUID
+      - SETGID
+      - FOWNER
+      - DAC_OVERRIDE
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U myfinances -d myfinances"]
       interval: 10s
@@ -115,6 +129,16 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    # Hardening (#757), like the nginx service: the Node process runs as the
+    # unprivileged `node` user and writes nothing but /tmp, so it needs no
+    # capabilities and a read-only filesystem.
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/health"]
       interval: 30s
