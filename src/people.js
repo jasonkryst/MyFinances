@@ -3,7 +3,8 @@ import { normalizeText, escapeHtml, formatCurrency, todayISO, isIncomeEnded } fr
 import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
-import { renderOwnershipControl, getDebtShare, removePersonFromDebt } from './debtOwnership.js';
+import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
+import { isValidIncomeAccountLink } from './sanitizers.js';
 import { t, plural } from './i18n.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
@@ -68,7 +69,20 @@ export function renderPeopleList(app) {
         return;
     }
 
-    listEl.innerHTML = (app.persons || []).map(p => {
+    // Account balances are attributed to owners by share; accounts with no owner
+    // (or only unknown owners) land in the Unassigned bucket.
+    const accounts = app.accounts || [];
+    const personIdList = (app.persons || []).map(p => p.id);
+    const attribution = attributeBalances(accounts, personIdList, a => app.computeAccountBalance(a.id));
+    const unassignedAccounts = accounts.filter(a => !personIdList.some(id => getDebtShare(a, id) > 0)
+        && !(a.personIds || []).some(id => personIdList.includes(id)));
+
+    const accountTile = (name, amount) => `<div class="person-kpi-tile" role="group" aria-label="${escapeHtml(t('people.accountBalancesAria', { name, amount: formatCurrency(amount) }))}">
+                            <span class="person-kpi-label">${escapeHtml(t('people.accountBalances'))}</span>
+                            <span class="person-kpi-value">${formatCurrency(amount)}</span>
+                        </div>`;
+
+    const peopleHtml = (app.persons || []).map(p => {
         if (app.editingPersonId === p.id) {
             return `
                 <div class="income-card income-card--editing">
@@ -143,6 +157,7 @@ export function renderPeopleList(app) {
                             <span class="person-kpi-value ${monthlyNet >= 0 ? 'person-kpi--positive' : 'person-kpi--negative'}">${formatCurrency(monthlyNet)}</span>
                         </div>
                         ${utilTile}
+                        ${accounts.some(a => (a.personIds || []).includes(p.id)) ? accountTile(p.name, attribution.byPerson[p.id] || 0) : ''}
                     </div>
                     ${hasLinked ? `
                     <details class="person-linked-details">
@@ -173,6 +188,19 @@ export function renderPeopleList(app) {
                 </div>
             </div>`;
     }).join('');
+
+    const unassignedHtml = unassignedAccounts.length === 0 && attribution.unassigned <= 0 ? '' : `
+            <div class="income-card" id="peopleUnassigned">
+                <div class="income-card-info">
+                    <div class="person-card-header">
+                        <span class="income-card-name">${escapeHtml(t('people.unassigned'))}</span>
+                    </div>
+                    <div class="person-summary-card">
+                        ${accountTile(t('people.unassigned'), attribution.unassigned)}
+                    </div>
+                </div>
+            </div>`;
+    listEl.innerHTML = peopleHtml + unassignedHtml;
 
     listEl.onclick = e => {
         const navEl = e.target.closest('[data-person-nav]');
@@ -213,29 +241,45 @@ export async function addPerson(app) {
 
 export async function deletePerson(app, personId) {
     const linkedDebts = (app.debts || []).filter(d => (d.personIds || []).includes(personId));
-    const linkedIncomes = (app.incomes || []).filter(inc => inc.personId === personId);
+    const linkedAccounts = (app.accounts || []).filter(a => (a.personIds || []).includes(personId));
 
-    if (linkedDebts.length > 0) {
+    let replacementId = null;
+    if (linkedDebts.length > 0 || linkedAccounts.length > 0) {
         const otherPersons = (app.persons || []).filter(p => p.id !== personId);
-        const replacementId = await showPersonReplacementModal(app, personId, otherPersons, linkedDebts);
+        replacementId = await showPersonReplacementModal(app, personId, otherPersons, [...linkedDebts, ...linkedAccounts]);
         if (replacementId === undefined) return; // cancelled
-
-        for (let i = 0; i < app.debts.length; i++) {
-            if (!(app.debts[i].personIds || []).includes(personId)) continue;
-            // #272: also moves/renormalizes the removed person's ownership share.
-            app.debts[i] = removePersonFromDebt(app.debts[i], personId, replacementId);
-            pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]);
-        }
-    }
-
-    for (let i = 0; i < app.incomes.length; i++) {
-        if (app.incomes[i].personId !== personId) continue;
-        app.incomes[i] = { ...app.incomes[i], personId: null };
-        pgPatch(app, `/api/incomes/${app.incomes[i].id}`, app.incomes[i]);
     }
 
     const confirmed = await showDeleteConfirmModal(t('people.deleteConfirm', { name: (app.persons.find(p => p.id === personId) || {}).name }));
     if (!confirmed) return;
+
+    for (let i = 0; i < app.debts.length; i++) {
+        if (!(app.debts[i].personIds || []).includes(personId)) continue;
+        // #272: also moves/renormalizes the removed person's ownership share.
+        app.debts[i] = removePersonFromDebt(app.debts[i], personId, replacementId);
+        pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]);
+    }
+
+    // Accounts: the person's share moves to the replacement or the rest renormalize;
+    // a sole owner of a Retirement account leaves it unassigned (no replacement).
+    const accountPatches = [];
+    for (let i = 0; i < (app.accounts || []).length; i++) {
+        if (!(app.accounts[i].personIds || []).includes(personId)) continue;
+        app.accounts[i] = removePersonFromOwned(app.accounts[i], personId, replacementId);
+        accountPatches.push(pgPatch(app, `/api/accounts/${app.accounts[i].id}`, app.accounts[i]));
+    }
+    await Promise.all(accountPatches);
+
+    const incomePatches = [];
+    for (let i = 0; i < app.incomes.length; i++) {
+        if (app.incomes[i].personId !== personId) continue;
+        let next = { ...app.incomes[i], personId: null };
+        // A 401(k) link needs an owner match (or an unassigned account): drop a link the change broke.
+        if (!isValidIncomeAccountLink(next, app.accounts)) next = { ...next, retirementAccountId: null };
+        app.incomes[i] = next;
+        incomePatches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
+    }
+    await Promise.all(incomePatches);
 
     app.persons = app.persons.filter(p => p.id !== personId);
     pgDelete(app, `/api/persons/${personId}`);

@@ -122,3 +122,23 @@ describe('isValidIncomeAccountLink', () => {
         expect(warnings.some(w => w.kind === 'rejected')).toBe(false);
     });
 });
+
+describe('person removal on accounts', () => {
+    const { removePersonFromOwned } = require('../../src/debtOwnership.js');
+    test('removing the sole owner of a Retirement account leaves it unassigned and still sanitizes', () => {
+        const out = removePersonFromOwned(sanitizeAccount(acct({ personIds: [5] }), 1), 5, null);
+        expect(out.personIds).toEqual([]);
+        expect(sanitizeAccount(out, 1).personIds).toEqual([]);
+    });
+    test('a replacement becomes the sole owner of a Retirement account', () => {
+        const out = removePersonFromOwned(sanitizeAccount(acct({ personIds: [5] }), 1), 5, 6);
+        expect(out.personIds).toEqual([6]);
+        expect(out.ownershipSplit).toBeNull();
+    });
+    test('removing one of two owners of a joint account renormalizes to the survivor', () => {
+        const joint = sanitizeAccount({ id: 2, name: 'J', type: 'Checking', personIds: [1, 2], ownershipSplit: { 1: 0.6, 2: 0.4 } }, 2);
+        const out = removePersonFromOwned(joint, 1, null);
+        expect(out.personIds).toEqual([2]);
+        expect(out.ownershipSplit).toBeNull();
+    });
+});
