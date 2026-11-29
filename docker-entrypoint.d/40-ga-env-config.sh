@@ -5,7 +5,9 @@
 # starting nginx. /tmp is the container's writable tmpfs mount
 # (docker-compose.yml); the rest of the filesystem is read-only.
 #
-#   GA_MEASUREMENT_ID         optional Google Analytics id (issue #131)
+#   GA_MEASUREMENT_ID         optional Google Analytics id (issue #131). Also
+#                             decides whether the CSP trusts Google (#758): see
+#                             /tmp/csp-ga.conf below
 #   REFRESH_ON_FOCUS_SECONDS  how long a tab must be hidden before it re-reads
 #                             the server on return (issue #575); the app
 #                             defaults to 60 when unset or invalid
@@ -13,6 +15,7 @@ set -eu
 
 # ENV_CONFIG_OUT only exists so tests can write somewhere other than /tmp.
 OUT="${ENV_CONFIG_OUT:-/tmp/env-config.js}"
+CSP_OUT="${CSP_GA_OUT:-/tmp/csp-ga.conf}"
 GA_ID="${GA_MEASUREMENT_ID:-}"
 REFRESH="${REFRESH_ON_FOCUS_SECONDS:-}"
 
@@ -52,4 +55,18 @@ if [ -n "$ENTRIES" ]; then
     printf 'window.__ENV__ = Object.assign({ %s }, window.__ENV__);\n' "$ENTRIES" > "$OUT"
 else
     printf 'window.__ENV__ = window.__ENV__ || {};\n' > "$OUT"
+fi
+
+# nginx.conf includes this file (#758). It trusts the Google hosts in the CSP only
+# when a valid measurement id survived the checks above (GA_ID is emptied when it
+# is unset or invalid); otherwise the file holds no directives and the policy
+# keeps its default of no Google origin. Always written, so a stale file from an
+# earlier run can never leave the hosts trusted after GA is turned off.
+if [ -n "$GA_ID" ]; then
+    {
+        printf 'set $csp_ga_script " https://www.googletagmanager.com";\n'
+        printf 'set $csp_ga_connect " https://www.google-analytics.com";\n'
+    } > "$CSP_OUT"
+else
+    printf '# GA_MEASUREMENT_ID is not set: the CSP trusts no Google origin.\n' > "$CSP_OUT"
 fi
