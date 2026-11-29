@@ -93,6 +93,9 @@ export function sanitizePerson(record, idFallback) {
 }
 
 export function sanitizeAccount(record, idFallback) {
+    const personIds = Array.isArray(record?.personIds)
+        ? record.personIds.map(id => sanitizeInteger(id, null)).filter(id => id !== null)
+        : [];
     return {
         id: sanitizeInteger(record?.id, idFallback),
         name: normalizeText(record?.name, 80),
@@ -113,6 +116,8 @@ export function sanitizeAccount(record, idFallback) {
         notes: normalizeMultilineText(record?.notes, 500),
         lowBalanceThreshold: sanitizeLowBalanceThreshold(record?.lowBalanceThreshold),
         muteBalanceAlerts: record?.muteBalanceAlerts === true,
+        personIds,
+        ownershipSplit: sanitizeOwnershipSplit(record?.ownershipSplit, personIds),
         archived: Boolean(record?.archived ?? false)
     };
 }
@@ -260,6 +265,7 @@ export function sanitizeIncome(record, idFallback) {
         isVariable: Boolean(record?.isVariable ?? false),
         accountId: sanitizeInteger(record?.accountId, null),
         personId: sanitizeInteger(record?.personId, null),
+        retirementAccountId: sanitizeInteger(record?.retirementAccountId, null),
         updatedAt: sanitizeDateISO(record?.updatedAt),
         // #251: optional tax withholding percent — 0 (no withholding) is the
         // safe default, so legacy records without this field are unaffected.

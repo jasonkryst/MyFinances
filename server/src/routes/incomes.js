@@ -5,7 +5,7 @@ export default createCrudResource({
     table: 'incomes',
     sanitize: sanitizeIncome,
     requiredFields: ['name', 'firstPayDate'],
-    foreignKeys: { accountId: 'accounts', personId: 'persons' },
+    foreignKeys: { accountId: 'accounts', personId: 'persons', retirementAccountId: 'accounts' },
     jsonColumns: ['amountChanges'],
     columns: {
         id: 'id',
@@ -16,6 +16,7 @@ export default createCrudResource({
         frequency: 'frequency',
         accountId: 'account_id',
         personId: 'person_id',
+        retirementAccountId: 'retirement_account_id',
         category: 'category',
         isVariable: 'is_variable',
         withholdingPercent: 'withholding_percent',
