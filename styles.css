@@ -2880,6 +2880,20 @@ body.dark-mode .person-pill {
     }
     .person-kpi-label {
         margin-bottom: 0;
+        white-space: normal;
+    }
+    .person-kpi-value {
+        white-space: normal;
+        overflow-wrap: anywhere;
+        text-align: right;
+    }
+    .person-kpi-tile {
+        flex-wrap: wrap;
+        gap: 2px 8px;
+    }
+    .income-card-info > .person-summary-card {
+        flex: 1 1 100%;
+        min-width: 0;
     }
 }
 
