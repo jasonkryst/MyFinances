@@ -6,7 +6,12 @@ import { recordJsonSql, auditCteSql } from './audit.js';
 // client with the same query() instead.
 const poolDb = { query };
 
-export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [] }) {
+// `validateRecord(userId, clean, db, patchedFields)` (optional) is an async
+// cross-record rule that needs the database (e.g. an income's 401(k) link,
+// which depends on the account row). It resolves to an error message, or null
+// when the record is fine. `patchedFields` is null on create and the sent
+// field names on PATCH, so a rule can skip an unrelated PATCH of a legacy row.
+export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);
     const dbColumns = Object.values(columns);
@@ -107,6 +112,8 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
         const unownedField = await findUnownedForeignKey(userId, clean, db)
             || await findUnownedForeignKeyArray(userId, clean, null, db);
         if (unownedField) return { error: `${unownedField} does not reference a resource you own` };
+        const invalid = validateRecord ? await validateRecord(userId, clean, db, null) : null;
+        if (invalid) return { error: invalid };
         const insertFields = jsFields.filter(f => f !== 'id');
         const insertCols = insertFields.map(f => columns[f]);
         const values = insertFields.map(f => toDb(f, clean[f]));
@@ -179,6 +186,10 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
                 || await findUnownedForeignKeyArray(req.userId, clean, Object.keys(body));
             if (unownedField) {
                 return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: `${unownedField} does not reference a resource you own` } });
+            }
+            const invalid = validateRecord ? await validateRecord(req.userId, clean, poolDb, Object.keys(body)) : null;
+            if (invalid) {
+                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: invalid } });
             }
             const updateFields = jsFields.filter(f => f !== 'id');
             const setClauses = updateFields.map((f, i) => `${columns[f]} = $${i + 3}`);

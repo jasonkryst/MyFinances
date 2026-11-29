@@ -77,13 +77,13 @@ test("an income retirementAccountId naming another user's account is rejected", 
 });
 
 test('an income retirementAccountId round-trips, and deleting the account nulls it', async () => {
-    const accountId = (await api('POST', '/api/accounts', acct({ type: 'Retirement' }))).body.id;
+    const accountId = (await api('POST', '/api/accounts', acct({ type: 'Retirement', retirementSubtype: '401k' }))).body.id;
     const inc = await api('POST', '/api/incomes', { name: 'Pay', firstPayDate: '2026-01-01', amount: 100, retirementAccountId: accountId });
     assert.equal(inc.status, 201);
     let row = (await api('GET', '/api/incomes')).body.find(x => x.id === inc.body.id);
     assert.equal(row.retirementAccountId, accountId);
     const del = await api('DELETE', `/api/accounts/${accountId}`);
-    assert.ok(del.status === 200 || del.status === 204, `delete status ${del.status}`);
+    assert.equal(del.status, 204);
     row = (await api('GET', '/api/incomes')).body.find(x => x.id === inc.body.id);
     assert.equal(row.retirementAccountId, null);
 });
@@ -92,7 +92,58 @@ test('deleting a person removes no account', async () => {
     const p = (await api('POST', '/api/persons', { name: 'Ann' })).body.id;
     const a = (await api('POST', '/api/accounts', acct({ personIds: [p] }))).body.id;
     const del = await api('DELETE', `/api/persons/${p}`);
-    assert.ok(del.status === 200 || del.status === 204, `delete status ${del.status}`);
+    assert.equal(del.status, 204);
     const list = (await api('GET', '/api/accounts')).body;
     assert.ok(list.some(x => x.id === a));
+});
+
+const k401 = (extra = {}) => acct({ type: 'Retirement', retirementSubtype: '401k', ...extra });
+const pay = (extra = {}) => ({ name: 'Pay', firstPayDate: '2026-01-01', amount: 100, ...extra });
+
+test('a retirement account keeps only its first owner on write', async () => {
+    const p1 = (await api('POST', '/api/persons', { name: 'Ann' })).body.id;
+    const p2 = (await api('POST', '/api/persons', { name: 'Bob' })).body.id;
+    const res = await api('POST', '/api/accounts', k401({ personIds: [p1, p2] }));
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.personIds, [p1]);
+    assert.equal(res.body.ownershipSplit, null);
+});
+
+test('an income link to a 401(k) owned by the income person is accepted', async () => {
+    const p1 = (await api('POST', '/api/persons', { name: 'Ann' })).body.id;
+    const a = (await api('POST', '/api/accounts', k401({ personIds: [p1] }))).body.id;
+    const res = await api('POST', '/api/incomes', pay({ personId: p1, retirementAccountId: a }));
+    assert.equal(res.status, 201);
+});
+
+test('an income link to a 401(k) owned by someone else is rejected with 400', async () => {
+    const p1 = (await api('POST', '/api/persons', { name: 'Ann' })).body.id;
+    const p2 = (await api('POST', '/api/persons', { name: 'Bob' })).body.id;
+    const a = (await api('POST', '/api/accounts', k401({ personIds: [p1] }))).body.id;
+    const res = await api('POST', '/api/incomes', pay({ personId: p2, retirementAccountId: a }));
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.message, /401\(k\)/);
+});
+
+test('an income link to an unassigned 401(k) is accepted', async () => {
+    const p2 = (await api('POST', '/api/persons', { name: 'Bob' })).body.id;
+    const a = (await api('POST', '/api/accounts', k401())).body.id;
+    const res = await api('POST', '/api/incomes', pay({ personId: p2, retirementAccountId: a }));
+    assert.equal(res.status, 201);
+});
+
+test('an income link to a non-401(k) account is rejected with 400', async () => {
+    const checking = (await api('POST', '/api/accounts', acct())).body.id;
+    const ira = (await api('POST', '/api/accounts', acct({ type: 'Retirement', retirementSubtype: 'IRA' }))).body.id;
+    assert.equal((await api('POST', '/api/incomes', pay({ retirementAccountId: checking }))).status, 400);
+    assert.equal((await api('POST', '/api/incomes', pay({ retirementAccountId: ira }))).status, 400);
+});
+
+test('a PATCH changing the income person away from the account owner is rejected', async () => {
+    const p1 = (await api('POST', '/api/persons', { name: 'Ann' })).body.id;
+    const p2 = (await api('POST', '/api/persons', { name: 'Bob' })).body.id;
+    const a = (await api('POST', '/api/accounts', k401({ personIds: [p1] }))).body.id;
+    const inc = (await api('POST', '/api/incomes', pay({ personId: p1, retirementAccountId: a }))).body.id;
+    assert.equal((await api('PATCH', `/api/incomes/${inc}`, { personId: p2 })).status, 400);
+    assert.equal((await api('PATCH', `/api/incomes/${inc}`, { name: 'Renamed' })).status, 200);
 });

@@ -92,14 +92,23 @@ export function sanitizePerson(record, idFallback) {
     };
 }
 
+// A Retirement account has exactly one owner (a 401(k) belongs to one person);
+// every other account type may be shared.
+export function isSingleOwnerAccount(account) {
+    return !!account && account.type === 'Retirement';
+}
+
 export function sanitizeAccount(record, idFallback) {
-    const personIds = Array.isArray(record?.personIds)
-        ? record.personIds.map(id => sanitizeInteger(id, null)).filter(id => id !== null)
+    let personIds = Array.isArray(record?.personIds)
+        ? [...new Set(record.personIds.map(id => sanitizeInteger(id, null)).filter(id => id !== null))]
         : [];
+    const type = normalizeText(record?.type, 30) || 'Other';
+    // A single-owner account keeps only its first owner (and no split).
+    if (isSingleOwnerAccount({ type }) && personIds.length > 1) personIds = personIds.slice(0, 1);
     return {
         id: sanitizeInteger(record?.id, idFallback),
         name: normalizeText(record?.name, 80),
-        type: normalizeText(record?.type, 30) || 'Other',
+        type,
         startingBalance: sanitizeFiniteNumber(record?.startingBalance, 0),
         interestRate: sanitizeFiniteNumber(record?.interestRate, 0, { min: 0, max: 100 }),
         retirementSubtype: RETIREMENT_SUBTYPES.includes(record?.retirementSubtype) ? record.retirementSubtype : 'Other',
@@ -273,6 +282,20 @@ export function sanitizeIncome(record, idFallback) {
         // #678: effective-dated amounts; income amounts must stay positive.
         amountChanges: sanitizeAmountChanges(record?.amountChanges, { min: 0.01 })
     };
+}
+
+// An income's retirementAccountId links its pay to a 401(k) account. Valid when
+// there is no link, or the linked account exists, is a 401(k) Retirement
+// account, and either has no owner (unassigned) or is owned by the income's
+// person. `accounts` is the list the link is resolved against.
+export function isValidIncomeAccountLink(income, accounts) {
+    const linkId = income ? income.retirementAccountId : null;
+    if (linkId === null || linkId === undefined) return true;
+    const account = (Array.isArray(accounts) ? accounts : []).find(a => a && a.id === linkId);
+    if (!account || account.type !== 'Retirement' || account.retirementSubtype !== '401k') return false;
+    const owners = Array.isArray(account.personIds) ? account.personIds : [];
+    if (owners.length === 0) return true;
+    return owners.includes(income.personId);
 }
 
 export function sanitizeBonus(record, idFallback) {
@@ -900,6 +923,18 @@ export function sanitizeParsedState(parsed = {}, warnings) {
                 recordName: h.date ? `Balance History ${h.date}` : `Balance History #${idx + 1}`,
                 kind: 'rejected',
                 reason: 'References a debt/account that no longer exists after import — not imported.'
+            });
+        }
+        return keep;
+    });
+    state.incomes = state.incomes.filter(inc => {
+        const keep = isValidIncomeAccountLink(inc, state.accounts);
+        if (!keep && warnings) {
+            warnings.push({
+                recordType: 'Income',
+                recordName: inc.name,
+                kind: 'rejected',
+                reason: 'Linked to a 401(k) account that is missing or belongs to someone else — not imported.'
             });
         }
         return keep;
