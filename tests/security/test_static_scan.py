@@ -97,8 +97,12 @@ def test_csp_meta_and_nginx_header_stay_in_sync():
     meta_match = re.search(
         r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', index_content
     )
+    # #758: the Google hosts are nginx variables ($csp_ga_script/$csp_ga_connect,
+    # empty unless GA is on), and /index.html's sub_filter adds them to the meta.
+    # Compare the default (GA off) policy; test_csp_ga_hosts.py covers GA on.
     header_match = re.search(
-        r'add_header Content-Security-Policy "([^"]+)"', nginx_content
+        r'add_header Content-Security-Policy "([^"]+)"',
+        re.sub(r'\$csp_ga_(script|connect)', '', nginx_content),
     )
     assert meta_match, "Could not find CSP meta tag in index.html"
     assert header_match, "Could not find CSP header directive in nginx.conf"
@@ -340,16 +344,14 @@ def test_main_nav_has_no_inline_styles():
 
 # Every external origin the CSP is allowed to grant, project-wide. Anything
 # else showing up in the policy is an unreviewed new external dependency.
-# https://www.googletagmanager.com/https://www.google-analytics.com support
-# optional self-hosted Google Analytics (GA_MEASUREMENT_ID env var, #131) —
-# gtag.js itself only loads client-side when that id is actually configured.
+# The shipped policy trusts no Google origin (#758): the optional self-hosted
+# Google Analytics hosts (GA_MEASUREMENT_ID env var, #131) are added at container
+# start, only when that id is set (tests/security/test_csp_ga_hosts.py).
 ALLOWED_CSP_ORIGINS = {
     "'self'",
     "'none'",
     'data:',
     'https://cdn.jsdelivr.net',
-    'https://www.googletagmanager.com',
-    'https://www.google-analytics.com',
 }
 
 

@@ -35,6 +35,7 @@
 **Fix:** add `security_opt: [no-new-privileges:true]` and `cap_drop: [ALL]` to `server` and `postgres` (Postgres needs `CHOWN`, `SETUID`, `SETGID`, `FOWNER`, `DAC_OVERRIDE` back on first start), and `read_only: true` plus a `/tmp` tmpfs on `server`. Test with `docker compose up` on a fresh volume.
 
 ### SEC-02 (Low): CSP always trusts Google Analytics hosts
+**Status: fixed in 8.8.9 (#758).**
 `index.html:10` and every `add_header Content-Security-Policy` in `nginx.conf` allow `https://www.googletagmanager.com` (script) and `https://www.google-analytics.com` (connect) unconditionally, although GA is off unless `GA_MEASUREMENT_ID` is set (#131). A default deployment therefore trusts two third-party origins it never uses.
 **Fix:** generate the two hosts into the CSP only when the variable is set (the entrypoint already writes `/tmp/env-config.js`); keep `test_csp.py` and the meta/header sync test green by testing both variants.
 

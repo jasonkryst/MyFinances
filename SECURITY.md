@@ -85,11 +85,11 @@ Strong CSP header implemented in index.html:
 
 ```
 default-src 'self';
-script-src 'self' https://cdn.jsdelivr.net https://www.googletagmanager.com;
+script-src 'self' https://cdn.jsdelivr.net;
 style-src 'self';
 img-src 'self' data:;
 font-src 'self';
-connect-src 'self' https://cdn.jsdelivr.net https://www.google-analytics.com;
+connect-src 'self' https://cdn.jsdelivr.net;
 object-src 'none';
 base-uri 'self';
 form-action 'self'
@@ -97,7 +97,7 @@ form-action 'self'
 
 > **Note**: `frame-ancestors 'none'` is intentionally omitted from the meta tag — browsers ignore it there per spec. Add `frame-ancestors 'none'` to the server-level CSP HTTP header (see [DEPLOYMENT.md](DEPLOYMENT.md)) alongside `X-Frame-Options: DENY` for clickjacking protection.
 
-> **Note**: The `googletagmanager.com`/`google-analytics.com` origins support an opt-in, off-by-default Google Analytics integration for self-hosters (`GA_MEASUREMENT_ID` env var — see [DEPLOYMENT.md](DEPLOYMENT.md)'s "Google Analytics (Optional)" section). They're allow-listed unconditionally so the feature can work when configured, but nothing loads or is contacted unless you set that variable.
+> **Note**: The policy trusts no Google origin by default (#758). The opt-in, off-by-default Google Analytics integration (`GA_MEASUREMENT_ID` env var, see [DEPLOYMENT.md](DEPLOYMENT.md)'s "Google Analytics (Optional)" section) adds `https://www.googletagmanager.com` to `script-src` and `https://www.google-analytics.com` to `connect-src` only when that variable is set (and valid): the container's startup script writes an nginx include, and nginx adds the hosts to the CSP header and rewrites this meta tag to match. Without the variable nothing Google-related is trusted, loaded or contacted.
 
 **Protection:**
 - Restricts scripts to self, the trusted Chart.js CDN, and (only if you opt in) Google Analytics

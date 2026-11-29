@@ -78,7 +78,7 @@ server {
     add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
 
     # Content Security Policy (already in HTML meta tag, but can also set via header)
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.googletagmanager.com; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://www.google-analytics.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
 
     # MyFinances uses stable filenames for its app shell. Require
     # revalidation so browsers receive a new release immediately.
@@ -143,7 +143,7 @@ server {
     Header always set Permissions-Policy "geolocation=(), microphone=(), camera=()"
     
     # Content Security Policy (matches HTML meta tag, no 'unsafe-inline')
-    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://www.googletagmanager.com; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net https://www.google-analytics.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 </IfModule>
 
 # Enable GZIP Compression
@@ -231,13 +231,19 @@ GA_MEASUREMENT_ID=G-XXXXXXXXXX
 A script that runs automatically at container startup writes that id into
 `env-config.js`, which the app loads before deciding whether to inject
 `gtag.js`. Leaving the variable unset (the default) keeps analytics off —
-nothing is loaded or contacted. The CSP always allow-lists
-`googletagmanager.com`/`google-analytics.com` regardless of whether you set
-this, so no other file needs to change either way.
+nothing is loaded or contacted, and the Content Security Policy trusts no
+Google origin. When you set it, the same startup script makes the bundled nginx
+add `https://www.googletagmanager.com` (script-src) and
+`https://www.google-analytics.com` (connect-src) to the CSP, both in the HTTP
+header and in `index.html`'s meta tag, so no other file needs to change. An id
+with unexpected characters is ignored and adds nothing.
 
 This only applies to the Docker deployment above. If you serve the frontend
 files some other way, hand-write an `env-config.js` containing
-`window.__ENV__ = { GA_MEASUREMENT_ID: "G-XXXXXXXXXX" };` alongside `index.html`.
+`window.__ENV__ = { GA_MEASUREMENT_ID: "G-XXXXXXXXXX" };` alongside `index.html`. In that setup the CSP is yours to edit as well: add
+`https://www.googletagmanager.com` to `script-src` and
+`https://www.google-analytics.com` to `connect-src` in your own header and in the
+meta tag, or the browser will block `gtag.js`.
 
 ### Refreshing data across tabs and devices (Optional)
 

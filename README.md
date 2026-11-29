@@ -49,7 +49,7 @@ MyFinances prioritizes your financial data security:
 ### Security Features
 - ✅ **Self-Hosted Data** — Your data goes only to the server you deploy; nothing is sent to third parties
 - ✅ **XSS Prevention** — All user input sanitized and HTML-encoded via `escapeHtml()`
-- ✅ **Strong CSP** — `script-src 'self' https://cdn.jsdelivr.net`, `style-src 'self'` — no inline scripts or styles (plus `googletagmanager.com`/`google-analytics.com`, allow-listed for the opt-in analytics feature below but never contacted unless you configure it)
+- ✅ **Strong CSP** — `script-src 'self' https://cdn.jsdelivr.net`, `style-src 'self'` — no inline scripts or styles (Google's analytics hosts are added to the policy only if you set `GA_MEASUREMENT_ID` for the opt-in analytics feature below; by default the policy names no Google origin)
 - ✅ **Security Headers** — X-Content-Type-Options, X-Frame-Options, frame-ancestors protection
 - ✅ **Minimal Dependencies** — Vanilla JavaScript frontend with no npm packages; the server uses a small set of npm packages (Express, `pg`, argon2, nodemailer) covered by Dependency Review and Trivy
 - ✅ **Secure File Imports** — JSON validation + 2 MB size limit + full re-sanitization on import

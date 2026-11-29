@@ -812,6 +812,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: docker build -t myfinances:ci .
+      # #758: the CSP names a Google host only when GA is configured; runs the
+      # real image (header and meta tag) with GA off, on and invalid.
+      - name: CSP trusts Google only when analytics is on
+        run: bash tools/check-csp-ga.sh myfinances:ci
 
   # ---------------------------------------------------------------------------
   # Lighthouse performance audit
