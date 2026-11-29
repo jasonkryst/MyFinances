@@ -17,6 +17,17 @@ Detailed specs and implementation notes live in [`docs/superpowers/`](docs/super
 ### Added
 - Server tests: `loginThrottle.test.js` (delay schedule, per-account and across-address behaviour, restart survival, escalation and cap, unknown addresses, reset, pruning, migration) and `apiRateLimit.test.js` (budget, per user, token sharing, unauthenticated requests, outside `/api`, setting parsing); a reset-script case in `loginRecovery.test.js`; a guard that CI's stack raises the limit.
 
+## [8.8.9] — 2026-11-29
+
+### Security
+- **The Content Security Policy trusts no Google origin unless analytics is on (#758, audit SEC-02).** `index.html` and every nginx CSP header used to allow `googletagmanager.com` and `google-analytics.com` unconditionally, though Google Analytics is off by default. The shipped meta tag and `nginx.conf` now name neither host. When `GA_MEASUREMENT_ID` is set to a valid id, the container's startup script (`docker-entrypoint.d/40-ga-env-config.sh`) writes `/tmp/csp-ga.conf`, nginx adds the two hosts to the header's `script-src` and `connect-src`, and `/index.html` rewrites its meta tag to match (`sub_filter`). An invalid id adds nothing. Without GA there is no change to behaviour; with GA the policy is the same as before. Non-Docker hosting that hand-writes `env-config.js` must now add the two hosts to its own CSP (DEPLOYMENT.md says how).
+
+### Added
+- `tests/security/test_csp_ga_hosts.py` (static wiring, simulated GA-on and GA-off policies for the header and the meta tag, live stack), new CSP-include cases in `tests/features/test_env_config_script.py`, and `tools/check-csp-ga.sh`, which runs the real image with GA off, on and invalid (CI's `docker-build` job).
+
+### Changed
+- The CSP allow-list test no longer permits the Google origins in `index.html`.
+
 ## [8.8.8] — 2026-11-29
 
 ### Security
