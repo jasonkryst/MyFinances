@@ -104,7 +104,7 @@ describe('isValidIncomeAccountLink', () => {
         expect(isValidIncomeAccountLink({ personId: 1, retirementAccountId: 99 }, accounts)).toBe(false);
     });
 
-    test('sanitizeParsedState rejects an income with an invalid link', () => {
+    test('sanitizeParsedState keeps an income with an invalid link and clears the link', () => {
         const warnings = [];
         const state = sanitizeParsedState({
             accounts: [acct({ id: 10, personIds: [1] })],
@@ -113,7 +113,12 @@ describe('isValidIncomeAccountLink', () => {
                 { id: 2, name: 'Theirs', firstPayDate: '2026-01-01', personId: 2, retirementAccountId: 10 },
             ],
         }, warnings);
-        expect(state.incomes.map(i => i.name)).toEqual(['Mine']);
-        expect(warnings.some(w => w.recordType === 'Income' && w.recordName === 'Theirs' && w.kind === 'rejected')).toBe(true);
+        expect(state.incomes.map(i => i.name)).toEqual(['Mine', 'Theirs']);
+        expect(state.incomes[0].retirementAccountId).toBe(10);
+        expect(state.incomes[1].retirementAccountId).toBeNull();
+        const links = warnings.filter(w => w.field === 'retirementAccountId');
+        expect(links).toHaveLength(1);
+        expect(links[0]).toMatchObject({ recordType: 'Income', recordName: 'Theirs', kind: 'coerced', from: 10, to: null });
+        expect(warnings.some(w => w.kind === 'rejected')).toBe(false);
     });
 });

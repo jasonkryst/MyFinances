@@ -927,17 +927,20 @@ export function sanitizeParsedState(parsed = {}, warnings) {
         }
         return keep;
     });
-    state.incomes = state.incomes.filter(inc => {
-        const keep = isValidIncomeAccountLink(inc, state.accounts);
-        if (!keep && warnings) {
+    // An invalid 401(k) link never costs the income: it imports with the link cleared.
+    state.incomes = state.incomes.map(inc => {
+        if (isValidIncomeAccountLink(inc, state.accounts)) return inc;
+        if (warnings) {
             warnings.push({
                 recordType: 'Income',
                 recordName: inc.name,
-                kind: 'rejected',
-                reason: 'Linked to a 401(k) account that is missing or belongs to someone else — not imported.'
+                kind: 'coerced',
+                field: 'retirementAccountId',
+                from: inc.retirementAccountId,
+                to: null
             });
         }
-        return keep;
+        return { ...inc, retirementAccountId: null };
     });
     state.transfers = state.transfers.filter((t, idx) => {
         const keep = accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId);
