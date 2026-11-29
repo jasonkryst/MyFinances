@@ -5,7 +5,8 @@
 // Prompts for the account email and the new password (one line each, like
 // create-user.js; both can be piped on stdin). The new password must pass the
 // same policy as sign-up. Every existing session and pending reset link for
-// the account is revoked, so other devices must sign in again.
+// the account is revoked, so other devices must sign in again, and a sign-in
+// throttle on the account (failed attempts, #759) is lifted.
 
 import readline from 'node:readline';
 import { stdin, stdout } from 'node:process';
@@ -13,6 +14,7 @@ import { pool } from '../src/db.js';
 import { hashPassword } from '../src/auth/argon2.js';
 import { checkNewPassword, PASSWORD_MIN_LENGTH } from '../src/auth/passwordCheck.js';
 import { normalizeEmail, EMAIL_MATCH_SQL } from '../src/auth/email.js';
+import { throttleKey } from '../src/auth/loginThrottle.js';
 
 async function promptTwoLines(firstPrompt, secondPrompt) {
     stdout.write(firstPrompt);
@@ -57,9 +59,10 @@ async function main() {
         await client.query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, user.id]);
         const { rowCount: sessions } = await client.query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
         await client.query('DELETE FROM password_reset_tokens WHERE user_id = $1', [user.id]);
+        await client.query('DELETE FROM login_throttle WHERE email_key = $1', [throttleKey(user.email)]);
         await client.query('COMMIT');
         console.log(`Password updated for ${user.email}. ${sessions} signed-in session(s) were signed out.`);
-        console.log('If sign-in was locked after failed attempts, restart the server to clear the limit: docker compose restart server');
+        console.log('Any failed-sign-in throttle on the account is cleared. If your address is still blocked by the per-address limit, restart the server: docker compose restart server');
     } catch (err) {
         await client.query('ROLLBACK');
         throw err;

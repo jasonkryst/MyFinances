@@ -122,6 +122,10 @@ services:
       # set 2, or every visitor shares one login rate limit. Never set it
       # higher than the real count (it would let clients forge their address).
       TRUST_PROXY_HOPS: "${TRUST_PROXY_HOPS:-1}"
+      # Issue #759: requests per minute one user may make to /api (a safety net
+      # against a runaway script or leaked token, far above normal use). Test
+      # stacks raise it: a whole Playwright suite shares one user.
+      API_RATE_LIMIT_PER_MINUTE: "${API_RATE_LIMIT_PER_MINUTE:-600}"
     depends_on:
       postgres:
         condition: service_healthy

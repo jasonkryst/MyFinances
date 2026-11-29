@@ -149,7 +149,7 @@ them, so an existing shorter password keeps working until it is changed.
 ### Locked out, or forgot the password
 
 - **Emails are not case-sensitive.** They are stored trimmed and lowercase; sign-in, setup and forgot-password compare the same way (`src/auth/email.js`).
-- **The lockout.** Sign-in allows 5 failed attempts per 15 minutes per address. The app says how many minutes are left (from `Retry-After`), and the server logs `[auth] login rate limit reached for <ip>`. The counter lives in memory, so `docker compose restart server` clears it at once.
+- **The lockout.** Two limits apply, and the app says how many minutes are left (from `Retry-After`). Per address: 5 failed attempts per 15 minutes; the server logs `[auth] login rate limit reached for <ip>`, and the counter lives in memory, so `docker compose restart server` clears it at once. Per account (#759): from the 5th failed attempt in a row on one email, sign-in is refused for 1, 2, 4, 8, then at most 15 minutes, logged as `[auth] sign-in throttled for an account (<hash prefix>)`. That one is in Postgres (`login_throttle`), so a restart does not clear it; it ends on its own, on a successful sign-in, on a password reset (email link or `scripts/reset-password.js`) or after a quiet hour.
 - **Reset the password without email:**
 
       docker compose run --rm server node scripts/reset-password.js

@@ -41,6 +41,7 @@
 **Fix:** generate the two hosts into the CSP only when the variable is set (the entrypoint already writes `/tmp/env-config.js`); keep `test_csp.py` and the meta/header sync test green by testing both variants.
 
 ### SEC-03 (Low): brute-force controls are in-memory and per IP
+**Status: fixed in 8.8.10 (#759).** TOTP (#682) is separate and still open.
 The login limiter is 5 failed attempts per 15 minutes per IP (`routes/auth.js:37`), held in process memory, so a restart clears it, and several IPs can share a guess budget against one account. There is no per-account throttle or delay, and the authenticated `/api` has no limiter at all. Passwords are argon2id and the policy rejects weak ones, which keeps the practical risk low. TOTP (#682) would close the main gap.
 **Fix (suggested):** a per-account failed-login counter in Postgres with an escalating delay, and a generous global `/api` limiter (for example 600 requests per minute per user) so a runaway script or leaked token cannot saturate the pool.
 

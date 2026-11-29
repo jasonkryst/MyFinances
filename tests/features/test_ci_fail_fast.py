@@ -262,3 +262,14 @@ def test_start_stack_disables_background_jobs():
     assert re.search(r'JOBS_ENABLED:\s*"false"', step), "start-stack must start the stack with JOBS_ENABLED=false"
     compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert "JOBS_ENABLED: \"${JOBS_ENABLED:-true}\"" in compose, "docker-compose.yml must pass JOBS_ENABLED through to the server"
+
+
+def test_start_stack_raises_the_per_user_api_limit():
+    """#759: the server limits /api to 600 requests a minute per user; a Playwright shard is one user making
+    far more, so CI stacks raise it (the limiter itself is covered by the server tests)."""
+    action = START_STACK.read_text(encoding="utf-8")
+    step = action.split("- name: Start stack", 1)[1].split("- name:", 1)[0]
+    assert re.search(r'API_RATE_LIMIT_PER_MINUTE:\s*"\d{5,}"', step), "start-stack must raise API_RATE_LIMIT_PER_MINUTE"
+    compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    assert 'API_RATE_LIMIT_PER_MINUTE: "${API_RATE_LIMIT_PER_MINUTE:-600}"' in compose, (
+        "docker-compose.yml must pass API_RATE_LIMIT_PER_MINUTE through to the server, defaulting to 600")

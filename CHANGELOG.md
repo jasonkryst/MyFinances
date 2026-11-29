@@ -4,6 +4,19 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.8.10] — 2026-11-29
+
+### Security
+- **Sign-in is throttled per account, and the authenticated API has a per-user budget (#759, audit SEC-03).** Until now brute-force limits were in memory and per address: a restart cleared them and an account guessed from many addresses had no limit. Now the 5th failed sign-in in a row on one email makes that account refuse sign-in (even with the right password) for 1, 2, 4, 8 and then at most 15 minutes, answered `429` with `Retry-After` (the sign-in screen already shows the minutes). The count is in Postgres (new `login_throttle` table, migration 053), so a restart does not clear it. An unknown email is counted the same way, so the answer never reveals which accounts exist, and the table stores only a hash of the address. There is no hard lockout, so nobody can keep the owner out for more than 15 minutes at a time. A successful sign-in, a password reset (email link or `scripts/reset-password.js`) or a quiet hour clears it, and the hourly prune job removes idle rows. The per-address limiter stays.
+- **`/api` allows 600 requests a minute per user** (`API_RATE_LIMIT_PER_MINUTE`, shared by a user's sessions and read-only API tokens), so a runaway script or a leaked token cannot saturate the database connection pool. Normal use is far below it. Past it the server answers `429` with `Retry-After`. Unauthenticated requests never spend anyone's budget.
+
+### Changed
+- `scripts/reset-password.js` also lifts an account's sign-in throttle. The lockout troubleshooting in DEPLOYMENT.md and `server/README.md` now explains the two limits (a restart clears only the per-address one).
+- CI's start-stack sets `API_RATE_LIMIT_PER_MINUTE=1000000` (a Playwright shard is one user making thousands of requests); a local test stack should do the same (`docs/architecture/testing.md`). Redeploy runs migration 053 on startup; no data change.
+
+### Added
+- Server tests: `loginThrottle.test.js` (delay schedule, per-account and across-address behaviour, restart survival, escalation and cap, unknown addresses, reset, pruning, migration) and `apiRateLimit.test.js` (budget, per user, token sharing, unauthenticated requests, outside `/api`, setting parsing); a reset-script case in `loginRecovery.test.js`; a guard that CI's stack raises the limit.
+
 ## [8.8.9] — 2026-11-29
 
 ### Security
