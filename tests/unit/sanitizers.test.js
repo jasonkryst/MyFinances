@@ -3,6 +3,7 @@ const {
     sanitizeAccount,
     sanitizeDebt,
     isValidRetirementLoan,
+    withLoanOwner,
     sanitizeOwnershipSplit,
     remapDebtPersonRefs,
     remapAccountPersonRefs,
@@ -1257,5 +1258,38 @@ describe('isValidRetirementLoan', () => {
     });
     test('tolerates missing lists', () => {
         expect(isValidRetirementLoan(good, undefined, undefined)).toBe(false);
+    });
+});
+
+describe('401(k) loan limits and owner', () => {
+    const loan = { name: 'L', debtType: 'retirementLoan', retirementAccountId: 1, incomeId: 2, loanPayments: 100, paycheckPayment: 50 };
+
+    test('a term above 1200 is cleared, 1200 is kept', () => {
+        expect(sanitizeDebt({ ...loan, loanPayments: 1200 }, 1).loanPayments).toBe(1200);
+        expect(sanitizeDebt({ ...loan, loanPayments: 1201 }, 1).loanPayments).toBeNull();
+        expect(sanitizeDebt({ ...loan, loanPayments: 99999999999 }, 1).loanPayments).toBeNull();
+    });
+
+    test('the installment is rounded to cents and must reach one cent', () => {
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 61.456 }, 1).paycheckPayment).toBe(61.46);
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 0.004 }, 1).paycheckPayment).toBeNull();
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 0.005 }, 1).paycheckPayment).toBe(0.01);
+    });
+
+    test('isValidRetirementLoan rejects a term above 1200 and an installment under a cent', () => {
+        const accounts = [{ id: 1, type: 'Retirement', retirementSubtype: '401k', personIds: [] }];
+        const incomes = [{ id: 2, personId: null }];
+        const ok = d => isValidRetirementLoan({ ...loan, ...d }, accounts, incomes);
+        expect(ok({})).toBe(true);
+        expect(ok({ loanPayments: 1201 })).toBe(false);
+        expect(ok({ paycheckPayment: 0.004 })).toBe(false);
+    });
+
+    test('withLoanOwner sets the account owner and clears the split for one owner', () => {
+        const debt = { name: 'L', personIds: [9], ownershipSplit: { 9: 1 } };
+        expect(withLoanOwner(debt, { personIds: [4], ownershipSplit: { 4: 1 } })).toEqual({ name: 'L', personIds: [4], ownershipSplit: null });
+        expect(withLoanOwner(debt, { personIds: [4, 5], ownershipSplit: { 4: 0.5, 5: 0.5 } })).toMatchObject({ personIds: [4, 5], ownershipSplit: { 4: 0.5, 5: 0.5 } });
+        expect(withLoanOwner(debt, { personIds: [] })).toBe(debt);
+        expect(withLoanOwner(debt, undefined)).toBe(debt);
     });
 });

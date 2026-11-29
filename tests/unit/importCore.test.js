@@ -539,3 +539,57 @@ describe('401(k) loans in the import', () => {
         expect(warnings.filter(w => w.field === 'debtType')).toEqual([]);
     });
 });
+
+describe('401(k) loan owner and dedupe', () => {
+    const loanData = () => ({
+        ...ownedData(),
+        debts: [{
+            id: 10, name: '401k loan', debtType: 'retirementLoan', retirementAccountId: 1, incomeId: 20,
+            loanPayments: 26, paycheckPayment: 100, personIds: [99], ownershipSplit: { 99: 1 },
+        }],
+    });
+
+    test('replace: wrong personIds end with the account owner', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'replace', data: loanData(), store: h.store });
+        expect(inputs(h, 'debts')[0].personIds).toEqual([rows(h, 'persons')[0].id]);
+        expect(inputs(h, 'debts')[0].ownershipSplit).toBeNull();
+    });
+
+    test('merge: wrong personIds end with the account owner', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'merge', data: loanData(), existing: {}, store: h.store });
+        expect(inputs(h, 'debts')[0].personIds).toEqual([rows(h, 'persons')[0].id]);
+    });
+
+    test('a non-loan debt keeps its own personIds', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'replace', data: baseData(), store: h.store });
+        expect(inputs(h, 'debts')[0].personIds).toEqual([rows(h, 'persons')[0].id]);
+    });
+
+    test('merge: the loan links to an existing account and income that the file duplicates', async () => {
+        const h = makeStore();
+        const existing = {
+            persons: [{ id: 50, name: 'Sam' }],
+            accounts: [{ id: 51, name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', personIds: [50] }],
+            incomes: [{ id: 52, name: 'Job', personId: 50 }],
+        };
+        const { warnings } = await runImport({ mode: 'merge', data: loanData(), existing, store: h.store });
+        expect(h.created.accounts).toBeUndefined();
+        expect(h.created.incomes).toBeUndefined();
+        expect(inputs(h, 'debts')[0]).toMatchObject({ debtType: 'retirementLoan', retirementAccountId: 51, incomeId: 52, personIds: [50] });
+        expect(warnings.filter(w => w.field === 'debtType')).toEqual([]);
+    });
+
+    test('two loans may share one income', async () => {
+        const h = makeStore();
+        const data = loanData();
+        data.debts.push({ ...data.debts[0], id: 11, name: 'Second loan' });
+        const { warnings } = await runImport({ mode: 'replace', data, store: h.store });
+        const [a, b] = inputs(h, 'debts');
+        expect(a.incomeId).toBe(b.incomeId);
+        expect([a.debtType, b.debtType]).toEqual(['retirementLoan', 'retirementLoan']);
+        expect(warnings.filter(w => w.field === 'debtType')).toEqual([]);
+    });
+});

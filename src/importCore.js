@@ -26,7 +26,7 @@ import { planMerge } from './mergeDedupe.js';
 import { remapLedgerEntries, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { remapAccountSettings } from './settingsRemap.js';
-import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt } from './sanitizers.js';
+import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt, withLoanOwner } from './sanitizers.js';
 import { remapPlanHistoryDebtIds } from './planHistoryCompare.js';
 
 // The CRUD collections that carry account / person foreign keys, in the order
@@ -113,7 +113,9 @@ function remapRetirementLoan(debt, idMap, incomeIdMap, linkAccounts, linkIncomes
         retirementAccountId: hasAccount ? idMap[debt.retirementAccountId] : null,
         incomeId: debt.incomeId != null && incomeIdMap.has(String(debt.incomeId)) ? incomeIdMap.get(String(debt.incomeId)) : null,
     };
-    if (isValidRetirementLoan(out, linkAccounts, linkIncomes)) return out;
+    if (isValidRetirementLoan(out, linkAccounts, linkIncomes)) {
+        return withLoanOwner(out, linkAccounts.find(a => a.id === out.retirementAccountId));
+    }
     warnings.push({ recordType: 'Debt', recordName: debt.name, kind: 'coerced', field: 'debtType', from: 'retirementLoan', to: 'creditCard' });
     return asPlainDebt(debt);
 }

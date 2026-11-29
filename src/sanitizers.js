@@ -204,11 +204,17 @@ export function remapIncomePersonRef(income, personIdMap) {
     return { ...income, personId: mapped };
 }
 
+export const MAX_LOAN_PAYMENTS = 1200;
+
 export function sanitizeDebt(record, idFallback) {
     const debtType = record?.debtType === 'fixedAmount' || record?.debtType === 'retirementLoan' ? record.debtType : 'creditCard';
     const isLoan = debtType === 'retirementLoan';
-    const loanPayments = sanitizeInteger(record?.loanPayments, null);
-    const paycheckPayment = sanitizeFiniteNumber(record?.paycheckPayment, null, { min: 0 });
+    // A term above MAX_LOAN_PAYMENTS is cleared (and so invalid), which also keeps the
+    // value inside a Postgres INTEGER; the installment is rounded to cents.
+    const rawLoanPayments = sanitizeInteger(record?.loanPayments, null);
+    const loanPayments = rawLoanPayments !== null && rawLoanPayments <= MAX_LOAN_PAYMENTS ? rawLoanPayments : null;
+    const rawPaycheckPayment = sanitizeFiniteNumber(record?.paycheckPayment, null, { min: 0, max: 1e9 });
+    const paycheckPayment = rawPaycheckPayment === null ? null : Math.round(rawPaycheckPayment * 100) / 100;
     const dueDate = sanitizeInteger(record?.dueDate, null, { min: 1, max: 31 });
     const accountBalance = sanitizeFiniteNumber(record?.accountBalance, 0, { min: 0 });
     const minimumPayment = sanitizeFiniteNumber(record?.minimumPayment, 0, { min: 0 });
@@ -278,8 +284,17 @@ export function isValidRetirementLoan(debt, accounts, incomes) {
     if (!income) return false;
     const owners = Array.isArray(account.personIds) ? account.personIds : [];
     if (owners.length > 0 && income.personId !== null && income.personId !== undefined && !owners.includes(income.personId)) return false;
-    if (!Number.isInteger(debt.loanPayments) || debt.loanPayments < 1) return false;
-    return typeof debt.paycheckPayment === 'number' && debt.paycheckPayment > 0;
+    if (!Number.isInteger(debt.loanPayments) || debt.loanPayments < 1 || debt.loanPayments > MAX_LOAN_PAYMENTS) return false;
+    return typeof debt.paycheckPayment === 'number' && debt.paycheckPayment >= 0.01;
+}
+
+// The loan carries its 401(k) owner: personIds from the account (with the
+// account's split when there are several owners, otherwise none). An account
+// with no owner leaves the loan's own people untouched.
+export function withLoanOwner(debt, account) {
+    const owners = Array.isArray(account?.personIds) ? account.personIds : [];
+    if (owners.length === 0) return debt;
+    return { ...debt, personIds: [...owners], ownershipSplit: owners.length > 1 ? (account.ownershipSplit ?? null) : null };
 }
 
 // The debt as a plain credit card with the four loan fields cleared (an import

@@ -1,5 +1,5 @@
 import { createCrudResource } from '../crudRouter.js';
-import { sanitizeDebt, isValidRetirementLoan } from '../sanitizers/index.js';
+import { sanitizeDebt, isValidRetirementLoan, withLoanOwner } from '../sanitizers/index.js';
 
 const LOAN_FIELDS = ['debtType', 'retirementAccountId', 'incomeId', 'loanPayments', 'paycheckPayment'];
 
@@ -11,16 +11,21 @@ async function validateLoan(userId, clean, db, patchedFields) {
     if (clean.debtType !== 'retirementLoan') return null;
     if (patchedFields && !patchedFields.some(f => LOAN_FIELDS.includes(f))) return null;
     const accounts = (await db.query(
-        'SELECT id, type, retirement_subtype, person_ids FROM accounts WHERE id = $1 AND user_id = $2',
+        'SELECT id, type, retirement_subtype, person_ids, ownership_split FROM accounts WHERE id = $1 AND user_id = $2',
         [clean.retirementAccountId, userId]
     )).rows.map(r => ({
-        id: Number(r.id), type: r.type, retirementSubtype: r.retirement_subtype, personIds: (r.person_ids || []).map(Number)
+        id: Number(r.id), type: r.type, retirementSubtype: r.retirement_subtype, personIds: (r.person_ids || []).map(Number), ownershipSplit: r.ownership_split
     }));
     const incomes = (await db.query(
         'SELECT id, person_id FROM incomes WHERE id = $1 AND user_id = $2',
         [clean.incomeId, userId]
     )).rows.map(r => ({ id: Number(r.id), personId: r.person_id === null ? null : Number(r.person_id) }));
-    if (isValidRetirementLoan(clean, accounts, incomes)) return null;
+    if (isValidRetirementLoan(clean, accounts, incomes)) {
+        // The loan belongs to its 401(k)'s owner whatever the request said. The
+        // crud router persists `clean` after this hook, so align it in place.
+        Object.assign(clean, withLoanOwner(clean, accounts[0]));
+        return null;
+    }
     return 'A 401(k) loan needs a 401(k) account, an income of the same owner, a term of at least one paycheck and a payment above zero';
 }
 

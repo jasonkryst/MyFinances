@@ -40,7 +40,7 @@ async function setup({ owner = true } = {}) {
     })).body.id;
     const incomeId = (await api('POST', '/api/incomes', { name: 'Job', firstPayDate: '2026-01-02', amount: 2000, frequency: 'biweekly', personId })).body.id;
     const otherIncomeId = (await api('POST', '/api/incomes', { name: 'Alex job', firstPayDate: '2026-01-02', amount: 2000, frequency: 'biweekly', personId: otherPersonId })).body.id;
-    return { personId, accountId, incomeId, otherIncomeId };
+    return { personId, otherPersonId, accountId, incomeId, otherIncomeId };
 }
 
 const loan = (s, extra = {}) => ({
@@ -219,3 +219,56 @@ test('import (replace) over existing data with a loan wipes loans before account
 async function resetDbSession() {
     for (const path of ['/api/debts', '/api/incomes', '/api/accounts', '/api/persons']) await api('DELETE', path);
 }
+
+test('API: a loan is persisted with its 401(k) owner as personIds, whatever the request said', async () => {
+    const s = await setup();
+    const res = await api('POST', '/api/debts', loan(s, { personIds: [s.otherPersonId], ownershipSplit: { [s.otherPersonId]: 1 } }));
+    assert.equal(res.status, 201);
+    assert.deepEqual(res.body.personIds, [s.personId]);
+    assert.equal(res.body.ownershipSplit, null);
+    const stored = (await api('GET', '/api/debts')).body.find(d => d.id === res.body.id);
+    assert.deepEqual(stored.personIds, [s.personId]);
+});
+
+test('API: a PATCH of a loan field re-aligns the owner, a PATCH without one leaves personIds alone', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', loan(s))).body.id;
+    const patched = await api('PATCH', `/api/debts/${id}`, { personIds: [s.otherPersonId], loanPayments: 120 });
+    assert.equal(patched.status, 200);
+    assert.deepEqual(patched.body.personIds, [s.personId]);
+    const note = await api('PATCH', `/api/debts/${id}`, { notes: 'hi' });
+    assert.deepEqual(note.body.personIds, [s.personId]);
+});
+
+test('API: a plain debt keeps the personIds it was sent', async () => {
+    const s = await setup();
+    const res = await api('POST', '/api/debts', { name: 'Visa', accountBalance: 10, personIds: [s.otherPersonId] });
+    assert.deepEqual(res.body.personIds, [s.otherPersonId]);
+});
+
+test('API: a term above 1200 paychecks is a 400, not a 500', async () => {
+    const s = await setup();
+    assert.equal((await api('POST', '/api/debts', loan(s, { loanPayments: 1201 }))).status, 400);
+    assert.equal((await api('POST', '/api/debts', loan(s, { loanPayments: 99999999999 }))).status, 400);
+    assert.equal((await api('POST', '/api/debts', loan(s, { loanPayments: 1200 }))).status, 201);
+});
+
+test('API: an installment under one cent is a 400', async () => {
+    const s = await setup();
+    assert.equal((await api('POST', '/api/debts', loan(s, { paycheckPayment: 0.004 }))).status, 400);
+});
+
+test('two loans can share one income', async () => {
+    const s = await setup();
+    assert.equal((await api('POST', '/api/debts', loan(s))).status, 201);
+    assert.equal((await api('POST', '/api/debts', loan(s, { name: 'Second' }))).status, 201);
+});
+
+test('import: a loan with the wrong personIds ends with the account owner', async () => {
+    const data = backup({ personIds: [5, 6] });
+    data.persons.push({ id: 6, name: 'Alex' });
+    assert.equal((await postImport({ mode: 'replace', data })).status, 200);
+    const sam = (await api('GET', '/api/persons')).body.find(p => p.name === 'Sam');
+    const [debt] = (await api('GET', '/api/debts')).body;
+    assert.deepEqual(debt.personIds, [sam.id]);
+});
