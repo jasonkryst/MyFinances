@@ -5,6 +5,11 @@ export default createCrudResource({
     table: 'accounts',
     sanitize: sanitizeAccount,
     requiredFields: ['name'],
+    // A 401(k) loan borrows from its account (ON DELETE RESTRICT).
+    deleteBlockedBy: {
+        constraint: 'debts_retirement_account_id_fkey',
+        message: 'This account has a 401(k) loan. Delete or change the loan first.'
+    },
     foreignKeyArrays: { personIds: 'persons' },
     columns: {
         id: 'id',

@@ -6,12 +6,18 @@ import { showAlertModal } from './ui.js';
 import { buildPlanDebtSnapshot } from './planHistoryCompare.js';
 import { pgCreate, pgDelete } from './postgresSync.js';
 
+// A 401(k) loan's term and installment change the plan; other debts add nothing,
+// so their fingerprints are unchanged.
+function loanFingerprint(d) {
+    return d.debtType === 'retirementLoan' ? `|loan:${d.paycheckPayment ?? ''}|${d.loanPayments ?? ''}` : '';
+}
+
 function computeDebtFingerprint(debts) {
     return (debts || [])
         .filter(d => !d.archived)
         .sort((a, b) => a.id - b.id)
         // #681: a promo change makes the saved plan stale too.
-        .map(d => `${d.id}|${d.accountBalance}|${d.interestRate}|${d.minimumPayment}|${d.promoRate ?? ''}|${d.promoEndDate ?? ''}|${d.deferredInterest === true}|${d.deferredInterestAccrued || 0}`)
+        .map(d => `${d.id}|${d.accountBalance}|${d.interestRate}|${d.minimumPayment}|${d.promoRate ?? ''}|${d.promoEndDate ?? ''}|${d.deferredInterest === true}|${d.deferredInterestAccrued || 0}${loanFingerprint(d)}`)
         .join(',');
 }
 

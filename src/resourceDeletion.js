@@ -35,7 +35,7 @@ export const ALL_RESOURCE_PATHS = Object.keys(RESOURCE_TABLES);
 // Every foreign key between two of these tables must be listed here; the server
 // test fails otherwise.
 export const RESOURCE_PARENTS = {
-    '/api/debts': ['/api/accounts'],
+    '/api/debts': ['/api/accounts', '/api/incomes'],
     '/api/incomes': ['/api/accounts', '/api/persons'],
     '/api/bonuses': ['/api/accounts'],
     '/api/bills': ['/api/accounts'],

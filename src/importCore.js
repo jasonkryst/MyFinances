@@ -26,7 +26,7 @@ import { planMerge } from './mergeDedupe.js';
 import { remapLedgerEntries, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { remapAccountSettings } from './settingsRemap.js';
-import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink } from './sanitizers.js';
+import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt } from './sanitizers.js';
 import { remapPlanHistoryDebtIds } from './planHistoryCompare.js';
 
 // The CRUD collections that carry account / person foreign keys, in the order
@@ -34,8 +34,9 @@ import { remapPlanHistoryDebtIds } from './planHistoryCompare.js';
 // cross-check it). Accounts, persons and balance history are handled by their
 // own steps. A new CRUD resource needs an entry here.
 export const CRUD_RESOURCES = [
-    { field: 'debts',              path: '/api/debts' },
+    // Incomes precede debts: a 401(k) loan's incomeId needs the income's new id.
     { field: 'incomes',            path: '/api/incomes' },
+    { field: 'debts',              path: '/api/debts' },
     { field: 'bonuses',            path: '/api/bonuses' },
     { field: 'bills',              path: '/api/bills' },
     { field: 'expenses',           path: '/api/expenses' },
@@ -97,6 +98,24 @@ function remapIncomeAccountLink(income, idMap, linkAccounts, warnings) {
     if (mapped != null && isValidIncomeAccountLink(out, linkAccounts)) return out;
     warnings.push({ recordType: 'Income', recordName: income.name, kind: 'coerced', field: 'retirementAccountId', from, to: null });
     return { ...out, retirementAccountId: null };
+}
+
+// A 401(k) loan's links go through the account and income id maps. A loan whose
+// account or income cannot be resolved, or that is invalid once resolved, is
+// imported as a plain credit card with a warning: the debt is never dropped.
+// `incomeIdMap` is a Map(String(oldId) -> newId); `linkAccounts` and
+// `linkIncomes` are the accounts / incomes as they now exist (new ids).
+function remapRetirementLoan(debt, idMap, incomeIdMap, linkAccounts, linkIncomes, warnings) {
+    if (debt.debtType !== 'retirementLoan') return debt;
+    const hasAccount = debt.retirementAccountId != null && Object.prototype.hasOwnProperty.call(idMap, debt.retirementAccountId);
+    const out = {
+        ...debt,
+        retirementAccountId: hasAccount ? idMap[debt.retirementAccountId] : null,
+        incomeId: debt.incomeId != null && incomeIdMap.has(String(debt.incomeId)) ? incomeIdMap.get(String(debt.incomeId)) : null,
+    };
+    if (isValidRetirementLoan(out, linkAccounts, linkIncomes)) return out;
+    warnings.push({ recordType: 'Debt', recordName: debt.name, kind: 'coerced', field: 'debtType', from: 'retirementLoan', to: 'creditCard' });
+    return asPlainDebt(debt);
 }
 
 // Map(String(oldId) -> newId) from records zipped with their created rows.
@@ -218,6 +237,8 @@ async function replaceAll(data, store, warnings) {
 
     const resourceResults = [];
     let debtIds = new Map();
+    let incomeIds = new Map();
+    const linkIncomes = [];
     for (const { field } of CRUD_RESOURCES) {
         // #312: Plan History entries name debts by id inside their per-debt list.
         let remap = field === 'planHistory'
@@ -227,10 +248,20 @@ async function replaceAll(data, store, warnings) {
             const base = remap;
             remap = record => remapIncomeAccountLink(base(record), idMap, linkAccounts, warnings);
         }
+        if (field === 'debts') {
+            const base = remap;
+            remap = record => remapRetirementLoan(base(record), idMap, incomeIds, linkAccounts, linkIncomes, warnings);
+        }
         const results = [];
         let i = 0;
-        for (const record of asArray(data[field])) results.push(await store.create(field, remap(record), i++));
+        for (const record of asArray(data[field])) {
+            const sent = remap(record);
+            const created = await store.create(field, sent, i++);
+            results.push(created);
+            if (field === 'incomes' && created) linkIncomes.push({ ...sent, id: created.id });
+        }
         resourceResults.push(results);
+        if (field === 'incomes') incomeIds = idPairs(data.incomes, results);
         if (field === 'debts') debtIds = idPairs(data.debts, results);
     }
 
@@ -335,6 +366,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
     // resolves to the existing one, a created record to its new id, so
     // imported Ledger keys attach to the surviving record.
     const ledgerIdMaps = { accounts: new Map(Object.entries(idMap).map(([k, v]) => [String(k), v])), savings: [] };
+    const linkIncomes = (existing.incomes || []).map(i => ({ ...i }));
     for (const { field } of CRUD_RESOURCES) {
         const fieldMap = new Map();
         // FK parts of the natural keys are remapped first, so they compare
@@ -346,6 +378,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
                     return remapPlanHistoryDebtIds(remapFk(r, idMap, personIdMap), ledgerIdMaps.debts); // #312
                 }
                 const remapped = remapFk(r, idMap, personIdMap);
+                if (field === 'debts') return remapRetirementLoan(remapped, idMap, ledgerIdMaps.incomes, linkAccounts, linkIncomes, warnings);
                 return field === 'incomes' ? remapIncomeAccountLink(remapped, idMap, linkAccounts, warnings) : remapped;
             }));
         noteSkipped(field, plan.skipped);
@@ -354,6 +387,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
 
         const results = await createPlanned(store, field, plan.toPost, clean[field]);
         results.forEach(rec => { if (rec) cur[field].push(rec); });
+        if (field === 'incomes') results.forEach((rec, i) => { if (rec) linkIncomes.push({ ...plan.toPost[i], id: rec.id }); });
         for (const [k, v] of idPairs(incoming, results)) fieldMap.set(k, v);
         // In-file repeats resolve to the record that was created for them (#478).
         for (const [repeatId, firstId] of plan.repeats) {

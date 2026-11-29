@@ -1,0 +1,221 @@
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp } from '../src/app.js';
+import { pool } from '../src/db.js';
+import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
+
+// 401(k) loans: debtType 'retirementLoan' with retirementAccountId, incomeId,
+// loanPayments and paycheckPayment on /api/debts, and their import.
+
+let server, baseUrl, session;
+
+before(() => {
+    server = createApp().listen(0);
+    baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+    server.close();
+    await pool.end();
+});
+
+beforeEach(async () => {
+    await resetDb();
+    const user = await createTestUser();
+    const res = await loginTestUser(baseUrl, user.email, user.password);
+    const cookies = res.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    session = { Cookie: cookies, 'X-CSRF-Token': cookies.match(/csrf=([^;]+)/)[1], 'Content-Type': 'application/json' };
+});
+
+async function api(method, path, body) {
+    const res = await fetch(`${baseUrl}${path}`, { method, headers: session, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json().catch(() => null) };
+}
+
+async function setup({ owner = true } = {}) {
+    const personId = (await api('POST', '/api/persons', { name: 'Sam' })).body.id;
+    const otherPersonId = (await api('POST', '/api/persons', { name: 'Alex' })).body.id;
+    const accountId = (await api('POST', '/api/accounts', {
+        name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', startingBalance: 50000, personIds: owner ? [personId] : [],
+    })).body.id;
+    const incomeId = (await api('POST', '/api/incomes', { name: 'Job', firstPayDate: '2026-01-02', amount: 2000, frequency: 'biweekly', personId })).body.id;
+    const otherIncomeId = (await api('POST', '/api/incomes', { name: 'Alex job', firstPayDate: '2026-01-02', amount: 2000, frequency: 'biweekly', personId: otherPersonId })).body.id;
+    return { personId, accountId, incomeId, otherIncomeId };
+}
+
+const loan = (s, extra = {}) => ({
+    name: '401k loan', debtType: 'retirementLoan', accountBalance: 5000, originalBalance: 5000, interestRate: 8.5,
+    retirementAccountId: s.accountId, incomeId: s.incomeId, loanPayments: 130, paycheckPayment: 61.5, ...extra,
+});
+
+test('a valid loan round-trips', async () => {
+    const s = await setup();
+    const res = await api('POST', '/api/debts', loan(s));
+    assert.equal(res.status, 201);
+    const stored = (await api('GET', '/api/debts')).body.find(d => d.id === res.body.id);
+    assert.equal(stored.debtType, 'retirementLoan');
+    assert.equal(stored.retirementAccountId, s.accountId);
+    assert.equal(stored.incomeId, s.incomeId);
+    assert.equal(stored.loanPayments, 130);
+    assert.equal(Number(stored.paycheckPayment), 61.5);
+});
+
+test('a plain debt stores null loan fields', async () => {
+    const res = await api('POST', '/api/debts', { name: 'Visa', accountBalance: 100 });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.retirementAccountId, null);
+    assert.equal(res.body.incomeId, null);
+    assert.equal(res.body.loanPayments, null);
+    assert.equal(res.body.paycheckPayment, null);
+});
+
+test('an income of another person than the account owner is a 400 with a plain message', async () => {
+    const s = await setup();
+    const res = await api('POST', '/api/debts', loan(s, { incomeId: s.otherIncomeId }));
+    assert.equal(res.status, 400);
+    assert.match(res.body.error.message, /401\(k\)/);
+});
+
+test('an unassigned account accepts any of the user\'s incomes', async () => {
+    const s = await setup({ owner: false });
+    assert.equal((await api('POST', '/api/debts', loan(s, { incomeId: s.otherIncomeId }))).status, 201);
+});
+
+test('a loan on a non-401(k) account, without an income, or with a bad term or payment is a 400', async () => {
+    const s = await setup();
+    const checking = (await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking' })).body.id;
+    for (const extra of [
+        { retirementAccountId: checking }, { retirementAccountId: null }, { incomeId: null },
+        { loanPayments: 0 }, { loanPayments: null }, { paycheckPayment: 0 }, { paycheckPayment: null },
+    ]) {
+        const res = await api('POST', '/api/debts', loan(s, extra));
+        assert.equal(res.status, 400, JSON.stringify(extra));
+    }
+});
+
+test('another user\'s account or income is a 400', async () => {
+    const s = await setup();
+    const other = await createTestUser('other@example.com');
+    const login = await loginTestUser(baseUrl, other.email, other.password);
+    const cookies = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    const otherHeaders = { Cookie: cookies, 'X-CSRF-Token': cookies.match(/csrf=([^;]+)/)[1], 'Content-Type': 'application/json' };
+    const res = await fetch(`${baseUrl}/api/debts`, { method: 'POST', headers: otherHeaders, body: JSON.stringify(loan(s)) });
+    assert.equal(res.status, 400);
+});
+
+test('deleting the account is blocked with a 409 and a plain message while a loan references it', async () => {
+    const s = await setup();
+    const debtId = (await api('POST', '/api/debts', loan(s))).body.id;
+    const blocked = await api('DELETE', `/api/accounts/${s.accountId}`);
+    assert.equal(blocked.status, 409);
+    assert.match(blocked.body.error.message, /loan/i);
+    assert.ok((await api('GET', '/api/accounts')).body.some(a => a.id === s.accountId), 'account still there');
+    // Nothing was written to the change log for the blocked delete.
+    const { rows } = await pool.query(`SELECT 1 FROM audit_log WHERE table_name = 'accounts' AND op = 'delete'`);
+    assert.equal(rows.length, 0);
+    assert.equal((await api('DELETE', `/api/debts/${debtId}`)).status, 204);
+    assert.equal((await api('DELETE', `/api/accounts/${s.accountId}`)).status, 204);
+});
+
+test('deleting an account no loan references still works, and a failing delete elsewhere is unchanged', async () => {
+    const id = (await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking' })).body.id;
+    assert.equal((await api('DELETE', `/api/accounts/${id}`)).status, 204);
+    assert.equal((await api('DELETE', `/api/accounts/${id}`)).status, 404);
+});
+
+test('deleting the income nulls income_id, and the loan can still be paid down but not re-saved without an income', async () => {
+    const s = await setup();
+    const res = await api('POST', '/api/debts', loan(s));
+    assert.equal((await api('DELETE', `/api/incomes/${s.incomeId}`)).status, 204);
+    const after = (await api('GET', '/api/debts')).body.find(d => d.id === res.body.id);
+    assert.equal(after.incomeId, null);
+    assert.equal(after.debtType, 'retirementLoan');
+    // A balance update touches no loan field: allowed.
+    const paid = await api('PATCH', `/api/debts/${res.body.id}`, { accountBalance: 4900 });
+    assert.equal(paid.status, 200);
+    // Touching a loan field needs a valid income again.
+    assert.equal((await api('PATCH', `/api/debts/${res.body.id}`, { loanPayments: 120 })).status, 400);
+    const newIncome = (await api('POST', '/api/incomes', { name: 'New job', firstPayDate: '2026-02-01', amount: 100, frequency: 'monthly', personId: s.personId })).body.id;
+    assert.equal((await api('PATCH', `/api/debts/${res.body.id}`, { incomeId: newIncome })).status, 200);
+});
+
+test('a PATCH that moves a loan to another owner\'s income is a 400', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', loan(s))).body.id;
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { incomeId: s.otherIncomeId })).status, 400);
+});
+
+// ─── Import ──────────────────────────────────────────────────────────────────
+
+function backup(debtExtra = {}) {
+    return {
+        persons: [{ id: 5, name: 'Sam' }],
+        accounts: [{ id: 1, name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', personIds: [5] }],
+        incomes: [{ id: 7, name: 'Paycheck', amount: 2000, firstPayDate: '2026-08-01', frequency: 'biweekly', personId: 5, retirementAccountId: 1 }],
+        debts: [{
+            id: 3, name: '401k loan', debtType: 'retirementLoan', accountBalance: 5000, originalBalance: 5000, interestRate: 8,
+            retirementAccountId: 1, incomeId: 7, loanPayments: 130, paycheckPayment: 61.5, ...debtExtra,
+        }],
+    };
+}
+
+const postImport = (body) => fetch(`${baseUrl}/api/import`, { method: 'POST', headers: session, body: JSON.stringify(body) });
+
+test('import (replace): both links are remapped to the stored ids', async () => {
+    const res = await postImport({ mode: 'replace', data: backup() });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).warnings, []);
+    const [account] = (await api('GET', '/api/accounts')).body;
+    const [income] = (await api('GET', '/api/incomes')).body;
+    const [debt] = (await api('GET', '/api/debts')).body;
+    assert.equal(debt.debtType, 'retirementLoan');
+    assert.equal(debt.retirementAccountId, account.id);
+    assert.equal(debt.incomeId, income.id);
+    assert.equal(debt.loanPayments, 130);
+});
+
+test('import (merge): the links resolve to the created rows', async () => {
+    const res = await postImport({ mode: 'merge', data: backup() });
+    assert.equal(res.status, 200);
+    const [account] = (await api('GET', '/api/accounts')).body;
+    const [income] = (await api('GET', '/api/incomes')).body;
+    const [debt] = (await api('GET', '/api/debts')).body;
+    assert.equal(debt.retirementAccountId, account.id);
+    assert.equal(debt.incomeId, income.id);
+});
+
+test('import: an unresolvable account or income imports a plain debt with a warning, never a failure', async () => {
+    for (const extra of [{ retirementAccountId: 99 }, { incomeId: 99 }, { incomeId: null }, { loanPayments: 0 }]) {
+        await resetDbSession();
+        const res = await postImport({ mode: 'replace', data: backup(extra) });
+        assert.equal(res.status, 200, JSON.stringify(extra));
+        const { warnings } = await res.json();
+        assert.ok(warnings.some(w => w.recordType === 'Debt' && w.field === 'debtType'), JSON.stringify(extra));
+        const [debt] = (await api('GET', '/api/debts')).body;
+        assert.equal(debt.name, '401k loan');
+        assert.equal(debt.debtType, 'creditCard');
+        assert.equal(debt.retirementAccountId, null);
+        assert.equal(debt.incomeId, null);
+    }
+});
+
+test('import: a backup without any loan fields imports unchanged', async () => {
+    const res = await postImport({ mode: 'replace', data: { debts: [{ id: 1, name: 'Visa', debtType: 'creditCard', accountBalance: 100 }] } });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).warnings, []);
+    const [debt] = (await api('GET', '/api/debts')).body;
+    assert.equal(debt.debtType, 'creditCard');
+    assert.equal(debt.retirementAccountId, null);
+});
+
+test('import (replace) over existing data with a loan wipes loans before accounts and incomes', async () => {
+    assert.equal((await postImport({ mode: 'replace', data: backup() })).status, 200);
+    const again = await postImport({ mode: 'replace', data: backup() });
+    assert.equal(again.status, 200);
+    assert.equal((await api('GET', '/api/debts')).body.length, 1);
+});
+
+// A fresh user's data between loop iterations (the session stays valid).
+async function resetDbSession() {
+    for (const path of ['/api/debts', '/api/incomes', '/api/accounts', '/api/persons']) await api('DELETE', path);
+}

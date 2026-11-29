@@ -51,7 +51,7 @@ export const MUTATE_SCOPE = {
         'withValidIncomeAccountLink', 'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
         'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation',
         'isValidRecurringTemplate', 'sanitizeLowBalanceThreshold',
-        'isSingleOwnerAccount', 'isValidIncomeAccountLink',
+        'isSingleOwnerAccount', 'isValidIncomeAccountLink', 'isValidRetirementLoan', 'asPlainDebt',
         // #548: were neither listed nor excluded.
         'sanitizeTransfer', 'sanitizeBudgetCategories',
         // #312

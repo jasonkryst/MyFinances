@@ -1,11 +1,35 @@
 import { createCrudResource } from '../crudRouter.js';
-import { sanitizeDebt } from '../sanitizers/index.js';
+import { sanitizeDebt, isValidRetirementLoan } from '../sanitizers/index.js';
+
+const LOAN_FIELDS = ['debtType', 'retirementAccountId', 'incomeId', 'loanPayments', 'paycheckPayment'];
+
+// A 401(k) loan depends on its account and income rows, so the shared pure
+// rule (also used by import) runs against the database. A PATCH that sends
+// none of the loan fields (a balance update, a note) cannot change validity and
+// is let through, so a loan whose income was deleted can still be paid down.
+async function validateLoan(userId, clean, db, patchedFields) {
+    if (clean.debtType !== 'retirementLoan') return null;
+    if (patchedFields && !patchedFields.some(f => LOAN_FIELDS.includes(f))) return null;
+    const accounts = (await db.query(
+        'SELECT id, type, retirement_subtype, person_ids FROM accounts WHERE id = $1 AND user_id = $2',
+        [clean.retirementAccountId, userId]
+    )).rows.map(r => ({
+        id: Number(r.id), type: r.type, retirementSubtype: r.retirement_subtype, personIds: (r.person_ids || []).map(Number)
+    }));
+    const incomes = (await db.query(
+        'SELECT id, person_id FROM incomes WHERE id = $1 AND user_id = $2',
+        [clean.incomeId, userId]
+    )).rows.map(r => ({ id: Number(r.id), personId: r.person_id === null ? null : Number(r.person_id) }));
+    if (isValidRetirementLoan(clean, accounts, incomes)) return null;
+    return 'A 401(k) loan needs a 401(k) account, an income of the same owner, a term of at least one paycheck and a payment above zero';
+}
 
 export default createCrudResource({
     table: 'debts',
     sanitize: sanitizeDebt,
     requiredFields: ['name'],
-    foreignKeys: { accountId: 'accounts' },
+    validateRecord: validateLoan,
+    foreignKeys: { accountId: 'accounts', retirementAccountId: 'accounts', incomeId: 'incomes' },
     foreignKeyArrays: { personIds: 'persons' },
     columns: {
         id: 'id',
@@ -26,6 +50,10 @@ export default createCrudResource({
         fixedStartDate: 'fixed_start_date',
         fixedEndDate: 'fixed_end_date',
         creditLimit: 'credit_limit',
+        retirementAccountId: 'retirement_account_id',
+        incomeId: 'income_id',
+        loanPayments: 'loan_payments',
+        paycheckPayment: 'paycheck_payment',
         personIds: 'person_ids',
         ownershipSplit: 'ownership_split',
         updatedAt: 'updated_at',

@@ -9,9 +9,12 @@ const poolDb = { query };
 // `validateRecord(userId, clean, db, patchedFields)` (optional) is an async
 // cross-record rule that needs the database (e.g. an income's 401(k) link,
 // which depends on the account row). It resolves to an error message, or null
-// when the record is fine. `patchedFields` is null on create and the sent
+// when the record is fine.
+// `deleteBlockedBy` ({ constraint, message }, optional) turns the Postgres
+// foreign-key violation of that one constraint on DELETE into a 409 with the
+// message, instead of a 500. `patchedFields` is null on create and the sent
 // field names on PATCH, so a rule can skip an unrelated PATCH of a legacy row.
-export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null }) {
+export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);
     const dbColumns = Object.values(columns);
@@ -238,6 +241,11 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
             }
             res.status(204).end();
         } catch (err) {
+            // A foreign key from another table that restricts the delete (the
+            // statement, audit row included, was rolled back): say so plainly.
+            if (deleteBlockedBy && err.code === '23503' && err.constraint === deleteBlockedBy.constraint) {
+                return res.status(409).json({ error: { code: 'IN_USE', message: deleteBlockedBy.message } });
+            }
             next(err);
         }
     });
