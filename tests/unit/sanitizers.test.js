@@ -4,6 +4,7 @@ const {
     sanitizeDebt,
     sanitizeOwnershipSplit,
     remapDebtPersonRefs,
+    remapAccountPersonRefs,
     remapIncomePersonRef,
     sanitizeIncome,
     sanitizeBonus,
@@ -1050,6 +1051,13 @@ describe('person-reference remapping on import (#421)', () => {
         expect(out.personIds).toEqual([10, 20]);
         expect(out.ownershipSplit[10]).toBeCloseTo(0.625);
         expect(out.ownershipSplit[20]).toBeCloseTo(0.375);
+    });
+
+    test('remapAccountPersonRefs behaves like remapDebtPersonRefs and leaves an account without owners alone', () => {
+        const acct = { personIds: [1, 2, 3], ownershipSplit: { 1: 0.5, 2: 0.3, 3: 0.2 } };
+        expect(remapAccountPersonRefs(acct, { 1: 10, 2: 20 })).toEqual(remapDebtPersonRefs(acct, { 1: 10, 2: 20 }));
+        expect(remapAccountPersonRefs({ name: 'x' }, { 1: 10 })).toEqual({ name: 'x' });
+        expect(remapAccountPersonRefs({ personIds: [1] }, undefined).personIds).toEqual([]);
     });
 
     test('remapDebtPersonRefs clears the split when fewer than two owners survive', () => {

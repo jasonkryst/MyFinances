@@ -189,6 +189,12 @@ export function remapDebtPersonRefs(debt, personIdMap) {
     return d;
 }
 
+// An account's personIds and ownershipSplit remap exactly like a debt's: the
+// same internals, so the two cannot drift.
+export function remapAccountPersonRefs(account, personIdMap) {
+    return remapDebtPersonRefs(account, personIdMap);
+}
+
 // Remaps an income's single personId through { oldId: newId }; an unresolved
 // id (or none) becomes null, never a dangling reference.
 export function remapIncomePersonRef(income, personIdMap) {

@@ -57,6 +57,12 @@ const baseData = () => ({
     ],
 });
 
+const ownedData = () => ({
+    persons: [{ id: 7, name: 'Sam' }],
+    accounts: [{ id: 1, name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', personIds: [7], ownershipSplit: null }],
+    incomes: [{ id: 20, name: 'Job', personId: 7, retirementAccountId: 1 }],
+});
+
 describe('CRUD_RESOURCES', () => {
     test('keeps the creation order and has no duplicates', () => {
         expect(CRUD_RESOURCES.map(r => r.field)).toEqual([
@@ -74,8 +80,8 @@ describe('runImport replace', () => {
         expect(h.calls[0]).toBe('deleteAll');
         const idx = name => h.calls.indexOf(name);
         const last = name => h.calls.lastIndexOf(name);
-        expect(last('create:accounts')).toBeLessThan(idx('create:persons'));
-        expect(last('create:persons')).toBeLessThan(idx('create:debts'));
+        expect(last('create:persons')).toBeLessThan(idx('create:accounts'));
+        expect(last('create:accounts')).toBeLessThan(idx('create:debts'));
         expect(last('create:debts')).toBeLessThan(idx('create:incomes'));
         expect(last('create:incomes')).toBeLessThan(idx('create:planHistory'));
         expect(last('create:planHistory')).toBeLessThan(idx('create:transfers'));
@@ -96,6 +102,50 @@ describe('runImport replace', () => {
         expect(inputs(h, 'debts')[0]).toMatchObject({ accountId: checking.id, personIds: [sam.id] });
         expect(inputs(h, 'incomes')[0]).toMatchObject({ accountId: checking.id, personId: sam.id });
         expect(inputs(h, 'transfers')[0]).toMatchObject({ fromAccountId: checking.id, toAccountId: savings.id });
+    });
+
+    test('creates persons before accounts, accounts before incomes (owners and links need the new ids)', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'replace', data: ownedData(), store: h.store });
+        const idx = name => h.calls.indexOf(name);
+        expect(h.calls.lastIndexOf('create:persons')).toBeLessThan(idx('create:accounts'));
+        expect(h.calls.lastIndexOf('create:accounts')).toBeLessThan(idx('create:incomes'));
+    });
+
+    test('restores account owners and the 401(k) income link with the new ids', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'replace', data: ownedData(), store: h.store });
+        const [sam] = rows(h, 'persons');
+        const [k401] = rows(h, 'accounts');
+        expect(inputs(h, 'accounts')[0]).toMatchObject({ personIds: [sam.id] });
+        expect(inputs(h, 'incomes')[0]).toMatchObject({ personId: sam.id, retirementAccountId: k401.id });
+    });
+
+    test('a link to an account missing from the file is cleared with a warning, the income still imports', async () => {
+        const h = makeStore();
+        const data = ownedData();
+        data.incomes[0].retirementAccountId = 999;
+        const { warnings } = await runImport({ mode: 'replace', data, store: h.store });
+        expect(inputs(h, 'incomes')).toHaveLength(1);
+        expect(inputs(h, 'incomes')[0].retirementAccountId).toBeNull();
+        expect(warnings.find(w => w.recordType === 'Income' && w.field === 'retirementAccountId')).toMatchObject({ kind: 'coerced', to: null });
+    });
+
+    test('a link that is invalid after remapping (owner not resolvable for the income) is cleared with a warning', async () => {
+        const h = makeStore();
+        const data = ownedData();
+        data.incomes[0].personId = 404;
+        const { warnings } = await runImport({ mode: 'replace', data, store: h.store });
+        expect(inputs(h, 'incomes')[0].retirementAccountId).toBeNull();
+        expect(warnings.some(w => w.recordType === 'Income' && w.field === 'retirementAccountId')).toBe(true);
+    });
+
+    test('a backup without the new fields imports unchanged and warns about nothing', async () => {
+        const h = makeStore();
+        const { warnings } = await runImport({ mode: 'replace', data: baseData(), store: h.store });
+        expect(inputs(h, 'accounts')[0]).not.toHaveProperty('personIds');
+        expect(inputs(h, 'incomes')[0]).not.toHaveProperty('retirementAccountId');
+        expect(warnings.filter(w => w.field === 'retirementAccountId')).toEqual([]);
     });
 
     test('an unresolved person becomes null on an income', async () => {
@@ -264,6 +314,31 @@ describe('runImport merge', () => {
         expect(inputs(h, 'incomes')[0]).toMatchObject({ accountId: 5, personId: 6 });
         const savings = rows(h, 'accounts')[0].id;
         expect(inputs(h, 'transfers')[0]).toMatchObject({ fromAccountId: 5, toAccountId: savings });
+    });
+
+    test('merge maps account owners onto the existing person and the 401(k) link onto the new account', async () => {
+        const h = makeStore();
+        await runImport({ mode: 'merge', data: ownedData(), existing: existingState(), store: h.store });
+        expect(inputs(h, 'accounts')[0]).toMatchObject({ personIds: [6] });
+        expect(inputs(h, 'incomes')[0]).toMatchObject({ personId: 6, retirementAccountId: rows(h, 'accounts')[0].id });
+        expect(h.calls.lastIndexOf('create:persons')).toBeLessThan(h.calls.indexOf('create:accounts'));
+    });
+
+    test('merge: a link to a matched existing 401(k) keeps working when its owner matches', async () => {
+        const h = makeStore();
+        const existing = existingState();
+        existing.accounts = [{ id: 5, name: 'work 401k', type: 'Retirement', retirementSubtype: '401k', personIds: [6] }];
+        await runImport({ mode: 'merge', data: ownedData(), existing, store: h.store });
+        expect(inputs(h, 'incomes')[0]).toMatchObject({ personId: 6, retirementAccountId: 5 });
+    });
+
+    test('merge: a link to a missing account is cleared with a warning', async () => {
+        const h = makeStore();
+        const data = ownedData();
+        data.incomes[0].retirementAccountId = 999;
+        const { warnings } = await runImport({ mode: 'merge', data, existing: existingState(), store: h.store });
+        expect(inputs(h, 'incomes')[0].retirementAccountId).toBeNull();
+        expect(warnings.some(w => w.recordType === 'Income' && w.field === 'retirementAccountId')).toBe(true);
     });
 
     test('Ledger keys of a matched record attach to the surviving record', async () => {
