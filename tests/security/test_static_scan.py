@@ -522,15 +522,29 @@ def test_codeql_action_version_consistent():
     diagnose. This test catches drift before it reaches CI.
     """
     workflows_dir = os.path.join(PROJECT_ROOT, '.github', 'workflows')
-    version_pattern = re.compile(r'github/codeql-action/\S+@(v\d+)')
+    reference_pattern = re.compile(
+        r'^\s*(?:-\s*)?uses:\s*github/codeql-action/[^\s@#]+(.*)$', re.MULTILINE
+    )
+    version_pattern = re.compile(
+        r'@(?:v(?P<tag>\d+)(?:\.\d+)*\s*(?:#.*)?'
+        r'|[0-9a-fA-F]{40}\s+#\s*v(?P<pin>\d+)(?:\.\d+)*\s*)'
+    )
 
     versions_by_file = {}
     for filename in ('codeql.yml', 'trivy.yml'):
         path = os.path.join(workflows_dir, filename)
         with open(path, encoding='utf-8') as f:
             content = f.read()
-        found = version_pattern.findall(content)
-        assert found, f"{filename} must contain at least one github/codeql-action reference"
+        references = reference_pattern.findall(content)
+        assert references, f"{filename} must contain at least one github/codeql-action reference"
+        found = []
+        for reference in references:
+            match = version_pattern.fullmatch(reference)
+            assert match, (
+                f"{filename}: invalid github/codeql-action reference {reference!r}; "
+                "expected @vN or a 40-character hexadecimal SHA with an adjacent # vN version comment"
+            )
+            found.append('v' + (match.group('tag') or match.group('pin')))
         versions_by_file[filename] = found
 
     all_majors = {v for versions in versions_by_file.values() for v in versions}
@@ -538,6 +552,60 @@ def test_codeql_action_version_consistent():
         "github/codeql-action must use the same major version across codeql.yml and trivy.yml; "
         f"found: {dict((k, sorted(set(v))) for k, v in versions_by_file.items())}"
     )
+
+
+@pytest.mark.security
+@pytest.mark.parametrize('references', [
+    ('@v4', '@v4'),
+    ('@v4.39.5', '@v4'),
+    ('@' + 'a' * 40 + ' # v4.39.5', '@' + 'B' * 40 + ' # v4.40.0'),
+    ('@v4', '@' + 'a' * 40 + ' # v4.39.5'),
+])
+def test_codeql_action_version_check_accepts_valid_references(tmp_path, monkeypatch, references):
+    """Exercise the workflow guard with both legacy tags and immutable pins."""
+    workflows = tmp_path / '.github' / 'workflows'
+    workflows.mkdir(parents=True)
+    for filename, reference in zip(('codeql.yml', 'trivy.yml'), references):
+        (workflows / filename).write_text(
+            f'      - uses: github/codeql-action/analyze{reference}\n', encoding='utf-8'
+        )
+    monkeypatch.setitem(globals(), 'PROJECT_ROOT', str(tmp_path))
+    test_codeql_action_version_consistent()
+
+
+@pytest.mark.security
+@pytest.mark.parametrize('content, error', [
+    ('# v4.39.5\n', 'must contain at least one'),
+    ('# uses: github/codeql-action/analyze@v4\n', 'must contain at least one'),
+    *[(f'- uses: github/codeql-action/analyze{reference}\n', 'invalid') for reference in (
+        '@' + 'a' * 39 + ' # v4.39.5',
+        '@' + 'a' * 41 + ' # v4.39.5',
+        '@' + 'g' * 40 + ' # v4.39.5',
+        '@main # v4.39.5',
+        '@ # v4.39.5',
+        '@' + 'a' * 40,
+        '@' + 'a' * 40 + '\n# v4.39.5',
+        '@' + 'a' * 40 + ' # no version',
+        '@' + 'a' * 40 + ' # v4garbage',
+    )],
+    ('- uses: github/codeql-action/analyze@v3\n', 'same major version'),
+    ('- uses: github/codeql-action/analyze@' + 'a' * 40 + ' # v3.39.5\n', 'same major version'),
+    ('- uses: github/codeql-action/init@v4\n'
+     '- uses: github/codeql-action/analyze@v3\n', 'same major version'),
+    ('- uses: github/codeql-action/init@v4\n'
+     '- uses: github/codeql-action/analyze@bad # v4.39.5\n', 'invalid'),
+])
+def test_codeql_action_version_check_rejects_invalid_references(tmp_path, monkeypatch, content, error):
+    """Comments and valid sibling steps cannot hide malformed or conflicting refs."""
+    workflows = tmp_path / '.github' / 'workflows'
+    workflows.mkdir(parents=True)
+    (workflows / 'codeql.yml').write_text(content, encoding='utf-8')
+    (workflows / 'trivy.yml').write_text(
+        '- uses: github/codeql-action/upload-sarif@v4\n', encoding='utf-8'
+    )
+    monkeypatch.setitem(globals(), 'PROJECT_ROOT', str(tmp_path))
+    with pytest.raises(AssertionError, match=error):
+        test_codeql_action_version_consistent()
 
 
 def main():
