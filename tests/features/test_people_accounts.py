@@ -206,3 +206,133 @@ def test_delete_person_income_401k_link(app_page, with_replacement):
     assert rows
     account = _server_account(page, "Sam 401k")
     assert account['personIds'] == ([alex] if with_replacement else [])
+
+
+# ---- Per-account-type tiles and the accounts drop-down (#771) --------------
+
+def _money(text):
+    return float(text.replace(chr(36), '').replace(',', ''))
+
+
+def _card_tiles(page, name):
+    """{label: value text} of every KPI tile in the card named `name`."""
+    return page.evaluate("""(name) => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === name);
+        if (!card) return null;
+        const out = {};
+        card.querySelectorAll('.person-kpi-tile').forEach(t => {
+            out[t.querySelector('.person-kpi-label').textContent.trim()] = t.querySelector('.person-kpi-value').textContent.trim();
+        });
+        return out;
+    }""", name)
+
+
+def _type_tiles(page, name):
+    return page.evaluate("""(name) => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === name);
+        const out = {};
+        card.querySelectorAll('.person-type-tiles .person-kpi-tile').forEach(t => {
+            out[t.querySelector('.person-kpi-label').textContent.trim()] = t.querySelector('.person-kpi-value').textContent.trim();
+        });
+        return out;
+    }""", name)
+
+
+def _card(page, name):
+    return page.locator('#peopleList .income-card').filter(
+        has=page.locator('.income-card-name', has_text=name)).first
+
+
+@pytest.mark.feature
+def test_type_tiles_show_only_owned_types_and_sum_to_total(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint Checking", 1000, [ALEX, SAM]),
+        _acct(2, "Alex 401k", 500, [ALEX], type="Retirement", retirementSubtype="401k"),
+        _acct(3, "Sam Savings", 200, [SAM], type="Savings"),
+    ])
+    alex = _type_tiles(page, "Alex")
+    sam = _type_tiles(page, "Sam")
+    # Joint account contributes each owner's share to its type; unowned types have no tile.
+    assert alex == {"Checking": "$500.00", "Retirement": "$500.00"}
+    assert sam == {"Checking": "$500.00", "Savings": "$200.00"}
+    # Order follows the Accounts page type order.
+    assert list(sam) == ["Checking", "Savings"]
+    for name, parts in (("Alex", alex), ("Sam", sam)):
+        total = _money(_balance_text(page, name))
+        assert sum(_money(v) for v in parts.values()) == pytest.approx(total)
+
+
+@pytest.mark.feature
+def test_unassigned_card_has_type_breakdown(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Orphan Cash", 70, [], type="Cash"),
+        _acct(2, "Orphan Checking", 30, []),
+    ])
+    tiles = _type_tiles(page, "Unassigned")
+    assert tiles == {"Checking": "$30.00", "Cash": "$70.00"}
+    assert _balance_text(page, "Unassigned") == "$100.00"
+    card = _card(page, "Unassigned")
+    card.locator('details.person-accounts-details > summary').click()
+    assert card.locator('.person-account-row').count() == 2
+
+
+@pytest.mark.feature
+def test_accounts_dropdown_collapsed_expands_and_lists_details(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint", 400, [ALEX, SAM], ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(2, "Alex Solo", 100, [ALEX], type="Savings", archived=True),
+    ])
+    card = _card(page, "Alex")
+    details = card.locator('details.person-accounts-details')
+    summary = details.locator('> summary')
+    assert details.get_attribute('open') is None
+    assert summary.inner_text().strip() == "Accounts (2)"
+    # Keyboard operable: focus the summary and press Enter.
+    summary.focus()
+    page.keyboard.press('Enter')
+    assert details.get_attribute('open') is not None
+    rows = details.locator('.person-account-row')
+    assert rows.count() == 2
+    joint = rows.filter(has_text="Joint").first
+    assert joint.locator('.person-account-type').inner_text() == "Checking"
+    assert joint.locator('.person-account-share').inner_text() == "75% share"
+    assert joint.locator('.person-account-balance').inner_text() == "$300.00"
+    solo = rows.filter(has_text="Alex Solo").first
+    assert solo.locator('.person-account-share').inner_text() == "100% share"
+    assert solo.locator('.person-account-balance').inner_text() == "$100.00"
+    assert "Archived" in solo.inner_text()
+    page.keyboard.press('Space')
+    assert details.get_attribute('open') is None
+
+
+@pytest.mark.feature
+def test_person_without_accounts_has_no_breakdown_or_dropdown(app_page):
+    page = app_page
+    _seed(page, [_acct(1, "Alex Only", 250, [ALEX])])
+    sam = _card(page, "Sam")
+    assert sam.locator('.person-type-tiles').count() == 0
+    assert sam.locator('details.person-accounts-details').count() == 0
+    assert _card(page, "Alex").locator('.person-type-tiles .person-kpi-tile').count() == 1
+
+
+@pytest.mark.feature
+def test_people_breakdown_fits_phone_width(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "A very long joint account name for the narrow phone layout", 1234567.89, [ALEX, SAM]),
+        _acct(2, "Alex 401k", 500, [ALEX], type="Retirement", retirementSubtype="401k"),
+        _acct(3, "Alex Savings", 200, [ALEX], type="Savings"),
+        _acct(4, "Alex Cash", 20, [ALEX], type="Cash"),
+        _acct(5, "Alex Invest", 20, [ALEX], type="Investment"),
+    ])
+    page.set_viewport_size({"width": 320, "height": 700})
+    _card(page, "Alex").locator('details.person-accounts-details > summary').click()
+    over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert over <= 0
+    box = _card(page, "Alex").locator('details.person-accounts-details > summary').bounding_box()
+    assert box['height'] >= 44

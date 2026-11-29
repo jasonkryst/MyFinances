@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.9.1] — 2026-11-29
+
+### Added
+- **The People page shows balances by account type.** Each person's single Account Balances tile is now joined by one tile per account type they own a share of (Checking, Savings, Cash, Investment, Retirement, Credit Card, Loan, Other), and the per-type tiles add up to the Account Balances total. The Unassigned card has the same breakdown. A collapsed **Accounts (N)** drop-down below the tiles lists each account with its type, the person's share and their share of the balance (archived accounts are labelled; they were already included in the totals). (#771)
+
 ## [8.9.0] — 2026-11-29
 
 ### Added

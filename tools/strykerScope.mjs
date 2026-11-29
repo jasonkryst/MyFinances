@@ -127,7 +127,7 @@ export const MUTATE_SCOPE = {
     'src/ledgerStateCore.js': true,
     'src/netWorthCore.js': true,
     // #547: ownership share math (the form-control half is DOM and stays out).
-    'src/debtOwnership.js': ['getDebtShare', 'hasCustomSplit', 'removePersonFromDebt', 'equalPercents', 'autoBalancePercents', 'round2', 'getOwnerShare', 'removePersonFromOwned', 'attributeBalances'],
+    'src/debtOwnership.js': ['getDebtShare', 'hasCustomSplit', 'removePersonFromDebt', 'equalPercents', 'autoBalancePercents', 'round2', 'getOwnerShare', 'removePersonFromOwned', 'attributeBalances', 'attributeBalancesByType'],
     // #687: category budget rollover carry rule (pure; shared with the server sanitizer).
     'src/budgetRollover.js': true,
     // #547: category budget derivation and mutations (render/panel code stays out).

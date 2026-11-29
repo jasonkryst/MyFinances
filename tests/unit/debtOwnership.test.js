@@ -174,7 +174,7 @@ describe('autoBalancePercents', () => {
 });
 
 // Task 4: the share helpers also work for accounts (a record with personIds/ownershipSplit).
-const { getOwnerShare, removePersonFromOwned, attributeBalances } = require('../../src/debtOwnership.js');
+const { getOwnerShare, removePersonFromOwned, attributeBalances, attributeBalancesByType } = require('../../src/debtOwnership.js');
 
 describe('getOwnerShare (accounts and debts)', () => {
     test('is the same math as getDebtShare', () => {
@@ -232,5 +232,51 @@ describe('attributeBalances', () => {
     test('empty input', () => {
         expect(attributeBalances([], [1], bal)).toEqual({ byPerson: { 1: 0 }, unassigned: 0 });
         expect(attributeBalances(null, [], bal)).toEqual({ byPerson: {}, unassigned: 0 });
+    });
+});
+
+describe('attributeBalancesByType', () => {
+    const bal = a => a.bal;
+    test('groups each owner share by account type and sums to attributeBalances', () => {
+        const accounts = [
+            { id: 1, type: 'Checking', personIds: [1, 2], bal: 1000 },
+            { id: 2, type: 'Retirement', personIds: [1], bal: 500 },
+            { id: 3, type: 'Savings', personIds: [2], bal: 200 },
+            { id: 4, type: 'Checking', personIds: [], bal: 70 },
+            { id: 5, type: 'Cash', bal: 30 },
+        ];
+        const out = attributeBalancesByType(accounts, [1, 2], bal);
+        expect(out.byPerson[1]).toEqual({ Checking: 500, Retirement: 500 });
+        expect(out.byPerson[2]).toEqual({ Checking: 500, Savings: 200 });
+        expect(out.unassigned).toEqual({ Checking: 70, Cash: 30 });
+        const flat = attributeBalances(accounts, [1, 2], bal);
+        const sum = o => Object.values(o).reduce((s, v) => s + v, 0);
+        expect(sum(out.byPerson[1])).toBeCloseTo(flat.byPerson[1]);
+        expect(sum(out.byPerson[2])).toBeCloseTo(flat.byPerson[2]);
+        expect(sum(out.unassigned)).toBeCloseTo(flat.unassigned);
+    });
+    test('a type the person owns at a zero balance still appears; one they do not own does not', () => {
+        const accounts = [
+            { id: 1, type: 'Savings', personIds: [1], bal: 0 },
+            { id: 2, type: 'Cash', personIds: [2], bal: 40 },
+        ];
+        const out = attributeBalancesByType(accounts, [1, 2], bal);
+        expect(out.byPerson[1]).toEqual({ Savings: 0 });
+        expect(out.byPerson[2]).toEqual({ Cash: 40 });
+        expect(out.unassigned).toEqual({});
+    });
+    test('custom split, unknown owners land in unassigned, missing type is Other', () => {
+        const accounts = [
+            { id: 1, type: 'Savings', personIds: [1, 2], ownershipSplit: { 1: 0.75, 2: 0.25 }, bal: 400 },
+            { id: 2, personIds: [99], bal: 60 },
+        ];
+        const out = attributeBalancesByType(accounts, [1, 2], bal);
+        expect(out.byPerson[1]).toEqual({ Savings: 300 });
+        expect(out.byPerson[2]).toEqual({ Savings: 100 });
+        expect(out.unassigned).toEqual({ Other: 60 });
+    });
+    test('empty input', () => {
+        expect(attributeBalancesByType([], [1], bal)).toEqual({ byPerson: { 1: {} }, unassigned: {} });
+        expect(attributeBalancesByType(null, null, bal)).toEqual({ byPerson: {}, unassigned: {} });
     });
 });
