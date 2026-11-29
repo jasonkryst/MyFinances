@@ -1027,6 +1027,7 @@ export default {
     'savings.sinkingEmptyBody': 'Create goals for planned expenses — car repairs, vacations, insurance — and track your monthly progress toward each one.',
     'savings.sinkingEmptyCta': 'Add Your First Fund',
     'savings.funded': 'Funded',
+    'savings.archivedBadge': 'Archived',
     'savings.progress': 'Progress:',
     'savings.monthlyAllocation': 'Monthly Allocation:',
     'savings.completed': 'Completed:',

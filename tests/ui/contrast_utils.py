@@ -1,10 +1,9 @@
 """Measure the rendered WCAG contrast of an element's text (shared by UI tests).
 
-The effective background is found by walking up from the element and
-compositing every translucent `background-color` until an opaque one (or the
-white canvas) is reached. The text colour's own alpha and every ancestor's
-`opacity` are applied to the foreground before the ratio is computed, so a
-label dimmed with `opacity` is measured as the user sees it.
+The foreground and background are composited through every ancestor's
+`background-color` and group `opacity`, then over the white canvas. Opaque
+badge backgrounds do not stop the walk: an ancestor card can still dim the
+whole badge, including its background.
 
 Background images (gradients) are ignored; measure elements that sit on a
 solid colour.
@@ -19,26 +18,33 @@ _CONTRAST_JS = """
         return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1];
     };
     const over = (top, under) => {
-        const a = top[3];
-        return [0, 1, 2].map(i => top[i] * a + under[i] * (1 - a)).concat(1);
+        const a = top[3] + under[3] * (1 - top[3]);
+        if (!a) return [0, 0, 0, 0];
+        return [0, 1, 2].map(i =>
+            (top[i] * top[3] + under[i] * under[3] * (1 - top[3])) / a).concat(a);
     };
     const lum = (c) => {
         const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
         return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
     };
-    const layers = [];
+    let fg = parse(getComputedStyle(el).color);
+    let bg = [0, 0, 0, 0];
     let opacity = 1;
     for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
         const cs = getComputedStyle(n);
-        opacity *= parseFloat(cs.opacity);
-        const bg = parse(cs.backgroundColor);
-        if (bg[3] > 0) layers.push(bg);
-        if (bg[3] >= 1) break;
+        const alpha = parseFloat(cs.opacity);
+        opacity *= alpha;
+        // Opacity composites the entire group, including its background.
+        // Keep walking past opaque badge backgrounds to catch card opacity.
+        const layer = parse(cs.backgroundColor);
+        fg = over(fg, layer);
+        bg = over(bg, layer);
+        fg[3] *= alpha;
+        bg[3] *= alpha;
     }
-    let bg = [255, 255, 255, 1];
-    for (let i = layers.length - 1; i >= 0; i--) bg = over(layers[i], bg);
-    const fgRaw = parse(getComputedStyle(el).color);
-    const fg = over([fgRaw[0], fgRaw[1], fgRaw[2], fgRaw[3] * opacity], bg);
+    const canvas = [255, 255, 255, 1];
+    fg = over(fg, canvas);
+    bg = over(bg, canvas);
     const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
     return { ratio: (hi + 0.05) / (lo + 0.05), fg: fg.slice(0, 3), bg: bg.slice(0, 3), opacity };
 }

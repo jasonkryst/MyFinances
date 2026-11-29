@@ -1014,6 +1014,7 @@ export default {
     'savings.sinkingEmptyBody': 'Crea objetivos para gastos previstos (reparaciones del coche, vacaciones, seguros) y sigue tu progreso mensual hacia cada uno.',
     'savings.sinkingEmptyCta': 'Añade tu primer fondo',
     'savings.funded': 'Completado',
+    'savings.archivedBadge': 'Archivado',
     'savings.progress': 'Progreso:',
     'savings.monthlyAllocation': 'Asignación mensual:',
     'savings.completed': 'Completado:',

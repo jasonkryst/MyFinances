@@ -1014,6 +1014,7 @@ export default {
     'savings.sinkingEmptyBody': 'Twórz cele dla planowanych wydatków — naprawy samochodu, urlopy, ubezpieczenia — i śledź miesięczny postęp w każdym z nich.',
     'savings.sinkingEmptyCta': 'Dodaj pierwszy fundusz',
     'savings.funded': 'Uzbierano',
+    'savings.archivedBadge': 'Zarchiwizowany',
     'savings.progress': 'Postęp:',
     'savings.monthlyAllocation': 'Przydział miesięczny:',
     'savings.completed': 'Ukończono:',
