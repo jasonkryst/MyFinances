@@ -182,17 +182,24 @@ async function failFiveFrom(base, xff) {
 test('with the default single hop, visitors behind an outer proxy share one limit', async () => {
     const base = startApp();
     await createTestUser('jason@example.com', PASSWORD);
+    await createTestUser('maya@example.com', PASSWORD);
     await failFiveFrom(base, '10.0.0.84, 10.0.2.4');
-    const res = await login(base, 'jason@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.99, 10.0.2.4' });
+    // Another account, so only the per-address limit can answer (#759 added a per-account one).
+    const res = await login(base, 'maya@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.99, 10.0.2.4' });
     assert.equal(res.status, 429, 'another device behind the same proxy is locked out too');
 });
 
 test('TRUST_PROXY_HOPS=2 gives each visitor behind an outer proxy its own limit', async () => {
     const base = startApp({ TRUST_PROXY_HOPS: '2' });
     await createTestUser('jason@example.com', PASSWORD);
+    await createTestUser('maya@example.com', PASSWORD);
     await failFiveFrom(base, '10.0.0.84, 10.0.2.4');
-    assert.equal((await login(base, 'jason@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.84, 10.0.2.4' })).status, 429);
-    assert.equal((await login(base, 'jason@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.99, 10.0.2.4' })).status, 200);
+    // The failing visitor's address is limited, even for another account...
+    assert.equal((await login(base, 'maya@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.84, 10.0.2.4' })).status, 429);
+    // ...but another visitor behind the same outer proxy has their own limit.
+    assert.equal((await login(base, 'maya@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.99, 10.0.2.4' })).status, 200);
+    // The guessed account itself refuses every address for its delay (#759).
+    assert.equal((await login(base, 'jason@example.com', PASSWORD, { 'X-Forwarded-For': '10.0.0.99, 10.0.2.4' })).status, 429);
 });
 
 // ─── scripts/reset-password.js ───────────────────────────────────────────────
@@ -219,6 +226,24 @@ test('reset-password.js sets a new password and signs every session out', async 
     assert.equal((await fetch(`${base}/api/plan-settings`, { headers: { Cookie: cookie } })).status, 401, 'old session revoked');
     assert.equal((await pool.query('SELECT count(*)::int AS n FROM password_reset_tokens')).rows[0].n, 0);
     assert.equal((await login(base, 'jason@example.com', PASSWORD)).status, 401, 'old password no longer works');
+    assert.equal((await login(base, 'jason@example.com', NEW_PASSWORD)).status, 200);
+});
+
+test('reset-password.js lifts the account sign-in throttle (#759)', async () => {
+    const base = startApp();
+    await createTestUser('jason@example.com', PASSWORD);
+    for (let i = 0; i < 5; i++) {
+        const res = await fetch(`${base}/auth/login`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': `10.4.4.${i + 1}` },
+            body: JSON.stringify({ email: 'jason@example.com', password: 'wrong wrong wrong wrong' })
+        });
+        await res.body?.cancel();
+    }
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM login_throttle')).rows[0].n, 1);
+    const out = await runResetScript(`jason@example.com\n${NEW_PASSWORD}\n`);
+    assert.equal(out.code, 0, out.stderr);
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM login_throttle')).rows[0].n, 0);
     assert.equal((await login(base, 'jason@example.com', NEW_PASSWORD)).status, 200);
 });
 

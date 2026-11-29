@@ -10,6 +10,7 @@ import { recordSignIn } from '../auth/newSignIn.js';
 import { generateToken, hashToken, requireCsrf, requireSession } from '../auth/middleware.js';
 import { checkNewPassword, passwordProblemResponse, passwordPolicySummary } from '../auth/passwordCheck.js';
 import { sendTemplatedEmail } from '../email/send.js';
+import { throttleKey, lockedSeconds, recordFailedLogin, clearFailedLogins } from '../auth/loginThrottle.js';
 
 // `secure` is derived per-request from `req.secure` rather than a static
 // NODE_ENV flag: with `trust proxy` set (server/src/app.js), Express derives
@@ -160,11 +161,30 @@ export function createAuthRouter() {
             const email = normalizeEmail(rawEmail);
             if (!email) return reject();
 
-            const { rows } = await query(`SELECT id, password_hash FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
-            if (rows.length === 0) return reject();
+            // #759: a per-account throttle that outlives a restart and covers an
+            // account guessed from many addresses (the per-IP limiter above covers
+            // one address). A throttled account refuses before any password work,
+            // so the right password is refused too until the delay passes, and a
+            // refused attempt neither counts nor extends it. Unknown addresses are
+            // counted the same way, so the answer reveals nothing about accounts.
+            const throttle = throttleKey(email);
+            const wait = await lockedSeconds(throttle);
+            if (wait > 0) {
+                res.set('Retry-After', String(wait));
+                return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many failed sign-in attempts for this account, try again later' } });
+            }
 
-            const ok = await verifyPassword(rows[0].password_hash, password);
-            if (!ok) return reject();
+            const { rows } = await query(`SELECT id, password_hash FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
+            const ok = rows.length > 0 && await verifyPassword(rows[0].password_hash, password);
+            if (!ok) {
+                const { failures, delaySeconds } = await recordFailedLogin(throttle);
+                if (delaySeconds > 0) {
+                    console.warn(`[auth] sign-in throttled for an account (${throttle.slice(0, 8)}): ${failures} failed attempts in a row, `
+                        + `refusing it for ${delaySeconds} s. Succeeding or waiting clears it.`);
+                }
+                return reject();
+            }
+            await clearFailedLogins(throttle);
 
             const meta = sessionMetaFromRequest(req);
             const session = await createSession(rows[0].id, meta);
@@ -271,6 +291,8 @@ export function createAuthRouter() {
             await query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]);
             await query('UPDATE plan_settings SET calendar_token = NULL WHERE user_id = $1', [rows[0].user_id]);
             await query('DELETE FROM api_tokens WHERE user_id = $1', [rows[0].user_id]); // #581
+            // #759: a reset proves the owner controls the mailbox, so it also lifts a sign-in throttle.
+            await clearFailedLogins(throttleKey(rows[0].email));
 
             res.json({ ok: true });
         } catch (err) {

@@ -3,11 +3,13 @@
 // job_runs rows that finished more than JOB_RUN_RETENTION_DAYS ago, and
 // notifications (#211) older than NOTIFICATION_RETENTION_DAYS. An open balance
 // alert is kept however old, or the next check would raise it again. Change
-// log rows (#580) older than AUDIT_LOG_RETENTION_DAYS go too.
+// log rows (#580) older than AUDIT_LOG_RETENTION_DAYS go too, and idle
+// sign-in throttle rows (#759).
 
 import { query } from '../db.js';
 import { hourPeriodKey } from './periods.js';
 import { AUDIT_LOG_RETENTION_DAYS } from '../audit.js';
+import { pruneLoginThrottle } from '../auth/loginThrottle.js';
 
 export const JOB_RUN_RETENTION_DAYS = 90;
 export const NOTIFICATION_RETENTION_DAYS = 90;
@@ -43,6 +45,8 @@ export const pruneSessionsJob = {
             [NOTIFICATION_RETENTION_DAYS]
         );
         const auditRowsDeleted = await pruneAuditLog();
-        return { sessionsDeleted, jobRunsDeleted, notificationsDeleted, auditRowsDeleted };
+        // #759: idle sign-in throttle rows (unknown addresses would pile up).
+        const loginThrottleDeleted = await pruneLoginThrottle();
+        return { sessionsDeleted, jobRunsDeleted, notificationsDeleted, auditRowsDeleted, loginThrottleDeleted };
     },
 };

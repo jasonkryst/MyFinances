@@ -271,6 +271,19 @@ JOBS_ENABLED=true      # false turns background jobs off
 TZ=Europe/Warsaw       # optional; default UTC
 ```
 
+### Sign-in and API limits (#759)
+
+Sign-in is throttled per account as well as per address: after 5 failed attempts in a row on one email, the account refuses sign-in for a delay that doubles (1, 2, 4, 8, then 15 minutes at most), and a success, a password reset or a quiet hour clears it. The count is kept in Postgres, so a restart does not reset it, and an unknown email is counted the same way (the answer never reveals which accounts exist). There is no hard lockout: the delay is capped, so someone guessing cannot keep you out for more than 15 minutes at a time.
+
+The authenticated `/api` also has a per-user budget of 600 requests a minute, shared by your sessions and API tokens. It is a safety net against a runaway script or a leaked token, far above normal use. Past it the server answers `429` with `Retry-After`. To change it:
+
+```sh
+# .env
+API_RATE_LIMIT_PER_MINUTE=600   # whole number, 1 or more
+```
+
+Behind another reverse proxy set `TRUST_PROXY_HOPS=2` (see Troubleshooting), or the per-address limit is shared by every visitor.
+
 ## PostgreSQL Server Setup (Required)
 
 Since 7.0.0 the PostgreSQL server is the only storage. The browser keeps no
@@ -631,7 +644,9 @@ openssl s_client -servername your-domain.com -connect your-domain.com:443 < /dev
 ## Troubleshooting
 
 ### Can't sign in ("Too many attempts")
-- **The lockout.** Sign-in allows 5 failed attempts per 15 minutes; the message says how many minutes are left. To clear it now, run `docker compose restart server`.
+- **The lockout.** Two limits can answer "Too many attempts"; the message says how many minutes are left.
+  - **Per address:** 5 failed attempts per 15 minutes. It lives in memory, so `docker compose restart server` clears it at once.
+  - **Per account (#759):** from the 5th failed attempt in a row on one email (from any address) the account refuses sign-in, even with the right password, for 1, 2, 4, 8 and then at most 15 minutes. It is stored in Postgres, so a restart does **not** clear it. It clears by itself when the time passes or after a quiet hour, when you sign in successfully, when you reset the password from the email link, or when you run `docker compose run --rm server node scripts/reset-password.js`.
 - **Check the account email.** Run `docker compose exec postgres psql -U myfinances -d myfinances -c "select email from users;"`. Since 7.15.1 the email is not case-sensitive.
 - **Set a new password without email.** Run `docker compose run --rm server node scripts/reset-password.js`.
 - **Behind another reverse proxy** (Traefik, Nginx Proxy Manager, Caddy, Cloudflare Tunnel), set `TRUST_PROXY_HOPS=2` in `.env`. Otherwise every device shares one lockout counter.

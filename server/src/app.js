@@ -30,6 +30,7 @@ import auditLogRouter from './routes/auditLog.js';
 import sessionsRouter from './routes/sessions.js';
 import apiTokensRouter from './routes/apiTokens.js';
 import { requireSessionOrApiToken } from './auth/apiTokens.js';
+import { createApiRateLimiter } from './apiRateLimit.js';
 import calendarRouter, { handlePublicCalendar, createCalendarRateLimiter } from './routes/calendar.js';
 
 export function createApp() {
@@ -67,6 +68,8 @@ export function createApp() {
     const api = express.Router();
     // #581: /api also accepts a read-only Bearer API token.
     api.use(requireSessionOrApiToken, requireCsrf);
+    // #759: one generous request budget per user (after authentication, so it is keyed by user).
+    api.use(createApiRateLimiter());
     api.use('/accounts', accountsRouter);
     api.use('/bills', billsRouter);
     api.use('/expenses', expensesRouter);
