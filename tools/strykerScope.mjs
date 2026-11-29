@@ -28,6 +28,8 @@ export const MUTATE_SCOPE = {
     'src/debtCalculator.js': ['calculatePaymentPlan', 'formatDate', 'calculateMonthsBetweenDates',
         // #681: promotional APR.
         'hasPromo', 'promoDaysInMonth', 'promoEndsInMonth', 'monthlyInterest', 'rateForMonth', 'getPaymentOrder'],
+    // 401(k) loans: pure payment maths and the ranking rate.
+    'src/retirementLoan.js': ['paychecksPerYear', 'computeInstallment', 'monthlyEquivalent', 'buildLoanSchedule', 'getRankingRate'],
     'src/utils.js': [
         'formatCurrency', 'normalizeText', 'normalizeMultilineText', 'sanitizeFiniteNumber',
         'parseFiniteOrNull', 'formatShortDate', 'formatMonthYear', 'sanitizeInteger', 'sanitizeDateISO',
@@ -46,7 +48,7 @@ export const MUTATE_SCOPE = {
         'sanitizeRecurringTemplate', 'sanitizeLedgerOverrides', 'sanitizeHomePurchasePlan',
         'sanitizeLedgerClearedTransactions', 'sanitizeEmergencyFund', 'sanitizeSinkingFund',
         'sanitizeNetWorthSnapshot', 'sanitizeForecastSettings', 'sanitizeLedgerSettings', 'sanitizeSetting', 'sanitizeRetirementSnapshot',
-        'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
+        'withValidIncomeAccountLink', 'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
         'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation',
         'isValidRecurringTemplate', 'sanitizeLowBalanceThreshold',
         'isSingleOwnerAccount', 'isValidIncomeAccountLink',
