@@ -158,19 +158,27 @@ def test_cancelling_person_delete_leaves_accounts_unchanged(app_page):
 
 
 @pytest.mark.feature
-def test_tracked_account_uses_balance_history_not_current_month_only(app_page):
-    """A Savings account's tile shows its latest balance-history entry (900), not the
-    starting balance plus this month's activity (100)."""
+def test_people_tile_matches_accounts_page_balance(app_page):
+    """For an account with a balance-history entry, the People tile equals the balance the
+    Accounts page shows, so the two surfaces agree."""
     page = app_page
     seed_state(page, {
         "persons": [{"id": ALEX, "name": "Alex"}],
         "accounts": [_acct(1, "Nest Egg", 100, [ALEX], type="Savings")],
         "balanceHistory": [{"id": 1, "accountId": 1, "debtId": None, "date": "2026-01-01", "balance": 900, "minimumPayment": 0}],
     })
+    page.evaluate("window.app.switchPage('accounts')")
+    page.wait_for_selector('#accountsSection.active .acct-card', timeout=5000)
+    accounts_page = page.evaluate("""() => {
+        const card = [...document.querySelectorAll('#accountsSection .acct-card')]
+            .find(c => c.textContent.includes('Nest Egg'));
+        const items = [...card.querySelectorAll('.acct-balance-item')];
+        return items[items.length - 1].querySelector('.acct-balance-value').textContent.trim();
+    }""")
     page.evaluate("window.app.switchPage('people')")
     page.wait_for_selector('#peopleList .income-card', timeout=5000)
-    assert page.evaluate("window.app.computeAccountBalance(window.app.accounts[0].id)") == 100
-    assert _balance_text(page, "Alex") == "$900.00"
+    assert accounts_page.startswith('$')
+    assert _balance_text(page, "Alex") == accounts_page
 
 
 @pytest.mark.feature

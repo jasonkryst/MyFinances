@@ -118,17 +118,3 @@ export function computeHistoryDeltas(sortedEntries) {
         return { ...entry, balanceDelta, minimumPaymentDelta };
     });
 }
-
-/**
- * The balance an account holds today per its balance history: the latest entry
- * on or before `today` with a numeric balance, for history-tracked accounts
- * only. Returns null when there is none (callers fall back to the projected
- * balance). `today` is an ISO date string.
- */
-export function latestHistoryBalance(entries, account, today) {
-    if (!isHistoryTrackedAccount(account)) return null;
-    const own = sortHistory((entries || []).filter(e =>
-        entryBelongsTo(e, { kind: 'account', id: account.id })
-        && e.date <= today && Number.isFinite(Number(e.balance)) && e.balance !== null));
-    return own.length ? Number(own[own.length - 1].balance) : null;
-}

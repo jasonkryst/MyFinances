@@ -5,7 +5,6 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
 import { isValidIncomeAccountLink } from './sanitizers.js';
-import { latestHistoryBalance } from './balanceHistoryCore.js';
 import { t, plural } from './i18n.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
@@ -21,14 +20,6 @@ function _utilStatus(utilPct) {
     if (utilPct <= 30) return { cls: 'health-status--yellow', label: t('debts.utilStatusFair') };
     if (utilPct <= 50) return { cls: 'health-status--orange', label: t('debts.utilStatusHigh') };
     return { cls: 'health-status--red', label: utilPct >= 100 ? t('debts.utilStatusMaxed') : t('debts.utilStatusCritical') };
-}
-
-// The balance an account holds today: the latest balance-history entry for a
-// history-tracked account (Savings, Credit Card, Loan), else the projected
-// balance (starting balance plus this month), as Net Worth uses for the rest.
-function currentAccountBalance(app, account) {
-    const recorded = latestHistoryBalance(app.balanceHistory, account, todayISO());
-    return recorded !== null ? recorded : app.computeAccountBalance(account.id);
 }
 
 export function buildPersonOptionsHtml(persons, selectedId, { emptyLabel } = {}) {
@@ -82,7 +73,7 @@ export function renderPeopleList(app) {
     // (or only unknown owners) land in the Unassigned bucket.
     const accounts = app.accounts || [];
     const personIdList = (app.persons || []).map(p => p.id);
-    const attribution = attributeBalances(accounts, personIdList, a => currentAccountBalance(app, a));
+    const attribution = attributeBalances(accounts, personIdList, a => app.computeAccountBalance(a.id));
     const unassignedAccounts = accounts.filter(a => !personIdList.some(id => getDebtShare(a, id) > 0)
         && !(a.personIds || []).some(id => personIdList.includes(id)));
 
