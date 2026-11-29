@@ -1144,6 +1144,7 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
     if (pageName === 'accounts') {
         app.renderAccountsList();
         app.renderNetWorthWidget();
+        refreshPersonSelectors(app);
         updateAccountFormRetirementVisibility();
     }
     if (pageName === 'liabilities') {
@@ -1364,6 +1365,13 @@ function _buildWhatsNewHtml() {
 // tests/features/test_whats_new.py fails if the newest entry's major.minor
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
+    {
+        version: '8.9.0 — 2026-11-29',
+        items: [
+            '<strong>Accounts have owners.</strong> Choose who an account belongs to when you add or edit it, and split a shared account by percentage. A retirement account has one owner. The <em>People</em> page now shows the share of account balances for each person, with an <em>Unassigned</em> card for accounts nobody owns yet.',
+            '<strong>Link a 401(k) to the income that funds it.</strong> Edit a 401(k) account and pick its <em>Employer plan income</em> from the incomes of its owner. Deleting a person now lets you hand their accounts to someone else, too.'
+        ]
+    },
     {
         version: '8.8.0 — 2026-11-26',
         items: [

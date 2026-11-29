@@ -4,6 +4,25 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.9.0] — 2026-11-29
+
+### Added
+- **Accounts can have owners.** The Add Account form and the inline editor have an Owner(s) control (any account type except Retirement) with the same equal-or-percentage split as shared debts. A Retirement account has exactly one owner. An account with no owner stays valid and shows a prompt on Retirement cards asking you to choose one.
+- **A 401(k) can be linked to its income.** In the editor of a 401(k) account, an **Employer plan income** select lists the owner's incomes (all incomes while the account has no owner) and stores the link on the income (`incomes.retirementAccountId`), so one income feeds at most one 401(k). If you change the owner so the linked income no longer matches, the editor says so, and saving unlinks it. The server refuses a link to a non-401(k) account or to one owned by someone else.
+- **The People page attributes account balances.** Each person who owns an account gets an Account Balances tile (their share, using the same balance as the Accounts page and Net Worth), and an **Unassigned** card holds accounts with no owner so the figures still add up to the total.
+- Tests: `tests/features/test_account_ownership.py`, `tests/features/test_people_accounts.py`, `tests/unit/accountOwnership.test.js`, `server/test/accountOwners.test.js`, new owner cases in the import and sanitizer suites.
+
+### Changed
+- **Deleting a person now offers replacement owners for accounts too**, and asks for confirmation before changing anything. Debts and accounts are updated first and incomes after, and a 401(k) link that the change would invalidate is cleared. A failed update reloads from the server and stops.
+- **Importing a backup creates people first, then accounts, then incomes** (it used to create accounts before people), so account owners and 401(k) links remap on restore and merge. An old backup without owners imports unchanged; an income whose 401(k) link cannot be resolved is imported unlinked with a warning rather than rejected.
+- `createCrudResource` accepts an optional `validateRecord` hook, called after the foreign-key checks on create, bulk import and PATCH (used by incomes for the 401(k) link).
+
+### Fixed
+- The People page's Account Balances and Unassigned tiles no longer overflow the card at 320px with large text: at 480px and narrower the label and value wrap and the tile wraps.
+
+### Deploy
+- Redeploy with `docker compose up -d`: the server runs migration `1755600000054` (adds `accounts.person_ids`, `accounts.ownership_split` and `incomes.retirement_account_id`, with indexes) on startup. Existing accounts and incomes are untouched (no owner, no link). Rolling the migration back discards the owners and links.
+
 ## [8.8.10] — 2026-11-29
 
 ### Security

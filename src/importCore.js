@@ -26,7 +26,7 @@ import { planMerge } from './mergeDedupe.js';
 import { remapLedgerEntries, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { remapAccountSettings } from './settingsRemap.js';
-import { remapDebtPersonRefs, remapIncomePersonRef } from './sanitizers.js';
+import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink } from './sanitizers.js';
 import { remapPlanHistoryDebtIds } from './planHistoryCompare.js';
 
 // The CRUD collections that carry account / person foreign keys, in the order
@@ -82,6 +82,21 @@ export function remapFk(record, idMap, personIdMap = {}) {
     if (r.personId != null) r = remapIncomePersonRef(r, personIdMap);
     if (Array.isArray(r.personIds)) r = remapDebtPersonRefs(r, personIdMap);
     return r;
+}
+
+// An income's 401(k) link (retirementAccountId) goes through the account id
+// map. A link whose account is not in the import, or that is invalid once the
+// owners are remapped, is cleared with a warning: the income always imports
+// (the server validates the link against the stored owner). `linkAccounts` are
+// the accounts as they now exist (new ids, remapped owners).
+function remapIncomeAccountLink(income, idMap, linkAccounts, warnings) {
+    const from = income.retirementAccountId;
+    if (from === null || from === undefined) return income;
+    const mapped = Object.prototype.hasOwnProperty.call(idMap, from) ? idMap[from] : null;
+    const out = { ...income, retirementAccountId: mapped ?? null };
+    if (mapped != null && isValidIncomeAccountLink(out, linkAccounts)) return out;
+    warnings.push({ recordType: 'Income', recordName: income.name, kind: 'coerced', field: 'retirementAccountId', from, to: null });
+    return { ...out, retirementAccountId: null };
 }
 
 // Map(String(oldId) -> newId) from records zipped with their created rows.
@@ -180,27 +195,38 @@ function milestonesOf(data) {
 async function replaceAll(data, store, warnings) {
     await store.deleteAll();
 
-    // Accounts first -- the server assigns the ids we need for FK remapping.
-    const accountResults = await createAll(store, 'accounts', data.accounts || []);
-    const idMap = {};
-    (data.accounts || []).forEach((acc, i) => {
-        if (accountResults[i]) idMap[acc.id] = accountResults[i].id;
-    });
-
-    // Persons second: their ids remap personId/personIds on debts and incomes.
+    // Persons first (they reference nothing): their ids remap the owners of
+    // accounts and personId/personIds on debts and incomes.
     const personResults = await createAll(store, 'persons', data.persons || []);
     const personIdMap = {};
     (data.persons || []).forEach((p, i) => {
         if (personResults[i]) personIdMap[p.id] = personResults[i].id;
     });
 
+    // Accounts second, with remapped owners -- the server assigns the ids we
+    // need for FK remapping, and validates an income's 401(k) link against the
+    // stored owner, so accounts must exist with their owners before incomes.
+    const remappedAccounts = asArray(data.accounts).map(a => remapAccountPersonRefs(a, personIdMap));
+    const accountResults = await createAll(store, 'accounts', remappedAccounts);
+    const idMap = {};
+    const linkAccounts = [];
+    (data.accounts || []).forEach((acc, i) => {
+        if (!accountResults[i]) return;
+        idMap[acc.id] = accountResults[i].id;
+        linkAccounts.push({ ...remappedAccounts[i], id: accountResults[i].id });
+    });
+
     const resourceResults = [];
     let debtIds = new Map();
     for (const { field } of CRUD_RESOURCES) {
         // #312: Plan History entries name debts by id inside their per-debt list.
-        const remap = field === 'planHistory'
+        let remap = field === 'planHistory'
             ? record => remapPlanHistoryDebtIds(remapFk(record, idMap, personIdMap), debtIds)
             : record => remapFk(record, idMap, personIdMap);
+        if (field === 'incomes') {
+            const base = remap;
+            remap = record => remapIncomeAccountLink(base(record), idMap, linkAccounts, warnings);
+        }
         const results = [];
         let i = 0;
         for (const record of asArray(data[field])) results.push(await store.create(field, remap(record), i++));
@@ -264,24 +290,9 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
     const skipped = {};
     const noteSkipped = (field, n) => { if (n > 0) skipped[field] = (skipped[field] || 0) + n; };
 
-    // Accounts and persons dedupe by name against existing rows and against
-    // earlier repeats in the file (planMerge in mergeDedupe.js).
-    const idMap = {};
-    const accPlan = planMerge('accounts', cur.accounts, clean.accounts || []);
-    for (const [inId, existingId] of accPlan.matched) if (inId != null) idMap[inId] = existingId;
-    noteSkipped('accounts', accPlan.skipped);
-    const newAccountResults = await createPlanned(store, 'accounts', accPlan.toPost, clean.accounts);
-    accPlan.toPost.forEach((acc, i) => {
-        const rec = newAccountResults[i];
-        if (rec) {
-            idMap[acc.id] = rec.id;
-            cur.accounts.push(rec);
-        }
-    });
-    for (const [repeatId, firstId] of accPlan.repeats) {
-        if (repeatId != null && idMap[firstId] != null) idMap[repeatId] = idMap[firstId];
-    }
-
+    // Persons first (accounts reference them as owners), then accounts. Both
+    // dedupe by name against existing rows and against earlier repeats in the
+    // file (planMerge in mergeDedupe.js).
     const personIdMap = {};
     const personPlan = planMerge('persons', cur.persons, clean.persons || []);
     for (const [inId, existingId] of personPlan.matched) if (inId != null) personIdMap[inId] = existingId;
@@ -298,6 +309,27 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
         if (repeatId != null && personIdMap[firstId] != null) personIdMap[repeatId] = personIdMap[firstId];
     }
 
+    // Accounts, with their owners remapped. An account matched to an existing
+    // one keeps the existing owners.
+    const idMap = {};
+    const accPlan = planMerge('accounts', cur.accounts,
+        asArray(clean.accounts).map(a => remapAccountPersonRefs(a, personIdMap)));
+    for (const [inId, existingId] of accPlan.matched) if (inId != null) idMap[inId] = existingId;
+    noteSkipped('accounts', accPlan.skipped);
+    const newAccountResults = await createPlanned(store, 'accounts', accPlan.toPost, clean.accounts);
+    const linkAccounts = cur.accounts.map(a => ({ ...a }));
+    accPlan.toPost.forEach((acc, i) => {
+        const rec = newAccountResults[i];
+        if (rec) {
+            idMap[acc.id] = rec.id;
+            cur.accounts.push(rec);
+            linkAccounts.push({ ...acc, id: rec.id });
+        }
+    });
+    for (const [repeatId, firstId] of accPlan.repeats) {
+        if (repeatId != null && idMap[firstId] != null) idMap[repeatId] = idMap[firstId];
+    }
+
     // New records for each CRUD resource (dedupe by natural key). ledgerIdMaps
     // records where every incoming id ended up (#520): a matched record
     // resolves to the existing one, a created record to its new id, so
@@ -309,9 +341,13 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
         // against the ids the existing records hold.
         const originals = new Map((clean[field] || []).map(r => [r?.id, r]));
         const plan = planMerge(field, cur[field],
-            (clean[field] || []).map(r => (field === 'planHistory'
-                ? remapPlanHistoryDebtIds(remapFk(r, idMap, personIdMap), ledgerIdMaps.debts) // #312
-                : remapFk(r, idMap, personIdMap))));
+            (clean[field] || []).map(r => {
+                if (field === 'planHistory') {
+                    return remapPlanHistoryDebtIds(remapFk(r, idMap, personIdMap), ledgerIdMaps.debts); // #312
+                }
+                const remapped = remapFk(r, idMap, personIdMap);
+                return field === 'incomes' ? remapIncomeAccountLink(remapped, idMap, linkAccounts, warnings) : remapped;
+            }));
         noteSkipped(field, plan.skipped);
         for (const [inId, existingId] of plan.matched) if (inId != null) fieldMap.set(String(inId), existingId);
         const incoming = plan.toPost.map(r => originals.get(r?.id) ?? r);

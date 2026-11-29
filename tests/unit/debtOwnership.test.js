@@ -172,3 +172,65 @@ describe('autoBalancePercents', () => {
         expect(autoBalancePercents([1, 2], 1, 33.337)).toEqual({ 1: 33.34, 2: 66.66 });
     });
 });
+
+// Task 4: the share helpers also work for accounts (a record with personIds/ownershipSplit).
+const { getOwnerShare, removePersonFromOwned, attributeBalances } = require('../../src/debtOwnership.js');
+
+describe('getOwnerShare (accounts and debts)', () => {
+    test('is the same math as getDebtShare', () => {
+        const rec = { personIds: [1, 2], ownershipSplit: { 1: 0.7, 2: 0.3 } };
+        expect(getOwnerShare(rec, 1)).toBe(0.7);
+        expect(getOwnerShare({ personIds: [1, 2] }, 2)).toBe(0.5);
+        expect(getOwnerShare({ personIds: [] }, 1)).toBe(0);
+        expect(getOwnerShare({ type: 'Retirement', personIds: [4] }, 4)).toBe(1);
+    });
+});
+
+describe('removePersonFromOwned', () => {
+    test('is removePersonFromDebt for any owned record, keeping other fields', () => {
+        const acct = { id: 9, type: 'Checking', personIds: [1, 2], ownershipSplit: { 1: 0.6, 2: 0.4 } };
+        const out = removePersonFromOwned(acct, 1, null);
+        expect(out).toMatchObject({ id: 9, type: 'Checking', personIds: [2], ownershipSplit: null });
+        const moved = removePersonFromOwned({ id: 9, personIds: [1, 2], ownershipSplit: { 1: 0.6, 2: 0.4 } }, 1, 3);
+        expect(moved.personIds).toEqual([2, 3]);
+        expect(moved.ownershipSplit[2]).toBeCloseTo(0.4);
+        expect(moved.ownershipSplit[3]).toBeCloseTo(0.6);
+    });
+    test('the sole owner removed leaves no owners', () => {
+        const out = removePersonFromOwned({ id: 1, type: 'Retirement', personIds: [5] }, 5, null);
+        expect(out.personIds).toEqual([]);
+        expect(out.ownershipSplit).toBeNull();
+    });
+});
+
+describe('attributeBalances', () => {
+    const bal = a => a.bal;
+    test('splits a joint account 50/50, gives a single owner 100%, collects unassigned', () => {
+        const accounts = [
+            { id: 1, personIds: [1, 2], bal: 1000 },
+            { id: 2, type: 'Retirement', personIds: [1], bal: 500 },
+            { id: 3, personIds: [], bal: 70 },
+            { id: 4, bal: 30 },
+        ];
+        const out = attributeBalances(accounts, [1, 2], bal);
+        expect(out.byPerson[1]).toBe(1000);
+        expect(out.byPerson[2]).toBe(500);
+        expect(out.unassigned).toBe(100);
+        const total = accounts.reduce((s, a) => s + a.bal, 0);
+        expect(out.byPerson[1] + out.byPerson[2] + out.unassigned).toBeCloseTo(total);
+    });
+    test('uses a custom split and counts owners that are not real persons as unassigned', () => {
+        const accounts = [
+            { id: 1, personIds: [1, 2], ownershipSplit: { 1: 0.75, 2: 0.25 }, bal: 400 },
+            { id: 2, personIds: [99], bal: 60 },
+        ];
+        const out = attributeBalances(accounts, [1, 2], bal);
+        expect(out.byPerson[1]).toBe(300);
+        expect(out.byPerson[2]).toBe(100);
+        expect(out.unassigned).toBe(60);
+    });
+    test('empty input', () => {
+        expect(attributeBalances([], [1], bal)).toEqual({ byPerson: { 1: 0 }, unassigned: 0 });
+        expect(attributeBalances(null, [], bal)).toEqual({ byPerson: {}, unassigned: 0 });
+    });
+});

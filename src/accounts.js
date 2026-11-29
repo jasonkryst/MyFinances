@@ -1,6 +1,6 @@
 // Account management
 
-import { formatCurrency, normalizeText, normalizeMultilineText, sanitizeFiniteNumber, escapeHtml, setCollapsibleOpen } from './utils.js';
+import { formatCurrency, normalizeText, normalizeMultilineText, sanitizeFiniteNumber, escapeHtml, setCollapsibleOpen, withBusy, markFieldInvalid, clearFieldInvalid } from './utils.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { restoreSavedLedgerFiltersOnce } from './ledger.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
@@ -11,7 +11,9 @@ import { isHistoryTrackedAccount, MINIMUM_PAYMENT_ACCOUNT_TYPES } from './balanc
 import { getSetting, setSetting, SHOW_ARCHIVED_ACCOUNTS } from './settings.js';
 import { t, accountTypeLabel, getIntlLocale } from './i18n.js';
 import { withProjectionCache } from './projectionCache.js';
-import { sanitizeLowBalanceThreshold } from './sanitizers.js';
+import { sanitizeLowBalanceThreshold, sanitizeOwnershipSplit, isValidIncomeAccountLink, withValidIncomeAccountLink } from './sanitizers.js';
+import { renderOwnershipControl, readOwnershipSplit } from './debtOwnership.js';
+import { buildPersonOptionsHtml } from './people.js';
 import { runNotificationCheck } from './notificationsCenter.js';
 
 // #211: the low-balance alert input. Blank or 0 clears it (null); undefined
@@ -43,6 +45,113 @@ function monthYearLabel(date) {
     return `${date.toLocaleDateString(getIntlLocale(), { month: 'long' })} ${date.getFullYear()}`;
 }
 
+// ---- Owners ----------------------------------------------------------------
+// A Retirement account has one owner (a single <select>); every other type may
+// be shared (multi-select plus the Ownership split control). `els` holds the
+// element ids of one form (the Add form or one inline editor).
+const ADD_OWNER_IDS = { multi: 'accountPersons', single: 'accountOwnerSingle', multiGroup: 'accountOwnerMultiGroup', singleGroup: 'accountOwnerSingleGroup', root: 'accountOwnership' };
+const editOwnerIds = id => ({ multi: `ac-persons-${id}`, single: `ac-owner-${id}`, multiGroup: `ac-ownergroup-multi-${id}`, singleGroup: `ac-ownergroup-single-${id}`, root: `ac-ownership-${id}` });
+
+// Shows the right owner control for the type. Switching to Retirement keeps
+// only the first chosen owner; switching away keeps that owner selected.
+export function syncAccountOwnerControls(app, els, isRetirement) {
+    const multi = document.getElementById(els.multi);
+    const single = document.getElementById(els.single);
+    const multiGroup = document.getElementById(els.multiGroup);
+    const singleGroup = document.getElementById(els.singleGroup);
+    const root = document.getElementById(els.root);
+    if (!multi || !single || !multiGroup || !singleGroup) return;
+    const wasSingle = !singleGroup.classList.contains('hidden');
+    if (isRetirement && !wasSingle) {
+        const first = Array.from(multi.selectedOptions)[0];
+        single.value = first ? first.value : '';
+    } else if (!isRetirement && wasSingle) {
+        for (const o of multi.options) o.selected = single.value !== '' && o.value === single.value;
+        if (root) { root.removeAttribute('data-ownership-ids'); renderOwnershipControl(app, root, multi); }
+    }
+    singleGroup.classList.toggle('hidden', !isRetirement);
+    multiGroup.classList.toggle('hidden', isRetirement);
+}
+
+// { personIds, ownershipSplit } from the visible owner control.
+function readAccountOwners(els, isRetirement) {
+    if (isRetirement) {
+        const v = parseInt(document.getElementById(els.single)?.value, 10);
+        return { personIds: Number.isFinite(v) ? [v] : [], ownershipSplit: null };
+    }
+    const multi = document.getElementById(els.multi);
+    const personIds = Array.from(multi?.selectedOptions || []).map(o => parseInt(o.value, 10)).filter(Number.isFinite);
+    return { personIds, ownershipSplit: sanitizeOwnershipSplit(readOwnershipSplit(document.getElementById(els.root)), personIds) };
+}
+
+// ---- Employer plan income (401(k) <-> income link) -------------------------
+const planIncomeIds = id => ({ group: `ac-plangroup-${id}`, select: `ac-planincome-${id}`, error: `ac-planincome-error-${id}` });
+
+function editorOwnerId(id) {
+    const v = parseInt(document.getElementById(editOwnerIds(id).single)?.value, 10);
+    return Number.isFinite(v) ? v : null;
+}
+
+function planIncomeOptionsHtml(app, accountId, ownerId) {
+    const linked = (app.incomes || []).find(i => i.retirementAccountId === accountId);
+    const shown = (app.incomes || []).filter(i => i === linked || ownerId == null || i.personId === ownerId);
+    return `<option value="">${escapeHtml(t('accounts.employerPlanIncomeNone'))}</option>`
+        + shown.map(i => `<option value="${i.id}"${i === linked ? ' selected' : ''}>${escapeHtml(i.name)}</option>`).join('');
+}
+
+// Fills the select for the owner currently chosen in the editor and shows the
+// unlink notice when the linked income belongs to someone else.
+function refreshPlanIncome(app, accountId, message) {
+    const els = planIncomeIds(accountId);
+    const select = document.getElementById(els.select);
+    const errorEl = document.getElementById(els.error);
+    if (!select || !errorEl) return;
+    const ownerId = editorOwnerId(accountId);
+    select.innerHTML = planIncomeOptionsHtml(app, accountId, ownerId);
+    const linked = (app.incomes || []).find(i => i.retirementAccountId === accountId);
+    const notice = message || (linked && ownerId != null && linked.personId !== ownerId ? t('accounts.employerPlanIncomeUnlinkNotice') : '');
+    errorEl.textContent = notice;
+    if (notice) markFieldInvalid(select, errorEl);
+    else clearFieldInvalid(select, errorEl);
+}
+
+function togglePlanIncomeGroup(app, accountId) {
+    const type = document.getElementById(`ac-type-${accountId}`)?.value;
+    const sub = document.getElementById(`ac-retiresub-${accountId}`)?.value;
+    const show = type === 'Retirement' && sub === '401k';
+    document.getElementById(planIncomeIds(accountId).group)?.classList.toggle('hidden', !show);
+    if (show) refreshPlanIncome(app, accountId);
+}
+
+// Writes the chosen income's retirementAccountId (and clears it on the income
+// linked before) through the API; the local copies change only once the server
+// confirmed each write.
+async function choosePlanIncome(app, accountId) {
+    const els = planIncomeIds(accountId);
+    const select = document.getElementById(els.select);
+    if (!select) return;
+    const chosenId = select.value ? parseInt(select.value, 10) : null;
+    const reject = () => refreshPlanIncome(app, accountId, t('accounts.employerPlanIncomeRejected'));
+    const chosen = chosenId == null ? null : (app.incomes || []).find(i => i.id === chosenId);
+    if (chosen && !isValidIncomeAccountLink({ ...chosen, retirementAccountId: accountId }, app.accounts)) { reject(); return; }
+    const setLink = async (income, link) => {
+        const saved = await pgPatch(app, `/api/incomes/${income.id}`, { ...income, retirementAccountId: link });
+        if (!saved) return false;
+        const i = app.incomes.findIndex(x => x.id === income.id);
+        if (i !== -1) app.incomes[i] = { ...app.incomes[i], retirementAccountId: link, rowVersion: saved.rowVersion ?? app.incomes[i].rowVersion };
+        return true;
+    };
+    const ok = await withBusy(document.getElementById(els.group), async () => {
+        if (chosen && chosen.retirementAccountId !== accountId && !(await setLink(chosen, accountId))) return false;
+        for (const other of app.incomes.filter(i => i.retirementAccountId === accountId && i.id !== chosenId)) {
+            if (!(await setLink(other, null))) return false;
+        }
+        return true;
+    });
+    if (ok === false) { reject(); return; }
+    refreshPlanIncome(app, accountId);
+}
+
 export function updateAccountFormRetirementVisibility() {
     const typeEl = document.getElementById('accountType');
     const subtypeEl = document.getElementById('accountRetirementSubtype');
@@ -57,6 +166,7 @@ export function updateAccountFormRetirementVisibility() {
         document.getElementById(id)?.classList.toggle('hidden', !isPension);
     }
     document.getElementById('accountMinimumPaymentGroup')?.classList.toggle('hidden', !MINIMUM_PAYMENT_ACCOUNT_TYPES.includes(typeEl?.value));
+    syncAccountOwnerControls(window.app || { persons: [] }, ADD_OWNER_IDS, isRetirement);
 }
 
 export function refreshAccountSelectors(app) {
@@ -269,6 +379,27 @@ function renderAccountsListUncached(app) {
                             ${ACCT_TYPES.map(ty => `<option value="${ty}" ${a.type===ty?'selected':''}>${escapeHtml(accountTypeLabel(ty))}</option>`).join('')}
                         </select>
                     </div>
+                    <div class="form-group form-no-margin${a.type === 'Retirement' ? ' hidden' : ''}" id="ac-ownergroup-multi-${a.id}">
+                        <label class="label-compact" for="ac-persons-${a.id}">${escapeHtml(t('accounts.ownersLabel'))}</label>
+                        <select id="ac-persons-${a.id}" multiple class="form-full-width" data-ownership-for="ac-ownership-${a.id}">
+                            ${(app.persons || []).map(p => `<option value="${p.id}"${(a.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                        </select>
+                        <div id="ac-ownership-${a.id}" class="ownership-control hidden"></div>
+                    </div>
+                    <div class="form-group form-no-margin${a.type === 'Retirement' ? '' : ' hidden'}" id="ac-ownergroup-single-${a.id}">
+                        <label class="label-compact" for="ac-owner-${a.id}">${escapeHtml(t('accounts.ownerLabel'))}</label>
+                        <select id="ac-owner-${a.id}" class="form-full-width">
+                            ${buildPersonOptionsHtml(app.persons, (a.personIds || [])[0] ?? null, { emptyLabel: escapeHtml(t('accounts.ownerNone')) })}
+                        </select>
+                    </div>
+                    <div class="form-group form-no-margin${a.type === 'Retirement' && a.retirementSubtype === '401k' ? '' : ' hidden'}" id="ac-plangroup-${a.id}">
+                        <label class="label-compact" for="ac-planincome-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeLabel'))}</label>
+                        <select id="ac-planincome-${a.id}" class="form-full-width" aria-describedby="ac-plhelp-${a.id}">
+                            ${planIncomeOptionsHtml(app, a.id, (a.personIds || [])[0] ?? null)}
+                        </select>
+                        <p class="modal-helper-text" id="ac-plhelp-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeHelp'))}</p>
+                        <p class="acct-owner-error" id="ac-planincome-error-${a.id}" role="alert"></p>
+                    </div>
                     <div class="form-group form-no-margin">
                         <label class="label-compact">${t('accounts.editStartingBalance')}</label>
                         <input type="number" id="ac-bal-${a.id}" value="${a.startingBalance}" step="0.01" class="form-full-width">
@@ -393,6 +524,7 @@ function renderAccountsListUncached(app) {
                     </div>
                 </div>
                 ${noteHtml}
+                ${a.type === 'Retirement' && !(a.personIds || []).length ? `<p class="acct-owner-prompt" role="note">${escapeHtml(t('accounts.chooseOwnerPrompt'))}</p>` : ''}
                 <div class="debt-actions acct-card-actions">
                     ${isHistoryTrackedAccount(a) ? `<button class="btn btn-secondary btn-small" data-account-action="history" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.historyAria', { name: a.name }))}">${t('accounts.historyBtn')}</button>` : ''}
                     ${a.type === 'Retirement' ? '' : `<button class="btn btn-secondary btn-small" data-account-action="transfer" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.transferAria', { name: a.name }))}">⇄ ${t('accounts.transferBtn')}</button>`}
@@ -431,6 +563,13 @@ function renderAccountsListUncached(app) {
 
     container.innerHTML = cards + archivedToggle;
 
+    const editing = app.accounts.find(a => a.id === app.editingAccountId);
+    if (editing && displayAccounts.includes(editing)) {
+        const o = editOwnerIds(editing.id);
+        renderOwnershipControl(app, document.getElementById(o.root), document.getElementById(o.multi), editing.ownershipSplit || null);
+        refreshPlanIncome(app, editing.id);
+    }
+
     document.getElementById('acctToggleArchived')?.addEventListener('click', () => {
         setSetting(app, SHOW_ARCHIVED_ACCOUNTS, !showArchived);
         app.renderAccountsList();
@@ -461,10 +600,18 @@ function renderAccountsListUncached(app) {
         if (action === 'transfer' && typeof app.openTransferModal === 'function') app.openTransferModal({ fromAccountId: id });
     };
     container.onchange = (event) => {
+        const planSelect = event.target.closest('select[id^="ac-planincome-"]');
+        if (planSelect) { choosePlanIncome(app, parseInt(planSelect.id.slice('ac-planincome-'.length), 10)); return; }
+        const ownerSelect = event.target.closest('select[id^="ac-owner-"]');
+        if (ownerSelect) { refreshPlanIncome(app, parseInt(ownerSelect.id.slice('ac-owner-'.length), 10)); return; }
+        const subSelect = event.target.closest('select[id^="ac-retiresub-"]');
+        if (subSelect) { togglePlanIncomeGroup(app, parseInt(subSelect.id.slice('ac-retiresub-'.length), 10)); return; }
         const typeSelect = event.target.closest('select[id^="ac-type-"]');
         if (!typeSelect) return;
         const id = typeSelect.id.slice('ac-type-'.length);
         document.getElementById(`ac-minpay-group-${id}`)?.classList.toggle('hidden', !MINIMUM_PAYMENT_ACCOUNT_TYPES.includes(typeSelect.value));
+        syncAccountOwnerControls(app, editOwnerIds(id), typeSelect.value === 'Retirement');
+        togglePlanIncomeGroup(app, parseInt(id, 10));
     };
 }
 
@@ -490,7 +637,8 @@ export async function addAccount(app) {
     if (isNaN(startingBalance)) { await showAlertModal(t('accounts.errStartingBalance')); return; }
     if (lowBalanceThreshold === undefined) { await showAlertModal(t('accounts.errLowBalance')); return; }
 
-    const account = { id: Date.now(), name, type, startingBalance, interestRate, retirementSubtype, rateOfReturn, employerMatchPercent, pensionAnnualSalary, pensionContributionRatePct, pensionVestingYears, pensionEstimatedMonthlyBenefit, pensionYearsOfService, minimumPayment, notes, lowBalanceThreshold, muteBalanceAlerts };
+    const { personIds, ownershipSplit } = readAccountOwners(ADD_OWNER_IDS, type === 'Retirement');
+    const account = { id: Date.now(), name, type, startingBalance, interestRate, retirementSubtype, rateOfReturn, employerMatchPercent, pensionAnnualSalary, pensionContributionRatePct, pensionVestingYears, pensionEstimatedMonthlyBenefit, pensionYearsOfService, minimumPayment, notes, lowBalanceThreshold, muteBalanceAlerts, personIds, ownershipSplit };
     // Listed (and offered in every account dropdown) only once it has its server id (#593).
     if (!(await pgCreate(app, 'accounts', '/api/accounts', account))) return null;
     await recordBalanceHistory(app, { kind: 'account', id: account.id });
@@ -611,9 +759,24 @@ export async function saveEditAccount(app, id) {
     if (isNaN(startingBalance)) { await showAlertModal(t('accounts.errValidStartingBalance')); return; }
     if (lowBalanceThreshold === undefined) { await showAlertModal(t('accounts.errLowBalance')); return; }
     const wasMuted = Boolean(app.accounts[idx].muteBalanceAlerts);
-    app.accounts[idx] = { ...app.accounts[idx], name, type, startingBalance, interestRate, retirementSubtype, rateOfReturn, employerMatchPercent, pensionAnnualSalary, pensionContributionRatePct, pensionVestingYears, pensionEstimatedMonthlyBenefit, pensionYearsOfService, minimumPayment, notes, lowBalanceThreshold, muteBalanceAlerts };
+    const owners = document.getElementById(`ac-owner-${id}`) || document.getElementById(`ac-persons-${id}`)
+        ? readAccountOwners(editOwnerIds(id), type === 'Retirement')
+        : { personIds: app.accounts[idx].personIds || [], ownershipSplit: app.accounts[idx].ownershipSplit ?? null };
+    app.accounts[idx] = { ...app.accounts[idx], name, type, startingBalance, interestRate, retirementSubtype, rateOfReturn, employerMatchPercent, pensionAnnualSalary, pensionContributionRatePct, pensionVestingYears, pensionEstimatedMonthlyBenefit, pensionYearsOfService, minimumPayment, notes, lowBalanceThreshold, muteBalanceAlerts, ...owners };
     app.editingAccountId = null;
     const saved = pgPatch(app, `/api/accounts/${app.accounts[idx].id}`, app.accounts[idx]);
+    // An owner (or type) change can break an income's 401(k) link: once the
+    // account is saved, clear the links that no longer match, as deleting a
+    // person does.
+    const brokenLinks = app.incomes.filter(i => i.retirementAccountId === id && withValidIncomeAccountLink(i, app.accounts) !== i);
+    if (brokenLinks.length && (await saved)) {
+        for (const income of brokenLinks) {
+            const patched = await pgPatch(app, `/api/incomes/${income.id}`, { ...income, retirementAccountId: null });
+            const i = app.incomes.findIndex(x => x.id === income.id);
+            if (patched && i !== -1) app.incomes[i] = { ...app.incomes[i], retirementAccountId: null, rowVersion: patched.rowVersion ?? app.incomes[i].rowVersion };
+        }
+        app.renderIncomeList?.();
+    }
     // Muting closes the account's open alerts and cancels unsent emails on the
     // next check; run it now so the bell updates right away.
     if (muteBalanceAlerts && !wasMuted) {

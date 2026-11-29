@@ -4,6 +4,7 @@ const {
     sanitizeDebt,
     sanitizeOwnershipSplit,
     remapDebtPersonRefs,
+    remapAccountPersonRefs,
     remapIncomePersonRef,
     sanitizeIncome,
     sanitizeBonus,
@@ -64,12 +65,12 @@ describe('sanitizePerson', () => {
 describe('sanitizeAccount', () => {
     test('passes through a well-formed record', () => {
         const result = sanitizeAccount({ id: 5, name: 'Checking', type: 'Bank', startingBalance: 100.5, interestRate: 2.5 }, 1);
-        expect(result).toEqual({ id: 5, name: 'Checking', type: 'Bank', startingBalance: 100.5, interestRate: 2.5, retirementSubtype: 'Other', rateOfReturn: 0, employerMatchPercent: 0, pensionAnnualSalary: 0, pensionContributionRatePct: 0, pensionVestingYears: 0, pensionEstimatedMonthlyBenefit: 0, pensionYearsOfService: 0, minimumPayment: 0, catchUpEligible: false, hsaCoverageType: 'selfOnly', archived: false, notes: '', lowBalanceThreshold: null, muteBalanceAlerts: false });
+        expect(result).toEqual({ id: 5, name: 'Checking', type: 'Bank', startingBalance: 100.5, interestRate: 2.5, retirementSubtype: 'Other', rateOfReturn: 0, employerMatchPercent: 0, pensionAnnualSalary: 0, pensionContributionRatePct: 0, pensionVestingYears: 0, pensionEstimatedMonthlyBenefit: 0, pensionYearsOfService: 0, minimumPayment: 0, catchUpEligible: false, hsaCoverageType: 'selfOnly', archived: false, notes: '', lowBalanceThreshold: null, muteBalanceAlerts: false, personIds: [], ownershipSplit: null });
     });
 
     test('applies fallbacks for an empty record', () => {
         const result = sanitizeAccount({}, 42);
-        expect(result).toEqual({ id: 42, name: '', type: 'Other', startingBalance: 0, interestRate: 0, retirementSubtype: 'Other', rateOfReturn: 0, employerMatchPercent: 0, pensionAnnualSalary: 0, pensionContributionRatePct: 0, pensionVestingYears: 0, pensionEstimatedMonthlyBenefit: 0, pensionYearsOfService: 0, minimumPayment: 0, catchUpEligible: false, hsaCoverageType: 'selfOnly', archived: false, notes: '', lowBalanceThreshold: null, muteBalanceAlerts: false });
+        expect(result).toEqual({ id: 42, name: '', type: 'Other', startingBalance: 0, interestRate: 0, retirementSubtype: 'Other', rateOfReturn: 0, employerMatchPercent: 0, pensionAnnualSalary: 0, pensionContributionRatePct: 0, pensionVestingYears: 0, pensionEstimatedMonthlyBenefit: 0, pensionYearsOfService: 0, minimumPayment: 0, catchUpEligible: false, hsaCoverageType: 'selfOnly', archived: false, notes: '', lowBalanceThreshold: null, muteBalanceAlerts: false, personIds: [], ownershipSplit: null });
     });
 
     test('keeps multi-line notes, strips markup, caps at 500 and rejects non-strings (#286)', () => {
@@ -1050,6 +1051,13 @@ describe('person-reference remapping on import (#421)', () => {
         expect(out.personIds).toEqual([10, 20]);
         expect(out.ownershipSplit[10]).toBeCloseTo(0.625);
         expect(out.ownershipSplit[20]).toBeCloseTo(0.375);
+    });
+
+    test('remapAccountPersonRefs behaves like remapDebtPersonRefs and leaves an account without owners alone', () => {
+        const acct = { personIds: [1, 2, 3], ownershipSplit: { 1: 0.5, 2: 0.3, 3: 0.2 } };
+        expect(remapAccountPersonRefs(acct, { 1: 10, 2: 20 })).toEqual(remapDebtPersonRefs(acct, { 1: 10, 2: 20 }));
+        expect(remapAccountPersonRefs({ name: 'x' }, { 1: 10 })).toEqual({ name: 'x' });
+        expect(remapAccountPersonRefs({ personIds: [1] }, undefined).personIds).toEqual([]);
     });
 
     test('remapDebtPersonRefs clears the split when fewer than two owners survive', () => {

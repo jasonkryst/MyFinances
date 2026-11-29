@@ -5,6 +5,7 @@ export default createCrudResource({
     table: 'accounts',
     sanitize: sanitizeAccount,
     requiredFields: ['name'],
+    foreignKeyArrays: { personIds: 'persons' },
     columns: {
         id: 'id',
         name: 'name',
@@ -25,6 +26,8 @@ export default createCrudResource({
         notes: 'notes',
         lowBalanceThreshold: 'low_balance_threshold',
         muteBalanceAlerts: 'mute_balance_alerts',
+        personIds: 'person_ids',
+        ownershipSplit: 'ownership_split',
         archived: 'archived'
     }
 });

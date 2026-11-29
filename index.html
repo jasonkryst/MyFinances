@@ -255,6 +255,18 @@
                                     <option value="Other" data-i18n="accountType.other">Other</option>
                                 </select>
                             </div>
+                            <div class="form-group" id="accountOwnerMultiGroup">
+                                <label for="accountPersons" data-i18n="accounts.ownersLabel">Owner(s)</label>
+                                <select id="accountPersons" multiple class="form-control" data-ownership-for="accountOwnership">
+                                </select>
+                                <div id="accountOwnership" class="ownership-control hidden"></div>
+                            </div>
+                            <div class="form-group hidden" id="accountOwnerSingleGroup">
+                                <label for="accountOwnerSingle" data-i18n="accounts.ownerLabel">Owner</label>
+                                <select id="accountOwnerSingle">
+                                    <option value="" data-i18n="accounts.ownerNone">— No owner —</option>
+                                </select>
+                            </div>
                             <div class="form-group">
                                 <label for="accountStartingBalance"><span data-i18n="accounts.startingBalanceLabel">Starting Balance ($) *</span>
                                     <span class="help-icon" tabindex="0" aria-label="The current or starting balance of this account. Use a negative value for credit cards or loans." data-i18n-attr="aria-label:accounts.startingBalanceHelp">?</span>
@@ -2019,7 +2031,7 @@
             <p id="personReplacementInfo" class="modal-description"></p>
             <div id="personReplacementLinks" class="account-replacement-links"></div>
             <div class="form-group modal-form-group">
-                <label for="personReplacementSelect" data-i18n="people.replaceLabel">Reassign debts to</label>
+                <label for="personReplacementSelect" data-i18n="people.replaceLabel">Reassign debts and accounts to</label>
                 <select id="personReplacementSelect">
                     <option value="" data-i18n="people.replaceUnassignModal">— Unassign (no owner) —</option>
                 </select>

@@ -139,6 +139,62 @@ test('replace: one request imports a backup and every route then returns the rem
     assert.equal(plan.retirementTargetDate, '2050-01-01');
 });
 
+// Account owners and the income 401(k) link survive a backup (no 400 from the
+// incomes link validator, which checks the stored owner during the import).
+function ownedBackup() {
+    return {
+        persons: [{ id: 5, name: 'Sam' }, { id: 6, name: 'Alex' }],
+        accounts: [
+            { id: 1, name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', personIds: [5] },
+            { id: 2, name: 'Checking', type: 'Checking', startingBalance: 10 },
+        ],
+        incomes: [{ id: 1, name: 'Paycheck', amount: 2000, firstPayDate: '2026-08-01', frequency: 'biweekly', accountId: 2, personId: 5, retirementAccountId: 1 }],
+    };
+}
+
+test('replace: owned accounts and an income linked to a 401(k) import without a 400, ids remapped', async () => {
+    const res = await postImport({ mode: 'replace', data: ownedBackup() });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).warnings, []);
+    const accounts = await get('/api/accounts');
+    const persons = await get('/api/persons');
+    const sam = persons.find(p => p.name === 'Sam');
+    const k401 = accounts.find(a => a.name === 'Work 401k');
+    assert.deepEqual(k401.personIds, [sam.id]);
+    const [income] = await get('/api/incomes');
+    assert.equal(income.personId, sam.id);
+    assert.equal(income.retirementAccountId, k401.id);
+});
+
+test('replace: an income whose 401(k) belongs to someone else imports with the link cleared and a warning', async () => {
+    const data = ownedBackup();
+    data.incomes[0].personId = 6;
+    const res = await postImport({ mode: 'replace', data });
+    assert.equal(res.status, 200);
+    const { warnings } = await res.json();
+    assert.ok(warnings.some(w => w.recordType === 'Income' && w.field === 'retirementAccountId'));
+    const [income] = await get('/api/incomes');
+    assert.equal(income.retirementAccountId, null);
+});
+
+test('merge: owners map onto the existing person and the link onto the new account', async () => {
+    await postImport({ mode: 'replace', data: { persons: [{ id: 1, name: 'Sam' }] } });
+    const [existingSam] = await get('/api/persons');
+    const res = await postImport({ mode: 'merge', data: ownedBackup() });
+    assert.equal(res.status, 200);
+    const k401 = (await get('/api/accounts')).find(a => a.name === 'Work 401k');
+    assert.deepEqual(k401.personIds, [existingSam.id]);
+    const [income] = await get('/api/incomes');
+    assert.equal(income.retirementAccountId, k401.id);
+});
+
+test('replace: a backup without the new fields imports as before', async () => {
+    const res = await postImport({ mode: 'replace', data: { accounts: [{ id: 1, name: 'A', type: 'Checking' }], incomes: [sampleBackup().incomes[0]] } });
+    assert.equal(res.status, 200);
+    const [income] = await get('/api/incomes');
+    assert.equal(income.retirementAccountId, null);
+});
+
 // #688 x #529: split manual transactions travel through the bulk import.
 test('replace: a split manual transaction keeps its splits (jsonb) through the import', async () => {
     const data = sampleBackup();

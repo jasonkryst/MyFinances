@@ -92,11 +92,23 @@ export function sanitizePerson(record, idFallback) {
     };
 }
 
+// A Retirement account has exactly one owner (a 401(k) belongs to one person);
+// every other account type may be shared.
+export function isSingleOwnerAccount(account) {
+    return !!account && account.type === 'Retirement';
+}
+
 export function sanitizeAccount(record, idFallback) {
+    let personIds = Array.isArray(record?.personIds)
+        ? [...new Set(record.personIds.map(id => sanitizeInteger(id, null)).filter(id => id !== null))]
+        : [];
+    const type = normalizeText(record?.type, 30) || 'Other';
+    // A single-owner account keeps only its first owner (and no split).
+    if (isSingleOwnerAccount({ type }) && personIds.length > 1) personIds = personIds.slice(0, 1);
     return {
         id: sanitizeInteger(record?.id, idFallback),
         name: normalizeText(record?.name, 80),
-        type: normalizeText(record?.type, 30) || 'Other',
+        type,
         startingBalance: sanitizeFiniteNumber(record?.startingBalance, 0),
         interestRate: sanitizeFiniteNumber(record?.interestRate, 0, { min: 0, max: 100 }),
         retirementSubtype: RETIREMENT_SUBTYPES.includes(record?.retirementSubtype) ? record.retirementSubtype : 'Other',
@@ -113,6 +125,8 @@ export function sanitizeAccount(record, idFallback) {
         notes: normalizeMultilineText(record?.notes, 500),
         lowBalanceThreshold: sanitizeLowBalanceThreshold(record?.lowBalanceThreshold),
         muteBalanceAlerts: record?.muteBalanceAlerts === true,
+        personIds,
+        ownershipSplit: sanitizeOwnershipSplit(record?.ownershipSplit, personIds),
         archived: Boolean(record?.archived ?? false)
     };
 }
@@ -173,6 +187,12 @@ export function remapDebtPersonRefs(debt, personIdMap) {
         }
     }
     return d;
+}
+
+// An account's personIds and ownershipSplit remap exactly like a debt's: the
+// same internals, so the two cannot drift.
+export function remapAccountPersonRefs(account, personIdMap) {
+    return remapDebtPersonRefs(account, personIdMap);
 }
 
 // Remaps an income's single personId through { oldId: newId }; an unresolved
@@ -260,6 +280,7 @@ export function sanitizeIncome(record, idFallback) {
         isVariable: Boolean(record?.isVariable ?? false),
         accountId: sanitizeInteger(record?.accountId, null),
         personId: sanitizeInteger(record?.personId, null),
+        retirementAccountId: sanitizeInteger(record?.retirementAccountId, null),
         updatedAt: sanitizeDateISO(record?.updatedAt),
         // #251: optional tax withholding percent — 0 (no withholding) is the
         // safe default, so legacy records without this field are unaffected.
@@ -267,6 +288,27 @@ export function sanitizeIncome(record, idFallback) {
         // #678: effective-dated amounts; income amounts must stay positive.
         amountChanges: sanitizeAmountChanges(record?.amountChanges, { min: 0.01 })
     };
+}
+
+// An income's retirementAccountId links its pay to a 401(k) account. Valid when
+// there is no link, or the linked account exists, is a 401(k) Retirement
+// account, and either has no owner (unassigned) or is owned by the income's
+// person. `accounts` is the list the link is resolved against.
+export function isValidIncomeAccountLink(income, accounts) {
+    const linkId = income ? income.retirementAccountId : null;
+    if (linkId === null || linkId === undefined) return true;
+    const account = (Array.isArray(accounts) ? accounts : []).find(a => a && a.id === linkId);
+    if (!account || account.type !== 'Retirement' || account.retirementSubtype !== '401k') return false;
+    const owners = Array.isArray(account.personIds) ? account.personIds : [];
+    if (owners.length === 0) return true;
+    return owners.includes(income.personId);
+}
+
+// The income unchanged when its 401(k) link is still valid against `accounts`,
+// otherwise a copy with the link cleared. Shared by the person-delete and the
+// account owner-change paths.
+export function withValidIncomeAccountLink(income, accounts) {
+    return isValidIncomeAccountLink(income, accounts) ? income : { ...income, retirementAccountId: null };
 }
 
 export function sanitizeBonus(record, idFallback) {
@@ -897,6 +939,21 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             });
         }
         return keep;
+    });
+    // An invalid 401(k) link never costs the income: it imports with the link cleared.
+    state.incomes = state.incomes.map(inc => {
+        if (isValidIncomeAccountLink(inc, state.accounts)) return inc;
+        if (warnings) {
+            warnings.push({
+                recordType: 'Income',
+                recordName: inc.name,
+                kind: 'coerced',
+                field: 'retirementAccountId',
+                from: inc.retirementAccountId,
+                to: null
+            });
+        }
+        return { ...inc, retirementAccountId: null };
     });
     state.transfers = state.transfers.filter((t, idx) => {
         const keep = accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId);

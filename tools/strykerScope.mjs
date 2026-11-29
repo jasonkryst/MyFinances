@@ -41,14 +41,15 @@ export const MUTATE_SCOPE = {
         'escapeHtml', 'getReportRangeMonths', 'reportRangeMonthsList', 'getPriorEquivalentRangeEnd',
     ],
     'src/sanitizers.js': [
-        'sanitizePerson', 'sanitizeAccount', 'sanitizeDebt', 'sanitizeOwnershipSplit', 'remapDebtPersonRefs',
+        'sanitizePerson', 'sanitizeAccount', 'sanitizeDebt', 'sanitizeOwnershipSplit', 'remapDebtPersonRefs', 'remapAccountPersonRefs',
         'remapIncomePersonRef', 'sanitizeIncome', 'sanitizeBonus', 'sanitizeBill', 'sanitizeExpense',
         'sanitizeRecurringTemplate', 'sanitizeLedgerOverrides', 'sanitizeHomePurchasePlan',
         'sanitizeLedgerClearedTransactions', 'sanitizeEmergencyFund', 'sanitizeSinkingFund',
         'sanitizeNetWorthSnapshot', 'sanitizeForecastSettings', 'sanitizeLedgerSettings', 'sanitizeSetting', 'sanitizeRetirementSnapshot',
-        'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
+        'withValidIncomeAccountLink', 'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
         'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation',
         'isValidRecurringTemplate', 'sanitizeLowBalanceThreshold',
+        'isSingleOwnerAccount', 'isValidIncomeAccountLink',
         // #548: were neither listed nor excluded.
         'sanitizeTransfer', 'sanitizeBudgetCategories',
         // #312
@@ -126,7 +127,7 @@ export const MUTATE_SCOPE = {
     'src/ledgerStateCore.js': true,
     'src/netWorthCore.js': true,
     // #547: ownership share math (the form-control half is DOM and stays out).
-    'src/debtOwnership.js': ['getDebtShare', 'hasCustomSplit', 'removePersonFromDebt', 'equalPercents', 'autoBalancePercents', 'round2'],
+    'src/debtOwnership.js': ['getDebtShare', 'hasCustomSplit', 'removePersonFromDebt', 'equalPercents', 'autoBalancePercents', 'round2', 'getOwnerShare', 'removePersonFromOwned', 'attributeBalances'],
     // #687: category budget rollover carry rule (pure; shared with the server sanitizer).
     'src/budgetRollover.js': true,
     // #547: category budget derivation and mutations (render/panel code stays out).

@@ -198,13 +198,16 @@ export function installOwnershipListeners(getApp) {
         const t = e.target;
         if (t instanceof Element && t.matches('[data-ownership-pct]')) onPctInput(t);
     });
+    // Add forms that carry an Ownership control: form id -> [owner select id, control id].
+    const RESET_FORMS = { debtForm: ['debtPersons', 'debtOwnership'], accountForm: ['accountPersons', 'accountOwnership'] };
     document.addEventListener('reset', e => {
         const form = e.target;
-        if (!(form instanceof Element) || form.id !== 'debtForm') return;
+        if (!(form instanceof Element) || !RESET_FORMS[form.id]) return;
+        const [selId, rootId] = RESET_FORMS[form.id];
         // reset() restores defaults after this event, so re-evaluate next tick.
         setTimeout(() => {
-            const sel = document.getElementById('debtPersons');
-            const root = document.getElementById('debtOwnership');
+            const sel = document.getElementById(selId);
+            const root = document.getElementById(rootId);
             if (sel && root) { root.removeAttribute('data-ownership-ids'); renderOwnershipControl(getApp(), root, sel); }
         }, 0);
     });
@@ -219,4 +222,34 @@ export function buildOwnershipSplitHtml(debt, persons) {
         return `${escapeHtml(p.name)} ${fmtPct(getDebtShare(debt, id))}%`;
     }).filter(Boolean);
     return parts.length ? parts.join(' &middot; ') : '';
+}
+
+// ---- Accounts (and any record with personIds / ownershipSplit) -----------
+// The share math is not debt-specific: an account carries the same two fields.
+export function getOwnerShare(record, personId) { return getDebtShare(record, personId); }
+export function removePersonFromOwned(record, personId, replacementId) { return removePersonFromDebt(record, personId, replacementId); }
+
+/**
+ * Attributes each account's balance to the given people by ownership share.
+ * Returns { byPerson: { [personId]: amount }, unassigned }, where `unassigned`
+ * holds the whole balance of accounts with no owner plus any share held by an
+ * id that is not in `personIds`, so per-person totals plus unassigned always
+ * equal the sum of all balances. `balanceOf(account)` supplies the balance.
+ */
+export function attributeBalances(accounts, personIds, balanceOf) {
+    const byPerson = {};
+    for (const id of personIds || []) byPerson[id] = 0;
+    let unassigned = 0;
+    for (const a of accounts || []) {
+        const bal = Number(balanceOf(a)) || 0;
+        let attributed = 0;
+        for (const id of personIds || []) {
+            const part = getDebtShare(a, id) * bal;
+            byPerson[id] += part;
+            attributed += part;
+        }
+        unassigned += bal - attributed;
+    }
+    if (Math.abs(unassigned) < 1e-9) unassigned = 0;
+    return { byPerson, unassigned };
 }
