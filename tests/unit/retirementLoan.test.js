@@ -1,5 +1,5 @@
 import {
-    paychecksPerYear, computeInstallment, monthlyEquivalent, buildLoanSchedule, getRankingRate,
+    paychecksPerYear, computeInstallment, monthlyEquivalent, buildLoanSchedule, getRankingRate, isValidLoanTerms,
 } from '../../src/retirementLoan.js';
 
 describe('paychecksPerYear', () => {
@@ -120,4 +120,41 @@ describe('getRankingRate', () => {
         expect(getRankingRate(loan, accts, 'stated', () => 5)).toBe(5);
     });
     test('null debt is 0', () => expect(getRankingRate(null, accts, 'effective')).toBe(0));
+});
+
+describe('isValidLoanTerms', () => {
+    test('valid terms, including zero principal, 0% and 100%', () => {
+        expect(isValidLoanTerms(10000, 8, 130, 26)).toBe(true);
+        expect(isValidLoanTerms(0, 8, 10, 12)).toBe(true);
+        expect(isValidLoanTerms(1000, 0, 1, 52)).toBe(true);
+        expect(isValidLoanTerms(1000, 100, 10, 24)).toBe(true);
+    });
+    test.each([
+        [NaN, 8, 10, 12], [Infinity, 8, 10, 12], [-1, 8, 10, 12],
+        [1000, NaN, 10, 12], [1000, Infinity, 10, 12], [1000, -0.01, 10, 12], [1000, 100.01, 10, 12],
+        [1000, 8, NaN, 12], [1000, 8, Infinity, 12], [1000, 8, 0, 12], [1000, 8, 2.5, 12], [1000, 8, -1, 12],
+        [1000, 8, 10, 4], [1000, 8, 10, 13], [1000, 8, 10, 0], [1000, 8, 10, NaN],
+        ['1000', 8, 10, 12], [1000, 8, '10', 12],
+    ])('rejects %p %p %p %p', (p, r, n, y) => {
+        expect(isValidLoanTerms(p, r, n, y)).toBe(false);
+    });
+    test('rate above 100 yields 0 / []', () => {
+        expect(computeInstallment(1000, 100.01, 10, 12)).toBe(0);
+        expect(buildLoanSchedule(1000, 100.01, 10, 12)).toEqual([]);
+    });
+    test('unsupported perYear yields 0 / []', () => {
+        expect(computeInstallment(1000, 8, 10, 13)).toBe(0);
+        expect(buildLoanSchedule(1000, 8, 10, 4)).toEqual([]);
+    });
+});
+
+describe('tiny rates', () => {
+    test('1e-13 percent rate stays finite and near principal/periods', () => {
+        const v = computeInstallment(1200, 1e-13, 12, 12);
+        expect(Number.isFinite(v)).toBe(true);
+        expect(Math.abs(v - 100)).toBeLessThanOrEqual(0.01);
+        const s = buildLoanSchedule(1200, 1e-13, 12, 12);
+        expect(s).toHaveLength(12);
+        expect(s[11].balance).toBe(0);
+    });
 });

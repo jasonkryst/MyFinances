@@ -16,21 +16,29 @@ export function paychecksPerYear(frequency) {
     return Object.prototype.hasOwnProperty.call(PER_YEAR, frequency) ? PER_YEAR[frequency] : 0;
 }
 
-function validTerms(principal, annualRatePct, periods, perYear) {
-    return Number.isFinite(principal) && principal >= 0
-        && Number.isFinite(annualRatePct) && annualRatePct >= 0
-        && Number.isInteger(periods) && periods > 0
-        && Number.isFinite(perYear) && perYear > 0;
+// True only for terms the maths accepts: numeric finite principal >= 0 (zero is
+// valid), numeric rate in 0..100, integer periods >= 1 and a supported
+// paychecks-per-year value. Callers use it to tell invalid terms from a
+// genuine zero payment.
+export function isValidLoanTerms(principal, annualRatePct, periods, perYear) {
+    return typeof principal === 'number' && Number.isFinite(principal) && principal >= 0
+        && typeof annualRatePct === 'number' && Number.isFinite(annualRatePct)
+        && annualRatePct >= 0 && annualRatePct <= 100
+        && typeof periods === 'number' && Number.isInteger(periods) && periods >= 1
+        && (perYear === 52 || perYear === 26 || perYear === 24 || perYear === 12);
 }
 
 // Level installment per paycheck (standard annuity), rounded to cents.
-// Invalid input returns 0.
+// Invalid terms (see isValidLoanTerms) return 0.
 export function computeInstallment(principal, annualRatePct, periods, perYear) {
-    if (!validTerms(principal, annualRatePct, periods, perYear)) return 0;
+    if (!isValidLoanTerms(principal, annualRatePct, periods, perYear)) return 0;
     if (principal === 0) return 0;
     if (annualRatePct === 0) return round2(principal / periods);
     const r = annualRatePct / 100 / perYear;
-    return round2(principal * r / (1 - Math.pow(1 + r, -periods)));
+    // 1 - (1+r)^-n computed without cancellation at tiny rates.
+    const denominator = -Math.expm1(-periods * Math.log1p(r));
+    if (!(denominator > 0) || !Number.isFinite(denominator)) return round2(principal / periods);
+    return round2(principal * r / denominator);
 }
 
 // Monthly cost of the loan: installment * paychecks per year / 12.
@@ -42,7 +50,7 @@ export function monthlyEquivalent(installment, perYear) {
 // Amortization rows. The last row absorbs rounding so the balance ends at
 // exactly 0. Invalid input (or a zero principal) returns [].
 export function buildLoanSchedule(principal, annualRatePct, periods, perYear) {
-    if (!validTerms(principal, annualRatePct, periods, perYear) || principal === 0) return [];
+    if (!isValidLoanTerms(principal, annualRatePct, periods, perYear) || principal === 0) return [];
     const installment = computeInstallment(principal, annualRatePct, periods, perYear);
     const r = annualRatePct / 100 / perYear;
     const rows = [];
