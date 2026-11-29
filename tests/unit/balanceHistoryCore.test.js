@@ -257,3 +257,30 @@ describe('savings accounts in history (#307)', () => {
         expect(MINIMUM_PAYMENT_ACCOUNT_TYPES).toEqual(['Credit Card', 'Loan']);
     });
 });
+
+describe('latestHistoryBalance', () => {
+    const { latestHistoryBalance } = require('../../src/balanceHistoryCore.js');
+    const savings = { id: 5, type: 'Savings' };
+    const entries = [
+        { id: 1, accountId: 5, debtId: null, date: '2026-01-01', balance: 100 },
+        { id: 2, accountId: 5, debtId: null, date: '2026-03-01', balance: 900 },
+        { id: 3, accountId: 5, debtId: null, date: '2026-12-01', balance: 5000 },
+        { id: 4, accountId: 6, debtId: null, date: '2026-03-02', balance: 1 },
+        { id: 5, accountId: null, debtId: 5, date: '2026-03-03', balance: 2 },
+    ];
+    test('returns the latest entry on or before today for the account only', () => {
+        expect(latestHistoryBalance(entries, savings, '2026-03-01')).toBe(900);
+        expect(latestHistoryBalance(entries, savings, '2026-06-01')).toBe(900);
+        expect(latestHistoryBalance(entries, savings, '2026-12-01')).toBe(5000);
+    });
+    test('null before the first entry, with no entries, or for an untracked account', () => {
+        expect(latestHistoryBalance(entries, savings, '2025-12-31')).toBeNull();
+        expect(latestHistoryBalance([], savings, '2026-06-01')).toBeNull();
+        expect(latestHistoryBalance(null, savings, '2026-06-01')).toBeNull();
+        expect(latestHistoryBalance(entries, { id: 5, type: 'Checking' }, '2026-06-01')).toBeNull();
+    });
+    test('skips entries without a numeric balance', () => {
+        const e = [{ id: 1, accountId: 5, debtId: null, date: '2026-01-01', balance: 10 }, { id: 2, accountId: 5, debtId: null, date: '2026-02-01', balance: null }];
+        expect(latestHistoryBalance(e, savings, '2026-06-01')).toBe(10);
+    });
+});

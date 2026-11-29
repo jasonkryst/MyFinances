@@ -86,7 +86,9 @@ def test_custom_split_and_unassigned_bucket_sum_to_account_total(app_page):
     assert _balance_text(page, "Alex") == "$300.00"
     assert _balance_text(page, "Sam") == "$100.00"
     assert _balance_text(page, "Unassigned") == "$70.00"
-    assert 300 + 100 + 70 == 400 + 70
+    # Per-person tiles plus Unassigned equal the account total.
+    shown = sum(float(_balance_text(page, n).replace(chr(36), '').replace(',', '')) for n in ('Alex', 'Sam', 'Unassigned'))
+    assert shown == pytest.approx(470.0)
 
 
 @pytest.mark.feature
@@ -153,3 +155,46 @@ def test_cancelling_person_delete_leaves_accounts_unchanged(app_page):
     page.wait_for_selector('#personReplacementModal', state='hidden', timeout=5000)
     assert page.evaluate("window.app.accounts[0].personIds") == [_pid(page, "Alex"), sam]
     assert page.evaluate("window.app.persons.length") == 2
+
+
+@pytest.mark.feature
+def test_tracked_account_uses_balance_history_not_current_month_only(app_page):
+    """A Savings account's tile shows its latest balance-history entry (900), not the
+    starting balance plus this month's activity (100)."""
+    page = app_page
+    seed_state(page, {
+        "persons": [{"id": ALEX, "name": "Alex"}],
+        "accounts": [_acct(1, "Nest Egg", 100, [ALEX], type="Savings")],
+        "balanceHistory": [{"id": 1, "accountId": 1, "debtId": None, "date": "2026-01-01", "balance": 900, "minimumPayment": 0}],
+    })
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    assert page.evaluate("window.app.computeAccountBalance(window.app.accounts[0].id)") == 100
+    assert _balance_text(page, "Alex") == "$900.00"
+
+
+@pytest.mark.feature
+@pytest.mark.parametrize("with_replacement", [False, True])
+def test_delete_person_income_401k_link(app_page, with_replacement):
+    """Income linked to Sam's 401(k): with no replacement the account is unassigned and the
+    link stays valid; with a replacement the account has an owner while the income's person
+    becomes null, so the link is cleared."""
+    page = app_page
+    seed_state(page, {
+        "persons": [{"id": ALEX, "name": "Alex"}, {"id": SAM, "name": "Sam"}],
+        "accounts": [_acct(2, "Sam 401k", 800, [SAM], type="Retirement", retirementSubtype="401k")],
+        "incomes": [{"id": 900, "name": "Sam Pay", "amount": 1000, "frequency": "monthly",
+                     "firstPayDate": "2026-01-02", "personId": SAM, "retirementAccountId": 2}],
+    })
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    acct_id = page.evaluate("window.app.accounts[0].id")
+    assert page.evaluate("window.app.incomes[0].retirementAccountId") == acct_id
+    alex = _pid(page, "Alex")
+    _delete_person(page, _pid(page, "Sam"), replacement=alex if with_replacement else None)
+    expected_link = None if with_replacement else acct_id
+    rows = wait_for_api(page, '/api/incomes', lambda rs: any(
+        r['name'] == "Sam Pay" and r['personId'] is None and r['retirementAccountId'] == expected_link for r in rs))
+    assert rows
+    account = _server_account(page, "Sam 401k")
+    assert account['personIds'] == ([alex] if with_replacement else [])

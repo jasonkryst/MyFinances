@@ -5,6 +5,7 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
 import { isValidIncomeAccountLink } from './sanitizers.js';
+import { latestHistoryBalance } from './balanceHistoryCore.js';
 import { t, plural } from './i18n.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
@@ -20,6 +21,14 @@ function _utilStatus(utilPct) {
     if (utilPct <= 30) return { cls: 'health-status--yellow', label: t('debts.utilStatusFair') };
     if (utilPct <= 50) return { cls: 'health-status--orange', label: t('debts.utilStatusHigh') };
     return { cls: 'health-status--red', label: utilPct >= 100 ? t('debts.utilStatusMaxed') : t('debts.utilStatusCritical') };
+}
+
+// The balance an account holds today: the latest balance-history entry for a
+// history-tracked account (Savings, Credit Card, Loan), else the projected
+// balance (starting balance plus this month), as Net Worth uses for the rest.
+function currentAccountBalance(app, account) {
+    const recorded = latestHistoryBalance(app.balanceHistory, account, todayISO());
+    return recorded !== null ? recorded : app.computeAccountBalance(account.id);
 }
 
 export function buildPersonOptionsHtml(persons, selectedId, { emptyLabel } = {}) {
@@ -73,7 +82,7 @@ export function renderPeopleList(app) {
     // (or only unknown owners) land in the Unassigned bucket.
     const accounts = app.accounts || [];
     const personIdList = (app.persons || []).map(p => p.id);
-    const attribution = attributeBalances(accounts, personIdList, a => app.computeAccountBalance(a.id));
+    const attribution = attributeBalances(accounts, personIdList, a => currentAccountBalance(app, a));
     const unassignedAccounts = accounts.filter(a => !personIdList.some(id => getDebtShare(a, id) > 0)
         && !(a.personIds || []).some(id => personIdList.includes(id)));
 
@@ -253,33 +262,45 @@ export async function deletePerson(app, personId) {
     const confirmed = await showDeleteConfirmModal(t('people.deleteConfirm', { name: (app.persons.find(p => p.id === personId) || {}).name }));
     if (!confirmed) return;
 
+    const patches = [];
     for (let i = 0; i < app.debts.length; i++) {
         if (!(app.debts[i].personIds || []).includes(personId)) continue;
         // #272: also moves/renormalizes the removed person's ownership share.
         app.debts[i] = removePersonFromDebt(app.debts[i], personId, replacementId);
-        pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]);
+        patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
     }
 
     // Accounts: the person's share moves to the replacement or the rest renormalize;
     // a sole owner of a Retirement account leaves it unassigned (no replacement).
-    const accountPatches = [];
     for (let i = 0; i < (app.accounts || []).length; i++) {
         if (!(app.accounts[i].personIds || []).includes(personId)) continue;
         app.accounts[i] = removePersonFromOwned(app.accounts[i], personId, replacementId);
-        accountPatches.push(pgPatch(app, `/api/accounts/${app.accounts[i].id}`, app.accounts[i]));
+        patches.push(pgPatch(app, `/api/accounts/${app.accounts[i].id}`, app.accounts[i]));
     }
-    await Promise.all(accountPatches);
 
-    const incomePatches = [];
+    // Accounts are saved before incomes: the server checks an income's 401(k) link against the saved account owners.
+    const reloadAfterFailure = async () => {
+        const { loadFromPostgres } = await import('./storage.js');
+        await loadFromPostgres(app);
+        refreshPersonSelectors(app);
+        app.renderPeopleList();
+    };
+    const allSaved = async list => {
+        try { return (await Promise.all(list)).every(r => r != null); } catch { return false; }
+    };
+    if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
+    patches.length = 0;
+
     for (let i = 0; i < app.incomes.length; i++) {
         if (app.incomes[i].personId !== personId) continue;
         let next = { ...app.incomes[i], personId: null };
         // A 401(k) link needs an owner match (or an unassigned account): drop a link the change broke.
         if (!isValidIncomeAccountLink(next, app.accounts)) next = { ...next, retirementAccountId: null };
         app.incomes[i] = next;
-        incomePatches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
+        patches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
     }
-    await Promise.all(incomePatches);
+    // A failed save leaves the local copy ahead of the server: reload it instead.
+    if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
 
     app.persons = app.persons.filter(p => p.id !== personId);
     pgDelete(app, `/api/persons/${personId}`);
