@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.8.8] — 2026-11-29
+
+### Security
+- **The `server` and `postgres` containers are hardened like nginx (#757, audit SEC-01).** Both now run with `no-new-privileges` and `cap_drop: ALL`. Postgres gets back only the five capabilities its entrypoint needs to prepare the data directory and drop to the `postgres` user (`CHOWN`, `SETUID`, `SETGID`, `FOWNER`, `DAC_OVERRIDE`). The `server` keeps none, runs with a read-only root filesystem, and gets a `/tmp` tmpfs. A code-execution bug in the API now has no capabilities and nowhere to write. Verified on a fresh volume (migrations, health, a backup dump and a Postgres restart). Redeploy with `docker compose up -d` to recreate the containers; no data change.
+
+### Added
+- `tests/security/test_compose_hardening.py` pins the hardening (and that Postgres stays writable and no service gains a dangerous capability).
+
 ## [8.8.7] — 2026-11-29
 
 ### Fixed
