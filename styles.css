@@ -2874,6 +2874,8 @@ body.dark-mode .person-pill {
         justify-content: space-between;
         align-items: center;
         padding: 6px 10px;
+        flex-wrap: wrap;
+        gap: 2px 8px;
     }
     .person-kpi-tile:last-child {
         border-bottom: none;
@@ -2886,10 +2888,6 @@ body.dark-mode .person-pill {
         white-space: normal;
         overflow-wrap: anywhere;
         text-align: right;
-    }
-    .person-kpi-tile {
-        flex-wrap: wrap;
-        gap: 2px 8px;
     }
     .income-card-info > .person-summary-card {
         flex: 1 1 100%;

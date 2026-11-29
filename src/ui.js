@@ -1366,6 +1366,13 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.9.0 — 2026-11-29',
+        items: [
+            '<strong>Accounts have owners.</strong> Choose who an account belongs to when you add or edit it, and split a shared account by percentage. A retirement account has one owner. The <em>People</em> page now shows the share of account balances for each person, with an <em>Unassigned</em> card for accounts nobody owns yet.',
+            '<strong>Link a 401(k) to the income that funds it.</strong> Edit a 401(k) account and pick its <em>Employer plan income</em> from the incomes of its owner. Deleting a person now lets you hand their accounts to someone else, too.'
+        ]
+    },
+    {
         version: '8.8.0 — 2026-11-26',
         items: [
             '<strong>A tab bar for phones.</strong> On a phone the menu is now a bar along the bottom with <em>Health, Ledger, Plan, Reports</em> and <em>More</em>, where <em>More</em> opens the rest of the pages. It steps aside while you type so it never sits above the keyboard.',

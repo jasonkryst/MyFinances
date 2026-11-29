@@ -195,7 +195,11 @@ def test_owner_change_keeping_matching_income_keeps_link(app_page):
     page.click(f'{card} [data-account-action="save"]')
     sam = _pid(page, "Sam")
     wait_for_api(page, '/api/accounts', lambda rs: any(a['name'] == 'Joint 401k' and a['personIds'] == [sam] for a in rs))
-    assert page.evaluate("window.app.incomes[0].retirementAccountId") == page.evaluate("window.app.accounts[0].id")
+    acct = page.evaluate("window.app.accounts[0].id")
+    assert page.evaluate("window.app.incomes[0].retirementAccountId") == acct
+    # The server state too: a wrongly sent unlink PATCH would null the link there.
+    rows = wait_for_api(page, '/api/incomes', lambda rs: any(r['name'] == 'Sam Pay' for r in rs))
+    assert next(r for r in rows if r['name'] == 'Sam Pay')['retirementAccountId'] == acct
 
 
 @pytest.mark.feature
@@ -220,10 +224,35 @@ def test_unassigned_retirement_card_shows_prompt_assigned_does_not(app_page):
 @pytest.mark.feature
 def test_owner_controls_have_accessible_names_starting_with_visible_text(app_page):
     page = app_page
-    _seed(page)
+    _seed(page, [_k401("Sam 401k", [SAM]),
+                 {"id": 22, "name": "Joint", "type": "Checking", "startingBalance": 5, "personIds": [ALEX, SAM]}],
+          [_income(902, "Sam Pay", SAM)])
+
+    def assert_named(scope, label_selector, control_selector, prefix):
+        """The visible label text starts with `prefix`, and it is the control's accessible name."""
+        label = scope.locator(label_selector).first
+        text = label.inner_text().strip()
+        assert text.startswith(prefix), f"{label_selector}: {text!r}"
+        assert scope.get_by_label(text, exact=True).count() == 1, f"{control_selector} has no name {text!r}"
+        control = scope.locator(control_selector).first
+        assert control.get_attribute('id') == label.get_attribute('for')
+        aria = control.get_attribute('aria-label')
+        assert aria is None or aria.startswith(text)
+
+    # Add form
     _open_form(page)
-    for sel_id in ("accountPersons", "accountOwnerSingle"):
-        label = page.evaluate("(id) => document.querySelector(`label[for=${id}]`).textContent.trim()", sel_id)
-        assert label.startswith("Owner")
-        aria = page.get_attribute(f'#{sel_id}', 'aria-label')
-        assert aria is None or aria.startswith(label.split('\n')[0].strip())
+    form = page.locator('#accountForm')
+    assert_named(form, 'label[for="accountPersons"]', '#accountPersons', "Owner")
+    assert_named(form, 'label[for="accountOwnerSingle"]', '#accountOwnerSingle', "Owner")
+
+    # Inline editor: the Retirement card has the single owner and the plan income select
+    _edit(page, "Sam 401k")
+    card = page.locator('#accountList .acct-card--editing')
+    assert_named(card, 'label[for^="ac-owner-"]', '[id^="ac-owner-"]', "Owner")
+    assert_named(card, 'label[for^="ac-planincome-"]', '[id^="ac-planincome-"]:not([id*="error"])', "Employer")
+    page.evaluate("window.app.cancelEditAccount && window.app.cancelEditAccount()")
+
+    # Inline editor: a multi-owner account has the Owners control
+    _edit(page, "Joint")
+    card = page.locator('#accountList .acct-card--editing')
+    assert_named(card, 'label[for^="ac-persons-"]', '[id^="ac-persons-"]', "Owner")
