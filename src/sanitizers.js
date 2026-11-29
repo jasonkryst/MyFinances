@@ -304,6 +304,13 @@ export function isValidIncomeAccountLink(income, accounts) {
     return owners.includes(income.personId);
 }
 
+// The income unchanged when its 401(k) link is still valid against `accounts`,
+// otherwise a copy with the link cleared. Shared by the person-delete and the
+// account owner-change paths.
+export function withValidIncomeAccountLink(income, accounts) {
+    return isValidIncomeAccountLink(income, accounts) ? income : { ...income, retirementAccountId: null };
+}
+
 export function sanitizeBonus(record, idFallback) {
     const date = sanitizeDateISO(record?.date);
     // #290: recurUntil only means something on an annual bonus, and an end

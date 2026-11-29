@@ -1144,6 +1144,7 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
     if (pageName === 'accounts') {
         app.renderAccountsList();
         app.renderNetWorthWidget();
+        refreshPersonSelectors(app);
         updateAccountFormRetirementVisibility();
     }
     if (pageName === 'liabilities') {

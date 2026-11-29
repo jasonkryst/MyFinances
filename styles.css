@@ -6517,6 +6517,21 @@ body.dark-mode .acct-replacement-group {
     margin-bottom: 12px;
 }
 .acct-edit-actions { display: flex; gap: 8px; }
+/* Account owner prompt and the employer plan income message */
+.acct-owner-prompt {
+    flex-basis: 100%;
+    margin: 4px 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--primary-color);
+    font-size: 0.85rem;
+    color: var(--text-secondary, #6b7280);
+}
+.acct-owner-error {
+    margin: 4px 0 0;
+    font-size: 0.85rem;
+    color: var(--danger-text);
+}
+.acct-owner-error:empty { display: none; }
 
 /* ── Empty state ───────────────────────────────────────────────────────── */
 .acct-empty-msg {

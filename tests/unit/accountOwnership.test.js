@@ -3,6 +3,7 @@ const {
     sanitizeIncome,
     isSingleOwnerAccount,
     isValidIncomeAccountLink,
+    withValidIncomeAccountLink,
     sanitizeParsedState,
 } = require('../../src/sanitizers.js');
 
@@ -140,5 +141,18 @@ describe('person removal on accounts', () => {
         const out = removePersonFromOwned(joint, 1, null);
         expect(out.personIds).toEqual([2]);
         expect(out.ownershipSplit).toBeNull();
+    });
+});
+
+describe('withValidIncomeAccountLink', () => {
+    const accounts = [acct({ id: 10, personIds: [1] })];
+    test('keeps a valid link (same object)', () => {
+        const inc = { personId: 1, retirementAccountId: 10 };
+        expect(withValidIncomeAccountLink(inc, accounts)).toBe(inc);
+    });
+    test('clears a link whose person no longer matches the owner', () => {
+        const inc = { personId: 2, retirementAccountId: 10 };
+        expect(withValidIncomeAccountLink(inc, accounts)).toEqual({ personId: 2, retirementAccountId: null });
+        expect(inc.retirementAccountId).toBe(10);
     });
 });

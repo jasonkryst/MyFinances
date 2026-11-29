@@ -4,7 +4,7 @@ import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
-import { isValidIncomeAccountLink } from './sanitizers.js';
+import { withValidIncomeAccountLink } from './sanitizers.js';
 import { t, plural } from './i18n.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
@@ -45,6 +45,21 @@ export function refreshPersonSelectors(app) {
             `<option value="${p.id}"${selected.has(String(p.id)) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
         ).join('');
         renderOwnershipControl(app, document.getElementById('debtOwnership'), debtPersonEl);
+    }
+    // Add Account form: the multi-owner select (with its split) and the single-owner select (Retirement).
+    const acctPersonEl = document.getElementById('accountPersons');
+    if (acctPersonEl) {
+        const selected = new Set(Array.from(acctPersonEl.selectedOptions).map(o => o.value));
+        acctPersonEl.innerHTML = (app.persons || []).map(p =>
+            `<option value="${p.id}"${selected.has(String(p.id)) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
+        ).join('');
+        renderOwnershipControl(app, document.getElementById('accountOwnership'), acctPersonEl);
+    }
+    const acctOwnerEl = document.getElementById('accountOwnerSingle');
+    if (acctOwnerEl) {
+        const val = acctOwnerEl.value;
+        acctOwnerEl.innerHTML = buildPersonOptionsHtml(app.persons, null, { emptyLabel: escapeHtml(t('accounts.ownerNone')) });
+        acctOwnerEl.value = val;
     }
 }
 
@@ -284,9 +299,8 @@ export async function deletePerson(app, personId) {
 
     for (let i = 0; i < app.incomes.length; i++) {
         if (app.incomes[i].personId !== personId) continue;
-        let next = { ...app.incomes[i], personId: null };
         // A 401(k) link needs an owner match (or an unassigned account): drop a link the change broke.
-        if (!isValidIncomeAccountLink(next, app.accounts)) next = { ...next, retirementAccountId: null };
+        const next = withValidIncomeAccountLink({ ...app.incomes[i], personId: null }, app.accounts);
         app.incomes[i] = next;
         patches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
     }

@@ -198,13 +198,16 @@ export function installOwnershipListeners(getApp) {
         const t = e.target;
         if (t instanceof Element && t.matches('[data-ownership-pct]')) onPctInput(t);
     });
+    // Add forms that carry an Ownership control: form id -> [owner select id, control id].
+    const RESET_FORMS = { debtForm: ['debtPersons', 'debtOwnership'], accountForm: ['accountPersons', 'accountOwnership'] };
     document.addEventListener('reset', e => {
         const form = e.target;
-        if (!(form instanceof Element) || form.id !== 'debtForm') return;
+        if (!(form instanceof Element) || !RESET_FORMS[form.id]) return;
+        const [selId, rootId] = RESET_FORMS[form.id];
         // reset() restores defaults after this event, so re-evaluate next tick.
         setTimeout(() => {
-            const sel = document.getElementById('debtPersons');
-            const root = document.getElementById('debtOwnership');
+            const sel = document.getElementById(selId);
+            const root = document.getElementById(rootId);
             if (sel && root) { root.removeAttribute('data-ownership-ids'); renderOwnershipControl(getApp(), root, sel); }
         }, 0);
     });
