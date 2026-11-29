@@ -31,6 +31,7 @@
 ## Findings
 
 ### SEC-01 (Low): `server` and `postgres` containers are less hardened than `myfinances`
+**Status: fixed in 8.8.8 (#757).**
 `docker-compose.yml` gives the nginx service `read_only`, `cap_drop: ALL`, `no-new-privileges`. The `server` service has none of these; `postgres` has none; `backup` has only `no-new-privileges`. A code-execution bug in the API would run with the default Docker capability set.
 **Fix:** add `security_opt: [no-new-privileges:true]` and `cap_drop: [ALL]` to `server` and `postgres` (Postgres needs `CHOWN`, `SETUID`, `SETGID`, `FOWNER`, `DAC_OVERRIDE` back on first start), and `read_only: true` plus a `/tmp` tmpfs on `server`. Test with `docker compose up` on a fresh volume.
 
