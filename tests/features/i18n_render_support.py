@@ -1021,6 +1021,10 @@ TRANSLATED_PAGES = {
         """async () => {
             // The 401(k) loan: its card with a warning, its form section and the income prompt.
             const app = window.app;
+            // The empty-state guard has no income; the loan needs one for its prompt and selects.
+            if (!app.incomes.length) {
+                app.incomes.push({ id: 906, name: '⟦Seed Pay⟧', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId: null, withholdingPercent: 0 });
+            }
             if (!app.accounts.some(a => a.id === 903)) {
                 app.accounts.push({ id: 903, name: '⟦Seed 401k⟧', type: 'Retirement', retirementSubtype: '401k', startingBalance: 5000 });
             }
@@ -1045,6 +1049,10 @@ TRANSLATED_PAGES = {
         ['#liabilitiesSection'],
         """async () => {
             const app = window.app;
+            // The empty-state guard has no income; the loan needs one for its prompt and selects.
+            if (!app.incomes.length) {
+                app.incomes.push({ id: 906, name: '⟦Seed Pay⟧', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId: null, withholdingPercent: 0 });
+            }
             if (!app.accounts.some(a => a.id === 903)) {
                 app.accounts.push({ id: 903, name: '⟦Seed 401k⟧', type: 'Retirement', retirementSubtype: '401k', startingBalance: 5000 });
             }

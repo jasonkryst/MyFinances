@@ -3096,6 +3096,12 @@ th.sort-active .sort-icon {
     color: var(--text-primary);
 }
 
+/* The inline 401(k) loan editor names each input with a real label. */
+.debt-detail > label {
+    display: inline;
+    margin-bottom: 0;
+}
+
 .text-muted {
     color: var(--text-muted, #9ca3af);
 }

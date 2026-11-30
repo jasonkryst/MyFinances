@@ -10,6 +10,7 @@ import {
     HOUSING_COST_OVERRIDE, budgetThresholdKey, getFireMultiplier, computeFireNumber, FIRE_MULTIPLIER, FIRE_MULTIPLIER_MAX
 } from './settings.js';
 import { withProjectionCache } from './projectionCache.js';
+import { computeNetWorthAssets } from './netWorthCore.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -1110,11 +1111,9 @@ function renderHealthDashboardUncached(app) {
     const ibSt    = interestBurdenStatus(ibRatio);
 
     // ── Debt-to-Asset Ratio ────────────────────────────────────────────────────
-    let dtaAssets = 0;
-    for (const a of app.accounts || []) {
-        const bal = app.computeAccountBalance(a.id, year, month);
-        if (bal > 0) dtaAssets += bal;
-    }
+    // The same asset total as Reports (counted accounts plus the 401(k) loan
+    // add-back), so net worth here is neutral to the loan's deductions too.
+    const dtaAssets = computeNetWorthAssets(app, year, month, { balanceOf: id => app.computeAccountBalance(id, year, month) });
     const dtaLiabilities = (app.debts || []).reduce((s, d) => {
         if (d.debtType === 'retirementLoan') return s; // owed to yourself
         const bal = d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);

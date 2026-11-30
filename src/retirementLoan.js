@@ -129,6 +129,9 @@ export function isRetirementLoan(debt) {
 // missing income (deleted, unlinked or an unsupported frequency) falls back to
 // the stored installment at 12 per year and is flagged so the row can warn.
 export function getLoanMinimumPayment(debt, incomes) {
+    // A loan paid off early (balance 0, not archived) has no minimum left and
+    // nothing to warn about.
+    if (!(Number(debt?.accountBalance) > 0)) return { amount: 0, missingIncome: false };
     const installment = Number(debt?.paycheckPayment);
     const pay = Number.isFinite(installment) && installment > 0 ? installment : 0;
     const list = Array.isArray(incomes) ? incomes : [];
@@ -203,9 +206,10 @@ const MAX_FORM_PAYMENTS = 1200;
 // `account` and `income` are the chosen records (or null), `principal`,
 // `ratePct`, `payments` the parsed numbers (NaN when blank), `startDate` an ISO
 // date or null and `installment` the optional per-paycheck override (null when
+// left blank) and `currentBalance` the optional balance override (null when
 // left blank). Returns [{ field, key }] in form order: `field` is the control's
 // id, `key` the locale key of the plain message. An empty list means valid.
-export function loanFormErrors({ account, income, principal, ratePct, payments, startDate, installment = null }) {
+export function loanFormErrors({ account, income, principal, ratePct, payments, startDate, installment = null, currentBalance = null }) {
     const errors = [];
     if (!account || account.type !== 'Retirement' || account.retirementSubtype !== '401k') {
         errors.push({ field: 'loanAccount', key: 'debts.loanErrAccount' });
@@ -230,6 +234,14 @@ export function loanFormErrors({ account, income, principal, ratePct, payments, 
     if (!startDate) errors.push({ field: 'debtStartDate', key: 'debts.loanErrStart' });
     if (installment !== null && !(typeof installment === 'number' && Number.isFinite(installment) && installment >= 0.01)) {
         errors.push({ field: 'loanInstallment', key: 'debts.loanErrInstallment' });
+    }
+    // The optional current balance (blank = the schedule's balance today): zero
+    // up to the amount borrowed.
+    if (currentBalance !== null) {
+        const validPrincipal = typeof principal === 'number' && Number.isFinite(principal) && principal > 0;
+        const bad = !(typeof currentBalance === 'number' && Number.isFinite(currentBalance) && currentBalance >= 0)
+            || (validPrincipal && currentBalance > principal);
+        if (bad) errors.push({ field: 'loanCurrentBalance', key: 'debts.loanErrCurrentBalance' });
     }
     return errors;
 }

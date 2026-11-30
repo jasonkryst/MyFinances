@@ -2,11 +2,12 @@ export const shorthands = undefined;
 
 export async function up(pgm) {
     // A 401(k) loan is a debt (debt_type = 'retirementLoan') borrowed from a
-    // 401(k) account and repaid from an income. The account link is RESTRICT: an
+    // 401(k) account and repaid from an income. The account link is NO ACTION (the
+    // delete is refused, like RESTRICT, but checked at the end of the statement): an
     // account that a loan is borrowed from cannot be deleted until the loan is.
     // Deleting the income only clears the link (the loan then needs a new one).
     pgm.sql(`
-        ALTER TABLE debts ADD COLUMN IF NOT EXISTS retirement_account_id INTEGER REFERENCES accounts(id) ON DELETE RESTRICT;
+        ALTER TABLE debts ADD COLUMN IF NOT EXISTS retirement_account_id INTEGER REFERENCES accounts(id) ON DELETE NO ACTION;
         ALTER TABLE debts ADD COLUMN IF NOT EXISTS income_id INTEGER REFERENCES incomes(id) ON DELETE SET NULL;
         ALTER TABLE debts ADD COLUMN IF NOT EXISTS loan_payments INTEGER;
         ALTER TABLE debts ADD COLUMN IF NOT EXISTS paycheck_payment NUMERIC(12,2);

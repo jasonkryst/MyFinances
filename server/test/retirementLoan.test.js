@@ -314,3 +314,35 @@ test('API: a PATCH of personIds on a plain debt is kept', async () => {
     const res = await api('PATCH', `/api/debts/${id}`, { personIds: [s.otherPersonId] });
     assert.deepEqual(res.body.personIds, [s.otherPersonId]);
 });
+
+test('API: moving an income used by a loan to a person who does not own the 401(k) is a 400; other moves are fine', async () => {
+    const s = await setup();
+    const debtId = (await api('POST', '/api/debts', loan(s))).body.id;
+    const blocked = await api('PATCH', `/api/incomes/${s.incomeId}`, { personId: s.otherPersonId });
+    assert.equal(blocked.status, 400);
+    assert.match(blocked.body.error.message, /401\(k\) loan/);
+    assert.equal((await api('GET', '/api/incomes')).body.find(i => i.id === s.incomeId).personId, s.personId, 'unchanged');
+    // Same person, an unassigned income and a PATCH that does not send personId are allowed.
+    assert.equal((await api('PATCH', `/api/incomes/${s.incomeId}`, { personId: s.personId })).status, 200);
+    assert.equal((await api('PATCH', `/api/incomes/${s.incomeId}`, { name: 'Renamed' })).status, 200);
+    assert.equal((await api('PATCH', `/api/incomes/${s.incomeId}`, { personId: null })).status, 200);
+    // An income no loan uses moves freely.
+    assert.equal((await api('PATCH', `/api/incomes/${s.otherIncomeId}`, { personId: s.personId })).status, 200);
+    assert.equal((await api('DELETE', `/api/debts/${debtId}`)).status, 204);
+    assert.equal((await api('PATCH', `/api/incomes/${s.incomeId}`, { personId: s.otherPersonId })).status, 200);
+});
+
+test('API: an income used by a loan on an unassigned 401(k) can move to any person', async () => {
+    const s = await setup({ owner: false });
+    await api('POST', '/api/debts', loan(s));
+    assert.equal((await api('PATCH', `/api/incomes/${s.incomeId}`, { personId: s.otherPersonId })).status, 200);
+});
+
+test('the loan-to-account foreign key is NO ACTION (refuses the delete) and the income key is SET NULL', async () => {
+    const { rows } = await pool.query(
+        `SELECT conname, confdeltype FROM pg_constraint WHERE conname IN ('debts_retirement_account_id_fkey', 'debts_income_id_fkey')`
+    );
+    const rule = Object.fromEntries(rows.map(r => [r.conname, r.confdeltype]));
+    assert.equal(rule.debts_retirement_account_id_fkey, 'a');
+    assert.equal(rule.debts_income_id_fkey, 'n');
+});

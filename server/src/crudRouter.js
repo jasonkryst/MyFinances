@@ -9,11 +9,11 @@ const poolDb = { query };
 // `validateRecord(userId, clean, db, patchedFields)` (optional) is an async
 // cross-record rule that needs the database (e.g. an income's 401(k) link,
 // which depends on the account row). It resolves to an error message, or null
-// when the record is fine.
+// when the record is fine. `patchedFields` is null on create and the sent
+// field names on PATCH, so a rule can skip an unrelated PATCH of a legacy row.
 // `deleteBlockedBy` ({ constraint, message }, optional) turns the Postgres
 // foreign-key violation of that one constraint on DELETE into a 409 with the
-// message, instead of a 500. `patchedFields` is null on create and the sent
-// field names on PATCH, so a rule can skip an unrelated PATCH of a legacy row.
+// message, instead of a 500.
 export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);

@@ -123,9 +123,17 @@ function loanPrincipal(debt) {
 
 // The loan's amortization rows and its income, or null when it has nothing to
 // deduct: archived, paid off, income missing/unsupported, or unusable terms.
+//
+// A loan paid off early (balance 0, not archived) stops only its FUTURE
+// deductions: `paidOffISO` is the last day that still carries one (the day
+// Update Balance set the balance, debt.updatedAt; today when that is missing),
+// so past months, their Cleared state and overrides stay as they were. It is
+// null while a balance is owed.
 function resolveLoan(debt, incomes) {
     if (!isRetirementLoan(debt) || debt.archived) return null;
-    if (!(Number(debt.accountBalance) > 0)) return null;
+    const owed = Number(debt.accountBalance) > 0;
+    let paidOffISO = null;
+    if (!owed) paidOffISO = typeof debt.updatedAt === 'string' && ISO_DATE.test(debt.updatedAt) ? debt.updatedAt.slice(0, 10) : todayISO();
     const income = (Array.isArray(incomes) ? incomes : []).find(i => i && i.id === debt.incomeId);
     if (!income) return null;
     const perYear = paychecksPerYear(income.frequency);
@@ -135,7 +143,7 @@ function resolveLoan(debt, incomes) {
     const rows = buildLoanScheduleWithPayment(loanPrincipal(debt), Number(debt.interestRate) || 0,
         Number(debt.loanPayments), perYear, Number(debt.paycheckPayment));
     if (rows.length === 0) return null;
-    return { income, perYear, startISO, rows };
+    return { income, perYear, startISO, rows, paidOffISO };
 }
 
 // Paydays of `income` from startISO through the end of month (year, month),
@@ -164,13 +172,13 @@ function countLoanPaydaysBefore(income, startISO, year, month, limit) {
 export function getLoanDeductionsInMonth(debt, incomes, year, month) {
     const loan = resolveLoan(debt, incomes);
     if (!loan) return [];
-    const { income, startISO, rows } = loan;
+    const { income, startISO, rows, paidOffISO } = loan;
     const before = countLoanPaydaysBefore(income, startISO, year, month, rows.length);
     if (before >= rows.length) return [];
     const out = [];
     loanPaydaysIn(income, startISO, year, month).forEach((date, i) => {
         const row = rows[before + i];
-        if (row) out.push({ date, amount: row.payment, accountId: income.accountId ?? null, n: row.n });
+        if (row && !(paidOffISO && dateToISO(date) > paidOffISO)) out.push({ date, amount: row.payment, accountId: income.accountId ?? null, n: row.n });
     });
     return out;
 }
@@ -214,18 +222,9 @@ export function loanWarnings(debt, incomes, iso = todayISO()) {
  */
 export function getLoanPlanSummary(debt, incomes, iso = todayISO()) {
     const loan = resolveLoan(debt, incomes);
-    if (!loan) return null;
+    if (!loan || loan.paidOffISO) return null;
     const { income, startISO, rows } = loan;
-    const dates = [];
-    let y = Number(startISO.slice(0, 4));
-    let m = Number(startISO.slice(5, 7)) - 1;
-    for (let guard = 0; dates.length < rows.length && guard < 1200; guard++) {
-        for (const d of loanPaydaysIn(income, startISO, y, m)) {
-            if (dates.length < rows.length) dates.push(dateToISO(d));
-        }
-        m++;
-        if (m > 11) { m = 0; y++; }
-    }
+    const dates = loanScheduleDates(income, startISO, rows.length);
     const totalInterest = Math.round(rows.reduce((s, r) => s + r.interest, 0) * 100) / 100;
     return {
         first: dates[0] ?? null,
@@ -234,4 +233,34 @@ export function getLoanPlanSummary(debt, incomes, iso = todayISO()) {
         remaining: dates.filter(d => d > iso).length,
         totalInterest,
     };
+}
+
+// The first `count` payday dates (ISO) of `income` from startISO on.
+function loanScheduleDates(income, startISO, count) {
+    const dates = [];
+    let y = Number(startISO.slice(0, 4));
+    let m = Number(startISO.slice(5, 7)) - 1;
+    for (let guard = 0; dates.length < count && guard < 1200; guard++) {
+        for (const d of loanPaydaysIn(income, startISO, y, m)) {
+            if (dates.length < count) dates.push(dateToISO(d));
+        }
+        m++;
+        if (m > 11) { m = 0; y++; }
+    }
+    return dates;
+}
+
+/**
+ * The balance a 401(k) loan's schedule leaves after the deductions dated on or
+ * before `iso`: the full principal before the first one, 0 after the last. A
+ * loan entered after its start date (back-dated) starts from this, not from the
+ * principal. null when there is no schedule (see resolveLoan). A schedule the
+ * income ends before it completes counts only the paydays that exist.
+ */
+export function getLoanBalanceOn(debt, incomes, iso = todayISO()) {
+    const loan = resolveLoan(debt, incomes);
+    if (!loan) return null;
+    const { income, startISO, rows } = loan;
+    const done = loanScheduleDates(income, startISO, rows.length).filter(d => d <= iso).length;
+    return done === 0 ? Math.round((loanPrincipal(debt) + Number.EPSILON) * 100) / 100 : rows[done - 1].balance;
 }

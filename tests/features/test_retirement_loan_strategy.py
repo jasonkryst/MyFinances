@@ -4,9 +4,11 @@ A loan is ranked by what it costs your own 401(k) (the linked account's expected
 return) or by its stated rate, chosen in Settings. It stays out of total debt and
 net worth (it is owed to yourself) but counts in the monthly minimums.
 """
+import re
+
 import pytest
 
-from tests.conftest import open_settings_page, seed_state, wait_for_api, wait_for_app_ready
+from tests.conftest import open_settings_page, pin_clock, seed_state, wait_for_api, wait_for_app_ready
 
 LOAN = 'Work Loan'
 CARD = 'Store Card'
@@ -326,3 +328,91 @@ def test_home_purchase_dti_matches_health_and_counts_the_loan(app_page):
     health_with = health_back_end()
     assert home_with == health_with
     assert float(home_with.rstrip('%')) > float(home_without.rstrip('%'))
+
+
+def _health_cards(page):
+    """The debt-to-asset card and the live net worth the FIRE card shows (its years-to-FIRE depends on the
+    surplus, which the loan does lower, so only the net worth figure is compared)."""
+    page.click('button[data-page="health"]')
+    page.wait_for_selector('#healthDebtToAssetCard', timeout=10000)
+    page.wait_for_selector('#healthFireCard', timeout=10000)
+    fire = page.inner_text('#healthFireCard')
+    match = re.search(r'Net worth \(live\): (\S+)', fire)
+    assert match, fire
+    return page.inner_text('#healthDebtToAssetCard'), match.group(1)
+
+
+def _with_bill(state):
+    """A bill, so the FIRE card (which carries the live net worth) is drawn."""
+    state['bills'] = [{'id': 1, 'name': 'Rent', 'amount': 900, 'dueDay': 1, 'category': 'Rent / Mortgage', 'accountId': 1}]
+    return state
+
+
+@pytest.mark.feature
+def test_health_net_worth_and_debt_to_asset_are_neutral_to_the_loan_deductions(app_page):
+    """Health's live net worth and debt-to-asset ratio use the asset total Reports uses: the loan
+    deductions that left a counted account are added back, so the loan changes neither."""
+    page = app_page
+    seed_state(page, _with_bill(_state(with_loan=False)))
+    pin_clock(page, '2026-01-20')
+    without = _health_cards(page)
+
+    seed_state(page, _with_bill(_state(with_loan=True)))
+    pin_clock(page, '2026-01-20')
+    with_loan = _health_cards(page)
+    # The raw checking balance IS lower by the deductions; the add-back is what makes the cards equal.
+    raw = page.evaluate("""() => {
+        const a = window.app; const id = a.accounts.find(x => x.name === 'Checking').id;
+        return a.computeAccountBalance(id, 2026, 0);
+    }""")
+    page.evaluate("() => { window.app.debts = []; }")
+    assert raw < page.evaluate("() => window.app.computeAccountBalance(window.app.accounts.find(x => x.name === 'Checking').id, 2026, 0)")
+
+    assert with_loan == without
+    assert with_loan[1].startswith('$')
+    # And it is the same figure Reports' snapshot uses.
+    seed_state(page, _state(with_loan=True))
+    pin_clock(page, '2026-01-20')
+    snap = _snapshot(page)
+    seed_state(page, _state(with_loan=False))
+    pin_clock(page, '2026-01-20')
+    assert _snapshot(page) == snap
+
+
+def _mortgage_dti(page):
+    page.click('button[data-page="health"]')
+    page.wait_for_selector('#healthMortgageDtiPanel .health-badge', timeout=10000)
+    return page.locator('#healthMortgageDtiPanel .health-badge').nth(1).inner_text()
+
+
+@pytest.mark.feature
+def test_a_loan_paid_off_early_leaves_the_minimums_and_the_dti(app_page):
+    """Update Balance to 0 (a loan that is not archived): its installment no longer counts toward
+    the monthly minimums or the debt-to-income ratio; an open loan still does."""
+    def state(loan_balance):
+        s = _state(with_loan=True)
+        s['incomes'][0]['amount'] = 3000
+        s['settings'] = [{'key': 'healthHousingCostOverride', 'value': 1800}]
+        s['debts'][1]['accountBalance'] = loan_balance
+        s['debts'][1]['updatedAt'] = '2026-02-10'
+        return s
+
+    page = app_page
+    seed_state(page, state(5000))
+    pin_clock(page, '2026-02-10')
+    open_total, open_min = _debt_overview(page)
+    open_dti = _mortgage_dti(page)
+    assert open_min == '$233.25'
+
+    seed_state(page, state(0))
+    pin_clock(page, '2026-02-10')
+    _, paid_min = _debt_overview(page)
+    paid_dti = _mortgage_dti(page)
+    assert paid_min == '$100.00'
+    assert float(paid_dti.rstrip('%')) < float(open_dti.rstrip('%'))
+
+    without = state(5000)
+    without['debts'] = without['debts'][:1]
+    seed_state(page, without)
+    pin_clock(page, '2026-02-10')
+    assert _mortgage_dti(page) == paid_dti

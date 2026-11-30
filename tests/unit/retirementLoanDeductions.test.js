@@ -2,7 +2,7 @@
 // definition (getLoanDeductionsInMonth) feeds the Ledger projection, the .ics
 // calendar and the totals, so these tests pin the dates, the amounts and the
 // agreement between them.
-const { getLoanDeductionsInMonth, loanWarnings } = require('../../src/recurringOccurrences.js');
+const { getLoanDeductionsInMonth, loanWarnings, getLoanPlanSummary, getLoanBalanceOn } =require('../../src/recurringOccurrences.js');
 const { buildLoanScheduleWithPayment, computeInstallment } = require('../../src/retirementLoan.js');
 const { getLedgerTransactionsForMonth, buildProjectedAccountTransactions } = require('../../src/projectionCore.js');
 const { buildIcs } = require('../../src/calendarCore.js');
@@ -135,7 +135,7 @@ describe('getLoanDeductionsInMonth: the term and the balance', () => {
     });
     test('an archived loan, a zero balance, a missing or invalid income and a non-loan emit nothing', () => {
         expect(getLoanDeductionsInMonth(loanOf({ archived: true }), incomes, 2026, 0)).toEqual([]);
-        expect(getLoanDeductionsInMonth(loanOf({ accountBalance: 0 }), incomes, 2026, 0)).toEqual([]);
+        expect(getLoanDeductionsInMonth(loanOf({ accountBalance: 0, updatedAt: '2025-12-01' }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf({ incomeId: 99 }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf({ incomeId: null }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf(), [biweekly({ frequency: 'yearly' })], 2026, 0)).toEqual([]);
@@ -153,6 +153,84 @@ describe('getLoanDeductionsInMonth: the term and the balance', () => {
     test('a missing original balance falls back to the current balance', () => {
         const loan = loanOf({ accountBalance: 200, originalBalance: null, loanPayments: 5 });
         expect(getLoanDeductionsInMonth(loan, incomes, 2026, 0).map(d => d.amount)).toEqual([100, 100]);
+    });
+});
+
+describe('a loan paid off early (balance 0): past deductions stay, later ones stop', () => {
+    const incomes = [biweekly()];
+    // Update Balance to 0 on 2026-02-20 (updatedAt): Jan and the Feb 13 payday stay; Feb 27 on is gone.
+    const paid = loanOf({ accountBalance: 0, updatedAt: '2026-02-20' });
+    test('rows dated on or before the payoff date remain; later rows are dropped', () => {
+        expect(dates(paid, incomes, 2026, 0)).toEqual(['2026-01-02', '2026-01-16', '2026-01-30']);
+        expect(dates(paid, incomes, 2026, 1)).toEqual(['2026-02-13']);
+        expect(dates(paid, incomes, 2026, 2)).toEqual([]);
+        expect(dates(paid, incomes, 2026, 5)).toEqual([]);
+    });
+    test('the payoff day itself still carries its deduction', () => {
+        expect(dates(loanOf({ accountBalance: 0, updatedAt: '2026-02-13' }), incomes, 2026, 1)).toEqual(['2026-02-13']);
+        expect(dates(loanOf({ accountBalance: 0, updatedAt: '2026-02-12' }), incomes, 2026, 1)).toEqual([]);
+    });
+    test('amounts and payment numbers in the kept rows are unchanged', () => {
+        const out = getLoanDeductionsInMonth(paid, incomes, 2026, 1);
+        expect(out.map(d => [d.n, d.amount])).toEqual([[4, 100]]);
+    });
+    test('without updatedAt the rows are kept up to today', () => {
+        jest.useFakeTimers().setSystemTime(new Date(2026, 1, 20, 12));
+        try {
+            const noStamp = loanOf({ accountBalance: 0, updatedAt: null });
+            expect(dates(noStamp, incomes, 2026, 0)).toHaveLength(3);
+            expect(dates(noStamp, incomes, 2026, 1)).toEqual(['2026-02-13']);
+            expect(dates(noStamp, incomes, 2026, 2)).toEqual([]);
+        } finally { jest.useRealTimers(); }
+    });
+    test('an open loan (balance > 0) is unaffected by updatedAt', () => {
+        expect(dates(loanOf({ updatedAt: '2026-02-20' }), incomes, 2026, 5)).not.toEqual([]);
+    });
+    test('a paid-off loan never warns and has no plan summary', () => {
+        const gone = loanOf({ accountBalance: 0, updatedAt: '2026-02-20', incomeId: 99 });
+        expect(loanWarnings(gone, incomes, '2026-06-01')).toEqual([]);
+        expect(loanWarnings(paid, [biweekly({ endDate: '2026-02-01' })], '2026-06-01')).toEqual([]);
+        expect(getLoanPlanSummary(paid, incomes, '2026-06-01')).toBeNull();
+    });
+    test('the Ledger keeps the past rows (and their keys) and drops the later ones', () => {
+        const a = { accounts: [{ id: 1, name: 'Checking', startingBalance: 5000, interestRate: 0 }], incomes, debts: [paid] };
+        const keys = m => getLedgerTransactionsForMonth(a, 2026, m).filter(t => t.type === 'debt').map(t => t.transactionId);
+        expect(keys(0)).toEqual(['debt|20|1|2026-01-02', 'debt|20|1|2026-01-16', 'debt|20|1|2026-01-30']);
+        expect(keys(1)).toEqual(['debt|20|1|2026-02-13']);
+        expect(keys(2)).toEqual([]);
+    });
+});
+
+describe('getLoanBalanceOn: the schedule balance after the deductions dated on or before a day', () => {
+    const incomes = [biweekly()];
+    test('full principal before the first deduction, then one installment less per payday', () => {
+        expect(getLoanBalanceOn(loanOf(), incomes, '2026-01-01')).toBe(2600);
+        expect(getLoanBalanceOn(loanOf(), incomes, '2026-01-02')).toBe(2500);
+        expect(getLoanBalanceOn(loanOf(), incomes, '2026-01-20')).toBe(2400);
+        expect(getLoanBalanceOn(loanOf(), incomes, '2026-02-13')).toBe(2200);
+    });
+    test('0 once the schedule is done', () => {
+        expect(getLoanBalanceOn(loanOf(), incomes, '2027-06-01')).toBe(0);
+    });
+    test('a start date in the future keeps the whole principal', () => {
+        expect(getLoanBalanceOn(loanOf({ debtStartDate: '2030-01-01' }), incomes, '2026-06-01')).toBe(2600);
+    });
+    test('interest is honoured: the balance falls by principal only', () => {
+        const stored = computeInstallment(2600, 10, 26, 26);
+        const rows = buildLoanScheduleWithPayment(2600, 10, 26, 26, stored);
+        expect(getLoanBalanceOn(loanOf({ interestRate: 10, paycheckPayment: stored }), incomes, '2026-01-20')).toBe(rows[1].balance);
+    });
+    test('remaining paychecks of the plan summary match the balance (0% loan)', () => {
+        const debt = loanOf();
+        const today = '2026-06-01';
+        const summary = getLoanPlanSummary(debt, incomes, today);
+        expect(getLoanBalanceOn(debt, incomes, today) / 100).toBe(summary.remaining);
+    });
+    test('null when there is no schedule (missing income, archived, unusable terms)', () => {
+        expect(getLoanBalanceOn(loanOf({ incomeId: 99 }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanBalanceOn(loanOf({ archived: true }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanBalanceOn(loanOf({ loanPayments: null }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanBalanceOn({ debtType: 'creditCard' }, incomes, '2026-06-01')).toBeNull();
     });
 });
 

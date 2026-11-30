@@ -678,3 +678,26 @@ def test_details_stack_on_desktop_and_unassigned_summary_has_marker(app_page):
     marker = summary.evaluate("e => ({ d: getComputedStyle(e).display, l: getComputedStyle(e).listStyleType })")
     assert marker['d'] == 'list-item' and marker['l'] != 'none', marker
     assert summary.bounding_box()['height'] >= 44
+
+
+@pytest.mark.feature
+def test_delete_is_refused_for_an_archived_loan_whose_income_is_gone_and_nothing_changes(app_page):
+    """deletePerson also saves archived loans, so an archived loan that the server would reject blocks
+    the delete up front (not after the accounts and incomes were already saved)."""
+    page = app_page
+    _seed_loan_without_income(page)
+    loan_id = next(d['id'] for d in _api(page, 'GET', '/api/debts') if d['name'] == "Sam 401k loan")
+    _api(page, 'PATCH', f'/api/debts/{loan_id}', {"archived": True})
+    page.reload()
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    assert page.evaluate("window.app.debts.find(d => d.debtType === 'retirementLoan').archived") is True
+    sam = _pid(page, "Sam")
+    before = _server_snapshot(page)
+    page.evaluate(f"() => {{ window.app.deletePerson({sam}); }}")
+    page.wait_for_selector('#alertModal:not(.hidden)', timeout=5000)
+    assert "Sam 401k loan" in page.inner_text('#alertModalMessage')
+    assert page.query_selector('#personReplacementModal:not(.hidden)') is None
+    page.click('#alertModalOkBtn')
+    page.wait_for_selector('#alertModal.hidden', state='attached', timeout=5000)
+    assert _server_snapshot(page) == before

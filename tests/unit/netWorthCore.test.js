@@ -231,6 +231,30 @@ describe('401(k) loan in net worth (owed to yourself: excluded)', () => {
         expect(z.totalAssets).toBe(0);
     });
 
+    describe('computeNetWorthAssets: the one asset total Reports and Health share', () => {
+        const { computeNetWorthAssets } = require('../../src/netWorthCore.js');
+        test('equals the snapshot total assets, with and without the loan', () => {
+            const without = computeNetWorthAssets(baseApp(), 2026, 10);
+            const withLoan = computeNetWorthAssets(withLoans({}), 2026, 10);
+            expect(withLoan).toBeCloseTo(without, 2);
+            expect(withLoan).toBeCloseTo(computeSnapshotMetrics(withLoans({}), NOW).totalAssets, 2);
+            // the raw balance IS lower by the deduction, so the add-back is what neutralises it
+            expect(computeAccountBalance(withLoans({}), 1, 2026, 10)).toBeLessThan(computeAccountBalance(baseApp(), 1, 2026, 10));
+        });
+        test('a custom balance function (the app cache) is used for the balances', () => {
+            const app = withLoans({});
+            const seen = [];
+            const total = computeNetWorthAssets(app, 2026, 10, { balanceOf: (id) => { seen.push(id); return computeAccountBalance(app, id, 2026, 10); } });
+            expect(seen).toEqual([1]);
+            expect(total).toBeCloseTo(computeNetWorthAssets(baseApp(), 2026, 10), 2);
+        });
+        test('an uncounted deposit account is not added back (same rule as the snapshot)', () => {
+            const base = baseApp();
+            base.accounts = [{ ...base.accounts[0], startingBalance: -5000 }];
+            expect(computeNetWorthAssets({ ...base, debts: [...base.debts, loan] }, 2026, 10)).toBe(0);
+        });
+    });
+
     test('a loan alone is zero liabilities', () => {
         const app = baseApp();
         app.debts = [loan];

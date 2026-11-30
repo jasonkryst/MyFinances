@@ -12,14 +12,14 @@ import { t, plural } from './i18n.js';
 import { pgPatch } from './postgresSync.js';
 import { getAmountOn, applyAmountChange } from './amountSchedule.js';
 import { paychecksPerYear, isValidLoanTerms, computeInstallment, loanFormErrors, loanRaiseAmount, paymentBelowInterest } from './retirementLoan.js';
-import { getLoanPlanSummary, loanWarnings } from './recurringOccurrences.js';
+import { getLoanPlanSummary, getLoanBalanceOn, loanWarnings } from './recurringOccurrences.js';
 import { withLoanOwner } from './sanitizers.js';
 
 const el = id => document.getElementById(id);
 const round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 
 // Every control the form's validation can name.
-const FIELD_IDS = ['loanAccount', 'loanIncome', 'accountBalance', 'interestRate', 'loanPayments', 'debtStartDate', 'loanInstallment'];
+const FIELD_IDS = ['loanAccount', 'loanIncome', 'accountBalance', 'interestRate', 'loanPayments', 'debtStartDate', 'loanInstallment', 'loanCurrentBalance'];
 
 function personName(app, id) {
     return (app.persons || []).find(p => p.id === id)?.name || '';
@@ -83,9 +83,11 @@ export function readLoanForm(app) {
     const startDate = sanitizeDateISO(el('debtStartDate')?.value) || null;
     const overrideRaw = el('loanInstallment')?.value ?? '';
     const installment = overrideRaw === '' ? null : Number(overrideRaw);
+    const balanceRaw = el('loanCurrentBalance')?.value ?? '';
+    const currentBalance = balanceRaw === '' ? null : Number(balanceRaw);
     const perYear = income ? paychecksPerYear(income.frequency) : 0;
     const computed = isValidLoanTerms(principal, ratePct, payments, perYear) ? computeInstallment(principal, ratePct, payments, perYear) : 0;
-    return { account, income, principal, ratePct, payments, startDate, installment, perYear, computed };
+    return { account, income, principal, ratePct, payments, startDate, installment, currentBalance, perYear, computed };
 }
 
 function summaryDebt(v, installment) {
@@ -114,6 +116,13 @@ function renderDerived(app, v) {
         balloonEl.textContent = v.installment != null && paymentBelowInterest(v.principal, v.ratePct, v.perYear, v.installment)
             ? t('debts.loanBalloonWarn') : '';
     }
+    // The balance the schedule leaves today (a loan started in the past has
+    // already made some paychecks): what an empty Current balance field uses.
+    const scheduled = used > 0 && v.income ? getLoanBalanceOn(summaryDebt(v, used), app.incomes, todayISO()) : null;
+    const balanceField = el('loanCurrentBalance');
+    const balanceHint = el('loanCurrentBalanceHint');
+    if (balanceField) balanceField.placeholder = scheduled != null ? scheduled.toFixed(2) : '0.00';
+    if (balanceHint) balanceHint.textContent = scheduled != null ? t('debts.loanCurrentBalanceHint', { amount: formatCurrency(scheduled) }) : '';
     const summary = used > 0 && v.income ? getLoanPlanSummary(summaryDebt(v, used), app.incomes, todayISO()) : null;
     if (!summary) { summaryEl.textContent = ''; return; }
     const lines = [
@@ -135,7 +144,7 @@ function showErrors(errors) {
 function validate(v) {
     return loanFormErrors({
         account: v.account, income: v.income, principal: v.principal, ratePct: v.ratePct,
-        payments: v.payments, startDate: v.startDate, installment: v.installment
+        payments: v.payments, startDate: v.startDate, installment: v.installment, currentBalance: v.currentBalance
     });
 }
 
@@ -154,7 +163,7 @@ export function refreshLoanForm(app, { changed = '', showAll = false, announce =
     showErrors(all ? errors : errors.filter(e => e.key === 'debts.loanErrOwner'));
     // One polite announcement per committed change (not per keystroke).
     if (announce) {
-        const spoken = ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanSummary'].map(id => el(id)?.textContent.trim()).filter(Boolean);
+        const spoken = ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanCurrentBalanceHint', 'loanSummary'].map(id => el(id)?.textContent.trim()).filter(Boolean);
         const region = el('loanAnnounce');
         if (region) region.textContent = spoken.join(' ');
     }
@@ -169,7 +178,9 @@ export function resetLoanForm() {
     const box = el('loanFormErrors');
     if (box) box.innerHTML = '';
     for (const id of FIELD_IDS) clearFieldInvalid(el(id), box);
-    for (const id of ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanSummary', 'loanAnnounce']) { const n = el(id); if (n) n.textContent = ''; }
+    for (const id of ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanSummary', 'loanAnnounce', 'loanCurrentBalanceHint']) { const n = el(id); if (n) n.textContent = ''; }
+    const balanceField = el('loanCurrentBalance');
+    if (balanceField) balanceField.placeholder = '0.00';
 }
 
 // Validates the form for a save. Returns the loan fields to merge into the new
@@ -184,8 +195,13 @@ export function collectLoanFields(app) {
     }
     const paycheckPayment = v.installment != null ? round2(v.installment) : v.computed;
     const owner = withLoanOwner({ personIds: [], ownershipSplit: null }, v.account);
+    // The balance starts from what the schedule still leaves today (a loan
+    // entered after its start date has made paychecks already), unless the
+    // Current balance field says otherwise. The principal stays the amount borrowed.
+    const scheduled = getLoanBalanceOn(summaryDebt(v, paycheckPayment), app.incomes, todayISO());
+    const accountBalance = v.currentBalance != null ? round2(v.currentBalance) : (scheduled != null ? scheduled : round2(v.principal));
     return {
-        accountBalance: round2(v.principal),
+        accountBalance,
         originalBalance: round2(v.principal),
         interestRate: v.ratePct,
         debtStartDate: v.startDate,
@@ -251,19 +267,19 @@ export function renderLoanInlineFieldsHtml(app, debt) {
     const id = debt.id;
     const principal = Number(debt.originalBalance) > 0 ? Number(debt.originalBalance) : Number(debt.accountBalance);
     return `
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editLoanPrincipal'))}</strong> <input id="inline-loan-principal-${id}" type="number" step="0.01" min="0" value="${principal}" data-loan-inline="${id}"></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editBalance'))}</strong> <input id="inline-balance-${id}" type="number" step="0.01" min="0" value="${debt.accountBalance}"></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editInterest'))}</strong> <input id="inline-interest-${id}" type="number" step="0.01" min="0" max="100" value="${debt.interestRate}" data-loan-inline="${id}">% </div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editLoanPayments'))}</strong> <input id="inline-loan-payments-${id}" type="number" step="1" min="1" max="1200" value="${debt.loanPayments}" data-loan-inline="${id}"></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editLoanInstallment'))}</strong> <input id="inline-loan-installment-${id}" type="number" step="0.01" min="0.01" value="${debt.paycheckPayment}" data-loan-inline="${id}">
+        <div class="debt-detail"><label for="inline-loan-principal-${id}"><strong>${escapeHtml(t('debts.editLoanPrincipal'))}</strong></label> <input id="inline-loan-principal-${id}" type="number" step="0.01" min="0" value="${principal}" data-loan-inline="${id}"></div>
+        <div class="debt-detail"><label for="inline-balance-${id}"><strong>${escapeHtml(t('debts.editBalance'))}</strong></label> <input id="inline-balance-${id}" type="number" step="0.01" min="0" value="${debt.accountBalance}"></div>
+        <div class="debt-detail"><label for="inline-interest-${id}"><strong>${escapeHtml(t('debts.editInterest'))}</strong></label> <input id="inline-interest-${id}" type="number" step="0.01" min="0" max="100" value="${debt.interestRate}" data-loan-inline="${id}">% </div>
+        <div class="debt-detail"><label for="inline-loan-payments-${id}"><strong>${escapeHtml(t('debts.editLoanPayments'))}</strong></label> <input id="inline-loan-payments-${id}" type="number" step="1" min="1" max="1200" value="${debt.loanPayments}" data-loan-inline="${id}"></div>
+        <div class="debt-detail"><label for="inline-loan-installment-${id}"><strong>${escapeHtml(t('debts.editLoanInstallment'))}</strong></label> <input id="inline-loan-installment-${id}" type="number" step="0.01" min="0.01" value="${debt.paycheckPayment}" data-loan-inline="${id}" aria-describedby="inline-loan-hint-${id}">
             <p class="form-hint" id="inline-loan-hint-${id}"></p></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editLoanIncome'))}</strong>
+        <div class="debt-detail"><label for="inline-loan-income-${id}"><strong>${escapeHtml(t('debts.editLoanIncome'))}</strong></label>
             <select id="inline-loan-income-${id}" data-loan-inline="${id}">
                 ${(app.incomes || []).map(i => `<option value="${i.id}"${i.id === debt.incomeId ? ' selected' : ''}>${escapeHtml(incomeOptionLabel(app, i))}</option>`).join('')}
                 ${(app.incomes || []).some(i => i.id === debt.incomeId) ? '' : `<option value="" selected>${escapeHtml(t('debts.loanIncomeNone'))}</option>`}
             </select></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editDateOpened'))}</strong> <input id="inline-start-date-cc-${id}" type="date" value="${debt.debtStartDate || ''}"></div>
-        <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
+        <div class="debt-detail"><label for="inline-start-date-cc-${id}"><strong>${escapeHtml(t('debts.editDateOpened'))}</strong></label> <input id="inline-start-date-cc-${id}" type="date" value="${debt.debtStartDate || ''}"></div>
+        <div class="debt-detail"><label for="inline-priority-${id}"><strong>${escapeHtml(t('debts.editPriority'))}</strong></label> <input id="inline-priority-${id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
         <p class="form-hint loan-inline-note">${escapeHtml(t('debts.loanIncomeNote'))}</p>`;
 }
 

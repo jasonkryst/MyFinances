@@ -24,7 +24,7 @@ import {
 } from './utils.js';
 import { buildAccountOptionsHtml } from './accounts.js';
 import { buildPersonOptionsHtml } from './people.js';
-import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
+import { pgCreate, pgPatch, pgDelete, seedShadows } from './postgresSync.js';
 import { offerUndo, restoreDeletedRecord } from './undo.js';
 import { showAlertModal } from './ui.js';
 import { t, getIntlLocale } from './i18n.js';
@@ -334,6 +334,15 @@ export function deleteIncome(app, incomeId) {
     const record = app.incomes[index];
     app.incomes = app.incomes.filter(i => i.id !== incomeId);
     const deletion = pgDelete(app, `/api/incomes/${incomeId}`);
+    // The server clears the link of every 401(k) loan repaid from this income
+    // (ON DELETE SET NULL); mirror that here so the loan shows its warning, and
+    // remember them so Undo can link them to the re-created income.
+    const loanIds = (app.debts || []).filter(d => d.debtType === 'retirementLoan' && d.incomeId === incomeId).map(d => d.id);
+    if (loanIds.length > 0) {
+        for (const d of app.debts) if (loanIds.includes(d.id)) d.incomeId = null;
+        seedShadows(app);
+        app.renderDebtsList?.();
+    }
     app.renderIncomeList();
     app.renderStrategyIncomeWidget();
     if (!record) return;
@@ -342,6 +351,17 @@ export function deleteIncome(app, incomeId) {
             collection: 'incomes', path: '/api/incomes', record, index, deletion, ledgerType: 'income',
         });
         if (!restored) return false;
+        // The income is back under a new id: link its loans to it again (the
+        // income is created first, so the link can be saved).
+        let relinked = false;
+        for (const id of loanIds) {
+            const loan = (app.debts || []).find(d => d.id === id);
+            if (!loan || loan.incomeId != null) continue;
+            loan.incomeId = restored.id;
+            relinked = true;
+            await pgPatch(app, `/api/debts/${id}`, loan);
+        }
+        if (relinked) { app.renderDebtsList?.(); app.updateUI?.(); }
         app.renderIncomeList();
         app.renderStrategyIncomeWidget();
         return true;
@@ -403,6 +423,15 @@ export async function saveEditIncome(app, incomeId) {
 
     const idx = app.incomes.findIndex(i => i.id === incomeId);
     if (idx === -1) return;
+
+    // A 401(k) loan repaid from this income belongs to its 401(k)'s owner: the
+    // income may not move to another person while such a loan uses it.
+    const strandsLoan = personId != null && personId !== app.incomes[idx].personId && (app.debts || []).some(d => {
+        if (d.debtType !== 'retirementLoan' || d.incomeId !== incomeId) return false;
+        const owners = (app.accounts || []).find(a => a.id === d.retirementAccountId)?.personIds || [];
+        return owners.length > 0 && !owners.includes(personId);
+    });
+    if (strandsLoan) { await showAlertModal(t('income.personBlockedByLoan')); return; }
 
     // #678: a changed amount applies from the chosen date (or to every occurrence).
     const amountEdit = resolveAmountEdit(app.incomes[idx], amount, 'ie', incomeId, firstPayDate);

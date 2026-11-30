@@ -196,6 +196,16 @@ describe('engine input helpers', () => {
         expect(getLoanMinimumPayment(loan({ paycheckPayment: null }), incomes).amount).toBe(0);
     });
 
+    test('a paid-off loan (balance 0 or missing) has no minimum and never flags a missing income', () => {
+        expect(getLoanMinimumPayment(loan({ accountBalance: 0 }), incomes)).toEqual({ amount: 0, missingIncome: false });
+        expect(getLoanMinimumPayment(loan({ accountBalance: 0, incomeId: 99 }), incomes)).toEqual({ amount: 0, missingIncome: false });
+        expect(getLoanMinimumPayment(loan({ accountBalance: null }), incomes).amount).toBe(0);
+        expect(debtMinimumPayment(loan({ accountBalance: 0 }), incomes)).toBe(0);
+        expect(prepareDebtsForEngine([loan({ accountBalance: 0 })], { incomes })[0].minimumPayment).toBe(0);
+        // a positive balance keeps its installment
+        expect(getLoanMinimumPayment(loan({ accountBalance: 0.01 }), incomes).amount).toBe(120 * 26 / 12);
+    });
+
     test('debtMinimumPayment: loans derived, other debts stored', () => {
         expect(debtMinimumPayment(loan(), incomes)).toBe(120 * 26 / 12);
         expect(debtMinimumPayment(card, incomes)).toBe(40);

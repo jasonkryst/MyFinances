@@ -297,13 +297,14 @@ export async function addPerson(app) {
     document.getElementById('personForm')?.reset();
 }
 
-// The first active 401(k) loan of the person that the server would reject once the
-// person is gone (no resolvable income, account or term): saving it would 400 after the
-// accounts and incomes were already saved, so the delete is refused up front.
+// The first 401(k) loan of the person (archived ones too: deletePerson saves them as
+// well) that the server would reject once the person is gone (no resolvable income,
+// account or term): saving it would 400 after the accounts and incomes were already
+// saved, so the delete is refused up front.
 function findBlockingLoan(app, personId) {
     const accounts = (app.accounts || []).map(a => ((a.personIds || []).includes(personId) ? removePersonFromOwned(a, personId, null) : a));
     const incomes = (app.incomes || []).map(i => (i.personId === personId ? { ...i, personId: null } : i));
-    return (app.debts || []).find(d => d.debtType === 'retirementLoan' && !d.archived
+    return (app.debts || []).find(d => d.debtType === 'retirementLoan'
         && (d.personIds || []).includes(personId)
         && !isValidRetirementLoan(removePersonFromDebt(d, personId, null), accounts, incomes));
 }

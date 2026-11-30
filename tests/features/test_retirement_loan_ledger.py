@@ -155,3 +155,26 @@ def test_reports_and_forecast_include_the_deductions_and_agree(app_page):
     assert res['febDebt'] == pytest.approx(200)
     # Forecast balance: 5000 start + 3 paydays of 2000 - 3 deductions of 100.
     assert res['janBalance'] == pytest.approx(5000 + 6000 - 300)
+
+
+@pytest.mark.feature
+def test_a_loan_paid_off_early_keeps_its_past_rows_and_cleared_state(app_page):
+    """Update Balance to 0 on 2026-02-10 stops only the deductions after that day: January's
+    three rows (and their Cleared flag) stay, February's 13th and 27th paydays are gone."""
+    page = app_page
+    seed_state(page, _state({'accountBalance': 0, 'updatedAt': '2026-02-10'}))
+    pin_clock(page, '2026-02-10')
+    loan_id, checking_id = _ids(page)
+    key = f'debt|{loan_id}|{checking_id}|2026-01-16'
+    page.evaluate("""async (key) => {
+        const app = window.app;
+        const rec = { clearedKey: key, clearedAt: '2026-01-16T12:00:00.000Z' };
+        app.ledgerClearedTransactions[key] = rec;
+    }""", key)
+    _open_ledger_all(page)
+    assert _loan_rows(page, 'Jan').count() == 3
+    assert _loan_rows(page, 'Feb').count() == 0
+    assert page.locator(f'[data-ledger-cleared="{key}"]').is_checked()
+    # The balance of a past month still includes the deductions (past reports do not change).
+    jan = page.evaluate("(id) => window.app.computeAccountBalance(id, 2026, 0)", checking_id)
+    assert jan == pytest.approx(5000 + 6000 - 300)

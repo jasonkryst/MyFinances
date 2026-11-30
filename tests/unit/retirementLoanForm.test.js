@@ -68,6 +68,19 @@ describe('loanFormErrors', () => {
         expect(loanFormErrors({ ...ok, account: { ...account, personIds: [] }, income: biweekly({ personId: 2 }) })).toEqual([]);
         expect(loanFormErrors({ ...ok, income: biweekly({ personId: null }) })).toEqual([]);
     });
+    test('the optional current balance: blank is fine, zero up to the amount borrowed is allowed, anything else names its field', () => {
+        const fields = (v) => loanFormErrors({ ...ok, currentBalance: v });
+        expect(fields(null)).toEqual([]);
+        expect(fields(0)).toEqual([]);
+        expect(fields(7500.5)).toEqual([]);
+        expect(fields(10000)).toEqual([]);
+        expect(fields(-1)).toEqual([{ field: 'loanCurrentBalance', key: 'debts.loanErrCurrentBalance' }]);
+        expect(fields(10000.01)).toEqual([{ field: 'loanCurrentBalance', key: 'debts.loanErrCurrentBalance' }]);
+        expect(fields(NaN).map(e => e.field)).toEqual(['loanCurrentBalance']);
+        expect(fields(Infinity).map(e => e.field)).toEqual(['loanCurrentBalance']);
+        // with no valid principal the balance is not judged against it
+        expect(loanFormErrors({ ...ok, principal: NaN, currentBalance: 50 }).map(e => e.field)).toEqual(['accountBalance']);
+    });
     test('an override below a cent is rejected', () => {
         expect(loanFormErrors({ ...ok, installment: 0 }).map(e => e.field)).toEqual(['loanInstallment']);
         expect(loanFormErrors({ ...ok, installment: 85.03 })).toEqual([]);
