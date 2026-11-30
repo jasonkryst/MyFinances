@@ -19,6 +19,9 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
 
     let totalLiabilities = 0;
     for (const debt of app.debts || []) {
+        // A 401(k) loan is owed to yourself: the liability cancels against the
+        // plan balance (entered as the statement balance, which excludes it).
+        if (debt.debtType === 'retirementLoan') continue;
         if (debt.debtType === 'fixedAmount') {
             totalLiabilities += Math.max(0, Number(debt.fixedAmount) || 0);
             continue;

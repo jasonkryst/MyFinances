@@ -4,6 +4,7 @@ import { computeBreakEven } from './breakEven.js';
 import { t, plural } from './i18n.js';
 
 export function renderBreakEvenBadge(app, debt, container) {
+    if (debt.debtType === 'retirementLoan') return; // no break-even for a 401(k) loan
     const summaryRow = app._debtSummaryRows?.find(r => r.name === debt.name);
     const planPayment = summaryRow
         ? (app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === debt.name)?.payment || debt.minimumPayment)
@@ -141,7 +142,7 @@ function _renderBreakEvenChart(app, chartId, result, hasPlan) {
 
 export function showAccelerateModal(app, debtId) {
     const debt = app.debts.find(d => Number(d.id) === Number(debtId));
-    if (!debt || debt.debtType === 'fixedAmount') return;
+    if (!debt || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan') return;
 
     const modal = document.getElementById('accelerateDebtModal');
     if (!modal) return;

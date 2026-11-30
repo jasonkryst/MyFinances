@@ -40,7 +40,7 @@ describe('buildSettingsExport', () => {
         surplusWindowDays: 60, surplusCushionPct: 15, retirementWithdrawalRate: 3.5,
         retirementScenarioConservativeDelta: -3, retirementScenarioAggressiveDelta: 4,
         retirementCoastTarget: 1500000, fireMultiplier: 28, healthHousingCostOverride: 1800,
-        zeroAmountPolicy: 'warn', ledgerExportColumns: 'date,amount,name',
+        zeroAmountPolicy: 'warn', retirementLoanRanking: 'stated', ledgerExportColumns: 'date,amount,name',
         [budgetThresholdKey('Groceries', 'healthy')]: 10, [budgetThresholdKey('Groceries', 'warn')]: 18.5,
     };
 
@@ -135,7 +135,7 @@ describe('parseSettingsImport skipping', () => {
     });
     test.each([
         ['showArchivedDebts', 'true'], ['autoNwSnapshot', 1], ['surplusWindowDays', '30'],
-        ['zeroAmountPolicy', 5], ['bct:food:healthy', '10'],
+        ['zeroAmountPolicy', 5], ['retirementLoanRanking', 'cheapest'], ['bct:food:healthy', '10'],
     ])('wrong type %s=%p skipped', (key, value) => {
         const r = parse({ [key]: value });
         expect(r.settings).toEqual({});

@@ -5,6 +5,7 @@ import { t, plural } from './i18n.js';
 import { showAlertModal } from './ui.js';
 import { buildPlanDebtSnapshot, computeDebtFingerprint } from './planHistoryCompare.js';
 import { pgCreate, pgDelete } from './postgresSync.js';
+import { engineDebts } from './loanEngineInput.js';
 
 // Plan History keeps only the most recent submissions -- older entries are
 // trimmed (and, on the Postgres backend, deleted server-side) past this cap.
@@ -74,7 +75,7 @@ export function restoreLastPlan(app, { display = true } = {}) {
 
 export function recalculatePaymentPlan(app, { monthlyPayment, strategy, stimulus, onSuccess, onError } = {}) {
     try {
-        const activeDebts = app.debts.filter(d => !d.archived);
+        const activeDebts = engineDebts(app, app.debts.filter(d => !d.archived));
         const result = DebtCalculator.calculatePaymentPlan(activeDebts, monthlyPayment, strategy, stimulus);
         app.lastPaymentPlan = result.paymentPlan;
         app.lastWorkingDebts = result.workingDebts; // #312: per-debt results for Plan History
@@ -84,6 +85,26 @@ export function recalculatePaymentPlan(app, { monthlyPayment, strategy, stimulus
     } catch (err) {
         if (onError) onError(err);
     }
+}
+
+// The ranking setting changes the avalanche order, so a plan that is already
+// computed (and any loan is in it) is recalculated with its own inputs and
+// redisplayed. No-op without a plan or without a 401(k) loan.
+export function recalculateLoanRankedPlan(app) {
+    if (!app.lastPaymentPlan) return;
+    if (!app.debts.some(d => !d.archived && d.debtType === 'retirementLoan')) return;
+    const paymentEl = document.getElementById('monthlyPayment');
+    const strategyEl = document.getElementById('paymentStrategy');
+    const monthlyPayment = parseFloat(paymentEl ? paymentEl.value : '') || app._savedMonthlyPayment;
+    const strategy = (strategyEl && strategyEl.value) || app._savedStrategy;
+    if (!monthlyPayment || !strategy) return;
+    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+    recalculatePaymentPlan(app, {
+        monthlyPayment, strategy, stimulus,
+        // The in-place page refresh that follows redisplays the new plan.
+        onSuccess: () => {},
+        onError: () => { /* keep the previous plan */ }
+    });
 }
 
 /**
@@ -141,7 +162,7 @@ export function calculateRequiredPayment(app) {
     const dateVal = document.getElementById('targetPayoffDate').value;
     const strategy = document.getElementById('targetPayoffStrategy').value;
     const monthlyPayment = parseFloat(document.getElementById('monthlyPayment').value) || 0;
-    const activeDebts = app.debts.filter(d => !d.archived);
+    const activeDebts = engineDebts(app, app.debts.filter(d => !d.archived));
 
     // If no date provided, just calculate plan with current payment and show results
     if (!dateVal) {
@@ -207,6 +228,7 @@ export function calculateRequiredPayment(app) {
     }
 
     // Minimum required payment (sum of minimums)
+    // activeDebts already carries each 401(k) loan's monthly minimum.
     const totalMinimum = activeDebts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
 
     // Binary search: find the smallest payment that pays off all debts within targetMonths

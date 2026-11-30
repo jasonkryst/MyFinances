@@ -7,6 +7,7 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // A promo needs a rate from 0 to 100 and a YYYY-MM-DD end date.
 export function hasPromo(debt) {
+    if (debt?.debtType === 'retirementLoan') return false; // a 401(k) loan never has a promo
     const rate = debt?.promoRate;
     return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0 && rate <= 100
         && typeof debt.promoEndDate === 'string' && ISO_DATE.test(debt.promoEndDate);

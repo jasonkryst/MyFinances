@@ -3936,6 +3936,11 @@ body.dark-mode #ledgerOverrideModal .modal-content {
 body.dark-mode .iptd-sub {
     color: #9ca3af;
 }
+.loan-income-warning {
+    font-size: 0.78em;
+    color: var(--danger-text);
+    margin-top: 2px;
+}
 body.dark-mode .iptd-value {
     color: #f87171;
 }

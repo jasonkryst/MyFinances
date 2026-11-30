@@ -51,6 +51,7 @@ export function getNetWorthTrend(app, months = 12) {
     return buildNetWorthTrend({
         snapshots,
         entries: history,
+        excludeDebtIds: (app.debts || []).filter(d => d.debtType === 'retirementLoan').map(d => d.id),
         baselineAssets: history.length > 0 ? computeUntrackedAssets(app, now) : 0,
         now: { year: now.getFullYear(), month: now.getMonth() },
         horizon: months,
@@ -96,8 +97,10 @@ export function computeNetWorthProjection(app, horizonMonths) {
         const planMonth = plan[i - 1];
         let netWorth, liabilities;
         if (planMonth) {
-            const liabilitiesThisMonth = planMonth.payments.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
-            const cashPaidThisMonth = planMonth.payments.reduce((s, p) => s + (p.payment || 0), 0);
+            // A 401(k) loan is left out of both (owed to yourself).
+            const counted = planMonth.payments.filter(p => app.lastWorkingDebts?.[p.debtIndex]?.debtType !== 'retirementLoan');
+            const liabilitiesThisMonth = counted.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
+            const cashPaidThisMonth = counted.reduce((s, p) => s + (p.payment || 0), 0);
             assets += monthlyIncome - nonDebtExpenses - cashPaidThisMonth;
             liabilities = liabilitiesThisMonth;
             netWorth = assets - liabilities;

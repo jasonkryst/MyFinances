@@ -165,3 +165,23 @@ describe('netWorthCore', () => {
         expect(hasSnapshotInMonth([null, {}], NOW)).toBe(false);
     });
 });
+
+describe('401(k) loan in net worth (owed to yourself: excluded)', () => {
+    const loan = { id: 40, name: '401k loan', debtType: 'retirementLoan', accountBalance: 4000, interestRate: 6, minimumPayment: 90, retirementAccountId: 1, incomeId: 7, paycheckPayment: 45, loanPayments: 100 };
+
+    test('adding a loan leaves assets, liabilities and net worth unchanged', () => {
+        const without = computeSnapshotMetrics(baseApp(), NOW);
+        const app = baseApp();
+        app.debts = [...app.debts, loan];
+        const withLoan = computeSnapshotMetrics(app, NOW);
+        expect(withLoan.totalLiabilities).toBe(without.totalLiabilities);
+        expect(withLoan.totalAssets).toBe(without.totalAssets);
+        expect(withLoan.netWorth).toBe(without.netWorth);
+    });
+
+    test('a loan alone is zero liabilities', () => {
+        const app = baseApp();
+        app.debts = [loan];
+        expect(computeSnapshotMetrics(app, NOW).totalLiabilities).toBe(0);
+    });
+});

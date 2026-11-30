@@ -11,6 +11,7 @@ import {
 } from './utils.js';
 import { t, plural } from './i18n.js';
 import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
+import { totalMinimumPayment } from './loanEngineInput.js';
 
 function isPlanStale(app) {
     if (!app.lastPaymentPlan || !app._planFingerprint) return false;
@@ -86,7 +87,7 @@ export function displayPaymentPlan(app) {
 export function suggestMonthlyPayment(app) {
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = (app.debts || []).reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = totalMinimumPayment(app);
     const totalBills = (app.bills || []).reduce((s, b) => s + (b.amount || 0), 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount || 0), 0);
     const suggested = Math.max(0, monthlyTotal - totalBills - totalExpenses - totalDebtMin);
@@ -105,7 +106,7 @@ export function renderStrategyIncomeWidget(app) {
 
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = app.debts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = totalMinimumPayment(app);
     const pct = monthlyTotal > 0 ? (totalDebtMin / monthlyTotal * 100) : 0;
     const isWarn = pct > 40;
 

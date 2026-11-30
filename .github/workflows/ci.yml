@@ -434,7 +434,7 @@ jobs:
       - run: pip install -r tests/requirements.txt
       - uses: ./.github/actions/install-playwright
       - uses: ./.github/actions/start-stack
-      - run: pytest tests/features/test_i18n_render_guard_empty.py tests/features/test_notification_bell_filters.py --maxfail=15 -v
+      - run: pytest tests/features/test_i18n_render_guard_empty.py tests/features/test_notification_bell_filters.py tests/features/test_retirement_loan_strategy.py --maxfail=15 -v
 
   # ---------------------------------------------------------------------------
   # Integration

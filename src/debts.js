@@ -14,6 +14,7 @@ import { renderOwnershipControl, readOwnershipSplit, buildOwnershipSplitHtml } f
 import { sanitizeOwnershipSplit } from './sanitizers.js';
 import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formPromoElements, renderPromoCardHtml } from './debtPromo.js';
 import { getDebtRateOn } from './promoApr.js';
+import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
 
@@ -26,6 +27,12 @@ function utilizationStatus(pct) {
 
 function debtBalance(d) {
     return d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
+}
+
+// What a debt adds to a "total debt" figure: a 401(k) loan is owed to yourself
+// (it cancels against the plan balance), so it adds nothing.
+function countedBalance(d) {
+    return d.debtType === 'retirementLoan' ? 0 : debtBalance(d);
 }
 
 /**
@@ -483,10 +490,8 @@ export function renderDebtsList(app) {
             categorySummary.innerHTML = '';
         } else {
             const activeDebts = app.debts.filter(d => !d.archived);
-            const totalDebt = activeDebts.reduce((s, d) => {
-                return s + (d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0));
-            }, 0);
-            const totalMin = activeDebts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+            const totalDebt = activeDebts.reduce((s, d) => s + countedBalance(d), 0);
+            const totalMin = totalMinimumPayment(app, activeDebts);
             const totalInterest = app.lastSummary ? app.lastSummary.totalInterest : null;
 
             const catMap = {};
@@ -494,8 +499,8 @@ export function renderDebtsList(app) {
                 const cat = d.category || 'Uncategorized';
                 if (!catMap[cat]) catMap[cat] = { count: 0, total: 0, minTotal: 0 };
                 catMap[cat].count++;
-                catMap[cat].total += d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
-                catMap[cat].minTotal += d.minimumPayment || 0;
+                catMap[cat].total += countedBalance(d);
+                catMap[cat].minTotal += minPaymentOf(app, d);
             }
 
             const catRows = Object.entries(catMap)
@@ -709,8 +714,8 @@ export function renderDebtsList(app) {
     const _cardIdCounts = new Map();
     for (const section of pageSections) {
         if (section.name) {
-            const groupTotal = section.full.debts.reduce((s, d) => s + debtBalance(d), 0);
-            const groupMin = section.full.debts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+            const groupTotal = section.full.debts.reduce((s, d) => s + countedBalance(d), 0);
+            const groupMin = totalMinimumPayment(app, section.full.debts);
             const header = document.createElement('div');
             header.className = 'debt-group-header';
             header.innerHTML = `
@@ -927,7 +932,7 @@ export function renderDebtsList(app) {
                         : `<button class="btn-edit" data-debt-action="edit" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.editAria', { name: debt.name }))}">${escapeHtml(t('common.edit'))}</button>
                            ${debt.debtType !== 'fixedAmount' ? `<button class="btn btn-secondary btn-small" data-debt-action="update-balance" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.updateBalanceAria', { name: debt.name }))}">${escapeHtml(t('debts.updateBalance'))}</button>` : ''}
                            <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
-                           ${debt.debtType !== 'fixedAmount' && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
+                           ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
                            ${isDebtPaidOff(debt) ? `<button class="btn btn-primary btn-small debt-paid-off-btn" data-debt-action="celebrate" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.paidOffAria', { name: debt.name }))}">🎉 ${escapeHtml(t('debts.paidOffBtn'))}</button>` : ''}
                            <button class="btn-delete" data-debt-action="delete" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.deleteAria', { name: debt.name }))}">${escapeHtml(t('common.delete'))}</button>`
                     }

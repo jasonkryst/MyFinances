@@ -96,7 +96,12 @@ export function estimateNetWorthByMonth(entries, monthKeys, baselineAssets) {
 // Each point carries kind 'snapshot' | 'estimated' | 'live'.
 //   snapshots: all snapshots (any order); horizon: max months shown
 //   now: { year, month } (month 0-11); live: metrics object or null
-export function buildNetWorthTrend({ snapshots, entries, baselineAssets, now, horizon, live }) {
+//   excludeDebtIds: debts left out of every estimate (401(k) loans)
+export function buildNetWorthTrend({ snapshots, entries: allEntries, baselineAssets, now, horizon, live, excludeDebtIds = [] }) {
+    const skip = new Set(excludeDebtIds);
+    const entries = skip.size === 0 || !Array.isArray(allEntries)
+        ? allEntries
+        : allEntries.filter(e => !(e && e.debtId !== null && e.debtId !== undefined && skip.has(e.debtId)));
     const currentKey = `${now.year}-${String(now.month + 1).padStart(2, '0')}`;
     const real = (Array.isArray(snapshots) ? snapshots : [])
         .filter(s => s && DATE_RE.test(String(s.date || '')) && Number.isFinite(s.netWorth))

@@ -6,6 +6,7 @@ import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } fr
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
 import { withValidIncomeAccountLink } from './sanitizers.js';
 import { t, plural } from './i18n.js';
+import { debtMinimumPayment } from './retirementLoan.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
 
@@ -121,14 +122,16 @@ export function renderPeopleList(app) {
         const annualIncome = personAnnualIncome(app, p.id);
         // #272: shared debts are attributed to each person by their ownership share
         // (equal share when the debt has no custom split).
-        const totalDebt = linkedDebts.reduce((s, d) =>
+        // A 401(k) loan is owed to yourself, so it adds nothing to total debt
+        // (but its repayment counts in the minimum payments and DTI below).
+        const totalDebt = linkedDebts.reduce((s, d) => d.debtType === 'retirementLoan' ? s :
             s + getDebtShare(d, p.id) * (d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0)), 0);
         const ccDebts = linkedDebts.filter(d => d.debtType === 'creditCard' && d.creditLimit > 0);
         const totalBalance = ccDebts.reduce((s, d) => s + getDebtShare(d, p.id) * (d.accountBalance || 0), 0);
         const totalLimit = ccDebts.reduce((s, d) => s + getDebtShare(d, p.id) * d.creditLimit, 0);
         const utilPct = totalLimit > 0 ? Math.round((totalBalance / totalLimit) * 100) : 0;
         const monthlyIncome = annualIncome / 12;
-        const totalMinPayment = linkedDebts.reduce((s, d) => s + getDebtShare(d, p.id) * (d.minimumPayment || 0), 0);
+        const totalMinPayment = linkedDebts.reduce((s, d) => s + getDebtShare(d, p.id) * debtMinimumPayment(d, app.incomes), 0);
         const dtiPct = monthlyIncome > 0 ? Math.round((totalMinPayment / monthlyIncome) * 100) : null;
 
         const monthlyNet = monthlyIncome - totalMinPayment;

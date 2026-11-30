@@ -5,7 +5,7 @@
 import {
     getSetting, setSetting, buildSettingsExport, parseSettingsImport, SETTINGS_EXPORT_MAX_BYTES, THEME_PREF_KEY,
     RECONCILIATION_ADJUSTS_BALANCE, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT,
-    getZeroAmountPolicy
+    getZeroAmountPolicy, getRetirementLoanRanking
 } from './settings.js';
 import { applyTheme } from './ui.js';
 import { t, getCurrentLocale, getCurrencyCode, setCurrencyCode, setLocale } from './i18n.js';
@@ -54,6 +54,8 @@ function syncOpenSettingsControls(app) {
     setChecked('settingAutoNwSnapshot', AUTO_NW_SNAPSHOT);
     const zero = document.getElementById('settingZeroAmountPolicy');
     if (zero) zero.value = getZeroAmountPolicy(app);
+    const loanRanking = document.getElementById('settingRetirementLoanRanking');
+    if (loanRanking) loanRanking.value = getRetirementLoanRanking(app);
     const locale = document.getElementById('settingLocale');
     if (locale) locale.value = getCurrentLocale();
     const currency = document.getElementById('settingCurrency');

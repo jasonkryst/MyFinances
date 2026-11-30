@@ -87,3 +87,64 @@ export function getRankingRate(debt, accounts, mode, statedRateOf = (d) => Numbe
     if (!Number.isFinite(ror) || ror === 0) return stated;
     return Math.max(0, ror);
 }
+
+export function isRetirementLoan(debt) {
+    return Boolean(debt) && debt.debtType === 'retirementLoan';
+}
+
+// The loan's monthly minimum for the payoff engine and every payment total:
+// installment * paychecks per year / 12, from its income's frequency. A
+// missing income (deleted, unlinked or an unsupported frequency) falls back to
+// the stored installment at 12 per year and is flagged so the row can warn.
+export function getLoanMinimumPayment(debt, incomes) {
+    const installment = Number(debt?.paycheckPayment);
+    const pay = Number.isFinite(installment) && installment > 0 ? installment : 0;
+    const list = Array.isArray(incomes) ? incomes : [];
+    const income = list.find((i) => i && i.id === debt?.incomeId);
+    const perYear = income ? paychecksPerYear(income.frequency) : 0;
+    if (!perYear) return { amount: pay, missingIncome: true };
+    return { amount: monthlyEquivalent(pay, perYear), missingIncome: false };
+}
+
+// The monthly minimum of any debt: derived for a loan, stored otherwise.
+export function debtMinimumPayment(debt, incomes) {
+    if (isRetirementLoan(debt)) return getLoanMinimumPayment(debt, incomes).amount;
+    return Number(debt?.minimumPayment) || 0;
+}
+
+// How a loan is ranked: 'effective' (the linked account's return),
+// 'fallback' (effective mode, but the return is unusable so the stated rate
+// is used) or 'stated'. null for anything but a loan.
+export function getRankingBasis(debt, accounts, mode) {
+    if (!isRetirementLoan(debt)) return null;
+    if (mode !== 'effective') return 'stated';
+    const list = Array.isArray(accounts) ? accounts : [];
+    const account = list.find((a) => a && a.id === debt.retirementAccountId);
+    const ror = account ? Number(account.rateOfReturn) : 0;
+    return Number.isFinite(ror) && ror !== 0 ? 'effective' : 'fallback';
+}
+
+// Locale key of the short label for each ranking basis (callers run t()).
+export const LOAN_BASIS_LABEL_KEYS = Object.freeze({
+    effective: 'strategy.loanRankedEffective',
+    fallback: 'strategy.loanRankedFallback',
+    stated: 'strategy.loanRankedStated',
+});
+
+// Copies of `debts` ready for DebtCalculator: each loan gets its monthly
+// `minimumPayment`, a `rankingRate` (avalanche order only), its
+// `rankingBasis` and a `loanIncomeMissing` flag. Other debts are passed through untouched; inputs
+// are never mutated.
+export function prepareDebtsForEngine(debts, { incomes, accounts, mode, statedRateOf } = {}) {
+    return (debts || []).map((debt) => {
+        if (!isRetirementLoan(debt)) return debt;
+        const { amount, missingIncome } = getLoanMinimumPayment(debt, incomes);
+        return {
+            ...debt,
+            minimumPayment: amount,
+            rankingRate: getRankingRate(debt, accounts, mode, statedRateOf),
+            rankingBasis: getRankingBasis(debt, accounts, mode),
+            loanIncomeMissing: missingIncome,
+        };
+    });
+}

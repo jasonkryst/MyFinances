@@ -158,3 +158,76 @@ describe('tiny rates', () => {
         expect(s[11].balance).toBe(0);
     });
 });
+
+// ---- Task 9: engine input helpers ------------------------------------------
+describe('engine input helpers', () => {
+    const { isRetirementLoan, getLoanMinimumPayment, debtMinimumPayment, getRankingBasis, prepareDebtsForEngine }
+        = require('../../src/retirementLoan.js');
+    const incomes = [{ id: 7, frequency: 'biweekly' }, { id: 8, frequency: 'weekly' }];
+    const accounts = [{ id: 3, type: 'retirement', rateOfReturn: 9 }, { id: 4, type: 'retirement', rateOfReturn: 0 }];
+    const loan = (f = {}) => ({
+        id: 1, name: 'L', debtType: 'retirementLoan', accountBalance: 5000, interestRate: 6, minimumPayment: 0,
+        retirementAccountId: 3, incomeId: 7, paycheckPayment: 120, loanPayments: 50, ...f,
+    });
+    const card = { id: 2, name: 'C', debtType: 'creditCard', accountBalance: 1000, interestRate: 22, minimumPayment: 40 };
+
+    test('isRetirementLoan', () => {
+        expect(isRetirementLoan(loan())).toBe(true);
+        expect(isRetirementLoan(card)).toBe(false);
+        expect(isRetirementLoan(null)).toBe(false);
+    });
+
+    test('loan minimum is the installment times paychecks per year over 12', () => {
+        expect(getLoanMinimumPayment(loan(), incomes)).toEqual({ amount: 120 * 26 / 12, missingIncome: false });
+        expect(getLoanMinimumPayment(loan({ incomeId: 8 }), incomes).amount).toBe(120 * 52 / 12);
+    });
+
+    test('a missing income falls back to the stored payment at 12 per year and is flagged', () => {
+        expect(getLoanMinimumPayment(loan({ incomeId: 99 }), incomes)).toEqual({ amount: 120, missingIncome: true });
+        expect(getLoanMinimumPayment(loan({ incomeId: null }), incomes)).toEqual({ amount: 120, missingIncome: true });
+        expect(getLoanMinimumPayment(loan({ incomeId: 7 }), undefined).missingIncome).toBe(true);
+    });
+
+    test('an unsupported income frequency counts as missing', () => {
+        expect(getLoanMinimumPayment(loan(), [{ id: 7, frequency: 'yearly' }]).missingIncome).toBe(true);
+    });
+
+    test('a missing paycheck payment is 0', () => {
+        expect(getLoanMinimumPayment(loan({ paycheckPayment: null }), incomes).amount).toBe(0);
+    });
+
+    test('debtMinimumPayment: loans derived, other debts stored', () => {
+        expect(debtMinimumPayment(loan(), incomes)).toBe(120 * 26 / 12);
+        expect(debtMinimumPayment(card, incomes)).toBe(40);
+        expect(debtMinimumPayment({ debtType: 'creditCard' }, incomes)).toBe(0);
+    });
+
+    test('getRankingBasis names how the loan is ranked', () => {
+        expect(getRankingBasis(loan(), accounts, 'effective')).toBe('effective');
+        expect(getRankingBasis(loan(), accounts, 'stated')).toBe('stated');
+        expect(getRankingBasis(loan({ retirementAccountId: 4 }), accounts, 'effective')).toBe('fallback');
+        expect(getRankingBasis(loan({ retirementAccountId: 99 }), accounts, 'effective')).toBe('fallback');
+        expect(getRankingBasis(card, accounts, 'effective')).toBe(null);
+    });
+
+    test('prepareDebtsForEngine: loans get minimumPayment and rankingRate, others untouched, inputs not mutated', () => {
+        const l = loan();
+        const out = prepareDebtsForEngine([card, l], { incomes, accounts, mode: 'effective' });
+        expect(out[0]).toBe(card);
+        expect(out[1].minimumPayment).toBe(120 * 26 / 12);
+        expect(out[1].rankingRate).toBe(9);
+        expect(out[1].loanIncomeMissing).toBe(false);
+        expect(out[1].rankingBasis).toBe('effective');
+        expect(l.minimumPayment).toBe(0);
+        expect(l.rankingRate).toBeUndefined();
+        const stated = prepareDebtsForEngine([l], { incomes, accounts, mode: 'stated' });
+        expect(stated[0].rankingRate).toBe(6);
+    });
+
+    test('prepareDebtsForEngine honours statedRateOf and flags a missing income', () => {
+        const out = prepareDebtsForEngine([loan({ incomeId: 99 })], { incomes, accounts, mode: 'stated', statedRateOf: () => 4.5 });
+        expect(out[0].rankingRate).toBe(4.5);
+        expect(out[0].loanIncomeMissing).toBe(true);
+        expect(out[0].minimumPayment).toBe(120);
+    });
+});

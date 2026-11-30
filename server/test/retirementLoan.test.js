@@ -272,3 +272,15 @@ test('import: a loan with the wrong personIds ends with the account owner', asyn
     const [debt] = (await api('GET', '/api/debts')).body;
     assert.deepEqual(debt.personIds, [sam.id]);
 });
+
+test('setting retirementLoanRanking: effective and stated persist, other values are a 400', async () => {
+    assert.equal((await api('PUT', '/api/settings/retirementLoanRanking', { value: 'stated' })).status, 200);
+    let list = (await api('GET', '/api/settings')).body;
+    assert.equal(list.find(s => s.key === 'retirementLoanRanking').value, 'stated');
+    assert.equal((await api('PUT', '/api/settings/retirementLoanRanking', { value: 'effective' })).status, 200);
+    for (const bad of ['cheapest', '', 'Effective', 1, true, null]) {
+        assert.equal((await api('PUT', '/api/settings/retirementLoanRanking', { value: bad })).status, 400, `rejects ${String(bad)}`);
+    }
+    list = (await api('GET', '/api/settings')).body;
+    assert.equal(list.find(s => s.key === 'retirementLoanRanking').value, 'effective');
+});

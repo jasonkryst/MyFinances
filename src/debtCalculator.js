@@ -396,7 +396,12 @@ class DebtCalculator {
             case 'avalanche': {
                 // Highest interest rate first: the rate in effect this month
                 // when one is given (#681), else the regular rate.
-                const rate = d => (monthDate ? this.rateForMonth(d, monthDate, daysInMonth) : (d.interestRate || 0));
+                // A caller-supplied rankingRate (the 401(k) loan's effective
+                // cost) replaces the rate for ordering only; interest accrues
+                // at the stated rate.
+                const rate = d => (Number.isFinite(d.rankingRate)
+                    ? d.rankingRate
+                    : (monthDate ? this.rateForMonth(d, monthDate, daysInMonth) : (d.interestRate || 0)));
                 return activeDebts
                     .sort((a, b) => rate(b) - rate(a))
                     .map(d => d.index);
@@ -434,6 +439,7 @@ class DebtCalculator {
      * @returns {boolean}
      */
     static hasPromo(debt) {
+        if (debt?.debtType === 'retirementLoan') return false; // never has a promo
         const rate = debt?.promoRate;
         return typeof rate === 'number' && Number.isFinite(rate) && rate >= 0 && rate <= 100
             && typeof debt.promoEndDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(debt.promoEndDate);

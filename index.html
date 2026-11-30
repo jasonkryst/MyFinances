@@ -2325,6 +2325,14 @@
                     </select>
                     <p class="modal-helper-text" data-i18n="settings.zeroAmountHelp">$0 entries are useful for tracking a transaction (for example, one made on a credit card) without moving a balance. Applies to ledger overrides and recurring templates; transfers always need an amount above $0.</p>
                 </div>
+                <div class="form-group modal-form-group">
+                    <label for="settingRetirementLoanRanking" data-i18n="settings.loanRankingLabel">401(k) loan ranking</label>
+                    <select id="settingRetirementLoanRanking">
+                        <option value="effective" data-i18n="settings.loanRankingEffective">Effective cost (what the loan costs your 401(k))</option>
+                        <option value="stated" data-i18n="settings.loanRankingStated">Stated interest rate</option>
+                    </select>
+                    <p class="modal-helper-text" data-i18n="settings.loanRankingHelp">How a 401(k) loan competes with your other debts in the payoff strategy and the Bonus Advisor. Effective cost uses the expected return of the 401(k) you borrowed from, because the interest you pay goes back to that account; it falls back to the stated rate when no return is set. Payoff schedules always use the stated rate.</p>
+                </div>
                     </div>
                 </section>
                 <section id="settingsPage-history" class="settings-page" aria-labelledby="settingsPageTitle-history">

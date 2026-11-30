@@ -163,3 +163,22 @@ describe('buildNetWorthTrend', () => {
         expect(pts[0]).toMatchObject({ kind: 'snapshot', source: 'auto', netWorth: 42 });
     });
 });
+
+describe('buildNetWorthTrend excludeDebtIds (401(k) loans)', () => {
+    const now = { year: 2026, month: 10 };
+    const base = { snapshots: [], baselineAssets: 1000, now, horizon: 3, live: null };
+
+    test('excluded debts add no liability to an estimated month', () => {
+        const entries = [debt(1, '2026-09-01', 500), debt(9, '2026-09-01', 4000)];
+        const withLoan = buildNetWorthTrend({ ...base, entries });
+        const without = buildNetWorthTrend({ ...base, entries, excludeDebtIds: [9] });
+        expect(withLoan.find(p => p.monthKey === '2026-10').totalLiabilities).toBe(4500);
+        expect(without.find(p => p.monthKey === '2026-10').totalLiabilities).toBe(500);
+        expect(without.find(p => p.monthKey === '2026-10').netWorth).toBe(500);
+    });
+
+    test('a month with only an excluded debt is not estimated', () => {
+        const pts = buildNetWorthTrend({ ...base, entries: [debt(9, '2026-09-01', 4000)], excludeDebtIds: [9] });
+        expect(pts).toEqual([]);
+    });
+});

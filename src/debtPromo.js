@@ -76,7 +76,7 @@ function endDateLabel(iso) {
 // (then 24.99%)", the deferred-interest warning, and the payment that clears
 // the balance before it ends. '' once the promo is over (or there is none).
 export function renderPromoCardHtml(debt, iso = todayISO()) {
-    if (!debt || debt.debtType === 'fixedAmount' || !isPromoActive(debt, iso)) return '';
+    if (!debt || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan' || !isPromoActive(debt, iso)) return '';
     const line = t('debts.promoUntil', {
         rate: rateText(debt.promoRate),
         date: endDateLabel(debt.promoEndDate),

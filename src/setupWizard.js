@@ -1,7 +1,7 @@
 // First-run setup wizard and the Settings modal that lets users change their
 // choice later. Both are plain static modals following the same
 // show/hide-via-classList pattern as reconcileModal etc. (see reconciliation.js).
-import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, ZERO_AMOUNT_POLICY, getZeroAmountPolicy } from './settings.js';
+import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, ZERO_AMOUNT_POLICY, getZeroAmountPolicy, RETIREMENT_LOAN_RANKING, getRetirementLoanRanking } from './settings.js';
 import { t, getCurrentLocale, getCurrencyCode, setCurrencyCode } from './i18n.js';
 import { getCsrfCookie, discardBody } from './storage.js';
 import { requestLogin } from './loginGate.js';
@@ -75,6 +75,7 @@ export function initSettingsModal(app) {
     const showArchivedRecurringCheckbox = document.getElementById('settingShowArchivedRecurring');
     const autoNwSnapshotCheckbox = document.getElementById('settingAutoNwSnapshot');
     const zeroPolicySelect = document.getElementById('settingZeroAmountPolicy');
+    const loanRankingSelect = document.getElementById('settingRetirementLoanRanking');
     const sendTestEmailBtn = document.getElementById('settingsSendTestEmailBtn');
     const localeSelect = document.getElementById('settingLocale');
     const currencySelect = document.getElementById('settingCurrency');
@@ -128,6 +129,7 @@ export function initSettingsModal(app) {
         if (showArchivedRecurringCheckbox) showArchivedRecurringCheckbox.checked = Boolean(getSetting(app, SHOW_ARCHIVED_RECURRING, false));
         if (autoNwSnapshotCheckbox) autoNwSnapshotCheckbox.checked = Boolean(getSetting(app, AUTO_NW_SNAPSHOT, false));
         if (zeroPolicySelect) zeroPolicySelect.value = getZeroAmountPolicy(app);
+        if (loanRankingSelect) loanRankingSelect.value = getRetirementLoanRanking(app);
         refreshSecuritySettingsPanel(app);
         loadNotificationSettingsForm(app);
         localeSelect.value = getCurrentLocale();
@@ -175,6 +177,13 @@ export function initSettingsModal(app) {
     onSetting(showArchivedRecurringCheckbox, SHOW_ARCHIVED_RECURRING, el => el.checked);
     onSetting(autoNwSnapshotCheckbox, AUTO_NW_SNAPSHOT, el => el.checked);
     onSetting(zeroPolicySelect, ZERO_AMOUNT_POLICY, el => el.value);
+    // The ranking changes the Plan's avalanche order, so a plan already on
+    // screen is recalculated before the open page re-renders.
+    if (loanRankingSelect) loanRankingSelect.addEventListener('change', () => {
+        setSetting(app, RETIREMENT_LOAN_RANKING, loanRankingSelect.value);
+        app.recalculateLoanRankedPlan();
+        app.refreshCurrentPageData();
+    });
     localeSelect.addEventListener('change', () => {
         app.setLocale(localeSelect.value);
         refreshSettingsRowValues();

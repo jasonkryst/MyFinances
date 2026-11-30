@@ -200,7 +200,7 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     // (the end date is in the key, so a new promo alerts again).
     if (prefs.promoEnding) {
         for (const debt of app.debts || []) {
-            if (!debt || debt.archived || debt.debtType === 'fixedAmount') continue;
+            if (!debt || debt.archived || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan') continue;
             if (!((Number(debt.accountBalance) || 0) > 0)) continue;
             const days = daysUntilPromoEnd(debt, todayIso);
             if (days === null || days > PROMO_ALERT_DAYS) continue;
