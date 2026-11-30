@@ -15,7 +15,12 @@ Detailed specs and implementation notes live in [`docs/superpowers/`](docs/super
 ### Changed
 - **Import order.** A backup now creates incomes before debts so a loan's income link can be remapped; a loan whose account or income cannot be resolved imports as a plain credit card with a warning instead of failing.
 - **Deleting an account that a 401(k) loan uses is blocked** (the server answers 409 with a plain message, and the Accounts page explains it before asking). Retyping such a 401(k) or giving it an owner that does not match the loan's income is refused, and an allowed owner change is carried to the loan.
-- **Deleting a person** now checks that no 401(k) loan would become invalid before changing anything, and saves debts, then incomes, then accounts in that order.
+- **Deleting a person** now checks that no 401(k) loan would become invalid before changing anything, and saves non-loan debts and accounts, then incomes, then loans last (so a loan is checked against the saved account and income); an archived loan counts too.
+- **A 401(k) loan entered after its start date starts from the schedule.** The new debt's balance is what the schedule still leaves today (the paychecks already made are taken off), so the plan's payoff date, the debt-free date and the card's last payment agree; the amount borrowed stays the principal. An optional **Current balance** field overrides it; leave it empty to use the calculated balance.
+- **A loan you paid off early (balance 0) stops counting.** Its installment leaves the monthly minimums, the debt-to-income ratios, the cash flow and the plan, and it never warns; only its later deductions stop, so past months in the Ledger, Reports and balances (and Cleared marks) stay as they were.
+- **Health net worth matches Reports.** The live net worth and the debt-to-asset ratio add the loan's deductions back like the Reports snapshot does, so a loan changes neither.
+- **Deleting an income a loan is repaid from can be undone with the loan relinked**, and changing the person of an income a loan uses is blocked (the server refuses it too).
+- **The inline loan editor's inputs are labelled** for screen readers, and the payment hint is linked to its field.
 - **First-paint budget raised from 800 to 850 KB** (`tests/unit/firstPaintModules.test.js`); the loan maths lives in modules the Health page already loads.
 
 ### Notes
