@@ -125,7 +125,7 @@ export function renderPeopleList(app) {
                         <summary>${escapeHtml(t('people.accountsSummary', { n: rows.length }))}</summary>
                         <ul class="person-accounts-list" role="list">${rows.map(({ a, share }) => `
                             <li class="person-account-row">
-                                <span class="person-account-name">${escapeHtml(a.name)}${a.archived ? ` <span class="acct-archived-badge">${escapeHtml(t('accounts.archivedBadge'))}</span>` : ''}</span>
+                                <span class="person-account-name"><button type="button" class="person-link-btn person-account-link" data-person-nav="accounts" data-person-nav-id="${a.id}">${escapeHtml(a.name)}</button>${a.archived ? ` <span class="acct-archived-badge">${escapeHtml(t('accounts.archivedBadge'))}</span>` : ''}</span>
                                 <span class="person-account-type">${escapeHtml(accountTypeLabel(a.type || 'Other'))}</span>
                                 <span class="person-account-share">${escapeHtml(t('people.accountShare', { pct: Math.round(share * 10000) / 100 }))}</span>
                                 <span class="person-account-balance">${formatCurrency(share * balanceOf(a))}</span>
@@ -265,9 +265,8 @@ export function renderPeopleList(app) {
             const navId = parseInt(navEl.getAttribute('data-person-nav-id'), 10);
             app.switchPage(page);
             requestAnimationFrame(() => {
-                const target = page === 'liabilities'
-                    ? document.getElementById(`debt-card-${navId}`)
-                    : document.getElementById(`income-card-${navId}`);
+                const prefix = page === 'liabilities' ? 'debt-card' : page === 'accounts' ? 'account-card' : 'income-card';
+                const target = document.getElementById(`${prefix}-${navId}`);
                 if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
             });
             return;

@@ -2912,6 +2912,7 @@ body.dark-mode .person-pill {
 .person-account-row {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 2px 12px;
     min-width: 0;
     font-size: 0.85rem;
@@ -2934,14 +2935,6 @@ body.dark-mode .person-pill {
     font-weight: 600;
 }
 
-@media (max-width: 768px), (pointer: coarse) {
-    .person-accounts-details summary {
-        display: flex;
-        align-items: center;
-        min-height: 44px;
-    }
-}
-
 @media (max-width: 480px) {
     .person-type-tiles .person-kpi-tile {
         flex: 0 0 auto;
@@ -2962,6 +2955,8 @@ body.dark-mode .person-kpi--negative {
 /* Collapsible linked-items section on the People page person card */
 .person-linked-details {
     margin-top: 6px;
+    flex: 0 0 100%;
+    min-width: 0;
 }
 
 .person-linked-details summary {
@@ -3010,6 +3005,20 @@ body.dark-mode .person-kpi--negative {
 
 .person-link-btn:hover {
     opacity: 0.75;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+    .person-linked-details summary {
+        display: list-item;
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 11px 0;
+    }
+    .person-account-link {
+        min-height: 44px;
+        padding: 12px 0;
+        box-sizing: border-box;
+    }
 }
 
 body.dark-mode .person-link-btn {
