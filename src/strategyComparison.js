@@ -28,9 +28,10 @@ export function displayInterestComparison(app, currentStrategy, monthlyPayment) 
 
     const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
     const results = [];
+    const debtsForEngine = engineDebts(app, app.debts);
     for (const s of strategies) {
         try {
-            const r = DebtCalculator.calculatePaymentPlan(engineDebts(app, app.debts), monthlyPayment, s.key, stimulus);
+            const r = DebtCalculator.calculatePaymentPlan(debtsForEngine, monthlyPayment, s.key, stimulus);
             const sm = DebtCalculator.generateSummary(r.workingDebts, r.paymentPlan);
             results.push({ ...s, totalInterest: sm.totalInterest, months: sm.monthsToPayOff, isCurrent: s.key === currentStrategy });
         } catch (e) {

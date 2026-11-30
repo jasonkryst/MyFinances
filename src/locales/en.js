@@ -109,6 +109,8 @@ export default {
     'settings.loanRankingHelp': 'How a 401(k) loan competes with your other debts in the payoff strategy and the Bonus Advisor. Effective cost uses the expected return of the 401(k) you borrowed from, because the interest you pay goes back to that account; it falls back to the stated rate when no return is set. Payoff schedules always use the stated rate.',
     'strategy.loanRankedEffective': 'Ranked by effective cost: interest paid returns to your own 401(k)',
     'strategy.loanRankedStated': 'Ranked by stated rate',
+    'plan.includesRetirementLoan.one': 'Includes 401(k) loan: {amount}',
+    'plan.includesRetirementLoan.other': 'Includes {count} 401(k) loans: {amount}',
     'strategy.loanRankedFallback': 'Ranked by stated rate: no expected return is set on your 401(k)',
     'strategy.loanIncomeMissing': 'The income this loan is paid from was not found, so its payment is the stored installment counted monthly.',
     'settings.zeroAmountHelp': '$0 entries are useful for tracking a transaction (for example, one made on a credit card) without moving a balance. Applies to ledger overrides and recurring templates; transfers always need an amount above $0.',

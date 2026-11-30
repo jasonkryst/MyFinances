@@ -148,3 +148,19 @@ export function prepareDebtsForEngine(debts, { incomes, accounts, mode, statedRa
         };
     });
 }
+
+// The loan principal inside a plan's total debt (working debts of a plan):
+// how many loans with a balance and their summed starting balance. Used for
+// the "Includes 401(k) loan" note next to the plan's total.
+export function includedLoanPrincipal(debts) {
+    let count = 0;
+    let amount = 0;
+    for (const d of Array.isArray(debts) ? debts : []) {
+        if (!isRetirementLoan(d)) continue;
+        const bal = Number(d.accountBalance);
+        if (!(bal > 0)) continue;
+        count += 1;
+        amount += bal;
+    }
+    return { count, amount: round2(amount) };
+}

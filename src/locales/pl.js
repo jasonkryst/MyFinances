@@ -107,6 +107,8 @@ export default {
     'settings.loanRankingHelp': 'Jak pożyczka z 401(k) konkuruje z innymi długami w strategii spłaty i w Doradcy premii. Koszt efektywny używa oczekiwanej stopy zwrotu konta 401(k), z którego pożyczasz, bo płacone odsetki wracają na to konto; gdy stopa zwrotu nie jest ustawiona, używane jest podane oprocentowanie. Harmonogramy spłat zawsze używają podanego oprocentowania.',
     'strategy.loanRankedEffective': 'Uszeregowano według kosztu efektywnego: zapłacone odsetki wracają na Twoje własne konto 401(k)',
     'strategy.loanRankedStated': 'Uszeregowano według podanego oprocentowania',
+    'plan.includesRetirementLoan.one': 'Obejmuje pożyczkę z 401(k): {amount}',
+    'plan.includesRetirementLoan.other': 'Obejmuje pożyczki z 401(k) ({count}): {amount}',
     'strategy.loanRankedFallback': 'Uszeregowano według podanego oprocentowania: dla Twojego 401(k) nie ustawiono oczekiwanej stopy zwrotu',
     'strategy.loanIncomeMissing': 'Nie znaleziono dochodu, z którego spłacana jest ta pożyczka, więc jej rata to zapisana rata liczona miesięcznie.',
     'settings.zeroAmountHelp': 'Wpisy na $0 są przydatne do śledzenia transakcji (np. kartą kredytową) bez zmiany salda. Dotyczy korekt w księdze i szablonów cyklicznych; przelewy zawsze wymagają kwoty powyżej $0.',

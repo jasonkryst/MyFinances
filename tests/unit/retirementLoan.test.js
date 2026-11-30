@@ -231,3 +231,17 @@ describe('engine input helpers', () => {
         expect(out[0].minimumPayment).toBe(120);
     });
 });
+
+describe('includedLoanPrincipal', () => {
+    const { includedLoanPrincipal } = require('../../src/retirementLoan.js');
+    const loanD = (b) => ({ debtType: 'retirementLoan', accountBalance: b });
+    test('sums the principal and counts the loans', () => {
+        expect(includedLoanPrincipal([{ debtType: 'creditCard', accountBalance: 900 }, loanD(5000.105), loanD(250)]))
+            .toEqual({ count: 2, amount: 5250.11 });
+    });
+    test('none without a loan, for junk input or a zero balance loan', () => {
+        expect(includedLoanPrincipal([{ debtType: 'creditCard', accountBalance: 900 }])).toEqual({ count: 0, amount: 0 });
+        expect(includedLoanPrincipal(null)).toEqual({ count: 0, amount: 0 });
+        expect(includedLoanPrincipal([loanD(0), loanD(-5), loanD('x')])).toEqual({ count: 0, amount: 0 });
+    });
+});

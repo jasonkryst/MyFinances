@@ -3119,6 +3119,7 @@ body.dark-mode .text-muted {
     border-left: 3px solid var(--primary-color);
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     border-right: 1px solid var(--border-color);
@@ -3935,6 +3936,15 @@ body.dark-mode #ledgerOverrideModal .modal-content {
 }
 body.dark-mode .iptd-sub {
     color: #9ca3af;
+}
+.plan-loan-note {
+    display: block;
+    flex: 1 1 100%;
+    margin-top: 0;
+    overflow-wrap: anywhere;
+}
+.plan-loan-note.hidden {
+    display: none;
 }
 .loan-income-warning {
     font-size: 0.78em;

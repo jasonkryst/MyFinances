@@ -11,7 +11,7 @@ import {
 } from './utils.js';
 import { t, plural } from './i18n.js';
 import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
-import { totalMinimumPayment } from './loanEngineInput.js';
+import { totalMinimumPayment, includedLoanNote } from './loanEngineInput.js';
 
 function isPlanStale(app) {
     if (!app.lastPaymentPlan || !app._planFingerprint) return false;
@@ -56,6 +56,13 @@ export function displayPaymentPlan(app) {
     // Update summary
     document.getElementById('totalDebtValue').textContent =
         formatCurrency(app.lastSummary.totalDebt);
+    // The plan pays a 401(k) loan off, so the total includes it; say so.
+    const loanNote = document.getElementById('totalDebtLoanNote');
+    if (loanNote) {
+        const note = includedLoanNote(app);
+        loanNote.textContent = note;
+        loanNote.classList.toggle('hidden', !note);
+    }
     document.getElementById('totalInterestValue').textContent =
         formatCurrency(app.lastSummary.totalInterest);
     document.getElementById('timeToPayOffValue').textContent =

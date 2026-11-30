@@ -107,6 +107,8 @@ export default {
     'settings.loanRankingHelp': 'Cómo compite un préstamo del 401(k) con tus otras deudas en la estrategia de pago y en el Asesor de bonos. El costo efectivo usa el rendimiento esperado del 401(k) del que pediste prestado, porque los intereses que pagas vuelven a esa cuenta; si no hay rendimiento definido, usa la tasa declarada. Los calendarios de pago siempre usan la tasa declarada.',
     'strategy.loanRankedEffective': 'Priorizado por costo efectivo: los intereses pagados vuelven a tu propio 401(k)',
     'strategy.loanRankedStated': 'Priorizado por tasa declarada',
+    'plan.includesRetirementLoan.one': 'Incluye un préstamo del 401(k): {amount}',
+    'plan.includesRetirementLoan.other': 'Incluye {count} préstamos del 401(k): {amount}',
     'strategy.loanRankedFallback': 'Priorizado por tasa declarada: tu 401(k) no tiene un rendimiento esperado',
     'strategy.loanIncomeMissing': 'No se encontró el ingreso del que se paga este préstamo, así que su pago es la cuota guardada contada por mes.',
     'settings.zeroAmountHelp': 'Las entradas de $0 sirven para registrar una transacción (por ejemplo, con tarjeta de crédito) sin mover un saldo. Se aplica a los ajustes del libro mayor y a las plantillas recurrentes; las transferencias siempre requieren un monto mayor que $0.',
