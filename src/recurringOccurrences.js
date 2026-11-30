@@ -125,15 +125,17 @@ function loanPrincipal(debt) {
 // deduct: archived, paid off, income missing/unsupported, or unusable terms.
 //
 // A loan paid off early (balance 0, not archived) stops only its FUTURE
-// deductions: `paidOffISO` is the last day that still carries one (the day
-// Update Balance set the balance, debt.updatedAt; today when that is missing),
-// so past months, their Cleared state and overrides stay as they were. It is
-// null while a balance is owed.
+// deductions: `paidOffISO` is the last day that still carries one, the stored
+// payoff date (debt.paidOffOn, set when the balance went from above 0 to 0), so
+// past months, their Cleared state and overrides stay as they were and no later
+// edit can move it. It is null while a balance is owed and for a legacy or
+// imported loan at 0 with no payoff date: that keeps its whole schedule (history
+// is never dropped, and the cutoff never follows today's date).
 function resolveLoan(debt, incomes) {
     if (!isRetirementLoan(debt) || debt.archived) return null;
     const owed = Number(debt.accountBalance) > 0;
     let paidOffISO = null;
-    if (!owed) paidOffISO = typeof debt.updatedAt === 'string' && ISO_DATE.test(debt.updatedAt) ? debt.updatedAt.slice(0, 10) : todayISO();
+    if (!owed && typeof debt.paidOffOn === 'string' && ISO_DATE.test(debt.paidOffOn)) paidOffISO = debt.paidOffOn.slice(0, 10);
     const income = (Array.isArray(incomes) ? incomes : []).find(i => i && i.id === debt.incomeId);
     if (!income) return null;
     const perYear = paychecksPerYear(income.frequency);
@@ -143,7 +145,7 @@ function resolveLoan(debt, incomes) {
     const rows = buildLoanScheduleWithPayment(loanPrincipal(debt), Number(debt.interestRate) || 0,
         Number(debt.loanPayments), perYear, Number(debt.paycheckPayment));
     if (rows.length === 0) return null;
-    return { income, perYear, startISO, rows, paidOffISO };
+    return { income, perYear, startISO, rows, paidOffISO, owed };
 }
 
 // Paydays of `income` from startISO through the end of month (year, month),
@@ -222,7 +224,7 @@ export function loanWarnings(debt, incomes, iso = todayISO()) {
  */
 export function getLoanPlanSummary(debt, incomes, iso = todayISO()) {
     const loan = resolveLoan(debt, incomes);
-    if (!loan || loan.paidOffISO) return null;
+    if (!loan || !loan.owed) return null;
     const { income, startISO, rows } = loan;
     const dates = loanScheduleDates(income, startISO, rows.length);
     const totalInterest = Math.round(rows.reduce((s, r) => s + r.interest, 0) * 100) / 100;

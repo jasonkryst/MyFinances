@@ -141,6 +141,18 @@ export function getLoanMinimumPayment(debt, incomes) {
     return { amount: monthlyEquivalent(pay, perYear), missingIncome: false };
 }
 
+// The payoff date to store on a 401(k) loan after its balance changed from
+// `previousBalance` to debt.accountBalance: `todayISO` when it went from above 0
+// to 0, null when it is above 0 again, otherwise the stored date untouched (a
+// rename, a note, archiving or a balance already at 0 never moves it). Any other
+// debt keeps null.
+export function nextPaidOffOn(debt, previousBalance, todayISO) {
+    if (!isRetirementLoan(debt)) return null;
+    if (Number(debt.accountBalance) > 0) return null;
+    if (Number(previousBalance) > 0) return todayISO;
+    return debt.paidOffOn ?? null;
+}
+
 // The monthly minimum of any debt: derived for a loan, stored otherwise.
 export function debtMinimumPayment(debt, incomes) {
     if (isRetirementLoan(debt)) return getLoanMinimumPayment(debt, incomes).amount;

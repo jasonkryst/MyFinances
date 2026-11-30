@@ -17,14 +17,14 @@ Detailed specs and implementation notes live in [`docs/superpowers/`](docs/super
 - **Deleting an account that a 401(k) loan uses is blocked** (the server answers 409 with a plain message, and the Accounts page explains it before asking). Retyping such a 401(k) or giving it an owner that does not match the loan's income is refused, and an allowed owner change is carried to the loan.
 - **Deleting a person** now checks that no 401(k) loan would become invalid before changing anything, and saves non-loan debts and accounts, then incomes, then loans last (so a loan is checked against the saved account and income); an archived loan counts too.
 - **A 401(k) loan entered after its start date starts from the schedule.** The new debt's balance is what the schedule still leaves today (the paychecks already made are taken off), so the plan's payoff date, the debt-free date and the card's last payment agree; the amount borrowed stays the principal. An optional **Current balance** field overrides it; leave it empty to use the calculated balance.
-- **A loan you paid off early (balance 0) stops counting.** Its installment leaves the monthly minimums, the debt-to-income ratios, the cash flow and the plan, and it never warns; only its later deductions stop, so past months in the Ledger, Reports and balances (and Cleared marks) stay as they were.
+- **A loan you paid off early (balance 0) stops counting.** Its installment leaves the monthly minimums, the debt-to-income ratios, the cash flow and the plan, and it never warns; only its later deductions stop, so past months in the Ledger, Reports and balances (and Cleared marks) stay as they were. The payoff day is stored on the loan (`paid_off_on`), so renaming, editing, archiving or unarchiving a paid-off loan never restores deductions; a paid-off loan from an older backup with no stored day keeps its whole schedule.
 - **Health net worth matches Reports.** The live net worth and the debt-to-asset ratio add the loan's deductions back like the Reports snapshot does, so a loan changes neither.
 - **Deleting an income a loan is repaid from can be undone with the loan relinked**, and changing the person of an income a loan uses is blocked (the server refuses it too).
 - **The inline loan editor's inputs are labelled** for screen readers, and the payment hint is linked to its field.
 - **First-paint budget raised from 800 to 850 KB** (`tests/unit/firstPaintModules.test.js`); the loan maths lives in modules the Health page already loads.
 
 ### Notes
-- **Redeploy:** restart the server so migration `1755600000055` runs. It adds four nullable columns (`retirement_account_id`, `income_id`, `loan_payments`, `paycheck_payment`) to `debts` and changes no existing data. Rolling it back discards loan terms and leaves each loan as a plain credit card.
+- **Redeploy:** restart the server so migration `1755600000055` runs. It adds five nullable columns (`retirement_account_id`, `income_id`, `loan_payments`, `paycheck_payment`, `paid_off_on`) to `debts` and changes no existing data. Rolling it back discards loan terms and leaves each loan as a plain credit card.
 - `sw.js` `PRECACHE_URLS` gains `retirementLoan.js`, `loanEngineInput.js` and `retirementLoanForm.js`.
 
 ## [8.9.2] — 2026-11-29

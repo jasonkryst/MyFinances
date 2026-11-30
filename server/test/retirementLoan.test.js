@@ -346,3 +346,42 @@ test('the loan-to-account foreign key is NO ACTION (refuses the delete) and the 
     assert.equal(rule.debts_retirement_account_id_fkey, 'a');
     assert.equal(rule.debts_income_id_fkey, 'n');
 });
+
+test('paidOffOn round-trips on a paid-off loan, is cleared when the balance is above 0 and for other debts', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', loan(s, { accountBalance: 0, paidOffOn: '2026-02-10' }))).body.id;
+    const get = async () => (await api('GET', '/api/debts')).body.find(d => d.id === id);
+    assert.equal((await get()).paidOffOn, '2026-02-10');
+    // Unrelated PATCHes (rename, note, archive) never touch it.
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { name: 'Renamed', notes: 'n', archived: true, updatedAt: '2026-06-15' })).status, 200);
+    assert.equal((await get()).paidOffOn, '2026-02-10');
+    // Raising the balance clears it, even if the request does not mention it.
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { accountBalance: 900 })).status, 200);
+    assert.equal((await get()).paidOffOn, null);
+    // A garbage date is stored as null; a date sent with a balance above 0 is dropped.
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { accountBalance: 0, paidOffOn: 'soon' })).status, 200);
+    assert.equal((await get()).paidOffOn, null);
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { paidOffOn: '2026-03-01' })).status, 200);
+    assert.equal((await get()).paidOffOn, '2026-03-01');
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { accountBalance: 5, paidOffOn: '2026-03-01' })).status, 200);
+    assert.equal((await get()).paidOffOn, null);
+    // Any other debt never keeps one.
+    const card = await api('POST', '/api/debts', { name: 'Visa', accountBalance: 0, paidOffOn: '2026-02-10' });
+    assert.equal(card.status, 201);
+    assert.equal(card.body.paidOffOn, null);
+});
+
+test('import: paidOffOn survives replace and merge; the plain-debt fallback clears it', async () => {
+    for (const mode of ['replace', 'merge']) {
+        await resetDbSession();
+        const res = await postImport({ mode, data: backup({ accountBalance: 0, paidOffOn: '2026-02-10' }) });
+        assert.equal(res.status, 200);
+        assert.equal((await api('GET', '/api/debts')).body[0].paidOffOn, '2026-02-10', mode);
+    }
+    await resetDbSession();
+    const res = await postImport({ mode: 'replace', data: backup({ accountBalance: 0, paidOffOn: '2026-02-10', incomeId: 99 }) });
+    assert.equal(res.status, 200);
+    const [debt] = (await api('GET', '/api/debts')).body;
+    assert.equal(debt.debtType, 'creditCard');
+    assert.equal(debt.paidOffOn, null);
+});

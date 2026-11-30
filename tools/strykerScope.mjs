@@ -31,7 +31,7 @@ export const MUTATE_SCOPE = {
     // 401(k) loans: pure payment maths and the ranking rate.
     'src/retirementLoan.js': ['isValidLoanTerms', 'paychecksPerYear', 'computeInstallment', 'monthlyEquivalent', 'buildLoanSchedule', 'getRankingRate',
         'isRetirementLoan', 'getLoanMinimumPayment', 'debtMinimumPayment', 'getRankingBasis', 'prepareDebtsForEngine', 'includedLoanPrincipal', 'buildLoanScheduleWithPayment', 'isRetirementLoanTx',
-        'loanFormErrors', 'loanRaiseAmount', 'loanOwnerChange', 'paymentBelowInterest'],
+        'loanFormErrors', 'loanRaiseAmount', 'loanOwnerChange', 'paymentBelowInterest', 'nextPaidOffOn'],
     'src/utils.js': [
         'formatCurrency', 'normalizeText', 'normalizeMultilineText', 'sanitizeFiniteNumber',
         'parseFiniteOrNull', 'formatShortDate', 'formatMonthYear', 'sanitizeInteger', 'sanitizeDateISO',

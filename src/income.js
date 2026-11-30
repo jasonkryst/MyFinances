@@ -24,7 +24,7 @@ import {
 } from './utils.js';
 import { buildAccountOptionsHtml } from './accounts.js';
 import { buildPersonOptionsHtml } from './people.js';
-import { pgCreate, pgPatch, pgDelete, seedShadows } from './postgresSync.js';
+import { pgCreate, pgPatch, pgDelete, seedShadowsFor } from './postgresSync.js';
 import { offerUndo, restoreDeletedRecord } from './undo.js';
 import { showAlertModal } from './ui.js';
 import { t, getIntlLocale } from './i18n.js';
@@ -340,7 +340,7 @@ export function deleteIncome(app, incomeId) {
     const loanIds = (app.debts || []).filter(d => d.debtType === 'retirementLoan' && d.incomeId === incomeId).map(d => d.id);
     if (loanIds.length > 0) {
         for (const d of app.debts) if (loanIds.includes(d.id)) d.incomeId = null;
-        seedShadows(app);
+        seedShadowsFor(app, 'debts', loanIds);
         app.renderDebtsList?.();
     }
     app.renderIncomeList();

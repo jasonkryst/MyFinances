@@ -14,6 +14,7 @@ import { renderOwnershipControl, readOwnershipSplit, buildOwnershipSplitHtml } f
 import { sanitizeOwnershipSplit } from './sanitizers.js';
 import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formPromoElements, renderPromoCardHtml } from './debtPromo.js';
 import { getDebtRateOn } from './promoApr.js';
+import { nextPaidOffOn } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
@@ -367,7 +368,10 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment) 
     if (app.debts[idx].originalBalance == null) {
         app.debts[idx].originalBalance = app.debts[idx].accountBalance;
     }
+    const previousBalance = app.debts[idx].accountBalance;
     app.debts[idx].accountBalance = newBalance;
+    // A 401(k) loan remembers the day its balance reached 0 (its later deductions stop, earlier ones stay).
+    if (app.debts[idx].debtType === 'retirementLoan') app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
 
     if (newMinPayment !== undefined) {
         if (app.debts[idx].originalMinimumPayment === undefined) {
@@ -1189,6 +1193,7 @@ export async function saveInlineEdit(app, debtId) {
     if (promo?.error) { await showAlertModal(t(promo.error)); return; }
 
     try {
+        const previousBalance = debt.accountBalance;
         const nameEl = document.getElementById(`inline-name-${debtId}`);
         if (nameEl) debt.name = normalizeText(nameEl.value, 80);
 
@@ -1251,6 +1256,7 @@ export async function saveInlineEdit(app, debtId) {
             return;
         }
 
+        if (debt.debtType === 'retirementLoan') debt.paidOffOn = nextPaidOffOn(debt, previousBalance, todayISO());
         debt.updatedAt = todayISO();
         pgPatch(app, `/api/debts/${debt.id}`, debt);
         await recordBalanceHistory(app, { kind: 'debt', id: debt.id });

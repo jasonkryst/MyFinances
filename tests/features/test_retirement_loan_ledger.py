@@ -159,10 +159,10 @@ def test_reports_and_forecast_include_the_deductions_and_agree(app_page):
 
 @pytest.mark.feature
 def test_a_loan_paid_off_early_keeps_its_past_rows_and_cleared_state(app_page):
-    """Update Balance to 0 on 2026-02-10 stops only the deductions after that day: January's
+    """Update Balance to 0 on 2026-02-10 (paidOffOn) stops only the deductions after that day: January's
     three rows (and their Cleared flag) stay, February's 13th and 27th paydays are gone."""
     page = app_page
-    seed_state(page, _state({'accountBalance': 0, 'updatedAt': '2026-02-10'}))
+    seed_state(page, _state({'accountBalance': 0, 'paidOffOn': '2026-02-10'}))
     pin_clock(page, '2026-02-10')
     loan_id, checking_id = _ids(page)
     key = f'debt|{loan_id}|{checking_id}|2026-01-16'
@@ -178,3 +178,77 @@ def test_a_loan_paid_off_early_keeps_its_past_rows_and_cleared_state(app_page):
     # The balance of a past month still includes the deductions (past reports do not change).
     jan = page.evaluate("(id) => window.app.computeAccountBalance(id, 2026, 0)", checking_id)
     assert jan == pytest.approx(5000 + 6000 - 300)
+
+
+_DEDUCTIONS_JS = """async () => {
+    const app = window.app;
+    const { getLoanDeductionsInMonth } = await import('/src/recurringOccurrences.js');
+    const { getLedgerTransactionsForMonth } = await import('/src/ledgerTransactions.js');
+    const { computeMonthCashFlowTotals } = await import('/src/reportsCashFlow.js');
+    const { dateToISO } = await import('/src/utils.js');
+    const loan = app.debts.find(d => d.debtType === 'retirementLoan');
+    const out = { dates: [], ledger: [], debtMin: [] };
+    for (let m = 0; m < 12; m++) {
+        for (const d of getLoanDeductionsInMonth(loan, app.incomes, 2026, m)) out.dates.push(dateToISO(d.date));
+        out.ledger.push(...getLedgerTransactionsForMonth(app, 2026, m).filter(t => t.type === 'debt').map(t => t.transactionId));
+        out.debtMin.push(computeMonthCashFlowTotals(app, 2026, m).debtMin);
+    }
+    return out;
+}"""
+
+
+def _loan_state(page):
+    return page.evaluate("() => { const d = window.app.debts[0]; return { id: d.id, paidOffOn: d.paidOffOn, balance: d.accountBalance, archived: d.archived }; }")
+
+
+@pytest.mark.feature
+def test_a_paid_off_loan_keeps_its_history_through_later_edits_and_archiving(app_page):
+    """Update Balance to 0 stores the payoff day (paidOffOn). Renaming, editing the note, archiving and
+    unarchiving it on a LATER day (updatedAt moves) leave the deduction dates in the Ledger and the Reports
+    cash flow exactly as they were; raising the balance clears paidOffOn and brings the future ones back."""
+    page = app_page
+    seed_state(page, _state())
+    pin_clock(page, '2026-02-10')
+    loan_id = page.evaluate("() => window.app.debts[0].id")
+    open_dates = page.evaluate(_DEDUCTIONS_JS)
+    assert len(open_dates['dates']) == 26
+
+    page.evaluate("(id) => window.app.updateDebtBalance(id, 0)", loan_id)
+    rows = wait_for_api(page, '/api/debts', lambda r: r and r[0]['accountBalance'] == 0 and r[0]['paidOffOn'] == '2026-02-10')
+    assert rows[0]['paidOffOn'] == '2026-02-10'
+    paid = page.evaluate(_DEDUCTIONS_JS)
+    assert paid['dates'][:3] == ['2026-01-02', '2026-01-16', '2026-01-30']
+    assert paid['dates'] == [d for d in open_dates['dates'] if d <= '2026-02-10']
+    assert paid['debtMin'][0] == pytest.approx(300) and paid['debtMin'][2] == 0
+
+    # A later day: every edit bumps updatedAt, none may move the payoff cutoff.
+    pin_clock(page, '2026-06-15')
+    assert _loan_state(page)['paidOffOn'] == '2026-02-10'
+    assert page.evaluate(_DEDUCTIONS_JS) == paid
+    page.evaluate("() => window.app.switchPage('liabilities')")
+    page.wait_for_selector('#liabilitiesSection.active', timeout=5000)
+    page.evaluate("(id) => { window.app.editingDebtId = id; window.app.renderDebtsList(); }", loan_id)
+    page.wait_for_selector(f'#inline-name-{loan_id}', timeout=5000)
+    page.fill(f'#inline-name-{loan_id}', 'Renamed loan')
+    page.fill(f'#inline-notes-{loan_id}', 'a note')
+    page.evaluate("(id) => window.app.saveInlineEdit(id)", loan_id)
+    rows = wait_for_api(page, '/api/debts', lambda r: r and r[0]['name'] == 'Renamed loan' and r[0]['notes'] == 'a note')
+    assert rows[0]['updatedAt'] == '2026-06-15' and rows[0]['paidOffOn'] == '2026-02-10'
+    assert page.evaluate(_DEDUCTIONS_JS) == paid
+
+    page.evaluate("(id) => { window.app.archiveDebt(id); }", loan_id)
+    page.wait_for_selector('#archiveConfirmModal.flex-visible', timeout=5000)
+    page.click('#archiveConfirmBtn')
+    wait_for_api(page, '/api/debts', lambda r: r and r[0]['archived'] is True)
+    page.evaluate("(id) => window.app.unarchiveDebt(id)", loan_id)
+    rows = wait_for_api(page, '/api/debts', lambda r: r and r[0]['archived'] is False)
+    assert rows[0]['paidOffOn'] == '2026-02-10'
+    assert page.evaluate(_DEDUCTIONS_JS) == paid
+    page.reload()
+    assert page.evaluate(_DEDUCTIONS_JS) == paid
+
+    # Raising the balance above 0 clears the date and the later deductions return.
+    page.evaluate("(id) => window.app.updateDebtBalance(id, 1000)", loan_id)
+    rows = wait_for_api(page, '/api/debts', lambda r: r and r[0]['accountBalance'] == 1000)
+    assert rows[0]['paidOffOn'] is None
+    assert page.evaluate(_DEDUCTIONS_JS)['dates'] == open_dates['dates']

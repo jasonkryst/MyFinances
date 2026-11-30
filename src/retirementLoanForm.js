@@ -202,6 +202,8 @@ export function collectLoanFields(app) {
     const accountBalance = v.currentBalance != null ? round2(v.currentBalance) : (scheduled != null ? scheduled : round2(v.principal));
     return {
         accountBalance,
+        // A loan entered already paid off stops its later deductions from today.
+        paidOffOn: accountBalance > 0 ? null : todayISO(),
         originalBalance: round2(v.principal),
         interestRate: v.ratePct,
         debtStartDate: v.startDate,

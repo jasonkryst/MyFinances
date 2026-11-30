@@ -135,7 +135,7 @@ describe('getLoanDeductionsInMonth: the term and the balance', () => {
     });
     test('an archived loan, a zero balance, a missing or invalid income and a non-loan emit nothing', () => {
         expect(getLoanDeductionsInMonth(loanOf({ archived: true }), incomes, 2026, 0)).toEqual([]);
-        expect(getLoanDeductionsInMonth(loanOf({ accountBalance: 0, updatedAt: '2025-12-01' }), incomes, 2026, 0)).toEqual([]);
+        expect(getLoanDeductionsInMonth(loanOf({ accountBalance: 0, paidOffOn: '2025-12-01' }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf({ incomeId: 99 }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf({ incomeId: null }), incomes, 2026, 0)).toEqual([]);
         expect(getLoanDeductionsInMonth(loanOf(), [biweekly({ frequency: 'yearly' })], 2026, 0)).toEqual([]);
@@ -158,8 +158,8 @@ describe('getLoanDeductionsInMonth: the term and the balance', () => {
 
 describe('a loan paid off early (balance 0): past deductions stay, later ones stop', () => {
     const incomes = [biweekly()];
-    // Update Balance to 0 on 2026-02-20 (updatedAt): Jan and the Feb 13 payday stay; Feb 27 on is gone.
-    const paid = loanOf({ accountBalance: 0, updatedAt: '2026-02-20' });
+    // Update Balance to 0 on 2026-02-20 (paidOffOn): Jan and the Feb 13 payday stay; Feb 27 on is gone.
+    const paid = loanOf({ accountBalance: 0, paidOffOn: '2026-02-20' });
     test('rows dated on or before the payoff date remain; later rows are dropped', () => {
         expect(dates(paid, incomes, 2026, 0)).toEqual(['2026-01-02', '2026-01-16', '2026-01-30']);
         expect(dates(paid, incomes, 2026, 1)).toEqual(['2026-02-13']);
@@ -167,27 +167,39 @@ describe('a loan paid off early (balance 0): past deductions stay, later ones st
         expect(dates(paid, incomes, 2026, 5)).toEqual([]);
     });
     test('the payoff day itself still carries its deduction', () => {
-        expect(dates(loanOf({ accountBalance: 0, updatedAt: '2026-02-13' }), incomes, 2026, 1)).toEqual(['2026-02-13']);
-        expect(dates(loanOf({ accountBalance: 0, updatedAt: '2026-02-12' }), incomes, 2026, 1)).toEqual([]);
+        expect(dates(loanOf({ accountBalance: 0, paidOffOn: '2026-02-13' }), incomes, 2026, 1)).toEqual(['2026-02-13']);
+        expect(dates(loanOf({ accountBalance: 0, paidOffOn: '2026-02-12' }), incomes, 2026, 1)).toEqual([]);
     });
     test('amounts and payment numbers in the kept rows are unchanged', () => {
         const out = getLoanDeductionsInMonth(paid, incomes, 2026, 1);
         expect(out.map(d => [d.n, d.amount])).toEqual([[4, 100]]);
     });
-    test('without updatedAt the rows are kept up to today', () => {
-        jest.useFakeTimers().setSystemTime(new Date(2026, 1, 20, 12));
-        try {
-            const noStamp = loanOf({ accountBalance: 0, updatedAt: null });
-            expect(dates(noStamp, incomes, 2026, 0)).toHaveLength(3);
-            expect(dates(noStamp, incomes, 2026, 1)).toEqual(['2026-02-13']);
-            expect(dates(noStamp, incomes, 2026, 2)).toEqual([]);
-        } finally { jest.useRealTimers(); }
+    test('the cutoff is paidOffOn, never updatedAt: a later edit (new updatedAt) changes nothing', () => {
+        const edited = loanOf({ accountBalance: 0, paidOffOn: '2026-02-20', updatedAt: '2026-06-30' });
+        expect(dates(edited, incomes, 2026, 1)).toEqual(['2026-02-13']);
+        expect(dates(edited, incomes, 2026, 2)).toEqual([]);
+        expect(dates(loanOf({ accountBalance: 0, paidOffOn: '2026-02-20', updatedAt: '2026-01-01' }), incomes, 2026, 1)).toEqual(['2026-02-13']);
     });
-    test('an open loan (balance > 0) is unaffected by updatedAt', () => {
-        expect(dates(loanOf({ updatedAt: '2026-02-20' }), incomes, 2026, 5)).not.toEqual([]);
+    test('balance 0 with no payoff date (legacy or imported) keeps the whole schedule and never follows today', () => {
+        for (const today of [new Date(2026, 1, 20, 12), new Date(2027, 5, 1, 12)]) {
+            jest.useFakeTimers().setSystemTime(today);
+            try {
+                const legacy = loanOf({ accountBalance: 0, paidOffOn: null, updatedAt: '2026-02-20' });
+                expect(dates(legacy, incomes, 2026, 0)).toHaveLength(3);
+                expect(dates(legacy, incomes, 2026, 1)).toEqual(['2026-02-13', '2026-02-27']);
+                expect(dates(legacy, incomes, 2026, 5)).not.toEqual([]);
+                expect(dates(loanOf({ accountBalance: 0 }), incomes, 2026, 1)).toEqual(['2026-02-13', '2026-02-27']);
+            } finally { jest.useRealTimers(); }
+        }
     });
-    test('a paid-off loan never warns and has no plan summary', () => {
-        const gone = loanOf({ accountBalance: 0, updatedAt: '2026-02-20', incomeId: 99 });
+    test('an open loan (balance > 0) ignores paidOffOn', () => {
+        expect(dates(loanOf({ paidOffOn: '2026-02-20' }), incomes, 2026, 5)).not.toEqual([]);
+        expect(dates(loanOf({ paidOffOn: '2026-02-20' }), incomes, 2026, 1)).toEqual(['2026-02-13', '2026-02-27']);
+    });
+    test('a paid-off loan never warns and has no plan summary (legacy zero balance too)', () => {
+        expect(getLoanPlanSummary(loanOf({ accountBalance: 0 }), incomes, '2026-06-01')).toBeNull();
+        expect(loanWarnings(loanOf({ accountBalance: 0, incomeId: 99 }), incomes, '2026-06-01')).toEqual([]);
+        const gone = loanOf({ accountBalance: 0, paidOffOn: '2026-02-20', incomeId: 99 });
         expect(loanWarnings(gone, incomes, '2026-06-01')).toEqual([]);
         expect(loanWarnings(paid, [biweekly({ endDate: '2026-02-01' })], '2026-06-01')).toEqual([]);
         expect(getLoanPlanSummary(paid, incomes, '2026-06-01')).toBeNull();

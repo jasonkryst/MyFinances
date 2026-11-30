@@ -29,6 +29,8 @@ export function computeNetWorthAssetsDetail(app, year, month, { balanceOf, txs }
             countedAccountIds.add(String(account.id));
         }
     }
+    // The ledger is only needed for the loan add-back: skip it when there is no loan.
+    if (!(app.debts || []).some(d => d && d.debtType === 'retirementLoan')) return { totalAssets, countedAccountIds };
     const rows = txs || getLedgerTransactionsForMonth(app, year, month);
     for (const tx of rows) {
         if (isRetirementLoanTx(app, tx) && tx.accountId !== null && countedAccountIds.has(String(tx.accountId))) {

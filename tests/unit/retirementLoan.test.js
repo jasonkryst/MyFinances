@@ -206,6 +206,17 @@ describe('engine input helpers', () => {
         expect(getLoanMinimumPayment(loan({ accountBalance: 0.01 }), incomes).amount).toBe(120 * 26 / 12);
     });
 
+    test('nextPaidOffOn: set on above 0 -> 0, cleared above 0, otherwise untouched', () => {
+        const { nextPaidOffOn } = require('../../src/retirementLoan.js');
+        expect(nextPaidOffOn(loan({ accountBalance: 0 }), 500, '2026-03-01')).toBe('2026-03-01');
+        expect(nextPaidOffOn(loan({ accountBalance: 10, paidOffOn: '2026-01-01' }), 0, '2026-03-01')).toBeNull();
+        expect(nextPaidOffOn(loan({ accountBalance: 0, paidOffOn: '2026-01-01' }), 0, '2026-03-01')).toBe('2026-01-01');
+        expect(nextPaidOffOn(loan({ accountBalance: 0 }), 0, '2026-03-01')).toBeNull();
+        expect(nextPaidOffOn(loan({ accountBalance: 500, paidOffOn: '2026-01-01' }), 500, '2026-03-01')).toBeNull();
+        expect(nextPaidOffOn({ ...card, accountBalance: 0, paidOffOn: '2026-01-01' }, 500, '2026-03-01')).toBeNull();
+        expect(nextPaidOffOn(null, 5, '2026-03-01')).toBeNull();
+    });
+
     test('debtMinimumPayment: loans derived, other debts stored', () => {
         expect(debtMinimumPayment(loan(), incomes)).toBe(120 * 26 / 12);
         expect(debtMinimumPayment(card, incomes)).toBe(40);

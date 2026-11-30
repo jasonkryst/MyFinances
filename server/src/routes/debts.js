@@ -61,6 +61,7 @@ export default createCrudResource({
         incomeId: 'income_id',
         loanPayments: 'loan_payments',
         paycheckPayment: 'paycheck_payment',
+        paidOffOn: 'paid_off_on',
         personIds: 'person_ids',
         ownershipSplit: 'ownership_split',
         updatedAt: 'updated_at',

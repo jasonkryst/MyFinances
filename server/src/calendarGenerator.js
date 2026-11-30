@@ -11,7 +11,7 @@ export async function generateIcsFromDbRows(userId, baseUrl, now = new Date()) {
     const [acctRes, billsRes, debtsRes, recurringRes, expensesRes, incomesRes, showArchivedRes] = await Promise.all([
         query('SELECT id, name FROM accounts WHERE user_id = $1', [userId]),
         query('SELECT id, name, amount, due_day, category, account_id FROM bills WHERE user_id = $1', [userId]),
-        query('SELECT id, name, minimum_payment, due_date, next_payment_due, weekend_rule, category, account_id, archived, debt_type, account_balance, original_balance, interest_rate, debt_start_date, income_id, loan_payments, paycheck_payment FROM debts WHERE user_id = $1', [userId]),
+        query('SELECT id, name, minimum_payment, due_date, next_payment_due, weekend_rule, category, account_id, archived, debt_type, account_balance, original_balance, interest_rate, debt_start_date, income_id, loan_payments, paycheck_payment, paid_off_on FROM debts WHERE user_id = $1', [userId]),
         query('SELECT id, name, type, amount, frequency, day_of_month, weekend_rule, category, account_id, start_date, end_date, paused, pause_until, skipped_months, paid_months, amount_changes, archived FROM recurring_templates WHERE user_id = $1', [userId]),
         query('SELECT id, name, budget_amount, date, category, account_id FROM expenses WHERE user_id = $1', [userId]),
         query('SELECT id, name, amount, first_pay_date, end_date, frequency, account_id, amount_changes FROM incomes WHERE user_id = $1', [userId]),
@@ -31,7 +31,7 @@ export async function generateIcsFromDbRows(userId, baseUrl, now = new Date()) {
             // 401(k) loan fields: the loan posts one deduction per payday of its income.
             debtType: r.debt_type, accountBalance: r.account_balance, originalBalance: r.original_balance,
             interestRate: r.interest_rate, debtStartDate: r.debt_start_date, incomeId: r.income_id,
-            loanPayments: r.loan_payments, paycheckPayment: r.paycheck_payment,
+            loanPayments: r.loan_payments, paycheckPayment: r.paycheck_payment, paidOffOn: r.paid_off_on || null,
         })),
         recurringTemplates: recurringRes.rows.map(r => ({
             id: r.id, name: r.name, type: r.type, amount: r.amount, // amount-read-ok: base amount passed to getAmountOn

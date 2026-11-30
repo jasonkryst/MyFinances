@@ -361,12 +361,15 @@ def test_health_net_worth_and_debt_to_asset_are_neutral_to_the_loan_deductions(a
     pin_clock(page, '2026-01-20')
     with_loan = _health_cards(page)
     # The raw checking balance IS lower by the deductions; the add-back is what makes the cards equal.
-    raw = page.evaluate("""() => {
+    lower = page.evaluate("""() => {
         const a = window.app; const id = a.accounts.find(x => x.name === 'Checking').id;
-        return a.computeAccountBalance(id, 2026, 0);
+        const withLoan = a.computeAccountBalance(id, 2026, 0);
+        const saved = a.debts; a.debts = [];
+        const without = a.computeAccountBalance(id, 2026, 0);
+        a.debts = saved;
+        return withLoan < without;
     }""")
-    page.evaluate("() => { window.app.debts = []; }")
-    assert raw < page.evaluate("() => window.app.computeAccountBalance(window.app.accounts.find(x => x.name === 'Checking').id, 2026, 0)")
+    assert lower
 
     assert with_loan == without
     assert with_loan[1].startswith('$')
