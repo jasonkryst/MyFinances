@@ -96,6 +96,8 @@ STATE_DIR="${CI_LOCAL_STATE_DIR:-$REPO/.ci-local}"
 RUN_ID="${CI_LOCAL_RUN_ID:-$(date +%Y%m%d-%H%M%S)-$RANDOM}"
 RUN_DIR="$STATE_DIR/$RUN_ID"
 LOG_DIR="${LOGS:-$RUN_DIR/logs}"
+CI_LOCAL_DB_PASSWORD="ci-${RUN_ID}-pw"
+export CI_LOCAL_DB_PASSWORD
 mkdir -p "$RUN_DIR/jobs" "$LOG_DIR"
 
 on_exit() {
