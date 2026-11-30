@@ -284,3 +284,105 @@ def test_failed_debt_save_during_person_delete_reloads_and_keeps_the_person(app_
                            "&& window.app.debts.find(d => d.name === 'Sam Visa').personIds.includes(" + str(sam) + ")",
                            timeout=10000)
     assert any(p['id'] == sam for p in wait_for_api(page, '/api/persons', lambda rs: True))
+
+
+_API_JS = """
+    async ([method, path, body]) => {
+        const csrf = (document.cookie.split('; ').find(c => c.startsWith('csrf=')) || '').slice(5);
+        const r = await fetch(path, {
+            method,
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            body: body === null ? undefined : JSON.stringify(body),
+        });
+        if (!r.ok) throw new Error(method + ' ' + path + ' -> ' + r.status);
+        const text = await r.text();
+        return text ? JSON.parse(text) : null;
+    }
+"""
+
+
+def _api(page, method, path, body=None):
+    return page.evaluate(_API_JS, [method, path, body])
+
+
+def _server_snapshot(page):
+    return {p: _api(page, 'GET', p) for p in ('/api/persons', '/api/accounts', '/api/incomes', '/api/debts')}
+
+
+def _seed_loan_without_income(page):
+    """The loan of Sam's 401(k) with its income deleted afterwards (income_id NULL on the server)."""
+    _seed_loan(page, extra_debts=[{"id": 701, "name": "Sam Visa", "debtType": "creditCard", "accountBalance": 50,
+                                   "originalBalance": 50, "interestRate": 20, "minimumPayment": 5, "personIds": [SAM]}])
+    income_id = _api(page, 'GET', '/api/incomes')[0]['id']
+    _api(page, 'DELETE', f'/api/incomes/{income_id}')
+    page.reload()
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    assert next(d for d in _api(page, 'GET', '/api/debts') if d['name'] == "Sam 401k loan")['incomeId'] is None
+
+
+@pytest.mark.feature
+def test_delete_is_refused_for_a_loan_owner_whose_loan_has_no_income_and_nothing_changes(app_page):
+    page = app_page
+    _seed_loan_without_income(page)
+    sam = _pid(page, "Sam")
+    before = _server_snapshot(page)
+    page.evaluate(f"() => {{ window.app.deletePerson({sam}); }}")
+    page.wait_for_selector('#alertModal:not(.hidden)', timeout=5000)
+    text = page.inner_text('#alertModalMessage')
+    assert "Sam 401k loan" in text and "Sam" in text and "401(k)" in text
+    assert page.query_selector('#personReplacementModal:not(.hidden)') is None
+    page.click('#alertModalOkBtn')
+    page.wait_for_selector('#alertModal.hidden', state='attached', timeout=5000)
+    assert page.evaluate(f"window.app.persons.some(p => p.id === {sam})")
+    assert _server_snapshot(page) == before
+
+
+@pytest.mark.feature
+def test_delete_succeeds_after_the_loan_is_relinked_to_an_income(app_page):
+    page = app_page
+    _seed_loan_without_income(page)
+    sam = _pid(page, "Sam")
+    alex = _pid(page, "Alex")
+    account_id = next(a['id'] for a in _api(page, 'GET', '/api/accounts') if a['name'] == "Sam 401k")
+    loan_id = next(d['id'] for d in _api(page, 'GET', '/api/debts') if d['name'] == "Sam 401k loan")
+    income = _api(page, 'POST', '/api/incomes', {"name": "New Pay", "amount": 1000, "frequency": "biweekly",
+                                                 "firstPayDate": "2026-01-02", "personId": sam})
+    _api(page, 'PATCH', f'/api/debts/{loan_id}', {"incomeId": income['id']})
+    page.reload()
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    _delete_person(page, sam, replacement=alex)
+    loan = _server_debt(page, "Sam 401k loan", lambda d: d['personIds'] == [alex])
+    assert loan['incomeId'] == income['id']
+    assert _server_account(page, "Sam 401k", lambda a: a['personIds'] == [alex])['id'] == account_id
+    assert _server_debt(page, "Sam Visa", lambda d: d['personIds'] == [alex])
+
+
+@pytest.mark.feature
+def test_failed_loan_save_reloads_to_the_server_state(app_page_no_sw):
+    page = app_page_no_sw
+    _seed_loan(page)
+    sam = _pid(page, "Sam")
+    loan_id = next(d['id'] for d in _api(page, 'GET', '/api/debts') if d['name'] == "Sam 401k loan")
+    page.route(f"**/api/debts/{loan_id}", lambda route: route.fulfill(status=500, body='{}', content_type='application/json')
+               if route.request.method == 'PATCH' else route.continue_())
+    page.evaluate(f"() => {{ window.app.deletePerson({sam}); }}")
+    page.wait_for_selector('#personReplacementModal:not(.hidden)', timeout=5000)
+    page.click('#personReplacementConfirmBtn')
+    page.wait_for_selector('#deleteConfirmModal:not(.hidden)', timeout=5000)
+    page.click('#deleteConfirmBtn')
+    # The loan is the last write: its failure reloads, and the app then matches the server.
+    page.wait_for_function(f"""() => {{
+        const loan = window.app.debts.find(d => d.name === 'Sam 401k loan');
+        return window.app.persons.some(p => p.id === {sam}) && loan && loan.personIds.includes({sam});
+    }}""", timeout=10000)
+    server = _server_snapshot(page)
+    app_state = page.evaluate("""() => ({
+        persons: window.app.persons.map(p => p.id).sort(),
+        accounts: window.app.accounts.map(a => [a.name, a.personIds]),
+        debts: window.app.debts.map(d => [d.name, d.personIds]),
+    })""")
+    assert app_state['persons'] == sorted(p['id'] for p in server['/api/persons'])
+    assert app_state['accounts'] == [[a['name'], a['personIds']] for a in server['/api/accounts']]
+    assert app_state['debts'] == [[d['name'], d['personIds']] for d in server['/api/debts']]

@@ -2194,6 +2194,7 @@ export default {
     'people.addBtn': 'Add Person',
     'people.emptyList': 'No family members added yet.',
     'people.errName': 'Please enter a name.',
+    'people.deleteBlockedLoanIncome': 'Re-link the pay source of the 401(k) loan "{loan}" first, then delete "{person}".',
     'people.deleteConfirm': 'Delete "{name}"?',
     'people.annualIncome': 'Annual Income',
     'people.totalDebt': 'Total Debt',

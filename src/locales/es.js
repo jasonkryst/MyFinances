@@ -2165,6 +2165,7 @@ export default {
     'people.addBtn': 'Añadir persona',
     'people.emptyList': 'Aún no has añadido familiares.',
     'people.errName': 'Introduce un nombre.',
+    'people.deleteBlockedLoanIncome': 'Vuelve a vincular la fuente de ingresos del préstamo 401(k) «{loan}» primero y luego elimina «{person}».',
     'people.deleteConfirm': '¿Eliminar «{name}»?',
     'people.annualIncome': 'Ingresos anuales',
     'people.totalDebt': 'Deuda total',

@@ -4,7 +4,7 @@ import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
-import { withValidIncomeAccountLink } from './sanitizers.js';
+import { withValidIncomeAccountLink, isValidRetirementLoan } from './sanitizers.js';
 import { t, plural } from './i18n.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
@@ -257,7 +257,24 @@ export async function addPerson(app) {
     document.getElementById('personForm')?.reset();
 }
 
+// The first active 401(k) loan of the person that the server would reject once the
+// person is gone (no resolvable income, account or term): saving it would 400 after the
+// accounts and incomes were already saved, so the delete is refused up front.
+function findBlockingLoan(app, personId) {
+    const accounts = (app.accounts || []).map(a => ((a.personIds || []).includes(personId) ? removePersonFromOwned(a, personId, null) : a));
+    const incomes = (app.incomes || []).map(i => (i.personId === personId ? { ...i, personId: null } : i));
+    return (app.debts || []).find(d => d.debtType === 'retirementLoan' && !d.archived
+        && (d.personIds || []).includes(personId)
+        && !isValidRetirementLoan(removePersonFromDebt(d, personId, null), accounts, incomes));
+}
+
 export async function deletePerson(app, personId) {
+    const blocking = findBlockingLoan(app, personId);
+    if (blocking) {
+        const person = (app.persons || []).find(p => p.id === personId);
+        await showAlertModal(t('people.deleteBlockedLoanIncome', { loan: blocking.name, person: person ? person.name : '' }));
+        return;
+    }
     const linkedDebts = (app.debts || []).filter(d => (d.personIds || []).includes(personId));
     const linkedAccounts = (app.accounts || []).filter(a => (a.personIds || []).includes(personId));
 
