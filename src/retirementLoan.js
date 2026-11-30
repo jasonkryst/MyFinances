@@ -112,6 +112,14 @@ export function getRankingRate(debt, accounts, mode, statedRateOf = (d) => Numbe
     return Math.max(0, ror);
 }
 
+// True for a Ledger transaction that is a 401(k) loan payroll deduction (a
+// `debt` tx whose source is a retirementLoan). One check for net worth and
+// notifications.
+export function isRetirementLoanTx(app, tx) {
+    return Boolean(tx) && tx.type === 'debt'
+        && (Array.isArray(app?.debts) ? app.debts : []).some(d => d && d.id === tx.sourceId && d.debtType === 'retirementLoan');
+}
+
 export function isRetirementLoan(debt) {
     return Boolean(debt) && debt.debtType === 'retirementLoan';
 }

@@ -5,6 +5,7 @@
 // would have stored for the same data on the same day.
 
 import { isTransferLegTx } from './utils.js';
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeAccountBalance, getLedgerTransactionsForMonth } from './projectionCore.js';
 
 export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
@@ -32,8 +33,10 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
     const txs = getLedgerTransactionsForMonth(app, year, month);
     let debtPaymentMade = 0;
     let incomeReceived = 0;
+    let loanDeductions = 0;
     for (const tx of txs) {
         if (tx.type === 'debt') {
+            if (isRetirementLoanTx(app, tx)) loanDeductions += Math.abs(tx.amount || 0);
             debtPaymentMade += Math.abs(tx.amount || 0);
             continue;
         }
@@ -42,6 +45,11 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
             incomeReceived += Math.abs(tx.amount || 0);
         }
     }
+
+    // A 401(k) loan is owed to yourself: its payroll deductions restore your own
+    // plan balance, so the cash they took out of the account is added back and
+    // net worth is the same with and without the loan.
+    totalAssets += loanDeductions;
 
     return {
         totalAssets: parseFloat(totalAssets.toFixed(2)),

@@ -30,7 +30,7 @@ export const MUTATE_SCOPE = {
         'hasPromo', 'promoDaysInMonth', 'promoEndsInMonth', 'monthlyInterest', 'rateForMonth', 'getPaymentOrder'],
     // 401(k) loans: pure payment maths and the ranking rate.
     'src/retirementLoan.js': ['isValidLoanTerms', 'paychecksPerYear', 'computeInstallment', 'monthlyEquivalent', 'buildLoanSchedule', 'getRankingRate',
-        'isRetirementLoan', 'getLoanMinimumPayment', 'debtMinimumPayment', 'getRankingBasis', 'prepareDebtsForEngine', 'includedLoanPrincipal', 'buildLoanScheduleWithPayment'],
+        'isRetirementLoan', 'getLoanMinimumPayment', 'debtMinimumPayment', 'getRankingBasis', 'prepareDebtsForEngine', 'includedLoanPrincipal', 'buildLoanScheduleWithPayment', 'isRetirementLoanTx'],
     'src/utils.js': [
         'formatCurrency', 'normalizeText', 'normalizeMultilineText', 'sanitizeFiniteNumber',
         'parseFiniteOrNull', 'formatShortDate', 'formatMonthYear', 'sanitizeInteger', 'sanitizeDateISO',

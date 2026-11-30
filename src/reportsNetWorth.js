@@ -2,6 +2,7 @@
 
 import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml } from './utils.js';
 // #579: snapshot metrics are shared with the server's monthly snapshot job.
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeSnapshotMetrics, buildNetWorthSnapshot, snapshotMonthKey } from './netWorthCore.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { pgPut, pgPost } from './postgresSync.js';
@@ -86,7 +87,7 @@ export function computeNetWorthProjection(app, horizonMonths) {
         if ((tx.amount || 0) >= 0) continue;
         // A 401(k) loan is owed to yourself: its deductions restore your own plan
         // balance, so like its liability they stay out of the flat model.
-        if (tx.type === 'debt' && (app.debts || []).some(d => d.id === tx.sourceId && d.debtType === 'retirementLoan')) continue;
+        if (isRetirementLoanTx(app, tx)) continue;
         if (tx.type === 'debt') debtPayments += Math.abs(tx.amount);
         else nonDebtExpenses += Math.abs(tx.amount);
     }

@@ -106,3 +106,26 @@ test('payday events in the feed are exactly the shared payday dates', async () =
         assert.deepEqual(eventDates(ics, `income-${inc.id}`), expected, inc.name);
     }
 });
+
+test('a 401(k) loan is one event per payday of its income with a stable UID and the installment', async () => {
+    const retAccount = await post('/api/accounts', { name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', startingBalance: 1000, interestRate: 0 });
+    const income = await post('/api/incomes', { name: 'Job', amount: 2000, frequency: 'biweekly', firstPayDate: '2025-01-03', accountId });
+    const debt = await post('/api/debts', {
+        name: 'Work Loan', debtType: 'retirementLoan', accountBalance: 5200, originalBalance: 5200, interestRate: 0,
+        retirementAccountId: retAccount.id, incomeId: income.id, loanPayments: 52, paycheckPayment: 100, debtStartDate: '2025-11-01',
+    });
+
+    const ics = await generateIcsFromDbRows(userId, null);
+    const expected = windowMonths()
+        .flatMap(([y, m]) => getIncomePaydaysInMonth({ ...income, firstPayDate: '2025-01-03' }, y, m))
+        .map(compact).sort();
+    const got = eventDates(ics, `debt-${debt.id}`);
+    assert.ok(got.length > 20, 'a payday event in most months of the window');
+    // Every deduction lands on a payday of the income, once, under the UID debt-<id>-<date>@myfinances.
+    for (const d of got) assert.ok(expected.includes(d), `${d} is a payday`);
+    assert.equal(new Set(got).size, got.length);
+    const again = await generateIcsFromDbRows(userId, null);
+    assert.deepEqual(eventDates(again, `debt-${debt.id}`), got, 'stable across runs');
+    assert.match(ics, /SUMMARY:Debt - Work Loan/);
+    assert.match(ics, /Amount Due: \$100\.00/);
+});

@@ -218,10 +218,7 @@ def test_loan_is_excluded_from_total_debt_and_net_worth_but_counts_in_minimums(a
     nw_with = _snapshot(page)
 
     assert total_with == total_without                  # owed to yourself: not total debt
-    # No liability is added; the only cash movement is the payroll deductions (Task 10), so
-    # assets can only be lower by what was deducted this month.
-    assert nw_with['liabilities'] == nw_without['liabilities']
-    assert nw_with['assets'] <= nw_without['assets']
+    assert nw_with == nw_without                        # assets, liabilities and net worth unchanged
     assert min_without == '$100.00'
     assert min_with == '$233.25'                        # card 100 + loan 61.50 x 26 / 12
     assert LOAN_MONTHLY in page.inner_text('#categorySummary')

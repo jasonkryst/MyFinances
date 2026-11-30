@@ -173,6 +173,12 @@ describe('loanWarnings', () => {
         expect(loanWarnings(loanOf(), [biweekly({ endDate: '2026-06-01' })], today)).not.toContain('incomeEnded');
         expect(loanWarnings(loanOf({ accountBalance: 0 }), [biweekly({ endDate: '2026-05-31' })], today)).toEqual([]);
     });
+    test('an ended income after the schedule completed gives no warning; before it completes it warns', () => {
+        // 26 biweekly paydays from 2026-01-02 end on 2026-12-25.
+        expect(loanWarnings(loanOf(), [biweekly({ endDate: '2027-03-01' })], '2027-06-01')).toEqual([]);
+        expect(loanWarnings(loanOf(), [biweekly({ endDate: '2026-12-25' })], '2027-06-01')).toEqual([]);
+        expect(loanWarnings(loanOf(), [biweekly({ endDate: '2026-05-31' })], '2027-06-01')).toEqual(['incomeEnded']);
+    });
     test('termOutlivesIncome when the end date cuts the schedule short', () => {
         const w = loanWarnings(loanOf(), [biweekly({ endDate: '2026-09-30' })], today);
         expect(w).toContain('termOutlivesIncome');

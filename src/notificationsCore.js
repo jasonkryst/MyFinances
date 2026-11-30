@@ -13,6 +13,7 @@
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount, isCleared } from './ledgerStateCore.js';
 import { dateToISO } from './utils.js';
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { daysUntilPromoEnd } from './promoApr.js';
 import { getSinkingAlertState } from './sinkingFundSchedule.js';
 import {
@@ -120,6 +121,8 @@ export function findProjectedBreach(app, account, txs, now, daysAhead, threshold
 // A "bill" is money going out on a schedule: a debt's minimum payment, a
 // legacy bill, or a recurring outflow that is not one leg of a transfer.
 export function isBillTransaction(app, tx) {
+    // A payroll deduction (401(k) loan) happens by itself: it cannot be missed.
+    if (isRetirementLoanTx(app, tx)) return false;
     if (tx.type === 'debt' || tx.type === 'bill') return true;
     return tx.type === 'recurring' && !tx.isTransferLeg && getEffectiveAmount(app, tx) < 0;
 }

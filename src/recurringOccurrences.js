@@ -191,13 +191,13 @@ export function loanWarnings(debt, incomes, iso = todayISO()) {
     if (!perYear) return ['incomeMissing'];
     const warnings = [];
     const loan = resolveLoan(debt, incomes);
-    if (isIncomeEnded(income, iso)) {
-        warnings.push('incomeEnded');
-    } else if (loan && getIncomeEndDate(income)) {
-        const endISO = getIncomeEndDate(income);
+    const endISO = getIncomeEndDate(income);
+    if (loan && endISO) {
         // Months through the end month (the end date itself trims the last one).
         const last = countLoanPaydaysBefore(income, loan.startISO, Number(endISO.slice(0, 4)), Number(endISO.slice(5, 7)), loan.rows.length);
-        if (last < loan.rows.length) warnings.push('termOutlivesIncome');
+        if (last < loan.rows.length) warnings.push(isIncomeEnded(income, iso) ? 'incomeEnded' : 'termOutlivesIncome');
+    } else if (isIncomeEnded(income, iso)) {
+        warnings.push('incomeEnded');
     }
     const expected = computeInstallment(loanPrincipal(debt), Number(debt.interestRate) || 0, Number(debt.loanPayments), perYear);
     if (expected > 0 && Math.abs(expected - (Number(debt.paycheckPayment) || 0)) > 0.011) warnings.push('installmentMismatch');
