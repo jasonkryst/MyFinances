@@ -230,7 +230,7 @@ test('API: a loan is persisted with its 401(k) owner as personIds, whatever the 
     assert.deepEqual(stored.personIds, [s.personId]);
 });
 
-test('API: a PATCH of a loan field re-aligns the owner, a PATCH without one leaves personIds alone', async () => {
+test('API: a PATCH touching a loan field re-aligns the owner; a notes PATCH leaves it as is', async () => {
     const s = await setup();
     const id = (await api('POST', '/api/debts', loan(s))).body.id;
     const patched = await api('PATCH', `/api/debts/${id}`, { personIds: [s.otherPersonId], loanPayments: 120 });
@@ -283,4 +283,34 @@ test('setting retirementLoanRanking: effective and stated persist, other values 
     }
     list = (await api('GET', '/api/settings')).body;
     assert.equal(list.find(s => s.key === 'retirementLoanRanking').value, 'effective');
+});
+
+test('API: a PATCH sending only personIds or only ownershipSplit on a loan is aligned back to the account owner', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', loan(s))).body.id;
+    const onlyPeople = await api('PATCH', `/api/debts/${id}`, { personIds: [s.otherPersonId] });
+    assert.equal(onlyPeople.status, 200);
+    assert.deepEqual(onlyPeople.body.personIds, [s.personId]);
+    const onlySplit = await api('PATCH', `/api/debts/${id}`, { ownershipSplit: { [s.otherPersonId]: 1 } });
+    assert.equal(onlySplit.status, 200);
+    assert.deepEqual(onlySplit.body.personIds, [s.personId]);
+    assert.equal(onlySplit.body.ownershipSplit, null);
+    const stored = (await api('GET', '/api/debts')).body.find(d => d.id === id);
+    assert.deepEqual(stored.personIds, [s.personId]);
+    assert.equal(stored.ownershipSplit, null);
+});
+
+test('API: notes and balance PATCHes still work for a loan whose income was deleted', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', loan(s))).body.id;
+    await api('DELETE', `/api/incomes/${s.incomeId}`);
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { notes: 'x' })).status, 200);
+    assert.equal((await api('PATCH', `/api/debts/${id}`, { accountBalance: 4000 })).status, 200);
+});
+
+test('API: a PATCH of personIds on a plain debt is kept', async () => {
+    const s = await setup();
+    const id = (await api('POST', '/api/debts', { name: 'Visa', accountBalance: 10 })).body.id;
+    const res = await api('PATCH', `/api/debts/${id}`, { personIds: [s.otherPersonId] });
+    assert.deepEqual(res.body.personIds, [s.otherPersonId]);
 });

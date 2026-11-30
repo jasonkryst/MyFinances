@@ -2,14 +2,16 @@ import { createCrudResource } from '../crudRouter.js';
 import { sanitizeDebt, isValidRetirementLoan, withLoanOwner } from '../sanitizers/index.js';
 
 const LOAN_FIELDS = ['debtType', 'retirementAccountId', 'incomeId', 'loanPayments', 'paycheckPayment'];
+// Owner fields: a PATCH of these on a loan is re-aligned to the 401(k) owner too.
+const OWNER_FIELDS = ['personIds', 'ownershipSplit'];
 
 // A 401(k) loan depends on its account and income rows, so the shared pure
 // rule (also used by import) runs against the database. A PATCH that sends
-// none of the loan fields (a balance update, a note) cannot change validity and
+// none of the loan or owner fields (a balance update, a note) cannot change validity and
 // is let through, so a loan whose income was deleted can still be paid down.
 async function validateLoan(userId, clean, db, patchedFields) {
     if (clean.debtType !== 'retirementLoan') return null;
-    if (patchedFields && !patchedFields.some(f => LOAN_FIELDS.includes(f))) return null;
+    if (patchedFields && !patchedFields.some(f => LOAN_FIELDS.includes(f) || OWNER_FIELDS.includes(f))) return null;
     const accounts = (await db.query(
         'SELECT id, type, retirement_subtype, person_ids, ownership_split FROM accounts WHERE id = $1 AND user_id = $2',
         [clean.retirementAccountId, userId]
