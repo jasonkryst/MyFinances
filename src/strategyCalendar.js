@@ -37,6 +37,7 @@ export function renderCalendarView(app, page = 0) {
     const planEnd = app.lastPaymentPlan[app.lastPaymentPlan.length - 1].date;
     const incomeByMonth = getIncomeEventsByMonthForRange(app.incomes || [], planStart, planEnd);
 
+    const incomeIds = new Set((app.incomes || []).filter(Boolean).map(i => i.id));
     const monthMap = new Map();
     for (const monthData of app.lastPaymentPlan) {
         const d = monthData.date;
@@ -50,7 +51,7 @@ export function renderCalendarView(app, page = 0) {
             // A 401(k) loan is repaid by payroll on each payday of its income: one chip per deduction, the
             // same dates and amounts as the Ledger (the plan itself uses the monthly equivalent, so the
             // calendar shows the real per-paycheck deductions, not the plan's monthly figure).
-            if (orig?.debtType === 'retirementLoan' && (app.incomes || []).some(i => i && i.id === orig.incomeId)) {
+            if (orig?.debtType === 'retirementLoan' && incomeIds.has(orig.incomeId)) {
                 for (const ded of getLoanDeductionsInMonth(orig, app.incomes, d.getFullYear(), d.getMonth())) {
                     monthMap.get(key).payments.push({
                         name: payment.debtName,
@@ -167,7 +168,7 @@ export function renderCalendarView(app, page = 0) {
                 gridHTML += `<div class="cal-event" data-event-bg="${ev.color}" title="${escapeHtml(ev.name)}${badgeTitle}: ${formatCurrency(ev.payment)}">
                     <span class="cal-event-name">${escapeHtml(ev.name)}</span>
                     <span class="cal-event-amount">${formatCurrency(ev.payment)}</span>${ev.badge ? `
-                    <span class="cal-event-amount">${escapeHtml(ev.badge)}</span>` : ''}
+                    <span class="cal-event-badge">${escapeHtml(ev.badge)}</span>` : ''}
                 </div>`;
             }
 

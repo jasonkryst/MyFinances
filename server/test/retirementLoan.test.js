@@ -423,3 +423,13 @@ test('API: an account with no loan can be retyped, and so can one whose loan was
     assert.equal((await api('DELETE', `/api/debts/${debtId}`)).status, 204);
     assert.equal((await api('PATCH', `/api/accounts/${s.accountId}`, { retirementSubtype: 'ira' })).status, 200);
 });
+
+test('API: another user\'s loan row does not block retyping this user\'s account', async () => {
+    const s = await setup();
+    const debtId = (await api('POST', '/api/debts', loan(s))).body.id;
+    const other = await createTestUser('other-loan@example.com');
+    // Hand the loan to the other user while it still points at this user's account row.
+    await pool.query('UPDATE debts SET user_id = $1 WHERE id = $2', [other.id, debtId]);
+    const res = await api('PATCH', `/api/accounts/${s.accountId}`, { retirementSubtype: 'ira' });
+    assert.equal(res.status, 200);
+});

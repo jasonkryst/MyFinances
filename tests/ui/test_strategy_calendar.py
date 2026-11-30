@@ -129,9 +129,9 @@ def _loan_state(loan_extra=None, income_extra=None):
     }
 
 
-def _open_calendar_with(page, state):
+def _open_calendar_with(page, state, pinned=LOAN_PINNED):
     seed_state(page, state)
-    pin_clock(page, LOAN_PINNED)
+    pin_clock(page, pinned)
     page.click('button[data-page="strategy"]')
     page.wait_for_selector('#strategySection.active', timeout=5000)
     page.fill('#monthlyPayment', '1000')
@@ -183,9 +183,50 @@ def test_calendar_loan_stops_when_the_income_ends(app_page):
 
 
 @pytest.mark.ui
-def test_calendar_shows_nothing_for_a_paid_off_loan_and_still_shows_the_card(app_page):
+def test_calendar_has_no_events_for_a_paid_off_loan_and_still_shows_the_card(app_page):
+    # Covers only "a paid-off loan has no calendar events". A balance-0 loan never reaches the
+    # calendar loop (the plan skips it), and paidOffOn is only kept by the sanitizer while the
+    # balance is 0, so a loan the plan still includes cannot have a mid-month payoff date: the
+    # "deductions only through paidOffOn" cutoff is covered by the Ledger tests and Jest.
     page = app_page
     _open_calendar_with(page, _loan_state({'accountBalance': 0, 'paidOffOn': '2026-01-16'}))
     assert _chip_days(page, LOAN) == []
     assert _chip_days(page, CARD) == [20]
 
+
+
+@pytest.mark.ui
+def test_calendar_shows_three_events_in_a_later_three_payday_month(app_page):
+    page = app_page
+    # Biweekly from 2026-01-02: July 2026 paydays are Jul 3, 17 and 31.
+    _open_calendar_with(page, _loan_state(), pinned='2026-07-10')
+    assert _chip_days(page, LOAN) == [3, 17, 31]
+
+
+@pytest.mark.ui
+def test_calendar_keeps_the_due_day_chip_for_a_loan_whose_income_is_missing(app_page):
+    page = app_page
+    _open_calendar_with(page, _loan_state())
+    page.evaluate("""async () => {
+        window.app.incomes = [];
+        window.app.debts.find(d => d.name === 'Work Loan').dueDate = 8;
+        await window.app.renderCalendarView(0);
+    }""")
+    assert _chip_days(page, LOAN) == [8]
+    chip = page.locator('#calendarView .cal-event').filter(has_text=LOAN)
+    assert chip.count() == 1
+    assert '401(k) loan' not in chip.inner_text()
+
+
+@pytest.mark.ui
+def test_calendar_loan_badge_wraps_without_clipping_at_320px_and_large_text(app_page):
+    page = app_page
+    _open_calendar_with(page, _loan_state())
+    page.set_viewport_size({'width': 320, 'height': 700})
+    page.evaluate("() => { document.documentElement.style.fontSize = '150%'; }")
+    clipped = page.evaluate(
+        """() => [...document.querySelectorAll('#calendarView .cal-event-badge')]
+            .filter(b => b.scrollWidth > b.clientWidth + 1).length""")
+    assert page.locator('#calendarView .cal-event-badge').count() == 3
+    assert clipped == 0
+    assert page.evaluate("() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
