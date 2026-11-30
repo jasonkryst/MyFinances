@@ -124,6 +124,10 @@ for job in "${SELECTED[@]}"; do
         case "$kind" in
             stack)
                 if run_stack_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
+            node)
+                if run_node_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
+            docker-build)
+                if run_docker_build_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
             *)
                 status="CANNOT RUN" ;;
         esac

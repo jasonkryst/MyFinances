@@ -135,6 +135,21 @@ describe('bash helpers agree with the Node ones', () => {
     });
 });
 
+describe('job kinds', () => {
+    const kind = job => spawnSync('bash', ['-c', `REPO="$PWD"; RUN_ID=k; RUN_DIR=$(mktemp -d); CI_LOCAL_NODE=node
+        source tools/ci-local/lib.sh; emit_job "$1"; job_kind "$1"`, '_', job], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+
+    test('Playwright shards, Jest, the server suite, docker-build and Lighthouse are told apart from the steps', () => {
+        expect(kind('test-features-k')).toBe('stack');
+        expect(kind('test-postgres')).toBe('stack');
+        expect(kind('test-unit')).toBe('node');
+        expect(kind('test-server')).toBe('node');
+        expect(kind('docker-build')).toBe('docker-build');
+        expect(kind('lighthouse')).toBe('lighthouse');
+        expect(kind('mutation-testing')).toBe('node');
+    });
+});
+
 describe('cleanup', () => {
     function lib(script) {
         const res = spawnSync('bash', ['-c', `source tools/ci-local/lib.sh
@@ -151,6 +166,12 @@ describe('cleanup', () => {
         expect(res.stdout).toContain('docker volume rm v1');
         expect(res.stdout).toContain('docker network rm n1');
         expect(res.stdout).toContain('docker rmi i1');
+    });
+
+    test('registered containers are force-removed before their networks', () => {
+        const res = lib(`register_network n1; register_container c1; cleanup_run`);
+        expect(res.stdout).toContain('docker rm -f c1');
+        expect(res.stdout.indexOf('docker rm -f c1')).toBeLessThan(res.stdout.indexOf('docker network rm n1'));
     });
 
     test('--keep leaves everything and says so', () => {

@@ -33,6 +33,7 @@ register() {
     mkdir -p "$RUN_DIR/registry"
     echo "$name" >> "$RUN_DIR/registry/$kind"
 }
+register_container() { register containers "$1"; }
 register_project() { register projects "$1"; }
 register_volume()  { register volumes "$1"; }
 register_network() { register networks "$1"; }
@@ -47,7 +48,7 @@ cleanup_run() {
         echo "cleanup: nothing to remove"
         return 0
     fi
-    for kind in projects volumes networks images; do
+    for kind in containers projects volumes networks images; do
         [ -s "$reg/$kind" ] && total=$((total + $(wc -l < "$reg/$kind")))
     done
     if [ "$total" -eq 0 ]; then
@@ -58,11 +59,12 @@ cleanup_run() {
         echo "cleanup: --keep, leaving $total resource(s); registry in $reg"
         return 0
     fi
-    for kind in projects volumes networks images; do
+    for kind in containers projects volumes networks images; do
         [ -s "$reg/$kind" ] || continue
         while IFS= read -r name; do
             [ -n "$name" ] || continue
             case "$kind" in
+                containers) docker rm -f "$name" || echo "cleanup: could not remove container $name" >&2 ;;
                 projects) docker compose -p "$name" down -v --remove-orphans || echo "cleanup: could not remove project $name" >&2 ;;
                 volumes)  docker volume rm "$name" || echo "cleanup: could not remove volume $name" >&2 ;;
                 networks) docker network rm "$name" || echo "cleanup: could not remove network $name" >&2 ;;
@@ -277,7 +279,8 @@ ensure_python_image() {
         echo "ci-local: building the Playwright image $tag (first run, or requirements changed; a few minutes)" >&2
         ctx="$RUN_DIR/ctx-python"
         mkdir -p "$ctx"
-        tr -d "" < "$REPO/tools/ci-local/images/python.Dockerfile" > "$ctx/Dockerfile"
+        tr -d "
+" < "$REPO/tools/ci-local/images/python.Dockerfile" > "$ctx/Dockerfile"
         tr -d '\r' < "$REPO/tests/requirements.txt" > "$ctx/requirements.txt"
         docker build -q -t "$tag" --build-arg "PYTHON_VERSION=$ver" "$(host_path "$ctx")" >/dev/null || { echo "ci-local: the Playwright image build failed" >&2; return 1; }
     fi
@@ -366,7 +369,89 @@ build_images_once() {
     IMAGES_BUILT=1
 }
 
-# job_kind JOB: stack (starts the compose stack), or unknown. Read from the emitted steps.
+# job_kind JOB: stack (starts the compose stack), docker-build, lighthouse, node (setup-node, runs
+# in a Node container) or unknown. Read from the emitted steps.
 job_kind() {
-    if grep -q '"action":"start-stack"' "$RUN_DIR/jobs/$1/steps.tsv"; then echo stack; else echo unknown; fi
+    local f="$RUN_DIR/jobs/$1/steps.tsv" d="$RUN_DIR/jobs/$1"
+    if grep -qs 'lhci' "$d"/step-*.sh; then echo lighthouse
+    elif grep -q '"action":"start-stack"' "$f"; then echo stack
+    elif grep -qs '^docker build' "$d"/step-*.sh; then echo docker-build
+    elif grep -q "setup-node" "$f"; then echo node
+    else echo unknown; fi
+}
+
+# --- Node jobs and docker-build (Task 6) ----------------------------------------------------------
+
+# run_node_job JOB: the job's `run` steps in a node:<version> container on the repo volume (an LF
+# copy of the working tree). A job with a Postgres service container gets one on a run network and
+# the Node container shares its network namespace, so DATABASE_URL (localhost:5432) works as in CI.
+# Steps that need the git remote (github.base_ref) run on the host against the real checkout.
+run_node_job() {
+    local job="$1" dir="$RUN_DIR/jobs/$1" ver img wd net pg="" n kind name swd cond script extra rc status
+    ver="$(sed -n 's/.*"version":"\([^"]*\)".*/\1/p' "$dir/steps.tsv" | head -n 1)"; ver="${ver:-26}"
+    img="node:${ver}"
+    wd="$(sed -n 's/.*"workingDirectory": *"\([^"]*\)".*/\1/p' "$dir/job.json")"
+    make_repo_volume
+    local netarg=()
+    if grep -q '"image"' "$dir/services.json"; then
+        net="cil-$(_slug "$RUN_ID")-$(_slug "$job")-net"
+        docker network create "$net" >/dev/null; register_network "$net"
+        pg="cil-$(_slug "$RUN_ID")-$(_slug "$job")-pg"
+        local pgenv=() k v
+        while IFS='=' read -r k v; do pgenv+=(-e "$k=$v"); done < <(sed -n '/"env"/,/}/p' "$dir/services.json" | sed -n 's/^ *"\([A-Z_]*\)": *"\([^"]*\)".*/\1=\2/p')
+        docker run -d --name "$pg" --network "$net" "${pgenv[@]}" \
+            --health-cmd 'pg_isready -U myfinances_test' --health-interval 2s --health-retries 30 \
+            "$(sed -n 's/.*"image": *"\([^"]*\)".*/\1/p' "$dir/services.json" | head -n 1)" >/dev/null
+        register_container "$pg"
+        for n in $(seq 1 60); do
+            [ "$(docker inspect --format='{{.State.Health.Status}}' "$pg")" = "healthy" ] && break
+            sleep 1
+        done
+        netarg=(--network "container:$pg")
+    fi
+    while IFS=$'\t' read -r n kind name swd cond script extra; do
+        [ "$kind" = "run" ] || { case "$kind" in checkout|setup-node|cache|artifact) continue ;; *) echo "ci-local: [$job] step $n ($kind) is not supported" >&2; return 1 ;; esac; }
+        rc=0; eval_condition "$cond" || rc=$?
+        [ "$rc" = 1 ] && continue
+        [ "$rc" = 2 ] && { echo "ci-local: [$job] step $n has an unsupported condition: $cond" >&2; return 1; }
+        echo "ci-local: [$job] step $n: ${name/#-/run}"
+        if grep -q 'github.base_ref' "$dir/$script"; then
+            local base="${CI_LOCAL_BASE_REF:-main}"
+            if ! (cd "$REPO" && git remote get-url origin >/dev/null 2>&1); then
+                echo "ci-local: [$job] step $n needs the origin remote (base branch $base); skipped" >&2; continue
+            fi
+            sed "s/\${{ github.base_ref }}/$base/g" "$dir/$script" > "$dir/$script.host"
+            (cd "$REPO" && bash -e "$dir/$script.host") || { echo "ci-local: [$job] step $n failed" >&2; return 1; }
+            continue
+        fi
+        { echo "CI=true"; [ -s "$dir/job-env.tsv" ] && tr '\t' '=' < "$dir/job-env.tsv"; [ -f "$dir/step-$n.env" ] && cat "$dir/step-$n.env"; } > "$dir/step-$n.runenv"
+        local workdir="/repo"; [ -n "$wd" ] && workdir="/repo/$wd"
+        [ "$swd" != "-" ] && workdir="/repo/$wd/$swd" && workdir="${workdir//\/\//\/}" && workdir="${workdir%/.}"
+        docker run --rm "${netarg[@]+"${netarg[@]}"}" -v "$REPO_VOLUME:/repo" -v "$(host_path "$dir"):/steps:ro" \
+            --env-file "$(host_path "$dir")/step-$n.runenv" -w "$workdir" "$img" \
+            bash -eo pipefail "/steps/$script" || { echo "ci-local: [$job] step $n failed" >&2; return 1; }
+    done < "$dir/steps.tsv"
+}
+
+# run_docker_build_job JOB: builds the production image from an LF copy of the tree (a tar of the
+# repo volume as the build context, like CI's fresh checkout) under a run-scoped tag, then runs the
+# job's check scripts against that tag.
+run_docker_build_job() {
+    local job="$1" dir="$RUN_DIR/jobs/$1" tag n kind name swd cond script extra rc
+    tag="ci-local-$(_slug "$RUN_ID")-ci"
+    make_repo_volume
+    register_image "$tag"
+    while IFS=$'\t' read -r n kind name swd cond script extra; do
+        [ "$kind" = "run" ] || continue
+        rc=0; eval_condition "$cond" || rc=$?
+        [ "$rc" = 1 ] && continue
+        [ "$rc" = 2 ] && { echo "ci-local: [$job] step $n has an unsupported condition: $cond" >&2; return 1; }
+        echo "ci-local: [$job] step $n: ${name/#-/run}"
+        if grep -q '^docker build' "$dir/$script"; then
+            docker run --rm -v "$REPO_VOLUME:/repo:ro" alpine:3 tar -C /repo -cf - . | docker build -t "$tag" - || return 1
+        else
+            sed "s/myfinances:ci/$tag/g" "$dir/$script" > "$dir/$script.host"
+            (cd "$REPO" && bash -e "$dir/$script.host") || { echo "ci-local: [$job] step $n failed" >&2; return 1; }
+        fi
+    done < "$dir/steps.tsv"
 }
