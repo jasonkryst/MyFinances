@@ -455,3 +455,78 @@ run_docker_build_job() {
         fi
     done < "$dir/steps.tsv"
 }
+
+# --- Lighthouse (Task 7) --------------------------------------------------------------------------
+
+LIGHTHOUSE_IMAGE=""
+ensure_lighthouse_image() {
+    [ -n "$LIGHTHOUSE_IMAGE" ] && return 0
+    local ver tag ctx
+    ver="$(ci_first_value node-version)"; ver="${ver:-26}"
+    tag="ci-local-lighthouse:node${ver}"
+    if ! docker image inspect "$tag" >/dev/null 2>&1; then
+        echo "ci-local: building the Lighthouse image $tag (first run; Chrome download, a few minutes)" >&2
+        ctx="$RUN_DIR/ctx-lighthouse"
+        mkdir -p "$ctx"
+        tr -d '\r' < "$REPO/tools/ci-local/images/lighthouse.Dockerfile" > "$ctx/Dockerfile"
+        docker build -q -t "$tag" --build-arg "NODE_VERSION=$ver" "$(host_path "$ctx")" >/dev/null \
+            || { echo "ci-local: the Lighthouse image build failed (Chrome is amd64 only)" >&2; return 1; }
+    fi
+    LIGHTHOUSE_IMAGE="$tag"
+}
+
+# classify_lighthouse EXIT < output -> pass|borderline|fail (tools/ci-local/lighthouse.cjs)
+classify_lighthouse() {
+    if [ -n "${CI_LOCAL_NODE:-}" ]; then
+        (cd "$REPO" && "$CI_LOCAL_NODE" tools/ci-local/lighthouse.cjs "$1")
+    else
+        ensure_tools_image
+        docker run --rm -i -v "$(host_path "$REPO"):/repo:ro" -w /repo "$TOOLS_IMAGE" node tools/ci-local/lighthouse.cjs "$1"
+    fi
+}
+
+# run_lighthouse_job JOB: the workflow's Lighthouse steps in a Chrome container that shares the
+# stack's nginx network namespace (localhost:32900 relayed to nginx), same config and thresholds
+# as CI. A run whose only failures are borderline performance scores is retried once.
+LIGHTHOUSE_BORDERLINE=0
+run_lighthouse_job() {
+    local job="$1" dir="$RUN_DIR/jobs/$1" nginx n kind name swd cond script extra rc ncpu out code verdict
+    ensure_lighthouse_image || return 1
+    make_repo_volume
+    build_images_once || return 1
+    ncpu="$(docker info --format '{{.NCPU}}' 2>/dev/null || echo 0)"
+    [ "${ncpu:-0}" -lt 4 ] && echo "ci-local: warning: Docker has $ncpu CPU(s); the Lighthouse performance score needs about 4 and may read low" >&2
+    echo "ci-local: [$job] starting its stack"
+    start_stack "$job" || return 1
+    nginx="$(job_compose "$job" ps -q myfinances)"
+    env_cjs --test "http://localhost:32900/" > "$dir/test.env"
+    echo "CI=true" >> "$dir/test.env"
+    lh_run() { # script file -> runs it in the Chrome container; output to stdout
+        docker run --rm --network "container:$nginx" -v "$REPO_VOLUME:/repo" -v "$(host_path "$dir"):/steps:ro" \
+            --env-file "$(host_path "$dir")/test.env" -w /repo "$LIGHTHOUSE_IMAGE" \
+            bash -c 'socat TCP-LISTEN:32900,fork,reuseaddr TCP:127.0.0.1:80 >/dev/null 2>&1 & exec bash -eo pipefail "/steps/$0"' "$1"
+    }
+    while IFS=$'\t' read -r n kind name swd cond script extra; do
+        [ "$kind" = "run" ] || continue
+        rc=0; eval_condition "$cond" || rc=$?
+        [ "$rc" = 1 ] && continue
+        [ "$rc" = 2 ] && { echo "ci-local: [$job] step $n has an unsupported condition: $cond" >&2; return 1; }
+        echo "ci-local: [$job] step $n: ${name/#-/run}"
+        if grep -q 'lhci' "$dir/$script"; then
+            # Reports stay on this machine: CI's config uploads them to Google's public storage,
+            # which a local run must not do by default.
+            sed -i 's|autorun --config=\(.*\)$|autorun --config=\1 --upload.target=filesystem --upload.outputDir=/tmp/lhci-reports|' "$dir/$script"
+            out="$dir/lhci-output.txt"
+            code=0; lh_run "$script" 2>&1 | tee "$out"; code=${PIPESTATUS[0]}
+            verdict="$(classify_lighthouse "$code" < "$out")"
+            if [ "$verdict" = "borderline" ]; then
+                echo "ci-local: [$job] only borderline performance scores failed; retrying once" >&2
+                code=0; lh_run "$script" 2>&1 | tee "$out"; code=${PIPESTATUS[0]}
+                [ "$code" = 0 ] && LIGHTHOUSE_BORDERLINE=1
+            fi
+            [ "$code" = 0 ] || { echo "ci-local: [$job] Lighthouse assertions failed" >&2; return 1; }
+        else
+            lh_run "$script" || { echo "ci-local: [$job] step $n failed" >&2; return 1; }
+        fi
+    done < "$dir/steps.tsv"
+}

@@ -128,6 +128,10 @@ for job in "${SELECTED[@]}"; do
                 if run_node_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
             docker-build)
                 if run_docker_build_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
+            lighthouse)
+                if run_lighthouse_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then
+                    status="PASS"; [ "$LIGHTHOUSE_BORDERLINE" = "1" ] && status="PASS (BORDERLINE)"
+                else status="FAIL"; fi ;;
             *)
                 status="CANNOT RUN" ;;
         esac
