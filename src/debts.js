@@ -418,6 +418,7 @@ export async function saveEdit(app) {
     const notes = normalizeText(document.getElementById('debtNotes')?.value ?? '', 500);
     const nextPaymentDue = sanitizeDateISO(document.getElementById('debtNextPaymentDue')?.value);
 
+    const previousBalance = app.debts[idx].accountBalance;
     app.debts[idx] = {
         ...app.debts[idx],
         name,
@@ -434,6 +435,8 @@ export async function saveEdit(app) {
         nextPaymentDue,
         ...promo.fields
     };
+    // Same payoff-date rule as Update Balance and the inline Save.
+    if (app.debts[idx].debtType === 'retirementLoan') app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
 
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });
