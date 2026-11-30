@@ -3980,6 +3980,12 @@ body.dark-mode .iptd-sub {
     font-size: 0.85rem;
     overflow-wrap: anywhere;
 }
+.loan-balloon-warn {
+    color: var(--danger-text);
+}
+.loan-balloon-warn:empty {
+    display: none;
+}
 .loan-warnings {
     margin: 8px 0;
 }

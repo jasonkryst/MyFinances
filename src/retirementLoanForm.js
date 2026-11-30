@@ -11,7 +11,7 @@ import {
 import { t, plural } from './i18n.js';
 import { pgPatch } from './postgresSync.js';
 import { getAmountOn, applyAmountChange } from './amountSchedule.js';
-import { paychecksPerYear, isValidLoanTerms, computeInstallment, loanFormErrors, loanRaiseAmount } from './retirementLoan.js';
+import { paychecksPerYear, isValidLoanTerms, computeInstallment, loanFormErrors, loanRaiseAmount, paymentBelowInterest } from './retirementLoan.js';
 import { getLoanPlanSummary, loanWarnings } from './recurringOccurrences.js';
 import { withLoanOwner } from './sanitizers.js';
 
@@ -108,6 +108,12 @@ function renderDerived(app, v) {
     const used = v.installment != null && Number.isFinite(v.installment) && v.installment >= 0.01 ? v.installment : v.computed;
     hintEl.textContent = v.computed > 0 && used !== v.computed
         ? t('debts.loanOverrideDiffers', { amount: formatCurrency(v.computed) }) : '';
+    // A typed payment under the first period's interest: the balance would grow.
+    const balloonEl = el('loanBalloonWarn');
+    if (balloonEl) {
+        balloonEl.textContent = v.installment != null && paymentBelowInterest(v.principal, v.ratePct, v.perYear, v.installment)
+            ? t('debts.loanBalloonWarn') : '';
+    }
     const summary = used > 0 && v.income ? getLoanPlanSummary(summaryDebt(v, used), app.incomes, todayISO()) : null;
     if (!summary) { summaryEl.textContent = ''; return; }
     const lines = [
@@ -136,7 +142,7 @@ function validate(v) {
 // Re-renders the loan section (options, calculated payment, dates, live
 // messages). Only the account/income problems show while typing; a failed
 // submit switches every message on until the form is reset.
-export function refreshLoanForm(app, { changed = '', showAll = false } = {}) {
+export function refreshLoanForm(app, { changed = '', showAll = false, announce = false } = {}) {
     if (el('debtType')?.value !== 'retirementLoan') return;
     const form = el('debtForm');
     populateSelects(app, changed);
@@ -146,6 +152,12 @@ export function refreshLoanForm(app, { changed = '', showAll = false } = {}) {
     const all = form?.dataset.loanValidated === '1';
     const errors = validate(v);
     showErrors(all ? errors : errors.filter(e => e.key === 'debts.loanErrOwner'));
+    // One polite announcement per committed change (not per keystroke).
+    if (announce) {
+        const spoken = ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanSummary'].map(id => el(id)?.textContent.trim()).filter(Boolean);
+        const region = el('loanAnnounce');
+        if (region) region.textContent = spoken.join(' ');
+    }
 }
 
 // Clears the loan section's own state after the form is reset.
@@ -157,7 +169,7 @@ export function resetLoanForm() {
     const box = el('loanFormErrors');
     if (box) box.innerHTML = '';
     for (const id of FIELD_IDS) clearFieldInvalid(el(id), box);
-    for (const id of ['loanComputed', 'loanOverrideHint', 'loanSummary']) { const n = el(id); if (n) n.textContent = ''; }
+    for (const id of ['loanComputed', 'loanOverrideHint', 'loanBalloonWarn', 'loanSummary', 'loanAnnounce']) { const n = el(id); if (n) n.textContent = ''; }
 }
 
 // Validates the form for a save. Returns the loan fields to merge into the new
@@ -337,13 +349,17 @@ export function offerLoanIncomePrompt(app, debt) {
     if (!box || !income || !start || !(raise > 0)) return;
     pending = { incomeId: income.id, raise, start, installment: Number(debt.paycheckPayment) };
     const vars = { income: income.name, amount: formatCurrency(pending.installment), date: formatShortDate(start) };
-    text.textContent = t('debts.loanRaisePrompt', vars);
     accept.setAttribute('aria-label', t('debts.loanRaiseAria', vars));
     decline.setAttribute('aria-label', t('debts.loanRaiseDeclineAria', { income: income.name }));
     accept.classList.remove('hidden');
     decline.textContent = t('debts.loanRaiseDecline');
+    // Show the region first and fill it after, so the status text is announced;
+    // focus moves to the first button (no focus trap: Tab leaves, Escape closes).
+    text.textContent = '';
     box.classList.remove('hidden');
+    text.textContent = t('debts.loanRaisePrompt', vars);
     wirePrompt(app);
+    accept.focus({ preventScroll: false });
 }
 
 function wirePrompt(app) {
@@ -351,9 +367,15 @@ function wirePrompt(app) {
     if (box.dataset.wired) return;
     box.dataset.wired = 'true';
     accept.addEventListener('click', () => acceptLoanRaise(app));
-    decline.addEventListener('click', () => { pending = null; box.classList.add('hidden'); });
+    const close = () => {
+        pending = null;
+        const hadFocus = box.contains(document.activeElement);
+        box.classList.add('hidden');
+        if (hadFocus) el('debtFormToggle')?.focus();
+    };
+    decline.addEventListener('click', close);
     box.addEventListener('keydown', e => {
-        if (e.key === 'Escape') { pending = null; box.classList.add('hidden'); }
+        if (e.key === 'Escape') { e.stopPropagation(); close(); }
     });
 }
 
@@ -375,6 +397,7 @@ export async function acceptLoanRaise(app) {
     accept.classList.add('hidden');
     decline.textContent = t('common.close');
     decline.setAttribute('aria-label', t('debts.loanRaiseCloseAria'));
+    decline.focus();
     app.renderIncomeList?.();
     app.updateUI?.();
 }

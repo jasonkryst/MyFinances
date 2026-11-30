@@ -192,8 +192,11 @@ export function initializeEventListeners(app) {
         const onLoanInput = (event) => {
             if (document.getElementById('debtType')?.value === 'retirementLoan') refreshLoanForm(app, { changed: event.target?.id || '' });
         };
+        // Typing updates the figures on screen; the screen-reader announcement waits for change/blur.
         debtForm.addEventListener('input', onLoanInput);
-        debtForm.addEventListener('change', onLoanInput);
+        debtForm.addEventListener('change', (event) => {
+            if (document.getElementById('debtType')?.value === 'retirementLoan') refreshLoanForm(app, { changed: event.target?.id || '', announce: true });
+        });
     }
 
     document.getElementById('accountType')?.addEventListener('change', updateAccountFormRetirementVisibility);
@@ -787,6 +790,14 @@ export function updateFormVisibility() {
     // credit limit, promo or pay-from account of its own, and its owner is its
     // 401(k)'s. Runs last so it wins over the shared credit-card toggling above.
     document.getElementById('retirementLoanFields')?.classList.toggle('hidden', !isLoan);
+    // The start date is required for a loan: swap its label and mark the loan's required controls.
+    document.querySelectorAll('[data-loan-label]').forEach(node => node.classList.toggle('hidden', (node.dataset.loanLabel === 'on') !== isLoan));
+    for (const id of ['loanAccount', 'loanIncome', 'loanPayments', 'debtStartDate']) {
+        const control = document.getElementById(id);
+        if (!control) continue;
+        if (isLoan) control.setAttribute('aria-required', 'true');
+        else control.removeAttribute('aria-required');
+    }
     document.querySelectorAll('[data-loan-hide]').forEach(node => {
         if (isLoan) { node.classList.add('hidden'); node.classList.remove('visible'); }
         else if (!node.classList.contains('credit-card-field')) node.classList.remove('hidden');

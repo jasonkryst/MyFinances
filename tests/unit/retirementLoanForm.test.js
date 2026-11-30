@@ -102,3 +102,81 @@ describe('loanOwnerChange', () => {
         expect(loanOwnerChange([loan], { id: 2, personIds: [] })).toEqual([]);
     });
 });
+
+// ---- Table-driven: getLoanPlanSummary against independently computed values ----
+const { paymentBelowInterest } = require('../../src/retirementLoan.js');
+
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const lastOfMonth = (y, m) => iso(new Date(Date.UTC(y, m + 1, 0, 12)));
+// Paydays listed without the app's payday code.
+function expectedDates(freq, first, n) {
+    const out = [];
+    if (freq === 'weekly' || freq === 'biweekly') {
+        for (let i = 0; i < n; i++) out.push(addDays(first, i * (freq === 'weekly' ? 7 : 14)));
+    } else if (freq === 'monthly') {
+        const [y, m, d] = first.split('-').map(Number);
+        for (let i = 0; i < n; i++) out.push(iso(new Date(Date.UTC(y, m - 1 + i, d, 12))));
+    } else {
+        const [y, m] = first.split('-').map(Number);
+        for (let i = 0; out.length < n; i++) {
+            const mm = m - 1 + i;
+            const yy = y + Math.floor(mm / 12);
+            const mo = ((mm % 12) + 12) % 12;
+            for (const day of [`${yy}-${String(mo + 1).padStart(2, '0')}-15`, lastOfMonth(yy, mo)]) {
+                if (day >= first && out.length < n) out.push(day);
+            }
+        }
+    }
+    return out;
+}
+const annuity = (p, ratePct, n, perYear) => {
+    if (ratePct === 0) return Math.round(p / n * 100) / 100;
+    const r = ratePct / 100 / perYear;
+    return Math.round(p * r / (1 - Math.pow(1 + r, -n)) * 100) / 100;
+};
+
+describe('getLoanPlanSummary (table driven)', () => {
+    const cases = [
+        ['weekly', 52, '2026-01-02', 12, 6, 1200],
+        ['biweekly', 26, '2026-01-02', 10, 8, 5000],
+        ['twice_monthly', 24, '2026-01-01', 7, 5.5, 2400],
+        ['monthly', 12, '2026-01-10', 9, 4, 9000],
+        ['biweekly', 26, '2026-01-02', 6, 0, 600],
+        ['monthly', 12, '2026-01-10', 1, 7, 500],
+    ];
+    test.each(cases)('%s, %i a year, %i paychecks at %f%%', (freq, perYear, firstPay, n, rate, principal) => {
+        const income = { id: 7, name: 'Pay', amount: 2000, frequency: freq, firstPayDate: firstPay, accountId: 1 };
+        const expected = expectedDates(freq, firstPay, n);
+        const payment = annuity(principal, rate, n, perYear);
+        expect(computeInstallmentFor(principal, rate, n, perYear)).toBeCloseTo(payment, 2);
+        const loan = {
+            id: 20, debtType: 'retirementLoan', accountBalance: principal, originalBalance: principal, interestRate: rate,
+            loanPayments: n, paycheckPayment: payment, incomeId: 7, debtStartDate: firstPay,
+        };
+        const s = getLoanPlanSummary(loan, [income], '2000-01-01');
+        expect(s.first).toBe(expected[0]);
+        expect(s.last).toBe(expected[n - 1]);
+        expect(s.total).toBe(n);
+        expect(s.remaining).toBe(n);
+        // The schedule's interest is what the annuity charges (within rounding of the last payment).
+        expect(s.totalInterest).toBeCloseTo(payment * n - principal, 0);
+    });
+});
+
+function computeInstallmentFor(p, r, n, perYear) {
+    return require('../../src/retirementLoan.js').computeInstallment(p, r, n, perYear);
+}
+
+describe('paymentBelowInterest', () => {
+    test('only a payment under the first period interest', () => {
+        expect(paymentBelowInterest(10000, 10, 26, 30)).toBe(true);   // interest 38.46
+        expect(paymentBelowInterest(10000, 10, 26, 38.46)).toBe(false);
+        expect(paymentBelowInterest(10000, 10, 26, 100)).toBe(false);
+    });
+    test('0% and unusable input never warn', () => {
+        expect(paymentBelowInterest(10000, 0, 26, 1)).toBe(false);
+        expect(paymentBelowInterest(NaN, 10, 26, 1)).toBe(false);
+        expect(paymentBelowInterest(10000, 10, 26, 0)).toBe(false);
+    });
+});

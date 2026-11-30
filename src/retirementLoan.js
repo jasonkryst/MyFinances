@@ -258,3 +258,12 @@ export function loanOwnerChange(debts, account) {
         })
         .map((d) => ({ ...d, personIds: [...owners], ownershipSplit: split }));
 }
+
+// True when a level payment is below the interest of the first period: the
+// balance would grow and the last paycheck would be a large balloon. Used to
+// warn about a hand-typed payment; false for unusable input.
+export function paymentBelowInterest(principal, ratePct, perYear, payment) {
+    if (![principal, ratePct, perYear, payment].every((n) => typeof n === 'number' && Number.isFinite(n))) return false;
+    if (!(principal > 0) || !(perYear > 0) || !(payment > 0)) return false;
+    return payment < round2(principal * ratePct / 100 / perYear);
+}

@@ -811,12 +811,20 @@ export async function saveEditAccount(app, id) {
     // their next write; this is that write), after the account and its incomes.
     const loansToAlign = loanOwnerChange(app.debts, app.accounts[idx]);
     if (loansToAlign.length && (await saved)) {
+        let loanSaveFailed = false;
         for (const loan of loansToAlign) {
             const j = app.debts.findIndex(d => d.id === loan.id);
             if (j === -1) continue;
             app.debts[j] = { ...app.debts[j], personIds: loan.personIds, ownershipSplit: loan.ownershipSplit };
             const patched = await pgPatch(app, `/api/debts/${loan.id}`, app.debts[j]);
             if (patched?.rowVersion != null) app.debts[j] = { ...app.debts[j], rowVersion: patched.rowVersion };
+            else if (!patched) loanSaveFailed = true;
+        }
+        // A refused loan save leaves memory ahead of the server: show what the server holds.
+        if (loanSaveFailed) {
+            const { loadFromPostgres } = await import('./storage.js');
+            await loadFromPostgres(app);
+            app.renderAccountsList?.();
         }
         app.renderDebtsList?.();
     }

@@ -223,7 +223,7 @@ def test_income_prompt_accept_raises_the_income_from_the_start_date_and_keeps_hi
     prompt = page.locator('#loanIncomePrompt')
     prompt.wait_for(state='visible', timeout=5000)
     text = page.inner_text('#loanIncomePromptText')
-    assert 'Raise Alex Pay by $100.00 from' in text and _fmt(page, '2026-02-01') in text
+    assert 'Raise Alex Pay from' in text and 'take-home pay rises by $100.00' in text and _fmt(page, '2026-02-01') in text
     # Nothing changed until the user accepts.
     income = page.evaluate("() => window.app.incomes.find(i => i.name === 'Alex Pay')")
     assert income['amount'] == 2000 and not income.get('amountChanges')
@@ -241,7 +241,7 @@ def test_income_prompt_accept_raises_the_income_from_the_start_date_and_keeps_hi
         return [getAmountOn(inc, '2026-01-30'), getAmountOn(inc, '2026-02-01')];
     }""")
     assert on == [2000, 2100]
-    assert 'Raised Alex Pay by $100.00' in page.inner_text('#loanIncomePromptText')
+    assert 'Raised Alex Pay from' in page.inner_text('#loanIncomePromptText')
     # The income card carries the note while a loan uses the income.
     page.evaluate("() => window.app.switchPage('income')")
     page.wait_for_selector('#incomeSection.active', timeout=5000)
@@ -505,3 +505,103 @@ def test_new_controls_have_accessible_names_that_start_with_their_visible_text_a
         assert aria.startswith(button.inner_text().strip()), (aria, button.inner_text())
         b = button.bounding_box()
         assert b['height'] >= 44 and b['width'] >= 44, (button_id, b)
+
+
+@pytest.mark.feature
+def test_required_loan_controls_are_marked_and_the_start_date_label_says_required(app_page):
+    page = app_page
+    seed_state(page, _state())
+    _open_debts(page)
+    open_debt_form(page)
+    label = page.locator('label[for="debtStartDate"]')
+    assert 'optional' in label.inner_text().lower()
+    page.select_option('#debtType', 'retirementLoan')
+    page.wait_for_selector('#retirementLoanFields:not(.hidden)', timeout=5000)
+    assert label.inner_text().startswith('Loan start date *')
+    for sel in ['#loanAccount', '#loanIncome', '#loanPayments', '#debtStartDate']:
+        assert page.get_attribute(sel, 'aria-required') == 'true', sel
+    page.select_option('#debtType', 'creditCard')
+    assert 'optional' in label.inner_text().lower()
+    for sel in ['#loanAccount', '#loanIncome', '#loanPayments', '#debtStartDate']:
+        assert page.get_attribute(sel, 'aria-required') is None, sel
+
+
+@pytest.mark.feature
+def test_a_payment_below_the_first_interest_warns_without_blocking(app_page):
+    page = app_page
+    seed_state(page, _state())
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    _fill_loan(page, amount='10000', rate='10', payments='26')
+    warn = page.locator('#loanBalloonWarn')
+    assert warn.inner_text() == ''
+    page.fill('#loanInstallment', '5')  # first biweekly interest is about $38
+    page.wait_for_function("() => document.getElementById('loanBalloonWarn').textContent.length > 0")
+    assert 'less than the interest' in warn.inner_text()
+    assert page.get_attribute('#loanInstallment', 'aria-describedby').split().count('loanBalloonWarn') == 1
+    submit_debt_form(page)  # non-blocking: the loan is saved
+    page.wait_for_function("() => window.app.debts.some(d => d.paycheckPayment === 5)")
+
+
+@pytest.mark.feature
+def test_typing_does_not_rewrite_the_live_region_until_the_field_is_committed(app_page):
+    page = app_page
+    seed_state(page, _state())
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    _fill_loan(page)
+    page.evaluate("""() => {
+        window.__live = 0;
+        const obs = new MutationObserver(list => { window.__live += list.length; });
+        obs.observe(document.getElementById('loanAnnounce'), { childList: true, characterData: true, subtree: true });
+        window.__liveEls = ['loanComputed', 'loanOverrideHint', 'loanSummary'].filter(id => document.getElementById(id).hasAttribute('aria-live'));
+    }""")
+    assert page.evaluate("() => window.__liveEls") == []
+    page.focus('#loanPayments')
+    page.fill('#loanPayments', '')
+    page.keyboard.type('104')
+    assert page.evaluate("() => window.__live") == 0
+    page.press('#loanPayments', 'Tab')  # change fires on commit
+    page.wait_for_function("() => window.__live > 0")
+    assert 'Calculated payment' in page.inner_text('#loanAnnounce')
+
+
+@pytest.mark.feature
+def test_prompt_takes_focus_closes_on_escape_without_a_history_entry(app_page):
+    page = app_page
+    seed_state(page, _state())
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    _fill_loan(page, amount='2600', rate='0', payments='26')
+    before = page.evaluate("() => history.length")
+    submit_debt_form(page)
+    page.locator('#loanIncomePrompt').wait_for(state='visible', timeout=5000)
+    assert page.evaluate("() => document.getElementById('loanIncomePrompt').contains(document.activeElement)")
+    assert page.get_attribute('#loanIncomePromptText', 'role') == 'status'
+    page.keyboard.press('Tab')
+    page.keyboard.press('Tab')  # focus is free to leave
+    assert not page.evaluate("() => document.getElementById('loanIncomePrompt').contains(document.activeElement)")
+    page.focus('#loanRaiseDecline')
+    page.keyboard.press('Escape')
+    page.locator('#loanIncomePrompt').wait_for(state='hidden', timeout=5000)
+    assert page.evaluate("() => history.length") == before
+
+
+@pytest.mark.feature
+def test_a_failed_loan_save_after_an_owner_change_reloads_the_server_state(app_page):
+    page = app_page
+    seed_state(page, _state(loan={}, income_person=None))
+    acct = _account_id(page, 'Alex 401k')
+    alex = page.evaluate("() => window.app.persons.find(p => p.name === 'Alex').id")
+    sam = page.evaluate("() => window.app.persons.find(p => p.name === 'Sam').id")
+    page.route('**/api/debts/*', lambda route: route.fulfill(status=500, body='{}', content_type='application/json')
+               if route.request.method == 'PATCH' else route.continue_())
+    page.evaluate("() => window.app.switchPage('accounts')")
+    page.wait_for_selector('#accountsSection.active', timeout=5000)
+    page.evaluate(f"() => window.app.startEditAccount({acct})")
+    page.wait_for_selector(f'#ac-owner-{acct}', timeout=5000)
+    page.select_option(f'#ac-owner-{acct}', value=str(sam))
+    page.click(f'[data-account-action="save"][data-account-id="{acct}"]')
+    # The local loan goes back to what the server holds (Alex), not left ahead of it.
+    page.wait_for_function(f"() => window.app.debts[0].personIds.length === 1 && window.app.debts[0].personIds[0] === {alex}")
+    page.unroute('**/api/debts/*')
