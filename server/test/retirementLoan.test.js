@@ -385,3 +385,41 @@ test('import: paidOffOn survives replace and merge; the plain-debt fallback clea
     assert.equal(debt.debtType, 'creditCard');
     assert.equal(debt.paidOffOn, null);
 });
+
+test('API: an account a loan references cannot be retyped away from 401(k) (type or subtype), with a plain 400', async () => {
+    const s = await setup();
+    await api('POST', '/api/debts', loan(s));
+    const type = await api('PATCH', `/api/accounts/${s.accountId}`, { type: 'Savings' });
+    assert.equal(type.status, 400);
+    assert.equal(type.body.error.code, 'VALIDATION_FAILED');
+    assert.match(type.body.error.message, /401\(k\) loan/);
+    const subtype = await api('PATCH', `/api/accounts/${s.accountId}`, { retirementSubtype: 'ira' });
+    assert.equal(subtype.status, 400);
+    assert.match(subtype.body.error.message, /401\(k\) loan/);
+    const both = await api('PATCH', `/api/accounts/${s.accountId}`, { type: 'Checking', retirementSubtype: null });
+    assert.equal(both.status, 400);
+    const row = (await api('GET', '/api/accounts')).body.find(a => a.id === s.accountId);
+    assert.equal(row.type, 'Retirement');
+    assert.equal(row.retirementSubtype, '401k');
+});
+
+test('API: other edits of a loan-backed 401(k) still work, and resending the same type is fine', async () => {
+    const s = await setup();
+    await api('POST', '/api/debts', loan(s));
+    const ok = await api('PATCH', `/api/accounts/${s.accountId}`, { name: 'Renamed 401k', notes: 'n', startingBalance: 60000, type: 'Retirement', retirementSubtype: '401k' });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.name, 'Renamed 401k');
+    assert.equal(ok.body.startingBalance, 60000);
+    const owner = await api('PATCH', `/api/accounts/${s.accountId}`, { personIds: [s.otherPersonId] });
+    assert.equal(owner.status, 200);
+});
+
+test('API: an account with no loan can be retyped, and so can one whose loan was deleted', async () => {
+    const s = await setup();
+    const plain = (await api('POST', '/api/accounts', { name: 'Old 401k', type: 'Retirement', retirementSubtype: '401k' })).body.id;
+    assert.equal((await api('PATCH', `/api/accounts/${plain}`, { type: 'Savings' })).status, 200);
+    const debtId = (await api('POST', '/api/debts', loan(s))).body.id;
+    assert.equal((await api('PATCH', `/api/accounts/${s.accountId}`, { retirementSubtype: 'ira' })).status, 400);
+    assert.equal((await api('DELETE', `/api/debts/${debtId}`)).status, 204);
+    assert.equal((await api('PATCH', `/api/accounts/${s.accountId}`, { retirementSubtype: 'ira' })).status, 200);
+});
