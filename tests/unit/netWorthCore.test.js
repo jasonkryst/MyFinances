@@ -169,14 +169,15 @@ describe('netWorthCore', () => {
 describe('401(k) loan in net worth (owed to yourself: excluded)', () => {
     const loan = { id: 40, name: '401k loan', debtType: 'retirementLoan', accountBalance: 4000, interestRate: 6, minimumPayment: 90, retirementAccountId: 1, incomeId: 7, paycheckPayment: 45, loanPayments: 100 };
 
-    test('adding a loan leaves assets, liabilities and net worth unchanged', () => {
+    test('adding a loan adds no liability; its payroll deduction is the only cash movement (Task 10)', () => {
         const without = computeSnapshotMetrics(baseApp(), NOW);
         const app = baseApp();
         app.debts = [...app.debts, loan];
         const withLoan = computeSnapshotMetrics(app, NOW);
         expect(withLoan.totalLiabilities).toBe(without.totalLiabilities);
-        expect(withLoan.totalAssets).toBe(without.totalAssets);
-        expect(withLoan.netWorth).toBe(without.netWorth);
+        // The monthly income pays 45 into the loan this month: that cash leaves the account.
+        expect(withLoan.totalAssets).toBe(without.totalAssets - 45);
+        expect(withLoan.debtPaymentMade).toBe(without.debtPaymentMade + 45);
     });
 
     test('a loan alone is zero liabilities', () => {

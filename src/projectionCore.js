@@ -9,7 +9,7 @@
 import { getIncomePaydaysInMonth, dateToISO, computeNetIncomeAmount, isRecurringInflow, getBonusDatesInMonth } from './utils.js';
 import { t } from './i18n.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
-import { getRecurringOccurrencesInMonth } from './recurringOccurrences.js';
+import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
 import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
@@ -131,7 +131,21 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject) {
         }
 
         for (const debt of (app.debts || []).filter(d => !d.archived)) {
-            if (debt.dueDate && debt.minimumPayment) {
+            if (debt.debtType === 'retirementLoan') {
+                // A 401(k) loan is a payroll deduction on each payday of its
+                // income: one `debt` leg per payday from the income's account.
+                for (const ded of getLoanDeductionsInMonth(debt, app.incomes, year, month)) {
+                    addTx({
+                        accountId: ded.accountId,
+                        date: ded.date,
+                        name: debt.name || t('ledger.txDebtPayment'),
+                        amount: -ded.amount,
+                        type: 'debt',
+                        sourceId: debt.id,
+                        category: debt.name || 'Debt'
+                    });
+                }
+            } else if (debt.dueDate && debt.minimumPayment) {
                 const due = getDebtDueDateInMonth(debt, year, month);
                 addTx({
                     accountId: debt.accountId,

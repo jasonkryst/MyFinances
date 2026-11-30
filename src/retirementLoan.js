@@ -71,6 +71,30 @@ export function buildLoanSchedule(principal, annualRatePct, periods, perYear) {
     return rows;
 }
 
+// Amortization rows for a given (possibly hand-edited) level installment:
+// the same maths as buildLoanSchedule, but the payment is the stored one. The
+// schedule ends when the balance reaches 0: the last row is the remainder (it
+// also absorbs whatever is left at the end of the term). Invalid input, a zero
+// principal or a non-positive installment returns [].
+export function buildLoanScheduleWithPayment(principal, annualRatePct, periods, perYear, installment) {
+    if (!isValidLoanTerms(principal, annualRatePct, periods, perYear) || principal === 0) return [];
+    if (typeof installment !== 'number' || !Number.isFinite(installment) || installment <= 0) return [];
+    const r = annualRatePct / 100 / perYear;
+    const rows = [];
+    let balance = round2(principal);
+    for (let n = 1; n <= periods; n++) {
+        const interest = round2(balance * r);
+        const owed = round2(balance + interest);
+        const last = n === periods || installment >= owed;
+        const payment = last ? owed : installment;
+        const prin = last ? balance : round2(payment - interest);
+        balance = last ? 0 : round2(balance - prin);
+        rows.push({ n, payment, interest, principal: prin, balance });
+        if (last) break;
+    }
+    return rows;
+}
+
 // Rate used to rank a debt against others. For a retirement loan in
 // `effective` mode it is the growth given up in the linked account,
 // max(0, rateOfReturn), falling back to the stated rate when the account is

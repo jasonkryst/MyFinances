@@ -3,7 +3,8 @@
 // existing import keeps working), the Ledger projection core and the server
 // (calendar feed, background jobs) all share this one definition.
 
-import { dateToISO } from './utils.js';
+import { dateToISO, getIncomePaydaysInMonth, getIncomeEndDate, isIncomeEnded, todayISO } from './utils.js';
+import { isRetirementLoan, paychecksPerYear, buildLoanScheduleWithPayment, computeInstallment } from './retirementLoan.js';
 import { applyWeekendRule } from './weekendRule.js';
 
 
@@ -94,3 +95,111 @@ export function getRecurringOccurrencesInMonth(template, year, month) {
     return dates;
 }
 
+// ---- 401(k) loan deductions (Task 10) ----
+// A retirement loan is repaid by a post-tax payroll deduction on EACH payday of
+// its income. Every consumer (the Ledger projection, the .ics calendar, the
+// warnings) shares these helpers, so the dates and the amounts agree. The
+// deductions reuse the Ledger's `debt` key type (`debt|id|account|date`): one
+// key per payday date, so cleared/override state needs no new type.
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}/;
+
+function loanPaydaysIn(income, startISO, year, month) {
+    return getIncomePaydaysInMonth(income, year, month).filter(d => dateToISO(d) >= startISO);
+}
+
+// The first deduction is the first payday on or after the loan's start date
+// (debtStartDate; the income's first pay date when the loan has none).
+function loanStartISO(debt, income) {
+    if (typeof debt.debtStartDate === 'string' && ISO_DATE.test(debt.debtStartDate)) return debt.debtStartDate.slice(0, 10);
+    const first = income.firstPayDate || income.firstDate;
+    return typeof first === 'string' && ISO_DATE.test(first) ? first.slice(0, 10) : '';
+}
+
+function loanPrincipal(debt) {
+    const original = Number(debt.originalBalance);
+    return original > 0 ? original : Number(debt.accountBalance);
+}
+
+// The loan's amortization rows and its income, or null when it has nothing to
+// deduct: archived, paid off, income missing/unsupported, or unusable terms.
+function resolveLoan(debt, incomes) {
+    if (!isRetirementLoan(debt) || debt.archived) return null;
+    if (!(Number(debt.accountBalance) > 0)) return null;
+    const income = (Array.isArray(incomes) ? incomes : []).find(i => i && i.id === debt.incomeId);
+    if (!income) return null;
+    const perYear = paychecksPerYear(income.frequency);
+    if (!perYear) return null;
+    const startISO = loanStartISO(debt, income);
+    if (!startISO) return null;
+    const rows = buildLoanScheduleWithPayment(loanPrincipal(debt), Number(debt.interestRate) || 0,
+        Number(debt.loanPayments), perYear, Number(debt.paycheckPayment));
+    if (rows.length === 0) return null;
+    return { income, perYear, startISO, rows };
+}
+
+// Paydays of `income` from startISO through the end of month (year, month),
+// exclusive of that month; stops counting once `limit` is reached.
+function countLoanPaydaysBefore(income, startISO, year, month, limit) {
+    let count = 0;
+    let y = Number(startISO.slice(0, 4));
+    let m = Number(startISO.slice(5, 7)) - 1;
+    while (y * 12 + m < year * 12 + month && count < limit) {
+        count += loanPaydaysIn(income, startISO, y, m).length;
+        m++;
+        if (m > 11) { m = 0; y++; }
+    }
+    return count;
+}
+
+/**
+ * The deductions of a 401(k) loan in a calendar month (month is 0-indexed):
+ * [{ date, amount, accountId, n }], one per payday of its income (honouring the
+ * income's first pay date and end date) from the first payday on or after the
+ * loan's start date. `amount` is the loan's level installment, the last one
+ * the remainder so the balance ends at exactly 0; nothing follows once
+ * `loanPayments` deductions are made or the balance is 0. `n` is the payment
+ * number. Deducted from the account the income deposits to.
+ */
+export function getLoanDeductionsInMonth(debt, incomes, year, month) {
+    const loan = resolveLoan(debt, incomes);
+    if (!loan) return [];
+    const { income, startISO, rows } = loan;
+    const before = countLoanPaydaysBefore(income, startISO, year, month, rows.length);
+    if (before >= rows.length) return [];
+    const out = [];
+    loanPaydaysIn(income, startISO, year, month).forEach((date, i) => {
+        const row = rows[before + i];
+        if (row) out.push({ date, amount: row.payment, accountId: income.accountId ?? null, n: row.n });
+    });
+    return out;
+}
+
+/**
+ * Warning keys for a 401(k) loan card (the text is the UI's job): the income is
+ * gone or has an unsupported frequency ('incomeMissing'), has ended with a
+ * balance still owed ('incomeEnded'), ends before the term does
+ * ('termOutlivesIncome'), or its frequency no longer matches the stored
+ * installment ('installmentMismatch'). The stored installment is never
+ * recomputed silently.
+ */
+export function loanWarnings(debt, incomes, iso = todayISO()) {
+    if (!isRetirementLoan(debt) || debt.archived) return [];
+    if (!(Number(debt.accountBalance) > 0)) return [];
+    const income = (Array.isArray(incomes) ? incomes : []).find(i => i && i.id === debt.incomeId);
+    const perYear = income ? paychecksPerYear(income.frequency) : 0;
+    if (!perYear) return ['incomeMissing'];
+    const warnings = [];
+    const loan = resolveLoan(debt, incomes);
+    if (isIncomeEnded(income, iso)) {
+        warnings.push('incomeEnded');
+    } else if (loan && getIncomeEndDate(income)) {
+        const endISO = getIncomeEndDate(income);
+        // Months through the end month (the end date itself trims the last one).
+        const last = countLoanPaydaysBefore(income, loan.startISO, Number(endISO.slice(0, 4)), Number(endISO.slice(5, 7)), loan.rows.length);
+        if (last < loan.rows.length) warnings.push('termOutlivesIncome');
+    }
+    const expected = computeInstallment(loanPrincipal(debt), Number(debt.interestRate) || 0, Number(debt.loanPayments), perYear);
+    if (expected > 0 && Math.abs(expected - (Number(debt.paycheckPayment) || 0)) > 0.011) warnings.push('installmentMismatch');
+    return warnings;
+}

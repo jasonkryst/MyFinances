@@ -84,6 +84,9 @@ export function computeNetWorthProjection(app, horizonMonths) {
     let nonDebtExpenses = 0, debtPayments = 0;
     for (const tx of txs) {
         if ((tx.amount || 0) >= 0) continue;
+        // A 401(k) loan is owed to yourself: its deductions restore your own plan
+        // balance, so like its liability they stay out of the flat model.
+        if (tx.type === 'debt' && (app.debts || []).some(d => d.id === tx.sourceId && d.debtType === 'retirementLoan')) continue;
         if (tx.type === 'debt') debtPayments += Math.abs(tx.amount);
         else nonDebtExpenses += Math.abs(tx.amount);
     }
