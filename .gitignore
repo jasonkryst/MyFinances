@@ -51,3 +51,6 @@ desktop.ini
 # Lighthouse CI: generated config holding a session cookie (#470)
 lighthouserc.auth.json
 .lighthouseci/
+
+# Local CI runner state (tools/ci-local.sh)
+.ci-local/

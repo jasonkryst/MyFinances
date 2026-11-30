@@ -103,6 +103,39 @@ function selectJobs(cat, { names, quick, withMutation } = {}) {
     return all.filter(n => picked.has(n));
 }
 
+// Writes a job's steps where bash can read them without parsing JSON: steps.tsv (one line per
+// step: index, kind, name, working directory, condition, script file, extra JSON), one
+// step-N.sh per `run` step, step-N.env for a step's own env, job-env.tsv, services.json, job.json.
+const clean = v => String(v === null || v === undefined || v === '' ? '-' : v).replace(/[\t\r\n]+/g, ' ');
+function emitJob(job, dir) {
+    fs.mkdirSync(dir, { recursive: true });
+    const rows = [];
+    job.steps.forEach((s, i) => {
+        const n = i + 1;
+        let scriptFile = '-';
+        if (s.kind === 'run') {
+            scriptFile = `step-${n}.sh`;
+            fs.writeFileSync(`${dir}/${scriptFile}`, s.script + '\n');
+        }
+        if (Object.keys(s.env || {}).length) {
+            fs.writeFileSync(`${dir}/step-${n}.env`,
+                Object.entries(s.env).map(([k, v]) => `${k}=${v}`).join('\n') + '\n');
+        }
+        const extra = {};
+        for (const k of ['version', 'action', 'channel', 'id']) if (s[k]) extra[k] = s[k];
+        if (s.kind === 'unknown') extra.uses = s.raw.uses || '';
+        rows.push([n, s.kind, clean(s.name), clean(s.workingDirectory), clean(s.condition), scriptFile,
+            Object.keys(extra).length ? JSON.stringify(extra) : '-'].join('\t'));
+    });
+    fs.writeFileSync(`${dir}/steps.tsv`, rows.join('\n') + (rows.length ? '\n' : ''));
+    const envLines = Object.entries(job.env || {}).map(([k, v]) => `${k}\t${v}`);
+    fs.writeFileSync(`${dir}/job-env.tsv`, envLines.join('\n') + (envLines.length ? '\n' : ''));
+    fs.writeFileSync(`${dir}/services.json`, JSON.stringify(job.services || {}, null, 2) + '\n');
+    fs.writeFileSync(`${dir}/job.json`, JSON.stringify({
+        name: job.name, needs: job.needs, workingDirectory: job.workingDirectory, timeoutMinutes: job.timeoutMinutes,
+    }, null, 2) + '\n');
+}
+
 function cliMain(argv) {
     const file = argv[0];
     const flag = argv[1];
@@ -119,20 +152,32 @@ function cliMain(argv) {
         if (!j) throw new Error(`unknown job ${argv[2]}`);
         return j;
     }
-    if (flag === '--select') {
+    if (flag === '--list-text') {
+        return Object.entries(cliMain([file, '--list'])).map(([n, j]) =>
+            `${n}\t${j.gating ? 'gating' : 'optional'}\t${j.files.join(' ')}`).join('\n');
+    }
+    if (flag === '--emit-job') {
+        const j = cat.jobs[argv[2]];
+        if (!j) throw new Error(`unknown job ${argv[2]}`);
+        emitJob(j, argv[3]);
+        return '';
+    }
+    if (flag === '--select' || flag === '--select-text') {
         const rest = argv.slice(2);
         const names = [];
         for (let i = 0; i < rest.length; i++) if (rest[i] === '--job') names.push(rest[++i]);
-        return selectJobs(cat, { names, quick: rest.includes('--quick'), withMutation: rest.includes('--with-mutation') });
+        const picked = selectJobs(cat, { names, quick: rest.includes('--quick'), withMutation: rest.includes('--with-mutation') });
+        return flag === '--select-text' ? picked.join('\n') : picked;
     }
-    throw new Error('usage: parseWorkflow.cjs <ci.yml> --list | --job-json NAME | --select [--job N]... [--quick] [--with-mutation]');
+    throw new Error('usage: parseWorkflow.cjs <ci.yml> --list | --list-text | --job-json NAME | --emit-job NAME DIR | --select|--select-text [--job N]... [--quick] [--with-mutation]');
 }
 
-module.exports = { parseWorkflow, selectJobs, classifyStep, pytestFiles, cliMain };
+module.exports = { parseWorkflow, selectJobs, classifyStep, pytestFiles, emitJob, cliMain };
 
 if (require.main === module) {
     try {
-        process.stdout.write(JSON.stringify(cliMain(process.argv.slice(2)), null, 2) + '\n');
+        const out = cliMain(process.argv.slice(2));
+        process.stdout.write(typeof out === 'string' ? (out === '' ? '' : out + '\n') : JSON.stringify(out, null, 2) + '\n');
     } catch (err) {
         process.stderr.write(`${err.message}\n`);
         process.exit(2);
