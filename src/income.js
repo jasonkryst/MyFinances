@@ -216,6 +216,7 @@ export function renderIncomeList(app) {
                     ${linkedPerson ? `<span class="income-card-detail"><span class="person-pill">${escapeHtml(linkedPerson.name)}</span></span>` : ''}
                     <span class="income-card-amount"${grossNote ? ` title="${escapeHtml(grossNote)}"` : ''}>${formatCurrency(netAmount)}</span>
                     ${grossNote ? `<span class="income-card-gross-note">${escapeHtml(grossNote)}</span>` : ''}
+                    ${(app.debts || []).some(d => d.debtType === 'retirementLoan' && d.incomeId === inc.id && !d.archived) ? `<span class="income-card-loan-note" data-loan-income-note>${escapeHtml(t('debts.loanIncomeNote'))}</span>` : ''}
                     ${renderAmountChangeSummary(inc, 'income')}
                     <span class="income-card-detail">${escapeHtml(t('income.firstPay', { date: dateStr }))}</span>
                     ${endHTML}

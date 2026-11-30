@@ -443,7 +443,34 @@
                                     <select id="debtType" required aria-required="true">
                                         <option value="creditCard" data-i18n="debts.typeCreditCard">Credit Card / Interest-bearing</option>
                                         <option value="fixedAmount" data-i18n="debts.typeFixed">Fixed Amount (e.g., Daycare)</option>
+                                        <option value="retirementLoan" data-i18n="debts.typeRetirementLoan">401(k) loan</option>
                                     </select>
+                                </div>
+
+                                <!-- 401(k) loan fields (shown only for that debt type) -->
+                                <div class="retirement-loan-fields hidden" id="retirementLoanFields">
+                                    <p class="form-hint" data-i18n="debts.loanFormHint">Enter the amount borrowed as the balance and the loan's stated rate below.</p>
+                                    <div class="form-group">
+                                        <label for="loanAccount" data-i18n="debts.loanAccountLabel">401(k) account *</label>
+                                        <select id="loanAccount" aria-describedby="loanFormErrors"></select>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="loanIncome" data-i18n="debts.loanIncomeLabel">Employer plan income *</label>
+                                        <select id="loanIncome" aria-describedby="loanIncomeNote loanFormErrors"></select>
+                                        <p class="form-hint" id="loanIncomeNote" data-i18n="debts.loanIncomeNote">If the pay entered for this income already excludes the loan repayment, don't also add it here.</p>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="loanPayments" data-i18n="debts.loanPaymentsLabel">Number of paychecks *</label>
+                                        <input type="number" id="loanPayments" min="1" max="1200" step="1" inputmode="numeric" placeholder="130">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="loanInstallment" data-i18n="debts.loanInstallmentLabel">Payment per paycheck (optional)</label>
+                                        <input type="number" id="loanInstallment" min="0.01" step="0.01" placeholder="0.00" aria-describedby="loanComputed loanOverrideHint">
+                                        <p class="form-hint" id="loanComputed" aria-live="polite"></p>
+                                        <p class="form-hint" id="loanOverrideHint" aria-live="polite"></p>
+                                    </div>
+                                    <div class="loan-summary" id="loanSummary" aria-live="polite"></div>
+                                    <div class="loan-form-errors" id="loanFormErrors" role="alert"></div>
                                 </div>
 
                                 <div class="form-row">
@@ -468,7 +495,7 @@
                                     <input type="number" id="priority" placeholder="1 (lowest) – 100 (highest)" min="1" max="100" class="credit-card-field" data-i18n-attr="placeholder:debts.priorityPlaceholder">
                                 </div>
 
-                                <div class="form-row">
+                                <div class="form-row" data-loan-hide>
                                     <div class="form-group">
                                         <label for="minimumPayment"><span data-i18n="debts.minPaymentLabel">Min. Monthly Payment ($) *</span>
                                             <span class="help-icon" tabindex="0" aria-label="Enter the minimum required monthly payment for this debt." data-i18n-attr="aria-label:debts.minPaymentHelp">?</span>
@@ -483,7 +510,7 @@
                                     </div>
                                 </div>
 
-                                <div class="form-group credit-card-field">
+                                <div class="form-group credit-card-field" data-loan-hide>
                                     <label for="debtWeekendRule" data-i18n="weekend.label">If due on a weekend</label>
                                     <select id="debtWeekendRule">
                                         <option value="none" data-i18n="weekend.none">Keep the date</option>
@@ -492,7 +519,7 @@
                                     </select>
                                 </div>
 
-                                <div class="form-group">
+                                <div class="form-group" data-loan-hide>
                                     <label for="debtNextPaymentDue"><span data-i18n="debts.nextDueLabel">Next Payment Due Date</span>
                                         <span class="help-icon" tabindex="0" aria-label="Optional: the specific date your next payment is due." data-i18n-attr="aria-label:debts.nextDueHelp">?</span>
                                     </label>
@@ -500,7 +527,7 @@
                                     <small class="form-hint" data-i18n="debts.nextDueHint">Optional — the specific date of your next payment</small>
                                 </div>
 
-                                <div class="form-group credit-card-field-container">
+                                <div class="form-group credit-card-field-container" data-loan-hide>
                                     <label for="creditLimit"><span data-i18n="debts.creditLimitLabel">Credit Limit (optional)</span>
                                         <span class="help-icon" tabindex="0" aria-label="Enter the total credit limit for this card. Used to calculate utilization percentage." data-i18n-attr="aria-label:debts.creditLimitHelp">?</span>
                                     </label>
@@ -514,7 +541,7 @@
                                     <input type="date" id="debtStartDate" class="credit-card-field">
                                 </div>
 
-                                <fieldset class="debt-promo-fieldset credit-card-field" id="debtPromoFieldset">
+                                <fieldset class="debt-promo-fieldset credit-card-field" id="debtPromoFieldset" data-loan-hide>
                                     <legend data-i18n="debts.promoLegend">Promotional APR (optional)</legend>
                                     <p class="form-hint" id="debtPromoHint" data-i18n="debts.promoHint">For a 0% balance transfer or intro rate: the rate until the end date, then the interest rate above.</p>
                                     <div class="form-row">
@@ -541,7 +568,7 @@
                                     </div>
                                 </fieldset>
 
-                                <div class="form-group">
+                                <div class="form-group" data-loan-hide>
                                     <label for="debtAccount"><span data-i18n="debts.accountLabel">Pay from Account</span>
                                         <span class="help-icon" tabindex="0" aria-label="Which account do payments for this debt come from?" data-i18n-attr="aria-label:debts.accountHelp">?</span>
                                     </label>
@@ -550,7 +577,7 @@
                                     </select>
                                 </div>
 
-                                <div class="form-group">
+                                <div class="form-group" data-loan-hide>
                                     <label for="debtPersons"><span data-i18n="debts.personsLabel">Family Member(s)</span>
                                         <span class="help-icon" tabindex="0" aria-label="Which family member(s) own this debt? Hold Ctrl/Cmd to select multiple." data-i18n-attr="aria-label:debts.personsHelp">?</span>
                                     </label>
@@ -600,6 +627,13 @@
 
                                 <!-- ── Right: Debt list ── -->
                                 <div class="debts-list-col">
+                                    <div class="loan-income-prompt hidden" id="loanIncomePrompt" role="region" aria-label="Income change suggestion" data-i18n-attr="aria-label:debts.loanRaiseRegion">
+                                        <p class="loan-income-prompt-text" id="loanIncomePromptText" role="status"></p>
+                                        <div class="loan-income-prompt-actions">
+                                            <button type="button" class="btn btn-primary btn-small" id="loanRaiseAccept" data-i18n="debts.loanRaiseAccept">Raise income</button>
+                                            <button type="button" class="btn btn-secondary btn-small" id="loanRaiseDecline" data-i18n="debts.loanRaiseDecline">Not now</button>
+                                        </div>
+                                    </div>
                                     <div class="debts-list-header">
                                         <h2 data-i18n="debts.listTitle">Your Debts</h2>
                                         <button type="button" class="filters-disclosure-toggle" id="debtFiltersToggle" data-collapse-toggle="debtFiltersBody" data-filters-count="dom" aria-expanded="false" aria-controls="debtFiltersBody" data-i18n="filters.label">Filters</button>
@@ -1566,7 +1600,7 @@
                     <div class="modal-helper-text"><span data-i18n="debts.updateCurrent">Current:</span> <span id="updateBalanceCurrent"></span></div>
                     <input type="number" id="updateBalanceInput" step="0.01" min="0" placeholder="0.00">
                 </div>
-                <div class="form-group">
+                <div class="form-group" id="updateMinPaymentGroup">
                     <label for="updateMinPaymentInput" data-i18n="debts.updateNewMin">New Minimum Due ($)</label>
                     <div class="modal-helper-text"><span data-i18n="debts.updateOriginal">Original:</span> <span id="updateMinPaymentOriginal"></span></div>
                     <input type="number" id="updateMinPaymentInput" step="0.01" min="0" placeholder="0.00">

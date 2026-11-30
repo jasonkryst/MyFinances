@@ -196,3 +196,65 @@ export function includedLoanPrincipal(debts) {
     }
     return { count, amount: round2(amount) };
 }
+
+const MAX_FORM_PAYMENTS = 1200;
+
+// Validation of the loan form's parsed inputs (the DOM half only reads them).
+// `account` and `income` are the chosen records (or null), `principal`,
+// `ratePct`, `payments` the parsed numbers (NaN when blank), `startDate` an ISO
+// date or null and `installment` the optional per-paycheck override (null when
+// left blank). Returns [{ field, key }] in form order: `field` is the control's
+// id, `key` the locale key of the plain message. An empty list means valid.
+export function loanFormErrors({ account, income, principal, ratePct, payments, startDate, installment = null }) {
+    const errors = [];
+    if (!account || account.type !== 'Retirement' || account.retirementSubtype !== '401k') {
+        errors.push({ field: 'loanAccount', key: 'debts.loanErrAccount' });
+    }
+    if (!income || !paychecksPerYear(income.frequency)) {
+        errors.push({ field: 'loanIncome', key: 'debts.loanErrIncome' });
+    } else {
+        const owners = Array.isArray(account?.personIds) ? account.personIds : [];
+        if (owners.length > 0 && income.personId !== null && income.personId !== undefined && !owners.includes(income.personId)) {
+            errors.push({ field: 'loanIncome', key: 'debts.loanErrOwner' });
+        }
+    }
+    if (!(typeof principal === 'number' && Number.isFinite(principal) && principal > 0)) {
+        errors.push({ field: 'accountBalance', key: 'debts.loanErrAmount' });
+    }
+    if (!(typeof ratePct === 'number' && Number.isFinite(ratePct) && ratePct >= 0 && ratePct <= 100)) {
+        errors.push({ field: 'interestRate', key: 'debts.loanErrRate' });
+    }
+    if (!(Number.isInteger(payments) && payments >= 1 && payments <= MAX_FORM_PAYMENTS)) {
+        errors.push({ field: 'loanPayments', key: 'debts.loanErrPayments' });
+    }
+    if (!startDate) errors.push({ field: 'debtStartDate', key: 'debts.loanErrStart' });
+    if (installment !== null && !(typeof installment === 'number' && Number.isFinite(installment) && installment >= 0.01)) {
+        errors.push({ field: 'loanInstallment', key: 'debts.loanErrInstallment' });
+    }
+    return errors;
+}
+
+// The gross amount to add to an income so its take-home rises by `installment`
+// when `withholdingPct` percent is withheld. 0 for unusable input.
+export function loanRaiseAmount(installment, withholdingPct) {
+    const pct = Number(withholdingPct) || 0;
+    if (!(typeof installment === 'number' && Number.isFinite(installment) && installment > 0) || pct < 0 || pct >= 100) return 0;
+    return round2(installment / (1 - pct / 100));
+}
+
+// The loans of `account` whose owner no longer matches it, each as a copy
+// carrying the account's owner (personIds and split). An account with no owner
+// leaves its loans alone. Same rule as the server's alignment.
+export function loanOwnerChange(debts, account) {
+    const owners = Array.isArray(account?.personIds) ? account.personIds : [];
+    if (owners.length === 0) return [];
+    const split = owners.length > 1 ? (account.ownershipSplit ?? null) : null;
+    return (Array.isArray(debts) ? debts : [])
+        .filter((d) => isRetirementLoan(d) && d.retirementAccountId === account.id)
+        .filter((d) => {
+            const have = Array.isArray(d.personIds) ? d.personIds : [];
+            return have.length !== owners.length || owners.some((id) => !have.includes(id))
+                || JSON.stringify(d.ownershipSplit ?? null) !== JSON.stringify(split);
+        })
+        .map((d) => ({ ...d, personIds: [...owners], ownershipSplit: split }));
+}

@@ -17,6 +17,7 @@ import { makeBackgroundInert } from './overlayFocus.js';
 // landing page paints. These keep their old call shape.
 const renderLedgerPage = lazyFeature('renderLedgerPage');
 const refreshAccountSelectors = lazyFeature('refreshAccountSelectors');
+const refreshLoanForm = lazyFeature('refreshLoanForm');
 const updateAccountFormRetirementVisibility = lazyFeature('updateAccountFormRetirementVisibility');
 const refreshPersonSelectors = lazyFeature('refreshPersonSelectors');
 const refreshCategoryDatalist = lazyFeature('refreshCategoryDatalist');
@@ -184,7 +185,15 @@ export function initializeEventListeners(app) {
 
     const debtType = document.getElementById('debtType');
     if (debtType) {
-        debtType.addEventListener('change', () => app.updateFormVisibility());
+        debtType.addEventListener('change', () => { app.updateFormVisibility(); refreshLoanForm(app); });
+    }
+    // The 401(k) loan section recalculates the payment and dates as it is filled in.
+    if (debtForm) {
+        const onLoanInput = (event) => {
+            if (document.getElementById('debtType')?.value === 'retirementLoan') refreshLoanForm(app, { changed: event.target?.id || '' });
+        };
+        debtForm.addEventListener('input', onLoanInput);
+        debtForm.addEventListener('change', onLoanInput);
     }
 
     document.getElementById('accountType')?.addEventListener('change', updateAccountFormRetirementVisibility);
@@ -748,9 +757,10 @@ export function updateFormVisibility() {
     const fixedAmountFields = document.querySelectorAll('.fixed-amount-field');
     const fixedAmountFieldsContainer = document.getElementById('fixedAmountFieldsContainer');
     const fixedEndDateContainer = document.getElementById('fixedEndDateContainer');
-    const requiredCreditCardIds = new Set(['accountBalance', 'interestRate', 'minimumPayment', 'dueDate']);
+    const isLoan = debtType === 'retirementLoan';
+    const requiredCreditCardIds = new Set(isLoan ? ['accountBalance', 'interestRate'] : ['accountBalance', 'interestRate', 'minimumPayment', 'dueDate']);
 
-    if (debtType === 'creditCard') {
+    if (debtType === 'creditCard' || isLoan) {
         creditCardFields.forEach(field => {
             field.classList.remove('hidden'); field.classList.add('visible');
             field.required = requiredCreditCardIds.has(field.id);
@@ -773,6 +783,14 @@ export function updateFormVisibility() {
         fixedAmountFieldsContainer.classList.remove('hidden'); fixedAmountFieldsContainer.classList.add('visible');
         fixedEndDateContainer.classList.remove('hidden'); fixedEndDateContainer.classList.add('visible');
     }
+    // A 401(k) loan is repaid from paychecks: it has no due day, weekend rule,
+    // credit limit, promo or pay-from account of its own, and its owner is its
+    // 401(k)'s. Runs last so it wins over the shared credit-card toggling above.
+    document.getElementById('retirementLoanFields')?.classList.toggle('hidden', !isLoan);
+    document.querySelectorAll('[data-loan-hide]').forEach(node => {
+        if (isLoan) { node.classList.add('hidden'); node.classList.remove('visible'); }
+        else if (!node.classList.contains('credit-card-field')) node.classList.remove('hidden');
+    });
 }
 
 export function switchLiabilitiesSubTab(app, subTab) {

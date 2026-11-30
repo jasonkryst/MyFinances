@@ -303,6 +303,10 @@ export async function pgDelete(app, path) {
         if (isRecordPath(path)) recordGone(app, path);
         return;
     }
+    // A record another one still needs (a 401(k) with a loan): the server says
+    // why in plain words. Hand the message to the caller to show; it is not a
+    // sync failure.
+    if (res.status === 409 && res.body?.error?.code === 'IN_USE') return { blocked: String(res.body.error.message || '') };
     reportFailure('DELETE', path, res);
 }
 

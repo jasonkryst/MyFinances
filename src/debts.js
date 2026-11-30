@@ -15,6 +15,7 @@ import { sanitizeOwnershipSplit } from './sanitizers.js';
 import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formPromoElements, renderPromoCardHtml } from './debtPromo.js';
 import { getDebtRateOn } from './promoApr.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
+import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
 
@@ -129,7 +130,11 @@ export async function addDebt(app) {
         updatedAt: todayISO()
     };
 
-    if (debtType === 'fixedAmount') {
+    if (debtType === 'retirementLoan') {
+        const loan = collectLoanFields(app);
+        if (!loan) return;
+        Object.assign(debt, loan);
+    } else if (debtType === 'fixedAmount') {
         const rawFixedAmount = document.getElementById('fixedAmount').value;
         const fixedAmount = sanitizeFiniteNumber(rawFixedAmount, NaN, { min: 0.01 });
         const fixedStartDate = sanitizeDateISO(document.getElementById('fixedStartDate').value);
@@ -180,6 +185,7 @@ export async function addDebt(app) {
     recalculateIfConfigured(app);
     app.updateUI();
     app.cancelEdit();
+    if (debtType === 'retirementLoan') offerLoanIncomePrompt(app, debt);
 }
 
 export async function deleteDebt(app, debtId) {
@@ -309,6 +315,9 @@ export function showUpdateBalanceModal(app, debtId) {
     document.getElementById('updateMinPaymentOriginal').textContent = formatCurrency(origMin);
     const minInput = document.getElementById('updateMinPaymentInput');
     minInput.value = (debt.minimumPayment ?? 0).toFixed(2);
+    // A 401(k) loan's payment is its paycheck deduction, not a monthly minimum.
+    const isLoan = debt.debtType === 'retirementLoan';
+    document.getElementById('updateMinPaymentGroup')?.classList.toggle('hidden', isLoan);
 
     const lastFocused = document.activeElement;
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
@@ -322,8 +331,8 @@ export function showUpdateBalanceModal(app, debtId) {
     document.getElementById('confirmUpdateBalance').onclick = async () => {
         const newBal = parseFloat(balInput.value);
         if (isNaN(newBal) || newBal < 0) { await showAlertModal(t('debts.errBalance')); return; }
-        const newMin = parseFloat(minInput.value);
-        if (isNaN(newMin) || newMin < 0) { await showAlertModal(t('debts.errMinPayment')); return; }
+        const newMin = isLoan ? undefined : parseFloat(minInput.value);
+        if (!isLoan && (isNaN(newMin) || newMin < 0)) { await showAlertModal(t('debts.errMinPayment')); return; }
         updateDebtBalance(app, id, newBal, newMin);
         close();
     };
@@ -441,6 +450,8 @@ export async function saveEdit(app) {
 export function cancelEdit(app) {
     app.editingDebtId = null;
     document.getElementById('debtForm').reset();
+    resetLoanForm();
+    app.updateFormVisibility();
     const submitBtn = document.getElementById('debtFormSubmit');
     if (submitBtn) submitBtn.textContent = t('debts.addBtn');
     const cancelBtn = document.getElementById('cancelEditBtn');
@@ -647,7 +658,7 @@ export function renderDebtsList(app) {
                 return sortBy === 'interest-desc' ? vb - va : va - vb;
             }
             if (sortBy === 'minpay-desc' || sortBy === 'minpay-asc') {
-                const va = a.minimumPayment || 0, vb = b.minimumPayment || 0;
+                const va = minPaymentOf(app, a), vb = minPaymentOf(app, b);
                 return sortBy === 'minpay-desc' ? vb - va : va - vb;
             }
             if (sortBy === 'progress-desc' || sortBy === 'progress-asc') {
@@ -748,7 +759,9 @@ export function renderDebtsList(app) {
                     <div class="debt-name"><input id="inline-name-${debt.id}" type="text" value="${escapeHtml(debt.name)}"></div>
                     <div class="debt-details">`;
 
-            if (debt.debtType === 'fixedAmount') {
+            if (debt.debtType === 'retirementLoan') {
+                editHTML += renderLoanInlineFieldsHtml(app, debt);
+            } else if (debt.debtType === 'fixedAmount') {
                 editHTML += `
                         <div class="debt-detail"><strong>${escapeHtml(t('debts.editAmount'))}</strong> <input id="inline-fixed-amount-${debt.id}" type="number" step="0.01" value="${debt.fixedAmount}"></div>
                         <div class="debt-detail"><strong>${escapeHtml(t('debts.editStartDate'))}</strong> <input id="inline-start-date-${debt.id}" type="date" value="${debt.fixedStartDate}"></div>
@@ -769,13 +782,13 @@ export function renderDebtsList(app) {
 
             editHTML += `
                         <div class="debt-detail"><strong>${escapeHtml(t('debts.editCategory'))}</strong> <input id="inline-category-${debt.id}" type="text" value="${escapeHtml(debt.category || '')}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editAccount'))}</strong>
+                        ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editAccount'))}</strong>
                             <select id="inline-account-${debt.id}">
                                 <option value="">${escapeHtml(t('accounts.noAccount'))}</option>
                                 ${app.accounts.map(a => `<option value="${a.id}" ${debt.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${escapeHtml(accountTypeLabel(a.type))})</option>`).join('')}
                             </select>
-                        </div>
-                        ${(app.persons || []).length > 0 ? `
+                        </div>`}
+                        ${(app.persons || []).length > 0 && debt.debtType !== 'retirementLoan' ? `
                         <div class="debt-detail"><strong>${escapeHtml(t('debts.editPeople'))}</strong>
                             <select id="inline-persons-${debt.id}" multiple data-ownership-for="inline-ownership-${debt.id}">
                                 ${(app.persons).map(p => `<option value="${p.id}"${(debt.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
@@ -785,7 +798,7 @@ export function renderDebtsList(app) {
                         <div class="debt-detail debt-detail--notes"><strong>${escapeHtml(t('debts.editNotes'))}</strong>
                             <textarea id="inline-notes-${debt.id}" rows="2" maxlength="500" placeholder="${escapeHtml(t('debts.notesPlaceholder'))}">${escapeHtml(debt.notes || '')}</textarea>
                         </div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editNextDue'))}</strong> <input id="inline-next-due-${debt.id}" type="date" value="${debt.nextPaymentDue || ''}"></div>
+                        ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editNextDue'))}</strong> <input id="inline-next-due-${debt.id}" type="date" value="${debt.nextPaymentDue || ''}"></div>`}
                     </div>
                 </div>
                 <div class="debt-actions">
@@ -801,6 +814,8 @@ export function renderDebtsList(app) {
                     <div class="debt-name">${escapeHtml(debt.name)}`;
             if (debt.debtType === 'fixedAmount') {
                 cardHTML += ` <span class="debt-type-badge">${escapeHtml(t('debts.fixedBadge'))}</span>`;
+            } else if (debt.debtType === 'retirementLoan') {
+                cardHTML += ` <span class="debt-type-badge debt-loan-badge">${escapeHtml(t('debts.loanBadge'))}</span>`;
             }
             const personPills = buildPersonPillsHtml(debt.personIds, app.persons);
             const splitHtml = buildOwnershipSplitHtml(debt, app.persons);
@@ -827,6 +842,21 @@ export function renderDebtsList(app) {
                     <div class="debt-progress-wrap">
                         <div class="debt-progress-label"><span>${escapeHtml(t('debts.timeElapsed'))}</span><span>${fixedPct}%</span></div>
                         <div class="debt-progress-bar"><div class="debt-progress-fill${fixedPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${fixedPct}"></div></div>
+                    </div>
+                    </div>`;
+            } else if (debt.debtType === 'retirementLoan') {
+                const loanOrig = Number(debt.originalBalance) > 0 ? Number(debt.originalBalance) : debt.accountBalance;
+                const loanPct = loanOrig > 0 ? Math.max(0, Math.min(100, Math.round((loanOrig - debt.accountBalance) / loanOrig * 100))) : 0;
+                cardHTML += `
+                        ${renderLoanTilesHtml(app, debt, debtDetailTile)}
+                        ${payoffDetailHTML}
+                        ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
+                cardHTML += `</div>
+                    ${renderLoanWarningsHtml(app, debt)}
+                    <div class="debt-progress-group">
+                    <div class="debt-progress-wrap">
+                        <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${loanPct}%</span></div>
+                        <div class="debt-progress-bar"><div class="debt-progress-fill${loanPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${loanPct}"></div></div>
                     </div>
                     </div>`;
             } else {
@@ -944,6 +974,7 @@ export function renderDebtsList(app) {
         }
 
         debtsList.appendChild(card);
+        if (app.editingDebtId === debt.id && debt.debtType === 'retirementLoan') updateLoanInlineHint(app, debt.id);
 
         // Render break-even badge for credit-card debts
         if (debt.debtType !== 'fixedAmount' && app.editingDebtId !== debt.id) {
@@ -1104,7 +1135,15 @@ export function renderDebtsList(app) {
         if (action === 'celebrate') openDebtPaidOffModal(app, id);
     };
 
+    // A 401(k) loan's editor shows the calculated payment as its fields change.
+    debtsList.oninput = (event) => {
+        const loanId = parseInt(event.target.closest?.('[data-loan-inline]')?.getAttribute('data-loan-inline'), 10);
+        if (!Number.isNaN(loanId)) updateLoanInlineHint(app, loanId);
+    };
+
     debtsList.onchange = (event) => {
+        const loanId = parseInt(event.target.closest?.('[data-loan-inline]')?.getAttribute('data-loan-inline'), 10);
+        if (!Number.isNaN(loanId)) updateLoanInlineHint(app, loanId);
         const toggleEl = event.target.closest('.be-min-type, .be-min-pct');
         if (!toggleEl) return;
         const card = toggleEl.closest('.debt-card');
@@ -1165,7 +1204,11 @@ export async function saveInlineEdit(app, debtId) {
             debt.ownershipSplit = sanitizeOwnershipSplit(readOwnershipSplit(document.getElementById(`inline-ownership-${debtId}`)), debt.personIds);
         }
 
-        if (debt.debtType === 'fixedAmount') {
+        if (debt.debtType === 'retirementLoan') {
+            const edit = readLoanInlineEdit(app, debt);
+            if (edit.error) { await showAlertModal(t(edit.error)); return; }
+            Object.assign(debt, edit.fields);
+        } else if (debt.debtType === 'fixedAmount') {
             const fixedAmtEl = document.getElementById(`inline-fixed-amount-${debtId}`);
             const startEl = document.getElementById(`inline-start-date-${debtId}`);
             const endEl = document.getElementById(`inline-end-date-${debtId}`);

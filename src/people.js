@@ -194,7 +194,7 @@ export function renderPeopleList(app) {
                                 <div class="person-linked-label">${escapeHtml(t('nav.liabilities'))}</div>
                                 ${linkedDebts.map(d => `
                                 <button class="person-link-btn" data-person-nav="liabilities" data-person-nav-id="${d.id}">
-                                    ${escapeHtml(d.name)} &mdash; ${formatCurrency(d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0))}
+                                    ${escapeHtml(d.name)}${d.debtType === 'retirementLoan' ? ` (${escapeHtml(t('debts.loanBadge'))})` : ''} &mdash; ${formatCurrency(d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0))}
                                 </button>`).join('')}
                             </div>` : ''}
                         </div>

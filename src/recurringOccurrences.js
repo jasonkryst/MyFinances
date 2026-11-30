@@ -203,3 +203,35 @@ export function loanWarnings(debt, incomes, iso = todayISO()) {
     if (expected > 0 && Math.abs(expected - (Number(debt.paycheckPayment) || 0)) > 0.011) warnings.push('installmentMismatch');
     return warnings;
 }
+
+/**
+ * What a 401(k) loan's schedule looks like against its income's paydays, for
+ * the form and the card: { first, last, total, remaining, totalInterest }.
+ * `first` and `last` are the first and last payday that carries a deduction
+ * (`last` is null when the income ends before the schedule does), `total` the
+ * number of deductions in the schedule, `remaining` those after `iso`.
+ * null when there is nothing to deduct (see resolveLoan).
+ */
+export function getLoanPlanSummary(debt, incomes, iso = todayISO()) {
+    const loan = resolveLoan(debt, incomes);
+    if (!loan) return null;
+    const { income, startISO, rows } = loan;
+    const dates = [];
+    let y = Number(startISO.slice(0, 4));
+    let m = Number(startISO.slice(5, 7)) - 1;
+    for (let guard = 0; dates.length < rows.length && guard < 1200; guard++) {
+        for (const d of loanPaydaysIn(income, startISO, y, m)) {
+            if (dates.length < rows.length) dates.push(dateToISO(d));
+        }
+        m++;
+        if (m > 11) { m = 0; y++; }
+    }
+    const totalInterest = Math.round(rows.reduce((s, r) => s + r.interest, 0) * 100) / 100;
+    return {
+        first: dates[0] ?? null,
+        last: dates.length === rows.length ? dates[dates.length - 1] : null,
+        total: rows.length,
+        remaining: dates.filter(d => d > iso).length,
+        totalInterest,
+    };
+}
