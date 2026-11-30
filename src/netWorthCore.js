@@ -13,9 +13,13 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
     const month = snapshotDate.getMonth();
 
     let totalAssets = 0;
+    const countedAccountIds = new Set();
     for (const account of app.accounts || []) {
         const projected = computeAccountBalance(app, account.id, year, month);
-        if (projected > 0) totalAssets += projected;
+        if (projected > 0) {
+            totalAssets += projected;
+            countedAccountIds.add(String(account.id));
+        }
     }
 
     let totalLiabilities = 0;
@@ -36,7 +40,10 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
     let loanDeductions = 0;
     for (const tx of txs) {
         if (tx.type === 'debt') {
-            if (isRetirementLoanTx(app, tx)) loanDeductions += Math.abs(tx.amount || 0);
+            // Only cash that left an account counted in assets can be added back.
+            if (isRetirementLoanTx(app, tx) && tx.accountId !== null && countedAccountIds.has(String(tx.accountId))) {
+                loanDeductions += Math.abs(tx.amount || 0);
+            }
             debtPaymentMade += Math.abs(tx.amount || 0);
             continue;
         }
@@ -48,7 +55,9 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
 
     // A 401(k) loan is owed to yourself: its payroll deductions restore your own
     // plan balance, so the cash they took out of the account is added back and
-    // net worth is the same with and without the loan.
+    // net worth is the same with and without the loan. A deduction posted to an
+    // unlinked account, or to one not counted in assets (balance <= 0), never
+    // reduced assets, so it is not added back.
     totalAssets += loanDeductions;
 
     return {

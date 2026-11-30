@@ -116,14 +116,22 @@ test('a 401(k) loan is one event per payday of its income with a stable UID and 
     });
 
     const ics = await generateIcsFromDbRows(userId, null);
-    const expected = windowMonths()
-        .flatMap(([y, m]) => getIncomePaydaysInMonth({ ...income, firstPayDate: '2025-01-03' }, y, m))
-        .map(compact).sort();
+    // Independent expectation: walk the biweekly series from its first pay date. The loan starts
+    // on 2025-11-01 and takes 52 deductions, so the first is the first payday on/after that date.
+    const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const toCompact = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const series = [];
+    for (let d = new Date(2025, 0, 3); series.length < 120; d = addDays(d, 14)) {
+        if (toCompact(d) >= '20251101') series.push(toCompact(d));
+    }
+    const termDates = series.slice(0, 52);
+    const now = new Date();
+    const windowStart = toCompact(new Date(now.getFullYear(), now.getMonth() - 12, 1));
+    const windowEnd = toCompact(new Date(now.getFullYear(), now.getMonth() + 13, 0));
+    const expected = termDates.filter(d => d >= windowStart && d <= windowEnd);
     const got = eventDates(ics, `debt-${debt.id}`);
-    assert.ok(got.length > 20, 'a payday event in most months of the window');
-    // Every deduction lands on a payday of the income, once, under the UID debt-<id>-<date>@myfinances.
-    for (const d of got) assert.ok(expected.includes(d), `${d} is a payday`);
-    assert.equal(new Set(got).size, got.length);
+    assert.ok(expected.length > 20, 'the window holds most of the term');
+    assert.deepEqual(got, expected, 'exactly one event per payday of the term inside the window');
     const again = await generateIcsFromDbRows(userId, null);
     assert.deepEqual(eventDates(again, `debt-${debt.id}`), got, 'stable across runs');
     assert.match(ics, /SUMMARY:Debt - Work Loan/);

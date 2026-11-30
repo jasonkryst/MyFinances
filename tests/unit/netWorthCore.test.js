@@ -181,6 +181,56 @@ describe('401(k) loan in net worth (owed to yourself: excluded)', () => {
         expect(withLoan.debtPaymentMade).toBe(without.debtPaymentMade + 45);
     });
 
+    // Monthly income 7 pays on the 5th into account 1 (see baseApp); the loan takes 45 per payday.
+    const withLoans = (extra) => {
+        const app = baseApp(extra.app || {});
+        app.debts = [...app.debts, ...(extra.loans || [loan])];
+        return app;
+    };
+
+    test('two loans on one income: net worth still equal, both deductions added back', () => {
+        const second = { ...loan, id: 41, name: 'second', paycheckPayment: 30 };
+        const without = computeSnapshotMetrics(baseApp(), NOW);
+        const withTwo = computeSnapshotMetrics(withLoans({ loans: [loan, second] }), NOW);
+        expect(withTwo.netWorth).toBe(without.netWorth);
+        expect(withTwo.totalAssets).toBe(without.totalAssets);
+        expect(withTwo.debtPaymentMade).toBe(without.debtPaymentMade + 75);
+    });
+
+    test('an income with no deposit account: nothing reduced assets, so nothing is added back', () => {
+        const base = baseApp();
+        base.incomes = base.incomes.map(i => ({ ...i, accountId: null }));
+        const without = computeSnapshotMetrics(base, NOW);
+        const app = { ...base, debts: [...base.debts, loan] };
+        const withLoan = computeSnapshotMetrics(app, NOW);
+        expect(withLoan.totalAssets).toBe(without.totalAssets);
+        expect(withLoan.netWorth).toBe(without.netWorth);
+    });
+
+    test('an income deposited to an unknown account behaves like an unlinked one', () => {
+        const base = baseApp();
+        base.incomes = base.incomes.map(i => ({ ...i, accountId: 999 }));
+        const without = computeSnapshotMetrics(base, NOW);
+        const withLoan = computeSnapshotMetrics({ ...base, debts: [...base.debts, loan] }, NOW);
+        expect(withLoan.totalAssets).toBe(without.totalAssets);
+        expect(withLoan.netWorth).toBe(without.netWorth);
+    });
+
+    test('a deposit account at or below zero is not counted in assets, so the deduction is not added back', () => {
+        const base = baseApp();
+        base.accounts = [{ ...base.accounts[0], startingBalance: -5000 }];
+        const without = computeSnapshotMetrics(base, NOW);
+        const withLoan = computeSnapshotMetrics({ ...base, debts: [...base.debts, loan] }, NOW);
+        expect(without.totalAssets).toBe(0);
+        expect(withLoan.totalAssets).toBe(0);
+        expect(withLoan.netWorth).toBe(without.netWorth);
+        // Exactly zero after the income and the deduction: still not counted.
+        const zero = baseApp();
+        zero.accounts = [{ ...zero.accounts[0], startingBalance: -1890 }];
+        const z = computeSnapshotMetrics({ ...zero, debts: [...zero.debts, loan] }, NOW);
+        expect(z.totalAssets).toBe(0);
+    });
+
     test('a loan alone is zero liabilities', () => {
         const app = baseApp();
         app.debts = [loan];
