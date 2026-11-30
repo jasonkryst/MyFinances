@@ -2943,6 +2943,9 @@ body.dark-mode .person-pill {
 }
 
 @media (max-width: 480px) {
+    .person-type-tiles .person-kpi-tile {
+        flex: 0 0 auto;
+    }
     .person-account-balance {
         margin-left: 0;
     }

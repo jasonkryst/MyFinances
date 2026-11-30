@@ -123,7 +123,7 @@ export function renderPeopleList(app) {
         if (!rows.length) return '';
         return `<details class="person-linked-details person-accounts-details">
                         <summary>${escapeHtml(t('people.accountsSummary', { n: rows.length }))}</summary>
-                        <ul class="person-accounts-list">${rows.map(({ a, share }) => `
+                        <ul class="person-accounts-list" role="list">${rows.map(({ a, share }) => `
                             <li class="person-account-row">
                                 <span class="person-account-name">${escapeHtml(a.name)}${a.archived ? ` <span class="acct-archived-badge">${escapeHtml(t('accounts.archivedBadge'))}</span>` : ''}</span>
                                 <span class="person-account-type">${escapeHtml(accountTypeLabel(a.type || 'Other'))}</span>

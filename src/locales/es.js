@@ -2124,7 +2124,7 @@ export default {
     'people.unassigned': 'Sin asignar',
     'people.accountBalances': 'Saldos de cuentas',
     'people.accountBalancesAria': 'Saldos de cuentas atribuidos a {name}: {amount}',
-    'people.accountTypeAria': 'Saldo de {type} atribuido a {name}: {amount}',
+    'people.accountTypeAria': '{type}: saldo atribuido a {name}: {amount}',
     'people.accountsSummary': 'Cuentas ({n})',
     'people.accountShare': '{pct}% de participación',
     // Password security + login gate (#456)

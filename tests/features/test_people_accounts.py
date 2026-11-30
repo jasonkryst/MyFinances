@@ -321,7 +321,27 @@ def test_person_without_accounts_has_no_breakdown_or_dropdown(app_page):
 
 
 @pytest.mark.feature
-def test_people_breakdown_fits_phone_width(app_page):
+def test_type_tiles_sum_with_negative_balance_and_custom_split(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint Savings", 800, [ALEX, SAM], type="Savings", ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(2, "Joint Card", -333.33, [ALEX, SAM], type="Credit Card", ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(3, "Orphan Loan", -50.01, [], type="Loan"),
+    ])
+    for name in ("Alex", "Sam", "Unassigned"):
+        parts = _type_tiles(page, name)
+        assert parts, name
+        total = _money(_balance_text(page, name).replace('-', ''))
+        signed = -total if _balance_text(page, name).startswith('-') else total
+        got = sum(-_money(v.replace('-', '')) if v.startswith('-') else _money(v) for v in parts.values())
+        assert got == pytest.approx(signed, abs=0.011)
+    assert set(_type_tiles(page, "Alex")) == {"Savings", "Credit Card"}
+    assert set(_type_tiles(page, "Unassigned")) == {"Loan"}
+
+
+@pytest.mark.feature
+@pytest.mark.parametrize("zoom", [None, "150%"])
+def test_people_breakdown_fits_phone_width(app_page, zoom):
     page = app_page
     _seed(page, [
         _acct(1, "A very long joint account name for the narrow phone layout", 1234567.89, [ALEX, SAM]),
@@ -331,8 +351,24 @@ def test_people_breakdown_fits_phone_width(app_page):
         _acct(5, "Alex Invest", 20, [ALEX], type="Investment"),
     ])
     page.set_viewport_size({"width": 320, "height": 700})
+    if zoom:
+        page.evaluate("(z) => { document.documentElement.style.fontSize = z; }", zoom)
+        page.wait_for_function(
+            "(z) => getComputedStyle(document.documentElement).fontSize === (parseFloat(z) / 100 * 16) + 'px'", arg=zoom)
     _card(page, "Alex").locator('details.person-accounts-details > summary').click()
     over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
     assert over <= 0
-    box = _card(page, "Alex").locator('details.person-accounts-details > summary').bounding_box()
-    assert box['height'] >= 44
+    summary = _card(page, "Alex").locator('details.person-accounts-details > summary')
+    assert summary.bounding_box()['height'] >= 44
+    res = page.evaluate("""() => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === 'Alex');
+        const clipped = [...card.querySelectorAll('.person-type-tiles .person-kpi-tile, .person-type-tiles .person-kpi-value, .person-account-row, .person-account-name, .person-account-balance')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className);
+        const heights = [...card.querySelectorAll('.person-type-tiles .person-kpi-tile')].map(e => e.getBoundingClientRect().height);
+        return { clipped, heights };
+    }""")
+    assert not res['clipped'], res['clipped']
+    assert len(res['heights']) == 5
+    # Stacked tiles must be compact: a 120px flex-basis leaking into the column would fail this.
+    assert max(res['heights']) < 100, res['heights']
