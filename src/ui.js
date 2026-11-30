@@ -1395,6 +1395,13 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.10.0 — 2026-11-30',
+        items: [
+            '<strong>Track a 401(k) loan.</strong> Add a <em>401(k) loan</em> from the Add Debt form: pick the 401(k) and the income it is deducted from, enter the number of paychecks, and the payment is worked out for you. Each payday shows the deduction in the Ledger, the calendar and your cash flow, and the loan stays out of your net worth.',
+            '<strong>Choose how a 401(k) loan is ranked.</strong> In <em>Settings → Advanced</em> the Avalanche strategy can rank the loan by what it really costs you (the growth your 401(k) gives up, the default) or by its stated rate. The Plan total notes when a 401(k) loan is included.'
+        ]
+    },
+    {
         version: '8.9.0 — 2026-11-29',
         items: [
             '<strong>Accounts have owners.</strong> Choose who an account belongs to when you add or edit it, and split a shared account by percentage. A retirement account has one owner. The <em>People</em> page now shows the share of account balances for each person, with an <em>Unassigned</em> card for accounts nobody owns yet.',

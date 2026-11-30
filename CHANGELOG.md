@@ -4,6 +4,24 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.10.0] — 2026-11-30
+
+### Added
+- **401(k) loans (#769).** A new **401(k) loan** debt type for a loan from your own 401(k), repaid by payroll deduction. The Add Debt form takes the 401(k) account, the income it is deducted from, the number of paychecks and an optional payment override, and shows the calculated payment (level amortization over weekly, biweekly, semimonthly or monthly pay), the first and last payment dates and the total interest as you type. The debt card shows the per-paycheck payment, paychecks left, last payment and the linked 401(k) and income, with a Fix button for a missing or ended income. After saving, an optional prompt offers to raise the income by the deduction (grossed up for withholding) so take-home pay stays right.
+- **Per-payday deductions.** Each payday of the loan's income posts one deduction in the Ledger, the calendar feed (.ics), the forecast and the Reports cash flow; a three-payday month shows three. Net worth is unchanged by the loan: it is left out of total debt, and the deductions are added back to assets.
+- **Ranking setting.** Settings > Advanced > **401(k) loan ranking** chooses how the Avalanche strategy ranks a loan: by its **effective cost** (the 401(k)'s expected return, the default) or by its stated rate. The Plan summary labels the basis and the Plan total shows **Includes 401(k) loan: $X**.
+- **Home Purchase and Health.** The loan's monthly equivalent counts in the debt-to-income ratio (Health, People and Home Purchase), in the monthly minimums and in the debt-free date.
+
+### Changed
+- **Import order.** A backup now creates incomes before debts so a loan's income link can be remapped; a loan whose account or income cannot be resolved imports as a plain credit card with a warning instead of failing.
+- **Deleting an account that a 401(k) loan uses is blocked** (the server answers 409 with a plain message, and the Accounts page explains it before asking). Retyping such a 401(k) or giving it an owner that does not match the loan's income is refused, and an allowed owner change is carried to the loan.
+- **Deleting a person** now checks that no 401(k) loan would become invalid before changing anything, and saves debts, then incomes, then accounts in that order.
+- **First-paint budget raised from 800 to 850 KB** (`tests/unit/firstPaintModules.test.js`); the loan maths lives in modules the Health page already loads.
+
+### Notes
+- **Redeploy:** restart the server so migration `1755600000055` runs. It adds four nullable columns (`retirement_account_id`, `income_id`, `loan_payments`, `paycheck_payment`) to `debts` and changes no existing data. Rolling it back discards loan terms and leaves each loan as a plain credit card.
+- `sw.js` `PRECACHE_URLS` gains `retirementLoan.js`, `loanEngineInput.js` and `retirementLoanForm.js`.
+
 ## [8.9.2] — 2026-11-29
 
 ### Added
