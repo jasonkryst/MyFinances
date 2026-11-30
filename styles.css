@@ -1935,6 +1935,12 @@ body.dark-mode .results-tab-btn--active {
     opacity: 0.92;
 }
 
+/* The "401(k) loan" label under a loan's chip: same look as the amount, but it may wrap. */
+.cal-event-badge {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
 /* Income payday chip on the calendar — distinct green style */
 .cal-income-event {
     border-radius: 3px;

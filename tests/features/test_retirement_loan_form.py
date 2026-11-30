@@ -777,3 +777,62 @@ def test_changing_the_person_of_an_income_no_loan_uses_is_not_blocked(app_page):
     page.select_option(f'#ie-person-{sam_pay}', str(alex_id))
     page.evaluate("(id) => window.app.saveEditIncome(id)", sam_pay)
     wait_for_api(page, '/api/incomes', lambda rows: any(r['id'] == sam_pay and r['personId'] == alex_id for r in rows))
+
+
+def _top_form_save(page, name=None, balance=None):
+    """Save a debt through the legacy top-form edit path (saveEdit), the way a submit of debtForm
+    with editingDebtId set does, keeping every other field as the debt has it."""
+    page.evaluate(
+        """async ({ name, balance }) => {
+            const app = window.app;
+            const d = app.debts.find(x => x.debtType === 'retirementLoan');
+            app.editingDebtId = d.id;
+            const set = (id, v) => { document.getElementById(id).value = v; };
+            set('debtName', name ?? d.name);
+            set('accountBalance', String(balance ?? d.accountBalance));
+            set('interestRate', String(d.interestRate ?? 0));
+            set('priority', '');
+            set('minimumPayment', String(d.minimumPayment ?? 0));
+            set('dueDate', String(d.dueDate || 1));
+            await app.saveEdit();
+        }""",
+        {'name': name, 'balance': balance})
+
+
+def _loan_row(page):
+    return page.evaluate(
+        """async () => (await (await fetch('/api/debts')).json()).find(d => d.debtType === 'retirementLoan')""")
+
+
+@pytest.mark.feature
+def test_top_form_edit_zeroing_a_loan_balance_records_the_payoff_date(app_page):
+    page = app_page
+    seed_state(page, _state(loan={}))
+    pin_clock(page, PINNED)
+    _top_form_save(page, balance=0)
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['accountBalance'] == 0)
+    assert page.evaluate("() => window.app.debts[0].paidOffOn") == PINNED
+    assert _loan_row(page)['paidOffOn'] == PINNED
+
+
+@pytest.mark.feature
+def test_top_form_edit_raising_a_paid_off_loan_balance_clears_the_payoff_date(app_page):
+    page = app_page
+    seed_state(page, _state(loan={'accountBalance': 0, 'paidOffOn': '2026-01-05'}))
+    pin_clock(page, PINNED)
+    assert page.evaluate("() => window.app.debts[0].paidOffOn") == '2026-01-05'
+    _top_form_save(page, balance=500)
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['accountBalance'] == 500)
+    assert page.evaluate("() => window.app.debts[0].paidOffOn") is None
+    assert _loan_row(page)['paidOffOn'] is None
+
+
+@pytest.mark.feature
+def test_top_form_edit_renaming_never_touches_the_payoff_date(app_page):
+    page = app_page
+    seed_state(page, _state(loan={'accountBalance': 0, 'paidOffOn': '2026-01-05'}))
+    pin_clock(page, PINNED)
+    _top_form_save(page, name='Renamed Loan')
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['name'] == 'Renamed Loan')
+    assert _loan_row(page)['paidOffOn'] == '2026-01-05'
+    assert page.evaluate("() => window.app.debts[0].paidOffOn") == '2026-01-05'

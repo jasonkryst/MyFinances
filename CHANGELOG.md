@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.10.1] — 2026-11-30
+
+### Fixed
+- **Plan calendar and 401(k) loans.** The Strategy calendar now shows a 401(k) loan's deductions on each payday of its income, with the loan's name and a "401(k) loan" label, the same dates and amounts as the Ledger, instead of one payment on day 1 of the month. Other debts are unchanged.
+- **Server guard on retyping a 401(k) with a loan.** The server now refuses (400, with a plain message) a change of an account's type or retirement subtype away from 401(k) while a 401(k) loan borrows from it, so a second open tab cannot orphan the loan.
+- **Payoff date from the top edit form.** Zeroing a 401(k) loan's balance in the top edit form now records its payoff date (and raising the balance clears it), the same as Update Balance and the inline Save.
+
 ## [8.10.0] — 2026-11-30
 
 ### Added
