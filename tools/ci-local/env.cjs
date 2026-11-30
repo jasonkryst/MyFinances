@@ -55,3 +55,19 @@ function testEnvironment(baseUrl) {
 }
 
 module.exports = { exportedEnv, exportedEnvNames, testUser, stackEnvironment, testEnvironment };
+
+// Read by tools/ci-local/lib.sh: NAME=value lines on stdout.
+//   --test <baseUrl>   the exported TEST_* / POSTGRES_TEST_* variables for that stack address
+//   --stack            the stack's own variables (JOBS_ENABLED, API_RATE_LIMIT_PER_MINUTE)
+//   --user             the test user: email, then password
+if (require.main === module) {
+    const [flag, arg] = process.argv.slice(2);
+    const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
+    if (flag === '--test' && arg) process.stdout.write(lines(testEnvironment(arg)) + '\n');
+    else if (flag === '--stack') process.stdout.write(lines(stackEnvironment()) + '\n');
+    else if (flag === '--user') process.stdout.write(`${testUser().email}\n${testUser().password}\n`);
+    else {
+        process.stderr.write('usage: env.cjs --test <baseUrl> | --stack | --user\n');
+        process.exit(2);
+    }
+}

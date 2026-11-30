@@ -112,6 +112,29 @@ describe('--dry-run', () => {
     });
 });
 
+describe('bash helpers agree with the Node ones', () => {
+    const { projectName } = require('../../tools/ci-local/genOverride.cjs');
+    const bashProject = (runId, job) => spawnSync('bash', ['-c',
+        `source tools/ci-local/lib.sh; project_name "$1" "$2"`, '_', runId, job], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+
+    test('project_name equals genOverride.projectName for ordinary and awkward inputs', () => {
+        const cases = [['20261130-140614-17672', 'test-features-k'], ['Run One!', 'a b'], ['abc123', 'test-ui-a'],
+            ['x'.repeat(40), 'test-features-m-with-a-long-name-that-goes-on']];
+        for (const [run, job] of cases) expect(bashProject(run, job)).toBe(projectName(run, job));
+    });
+
+    test('step conditions: the supported expressions are true/false, anything else is unsupported', () => {
+        const cond = c => spawnSync('bash', ['-c', `source tools/ci-local/lib.sh; eval_condition "$1"; echo $?`, '_', c],
+            { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+        expect(cond('-')).toBe('0');
+        expect(cond('${{ !cancelled() }}')).toBe('0');
+        expect(cond('always()')).toBe('0');
+        expect(cond("github.event_name == 'pull_request'")).toBe('0');
+        expect(cond("github.event_name == 'push'")).toBe('1');
+        expect(cond("github.ref == 'refs/heads/main'")).toBe('2');
+    });
+});
+
 describe('cleanup', () => {
     function lib(script) {
         const res = spawnSync('bash', ['-c', `source tools/ci-local/lib.sh

@@ -219,3 +219,154 @@ make_repo_volume() {
         | docker run --rm -i -v "$REPO_VOLUME:/repo" alpine:3 sh -c \
             'tar -xf - -C /repo && find /repo -type f -exec sh -c "for f; do grep -Iq . \"\$f\" 2>/dev/null && sed -i \"s/\r\$//\" \"\$f\"; done" _ {} +'
 }
+
+# --- names and step conditions (Task 5) -----------------------------------------------------------
+
+_slug() {
+    local s
+    s="$(printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9_-][^a-z0-9_-]*/-/g; s/^-*//; s/-*$//')"
+    printf '%s' "${s:-x}"
+}
+
+# project_name RUN JOB: must equal projectName() in genOverride.cjs (a test compares them).
+project_name() {
+    local p
+    p="cil-$(_slug "$1")-$(_slug "$2")"
+    p="${p:0:63}"
+    printf '%s' "$p" | sed 's/[-_]*$//'
+}
+
+# eval_condition COND: the step's `if:`. Local runs behave like a pull_request run. Returns 0 to
+# run the step, 1 to skip it, 2 when the expression is not one the runner understands (the caller
+# reports CANNOT RUN rather than guessing).
+eval_condition() {
+    local c="$1"
+    [ -z "$c" ] || [ "$c" = "-" ] && return 0
+    c="${c#\$\{\{}"; c="${c%\}\}}"
+    c="$(printf '%s' "$c" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+    case "$c" in
+        '!cancelled()'|'always()'|'success()'|'true') return 0 ;;
+        'failure()'|'cancelled()'|'false') return 1 ;;
+    esac
+    if [[ "$c" =~ ^github\.event_name[[:space:]]*==[[:space:]]*\'([a-z_]+)\'$ ]]; then
+        [ "${BASH_REMATCH[1]}" = "pull_request" ] && return 0 || return 1
+    fi
+    return 2
+}
+
+# --- stack jobs (Task 5) --------------------------------------------------------------------------
+
+# env_cjs ARGS...: tools/ci-local/env.cjs (the exported test environment, read from start-stack).
+env_cjs() {
+    if [ -n "${CI_LOCAL_NODE:-}" ]; then
+        (cd "$REPO" && "$CI_LOCAL_NODE" tools/ci-local/env.cjs "$@")
+    else
+        ensure_tools_image
+        docker run --rm -v "$(host_path "$REPO"):/repo:ro" -w /repo "$TOOLS_IMAGE" node tools/ci-local/env.cjs "$@"
+    fi
+}
+
+PYTHON_IMAGE=""
+ensure_python_image() {
+    [ -n "$PYTHON_IMAGE" ] && return 0
+    local ver hash tag ctx
+    ver="$(ci_first_value python-version)"; ver="${ver:-3.14}"
+    hash="$(sha256sum "$REPO/tests/requirements.txt" | cut -c1-12)"
+    tag="ci-local-python:py${ver}-${hash}"
+    if ! docker image inspect "$tag" >/dev/null 2>&1; then
+        echo "ci-local: building the Playwright image $tag (first run, or requirements changed; a few minutes)" >&2
+        ctx="$RUN_DIR/ctx-python"
+        mkdir -p "$ctx"
+        tr -d "" < "$REPO/tools/ci-local/images/python.Dockerfile" > "$ctx/Dockerfile"
+        tr -d '\r' < "$REPO/tests/requirements.txt" > "$ctx/requirements.txt"
+        docker build -q -t "$tag" --build-arg "PYTHON_VERSION=$ver" "$(host_path "$ctx")" >/dev/null || { echo "ci-local: the Playwright image build failed" >&2; return 1; }
+    fi
+    PYTHON_IMAGE="$tag"
+}
+
+# job_compose JOB [--mailpit] ARGS...: docker compose against the job's own project.
+job_compose() {
+    local job="$1"; shift
+    local flag=""
+    if [ "${1:-}" = "--mailpit" ]; then flag="--mailpit"; shift; fi
+    local args=() line
+    while IFS= read -r line; do args+=("$line"); done < <(compose_file_args $flag)
+    POSTGRES_PASSWORD="$CI_LOCAL_DB_PASSWORD" JOBS_ENABLED=false \
+        API_RATE_LIMIT_PER_MINUTE="$(env_cjs --stack | sed -n 's/^API_RATE_LIMIT_PER_MINUTE=//p')" \
+        docker compose -p "$(project_name "$RUN_ID" "$job")" --project-directory "$(host_path "$REPO")" "${args[@]}" "$@"
+}
+
+# start_stack JOB [--mailpit]: up, wait until nginx answers and the server is healthy, create the
+# test user. Mirrors .github/actions/start-stack; returns 1 (after printing diagnostics) on failure.
+start_stack() {
+    local job="$1" flag="${2:-}" project i web
+    project="$(project_name "$RUN_ID" "$job")"
+    register_project "$project"
+    [ -n "$flag" ] && gen_override --mailpit || true
+    local services=(postgres server myfinances)
+    [ -n "$flag" ] && services+=(mailpit)
+    if ! job_compose "$job" $flag up -d --no-build "${services[@]}"; then
+        job_compose "$job" $flag ps -a; return 1
+    fi
+    for i in $(seq 1 60); do
+        job_compose "$job" $flag exec -T myfinances wget -qO /dev/null http://127.0.0.1/ 2>/dev/null && break
+        sleep 2
+    done
+    job_compose "$job" $flag exec -T myfinances wget -qO /dev/null http://127.0.0.1/ 2>/dev/null \
+        || { echo "ci-local: nginx did not answer within 120 s" >&2; job_compose "$job" $flag logs --no-color --tail 100; return 1; }
+    for i in $(seq 1 60); do
+        web="$(docker inspect --format='{{.State.Health.Status}}' "$(job_compose "$job" $flag ps -q server)" 2>/dev/null || true)"
+        [ "$web" = "healthy" ] && break
+        sleep 2
+    done
+    [ "$web" = "healthy" ] || { echo "ci-local: the server did not become healthy within 120 s" >&2; job_compose "$job" $flag logs --no-color --tail 100; return 1; }
+    if ! env_cjs --user | job_compose "$job" $flag run --rm -T server node scripts/create-user.js; then
+        echo "ci-local: create-user.js failed" >&2; job_compose "$job" $flag logs --no-color --tail 100 server; return 1
+    fi
+}
+
+# run_stack_job JOB: one Playwright shard (or the postgres/integration/ui job) on its own stack.
+# The test container shares the nginx container's network namespace and relays localhost:32900 to
+# nginx, so the tests see exactly the address CI gives them and Chromium treats it as a secure origin.
+run_stack_job() {
+    local job="$1" dir="$RUN_DIR/jobs/$1" flag="" nginx n kind name wd cond script extra status=0
+    [ "$job" = "test-postgres" ] && flag="--mailpit"
+    ensure_python_image || return 1
+    make_repo_volume
+    build_images_once
+    echo "ci-local: [$job] starting its stack"
+    if ! start_stack "$job" $flag; then return 1; fi
+    nginx="$(job_compose "$job" $flag ps -q myfinances)"
+    env_cjs --test "http://localhost:32900/" > "$dir/test.env"
+    [ -n "$flag" ] && echo "MAILPIT_URL=http://mailpit:8025" >> "$dir/test.env"
+    while IFS=$'\t' read -r n kind name wd cond script extra; do
+        case "$kind" in
+            run) ;;
+            checkout|setup-python|setup-node|cache|artifact|composite) continue ;;
+            *) echo "ci-local: [$job] step $n ($kind) is not supported" >&2; return 1 ;;
+        esac
+        eval_condition "$cond" || { rc=$?; [ "$rc" = 1 ] && continue; echo "ci-local: [$job] step $n has an unsupported condition: $cond" >&2; return 1; }
+        cat "$dir/test.env" > "$dir/step-$n.runenv"
+        [ -f "$dir/step-$n.env" ] && cat "$dir/step-$n.env" >> "$dir/step-$n.runenv"
+        [ -s "$dir/job-env.tsv" ] && tr '\t' '=' < "$dir/job-env.tsv" >> "$dir/step-$n.runenv"
+        echo "ci-local: [$job] step $n: ${name/#-/run}"
+        docker run --rm --network "container:$nginx" -v "$REPO_VOLUME:/repo" -v "$(host_path "$dir"):/steps:ro" \
+            --env-file "$(host_path "$dir")/step-$n.runenv" -w /repo "$PYTHON_IMAGE" \
+            bash -c 'socat TCP-LISTEN:32900,fork,reuseaddr TCP:127.0.0.1:80 >/dev/null 2>&1 & exec bash -eo pipefail "/steps/$0"' "$script" \
+            || { status=$?; echo "ci-local: [$job] step $n failed (exit $status)" >&2; return 1; }
+    done < "$dir/steps.tsv"
+    return 0
+}
+
+# build_images_once: the images are built a single time per run, whichever job needs them first.
+IMAGES_BUILT=0
+build_images_once() {
+    [ "$IMAGES_BUILT" = "1" ] && return 0
+    build_images || return 1
+    IMAGES_BUILT=1
+}
+
+# job_kind JOB: stack (starts the compose stack), or unknown. Read from the emitted steps.
+job_kind() {
+    if grep -q '"action":"start-stack"' "$RUN_DIR/jobs/$1/steps.tsv"; then echo stack; else echo unknown; fi
+}

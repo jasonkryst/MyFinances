@@ -119,8 +119,15 @@ for job in "${SELECTED[@]}"; do
     if [ "$DRY" = "1" ]; then
         record_result "$job" "DRY-RUN" 0 "$steps step(s)"
     else
-        # Job runners arrive with the stack, Node and Lighthouse tasks of the plan.
-        record_result "$job" "CANNOT RUN" 0 "no runner for this job kind yet"
+        kind="$(job_kind "$job")"
+        started=$SECONDS
+        case "$kind" in
+            stack)
+                if run_stack_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
+            *)
+                status="CANNOT RUN" ;;
+        esac
+        record_result "$job" "$status" "$((SECONDS - started))" "$LOG_DIR/$job.log"
     fi
 done
 
