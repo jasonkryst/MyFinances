@@ -87,6 +87,7 @@ describe('isAllowedSetting', () => {
         ['fireMultiplier', 25], ['surplusWindowDays', 90], ['surplusCushionPct', 0], ['retirementWithdrawalRate', 4],
         ['retirementCoastTarget', 0], ['healthHousingCostOverride', 1500], ['ledgerExportColumns', 'date,amount'],
         ['bct:groceries:healthy', 50], ['bct:groceries:warn', 100], ['surplusAccountId', 7],
+        ['retirementLoanRanking', 'effective'], ['retirementLoanRanking', 'stated'],
     ])('allows %s=%p', (k, v) => expect(isAllowedSetting(k, v)).toBe(true));
 
     test.each([
@@ -95,7 +96,9 @@ describe('isAllowedSetting', () => {
         ['surplusWindowDays', 30.5], ['showArchivedDebts', 'yes'], ['ledgerExportColumns', 'date,bogus'],
         ['bct:groceries:healthy', 150], ['bct:groceries:other', 5], ['bct:' + 'a'.repeat(61) + ':warn', 5],
         ['surplusAccountId', 0], ['surplusAccountId', -1], ['surplusAccountId', 1.5], ['surplusAccountId', '3'],
-        ['surplusAccountId', null], ['zeroAmountPolicy', 'a'.repeat(5000)], ['junk', 'a'.repeat(5000)], [5, 5],
+        ['surplusAccountId', null], ['zeroAmountPolicy', 'a'.repeat(5000)],
+        ['retirementLoanRanking', 'Effective'], ['retirementLoanRanking', ''], ['retirementLoanRanking', 1],
+        ['retirementLoanRanking', null], ['retirementLoanRanking', true], ['junk', 'a'.repeat(5000)], [5, 5],
     ])('rejects %s=%p', (k, v) => expect(isAllowedSetting(k, v)).toBe(false));
 
     test('delegates to the export schema', () => {

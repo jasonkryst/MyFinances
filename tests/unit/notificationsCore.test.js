@@ -254,6 +254,13 @@ describe('bill alerts', () => {
         expect(off.filter(e => e.type.startsWith('billDue'))).toEqual([]);
     });
 
+    test('a 401(k) loan payroll deduction is not a bill, an ordinary debt payment still is', () => {
+        const app = makeApp({ debts: [{ id: 5, debtType: 'retirementLoan' }, { id: 6, debtType: 'creditCard' }] });
+        expect(isBillTransaction(app, { type: 'debt', sourceId: 5, originalAmount: -100 })).toBe(false);
+        expect(isBillTransaction(app, { type: 'debt', sourceId: 6, originalAmount: -100 })).toBe(true);
+        expect(isBillTransaction(app, { type: 'bill', sourceId: 5, originalAmount: -100 })).toBe(true);
+    });
+
     test('isBillTransaction', () => {
         const app = makeApp();
         expect(isBillTransaction(app, { type: 'debt', originalAmount: -1 })).toBe(true);

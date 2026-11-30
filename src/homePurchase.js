@@ -9,6 +9,7 @@
 
 import { formatCurrency, normalizeText, sanitizeFiniteNumber, escapeHtml, computeMonthlyIncomeForMonth } from './utils.js';
 import { mortgageFrontEndStatus, mortgageBackEndStatus } from './health.js';
+import { debtMinimumPayment } from './retirementLoan.js';
 import { showAlertModal, showDeleteConfirmModal } from './ui.js';
 import { t } from './i18n.js';
 import { formatMonthYear } from './utils.js';
@@ -35,7 +36,7 @@ function computeDownPaymentProgress(plan) {
 export function computeMortgageAffordability(app, plan) {
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = (app.debts || []).filter(d => !d.archived).reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = (app.debts || []).filter(d => !d.archived).reduce((s, d) => s + debtMinimumPayment(d, app.incomes), 0);
     const housingCost = plan.housingCostEstimate || 0;
     const frontEndRatio = monthlyTotal > 0 ? housingCost / monthlyTotal : 0;
     const backEndRatio = monthlyTotal > 0 ? (totalDebtMin + housingCost) / monthlyTotal : 0;
@@ -64,11 +65,11 @@ export function computePmiEstimate(plan) {
 // drops under the conventional 43% ceiling.
 export function computeDebtsToClearForQualifying(app, housingCost, monthlyIncome) {
     const activeDebts = (app.debts || [])
-        .filter(d => !d.archived && (d.minimumPayment || 0) > 0)
+        .filter(d => !d.archived && debtMinimumPayment(d, app.incomes) > 0)
         .map(d => ({
             name: d.name || t('homePurchase.debtFallback'),
             balance: d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0),
-            minimumPayment: d.minimumPayment || 0
+            minimumPayment: debtMinimumPayment(d, app.incomes)
         }))
         .sort((a, b) => a.balance - b.balance);
 

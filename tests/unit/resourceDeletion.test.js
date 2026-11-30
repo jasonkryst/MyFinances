@@ -21,7 +21,7 @@ describe('the declared collections', () => {
         // checks the map against the live database, so update both when a foreign key changes.
         const accounts = ['/api/accounts'];
         expect(RESOURCE_PARENTS).toEqual({
-            '/api/debts': accounts,
+            '/api/debts': ['/api/accounts', '/api/incomes'],
             '/api/incomes': ['/api/accounts', '/api/persons'],
             '/api/bonuses': accounts,
             '/api/bills': accounts,
@@ -87,13 +87,19 @@ describe('deletionLayers on the real graph', () => {
         }
     });
 
-    test('is three layers: leaves, then debts and persons, then accounts', () => {
-        expect(layers).toHaveLength(3);
-        expect(layers[1].sort()).toEqual(['/api/debts', '/api/persons']);
-        expect(layers[2]).toEqual(['/api/accounts']);
+    test('is four layers: leaves, then debts, then incomes, then persons and accounts', () => {
+        expect(layers).toHaveLength(4);
+        expect(layers[1]).toEqual(['/api/debts']);
+        expect(layers[2]).toEqual(['/api/incomes']);
+        expect(layers[3].sort()).toEqual(['/api/accounts', '/api/persons']);
         expect(layers[0]).toContain('/api/balance-history');
-        expect(layers[0]).toContain('/api/incomes');
         expect(layers[0]).toContain('/api/settings');
+    });
+
+    test('a 401(k) loan is deleted before its income and its account', () => {
+        expect(RESOURCE_PARENTS['/api/debts']).toEqual(['/api/accounts', '/api/incomes']);
+        expect(layerOf('/api/debts')).toBeLessThan(layerOf('/api/incomes'));
+        expect(layerOf('/api/debts')).toBeLessThan(layerOf('/api/accounts'));
     });
 
     test('keeps the input order within a layer', () => {

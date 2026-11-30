@@ -8,7 +8,7 @@
 // network module here.
 
 import { applyWeekendRule } from './weekendRule.js';
-import { getRecurringOccurrencesInMonth } from './recurringOccurrences.js';
+import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
 
@@ -131,6 +131,19 @@ export function buildIcs(data = {}) {
 
         for (const debt of debts || []) {
             if (debt.archived && !showArchived) continue;
+            if (debt.debtType === 'retirementLoan') {
+                // One event per payday of the loan's income (Task 10).
+                for (const ded of getLoanDeductionsInMonth({ ...debt, archived: false }, incomes, y, mo)) {
+                    const dedStr = isoDateStr(ded.date.getFullYear(), ded.date.getMonth(), ded.date.getDate());
+                    events.push(vevent(
+                        `debt-${debt.id}-${dedStr}@myfinances`,
+                        `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
+                        dedStr,
+                        buildDesc(ded.amount, debt.category, acctName(ded.accountId), appUrl)
+                    ));
+                }
+                continue;
+            }
             const explicit = compactDate(debt.nextPaymentDue);
             if (!debt.dueDate && !explicit) continue;
             let dateStr;

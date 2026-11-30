@@ -1,6 +1,8 @@
 // Charts and visualizations
 import { computeMonthlyIncomeForMonth, formatCurrency, formatCurrencyAxis, formatMonthYear, formatPlanMonth, renderChartDataTable } from './utils.js';
 import { t } from './i18n.js';
+import { debtMinimumPayment } from './retirementLoan.js';
+import { includedLoanNote } from './loanEngineInput.js';
 
 // Shared per-debt color assignment for every chart on the Plan page's
 // Chart View tab, so the same debt always gets the same color across
@@ -213,7 +215,7 @@ export function renderPieChart(app) {
     });
 
     renderChartDataTable('pieChart', {
-        caption: t('strategy.chartPieCaption'),
+        caption: [t('strategy.chartPieCaption'), includedLoanNote(app)].filter(Boolean).join('. '),
         columns: [t('strategy.colCategory'), t('strategy.colAmount')],
         rows: [
             [t('strategy.chartPrincipalDebt'), formatCurrency(principal)],
@@ -373,7 +375,7 @@ export function renderDebtDistributionChart(app) {
         }
     } else {
         labels = app.debts.map(d => d.name);
-        data = app.debts.map(d => parseFloat((d.minimumPayment || 0).toFixed(2)));
+        data = app.debts.map(d => parseFloat(debtMinimumPayment(d, app.incomes).toFixed(2)));
     }
 
     if (data.length === 0) return;

@@ -28,6 +28,7 @@
     "src/pagination.js": 87,
     "src/paletteSearch.js": 87,
     "src/retirementCalculator.js": 88,
+    "src/retirementLoan.js": 81,
     "src/sanitizers.js": 62,
     "src/saveStatus.js": 87,
     "src/sinkingFundSchedule.js": 90,

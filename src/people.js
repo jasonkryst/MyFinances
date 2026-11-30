@@ -4,8 +4,9 @@ import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
 import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances, attributeBalancesByType } from './debtOwnership.js';
-import { withValidIncomeAccountLink } from './sanitizers.js';
+import { withValidIncomeAccountLink, isValidRetirementLoan } from './sanitizers.js';
 import { t, plural, accountTypeLabel } from './i18n.js';
+import { debtMinimumPayment } from './retirementLoan.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
 
@@ -158,14 +159,16 @@ export function renderPeopleList(app) {
         const annualIncome = personAnnualIncome(app, p.id);
         // #272: shared debts are attributed to each person by their ownership share
         // (equal share when the debt has no custom split).
-        const totalDebt = linkedDebts.reduce((s, d) =>
+        // A 401(k) loan is owed to yourself, so it adds nothing to total debt
+        // (but its repayment counts in the minimum payments and DTI below).
+        const totalDebt = linkedDebts.reduce((s, d) => d.debtType === 'retirementLoan' ? s :
             s + getDebtShare(d, p.id) * (d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0)), 0);
         const ccDebts = linkedDebts.filter(d => d.debtType === 'creditCard' && d.creditLimit > 0);
         const totalBalance = ccDebts.reduce((s, d) => s + getDebtShare(d, p.id) * (d.accountBalance || 0), 0);
         const totalLimit = ccDebts.reduce((s, d) => s + getDebtShare(d, p.id) * d.creditLimit, 0);
         const utilPct = totalLimit > 0 ? Math.round((totalBalance / totalLimit) * 100) : 0;
         const monthlyIncome = annualIncome / 12;
-        const totalMinPayment = linkedDebts.reduce((s, d) => s + getDebtShare(d, p.id) * (d.minimumPayment || 0), 0);
+        const totalMinPayment = linkedDebts.reduce((s, d) => s + getDebtShare(d, p.id) * debtMinimumPayment(d, app.incomes), 0);
         const dtiPct = monthlyIncome > 0 ? Math.round((totalMinPayment / monthlyIncome) * 100) : null;
 
         const monthlyNet = monthlyIncome - totalMinPayment;
@@ -230,7 +233,7 @@ export function renderPeopleList(app) {
                                 <div class="person-linked-label">${escapeHtml(t('nav.liabilities'))}</div>
                                 ${linkedDebts.map(d => `
                                 <button class="person-link-btn" data-person-nav="liabilities" data-person-nav-id="${d.id}">
-                                    ${escapeHtml(d.name)} &mdash; ${formatCurrency(d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0))}
+                                    ${escapeHtml(d.name)}${d.debtType === 'retirementLoan' ? ` (${escapeHtml(t('debts.loanBadge'))})` : ''} &mdash; ${formatCurrency(d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0))}
                                 </button>`).join('')}
                             </div>` : ''}
                         </div>
@@ -294,7 +297,25 @@ export async function addPerson(app) {
     document.getElementById('personForm')?.reset();
 }
 
+// The first 401(k) loan of the person (archived ones too: deletePerson saves them as
+// well) that the server would reject once the person is gone (no resolvable income,
+// account or term): saving it would 400 after the accounts and incomes were already
+// saved, so the delete is refused up front.
+function findBlockingLoan(app, personId) {
+    const accounts = (app.accounts || []).map(a => ((a.personIds || []).includes(personId) ? removePersonFromOwned(a, personId, null) : a));
+    const incomes = (app.incomes || []).map(i => (i.personId === personId ? { ...i, personId: null } : i));
+    return (app.debts || []).find(d => d.debtType === 'retirementLoan'
+        && (d.personIds || []).includes(personId)
+        && !isValidRetirementLoan(removePersonFromDebt(d, personId, null), accounts, incomes));
+}
+
 export async function deletePerson(app, personId) {
+    const blocking = findBlockingLoan(app, personId);
+    if (blocking) {
+        const person = (app.persons || []).find(p => p.id === personId);
+        await showAlertModal(t('people.deleteBlockedLoanIncome', { loan: blocking.name, person: person ? person.name : '' }));
+        return;
+    }
     const linkedDebts = (app.debts || []).filter(d => (d.personIds || []).includes(personId));
     const linkedAccounts = (app.accounts || []).filter(a => (a.personIds || []).includes(personId));
 
@@ -309,11 +330,15 @@ export async function deletePerson(app, personId) {
     if (!confirmed) return;
 
     const patches = [];
+    const loanPatchIndexes = [];
     for (let i = 0; i < app.debts.length; i++) {
         if (!(app.debts[i].personIds || []).includes(personId)) continue;
         // #272: also moves/renormalizes the removed person's ownership share.
         app.debts[i] = removePersonFromDebt(app.debts[i], personId, replacementId);
-        patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
+        // A 401(k) loan follows its account's owner and the server checks that against the
+        // saved account and income, so loans are saved last (below), never alongside them.
+        if (app.debts[i].debtType === 'retirementLoan') loanPatchIndexes.push(i);
+        else patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
     }
 
     // Accounts: the person's share moves to the replacement or the rest renormalize;
@@ -344,6 +369,13 @@ export async function deletePerson(app, personId) {
         app.incomes[i] = next;
         patches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
     }
+    if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
+    patches.length = 0;
+
+    // Loans last: the account owner and the income are saved now, so the server's loan check
+    // (owner of the account vs person of the income) sees the final state and agrees with the
+    // owner computed locally (the same removal as its account).
+    for (const i of loanPatchIndexes) patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
     // A failed save leaves the local copy ahead of the server: reload it instead.
     if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
 

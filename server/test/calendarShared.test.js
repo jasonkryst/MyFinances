@@ -106,3 +106,34 @@ test('payday events in the feed are exactly the shared payday dates', async () =
         assert.deepEqual(eventDates(ics, `income-${inc.id}`), expected, inc.name);
     }
 });
+
+test('a 401(k) loan is one event per payday of its income with a stable UID and the installment', async () => {
+    const retAccount = await post('/api/accounts', { name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', startingBalance: 1000, interestRate: 0 });
+    const income = await post('/api/incomes', { name: 'Job', amount: 2000, frequency: 'biweekly', firstPayDate: '2025-01-03', accountId });
+    const debt = await post('/api/debts', {
+        name: 'Work Loan', debtType: 'retirementLoan', accountBalance: 5200, originalBalance: 5200, interestRate: 0,
+        retirementAccountId: retAccount.id, incomeId: income.id, loanPayments: 52, paycheckPayment: 100, debtStartDate: '2025-11-01',
+    });
+
+    const ics = await generateIcsFromDbRows(userId, null);
+    // Independent expectation: walk the biweekly series from its first pay date. The loan starts
+    // on 2025-11-01 and takes 52 deductions, so the first is the first payday on/after that date.
+    const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+    const toCompact = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    const series = [];
+    for (let d = new Date(2025, 0, 3); series.length < 120; d = addDays(d, 14)) {
+        if (toCompact(d) >= '20251101') series.push(toCompact(d));
+    }
+    const termDates = series.slice(0, 52);
+    const now = new Date();
+    const windowStart = toCompact(new Date(now.getFullYear(), now.getMonth() - 12, 1));
+    const windowEnd = toCompact(new Date(now.getFullYear(), now.getMonth() + 13, 0));
+    const expected = termDates.filter(d => d >= windowStart && d <= windowEnd);
+    const got = eventDates(ics, `debt-${debt.id}`);
+    assert.ok(expected.length > 20, 'the window holds most of the term');
+    assert.deepEqual(got, expected, 'exactly one event per payday of the term inside the window');
+    const again = await generateIcsFromDbRows(userId, null);
+    assert.deepEqual(eventDates(again, `debt-${debt.id}`), got, 'stable across runs');
+    assert.match(ics, /SUMMARY:Debt - Work Loan/);
+    assert.match(ics, /Amount Due: \$100\.00/);
+});

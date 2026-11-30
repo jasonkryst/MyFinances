@@ -17,6 +17,7 @@ import { makeBackgroundInert } from './overlayFocus.js';
 // landing page paints. These keep their old call shape.
 const renderLedgerPage = lazyFeature('renderLedgerPage');
 const refreshAccountSelectors = lazyFeature('refreshAccountSelectors');
+const refreshLoanForm = lazyFeature('refreshLoanForm');
 const updateAccountFormRetirementVisibility = lazyFeature('updateAccountFormRetirementVisibility');
 const refreshPersonSelectors = lazyFeature('refreshPersonSelectors');
 const refreshCategoryDatalist = lazyFeature('refreshCategoryDatalist');
@@ -184,7 +185,18 @@ export function initializeEventListeners(app) {
 
     const debtType = document.getElementById('debtType');
     if (debtType) {
-        debtType.addEventListener('change', () => app.updateFormVisibility());
+        debtType.addEventListener('change', () => { app.updateFormVisibility(); refreshLoanForm(app); });
+    }
+    // The 401(k) loan section recalculates the payment and dates as it is filled in.
+    if (debtForm) {
+        const onLoanInput = (event) => {
+            if (document.getElementById('debtType')?.value === 'retirementLoan') refreshLoanForm(app, { changed: event.target?.id || '' });
+        };
+        // Typing updates the figures on screen; the screen-reader announcement waits for change/blur.
+        debtForm.addEventListener('input', onLoanInput);
+        debtForm.addEventListener('change', (event) => {
+            if (document.getElementById('debtType')?.value === 'retirementLoan') refreshLoanForm(app, { changed: event.target?.id || '', announce: true });
+        });
     }
 
     document.getElementById('accountType')?.addEventListener('change', updateAccountFormRetirementVisibility);
@@ -748,9 +760,10 @@ export function updateFormVisibility() {
     const fixedAmountFields = document.querySelectorAll('.fixed-amount-field');
     const fixedAmountFieldsContainer = document.getElementById('fixedAmountFieldsContainer');
     const fixedEndDateContainer = document.getElementById('fixedEndDateContainer');
-    const requiredCreditCardIds = new Set(['accountBalance', 'interestRate', 'minimumPayment', 'dueDate']);
+    const isLoan = debtType === 'retirementLoan';
+    const requiredCreditCardIds = new Set(isLoan ? ['accountBalance', 'interestRate'] : ['accountBalance', 'interestRate', 'minimumPayment', 'dueDate']);
 
-    if (debtType === 'creditCard') {
+    if (debtType === 'creditCard' || isLoan) {
         creditCardFields.forEach(field => {
             field.classList.remove('hidden'); field.classList.add('visible');
             field.required = requiredCreditCardIds.has(field.id);
@@ -773,6 +786,22 @@ export function updateFormVisibility() {
         fixedAmountFieldsContainer.classList.remove('hidden'); fixedAmountFieldsContainer.classList.add('visible');
         fixedEndDateContainer.classList.remove('hidden'); fixedEndDateContainer.classList.add('visible');
     }
+    // A 401(k) loan is repaid from paychecks: it has no due day, weekend rule,
+    // credit limit, promo or pay-from account of its own, and its owner is its
+    // 401(k)'s. Runs last so it wins over the shared credit-card toggling above.
+    document.getElementById('retirementLoanFields')?.classList.toggle('hidden', !isLoan);
+    // The start date is required for a loan: swap its label and mark the loan's required controls.
+    document.querySelectorAll('[data-loan-label]').forEach(node => node.classList.toggle('hidden', (node.dataset.loanLabel === 'on') !== isLoan));
+    for (const id of ['loanAccount', 'loanIncome', 'loanPayments', 'debtStartDate']) {
+        const control = document.getElementById(id);
+        if (!control) continue;
+        if (isLoan) control.setAttribute('aria-required', 'true');
+        else control.removeAttribute('aria-required');
+    }
+    document.querySelectorAll('[data-loan-hide]').forEach(node => {
+        if (isLoan) { node.classList.add('hidden'); node.classList.remove('visible'); }
+        else if (!node.classList.contains('credit-card-field')) node.classList.remove('hidden');
+    });
 }
 
 export function switchLiabilitiesSubTab(app, subTab) {
@@ -1365,6 +1394,13 @@ function _buildWhatsNewHtml() {
 // tests/features/test_whats_new.py fails if the newest entry's major.minor
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
+    {
+        version: '8.10.0 — 2026-11-30',
+        items: [
+            '<strong>Track a 401(k) loan.</strong> Add a <em>401(k) loan</em> from the Add Debt form: pick the 401(k) and the income it is deducted from, enter the number of paychecks, and the payment is worked out for you. Each payday shows the deduction in the Ledger, the calendar and your cash flow, and the loan stays out of your net worth.',
+            '<strong>Choose how a 401(k) loan is ranked.</strong> In <em>Settings → Advanced</em> the Avalanche strategy can rank the loan by what it really costs you (the growth your 401(k) gives up, the default) or by its stated rate. The Plan total notes when a 401(k) loan is included.'
+        ]
+    },
     {
         version: '8.9.0 — 2026-11-29',
         items: [

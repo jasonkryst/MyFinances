@@ -1,4 +1,5 @@
 import { getDebtRateOn } from './promoApr.js';
+import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { t, getIntlLocale } from './i18n.js';
@@ -9,6 +10,7 @@ import {
     HOUSING_COST_OVERRIDE, budgetThresholdKey, getFireMultiplier, computeFireNumber, FIRE_MULTIPLIER, FIRE_MULTIPLIER_MAX
 } from './settings.js';
 import { withProjectionCache } from './projectionCache.js';
+import { computeNetWorthAssets } from './netWorthCore.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -457,7 +459,7 @@ function computeSurplusAnalysis(app, accountId, windowDays, cushionPct) {
 function buildSurplusRecommendations(app, surplus) {
     if (surplus <= 0) return [];
     const recs = [];
-    const activeDebts = (app.debts || []).filter(d => !d.archived && debtBal(d) > 0);
+    const activeDebts = engineDebts(app, (app.debts || []).filter(d => !d.archived && debtBal(d) > 0));
 
     function debtBal(d) {
         return d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
@@ -942,7 +944,7 @@ function renderHealthDashboardUncached(app) {
     const activeDebts   = (app.debts || []).filter(d => !d.archived);
     const totalBills    = (app.bills    || []).reduce((s, b) => s + (b.amount        || 0), 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount  || 0), 0);
-    const totalDebtMin  = activeDebts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin  = totalMinimumPayment(app, activeDebts); // includes a 401(k) loan's repayment
     // #252: recurring templates (subscriptions out; income/reimbursements in) feed the
     // cash-flow side only. monthlyIncome (salary + bonuses) stays the DTI basis.
     const recurringCf   = computeRecurringCashFlowForMonth(app, year, month);
@@ -999,7 +1001,7 @@ function renderHealthDashboardUncached(app) {
         } else {
             try {
                 const payment = Math.max(totalDebtMin, 1);
-                const result  = DebtCalculator.calculatePaymentPlan(activeDebts, payment, 'avalanche');
+                const result  = DebtCalculator.calculatePaymentPlan(engineDebts(app, activeDebts), payment, 'avalanche');
                 debtTimeline  = DebtCalculator.generateSummary(result.workingDebts, result.paymentPlan);
             } catch (_) { /* silent */ }
         }
@@ -1009,9 +1011,10 @@ function renderHealthDashboardUncached(app) {
     const timelineSt     = timelineStatus(timelineMonths);
     const payoffDate     = debtTimeline ? debtTimeline.payOffDate : null;
 
-    const totalDebtBalance  = activeDebts.reduce((s, d) =>
+    // A 401(k) loan is owed to yourself, so it is not part of total debt.
+    const totalDebtBalance  = activeDebts.reduce((s, d) => d.debtType === 'retirementLoan' ? s :
         s + (d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0)), 0);
-    const totalDebtOriginal = (app.debts || []).reduce((s, d) =>
+    const totalDebtOriginal = (app.debts || []).reduce((s, d) => d.debtType === 'retirementLoan' ? s :
         s + (d.originalBalance || d.accountBalance || d.fixedAmount || 0), 0);
     const debtProgress = totalDebtOriginal > 0
         ? Math.round(((totalDebtOriginal - totalDebtBalance) / totalDebtOriginal) * 100)
@@ -1092,7 +1095,7 @@ function renderHealthDashboardUncached(app) {
             .filter(inc => inc.personId === p.id && !isIncomeEnded(inc, todayISO())) // #679
             .reduce((s, inc) => s + getCurrentAmount(inc, todayISO()) * (FREQ_MULTIPLIERS[inc.frequency] || 12), 0);
         const pMonthlyIncome = pAnnualIncome / 12;
-        const pMinPayment = personAllDebts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+        const pMinPayment = totalMinimumPayment(app, personAllDebts);
         const pDtiRaw = pMonthlyIncome > 0 ? Math.round((pMinPayment / pMonthlyIncome) * 100) : null;
         return { p, pUtilRaw, pUtilDisp, pUtilSt, pLimit, pBalance, pDtiRaw };
     });
@@ -1108,12 +1111,11 @@ function renderHealthDashboardUncached(app) {
     const ibSt    = interestBurdenStatus(ibRatio);
 
     // ── Debt-to-Asset Ratio ────────────────────────────────────────────────────
-    let dtaAssets = 0;
-    for (const a of app.accounts || []) {
-        const bal = app.computeAccountBalance(a.id, year, month);
-        if (bal > 0) dtaAssets += bal;
-    }
+    // The same asset total as Reports (counted accounts plus the 401(k) loan
+    // add-back), so net worth here is neutral to the loan's deductions too.
+    const dtaAssets = computeNetWorthAssets(app, year, month, { balanceOf: id => app.computeAccountBalance(id, year, month) });
     const dtaLiabilities = (app.debts || []).reduce((s, d) => {
+        if (d.debtType === 'retirementLoan') return s; // owed to yourself
         const bal = d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
         return s + Math.max(0, bal);
     }, 0);

@@ -10,16 +10,8 @@ import {
     computeMonthlyBonusesForMonth
 } from './utils.js';
 import { t, plural } from './i18n.js';
-import { comparePlanEntries, deltaTone, sortPlanEntries } from './planHistoryCompare.js';
-
-function computeDebtFingerprint(debts) {
-    return (debts || [])
-        .filter(d => !d.archived)
-        .sort((a, b) => a.id - b.id)
-        // #681: a promo change makes the saved plan stale too.
-        .map(d => `${d.id}|${d.accountBalance}|${d.interestRate}|${d.minimumPayment}|${d.promoRate ?? ''}|${d.promoEndDate ?? ''}|${d.deferredInterest === true}|${d.deferredInterestAccrued || 0}`)
-        .join(',');
-}
+import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
+import { totalMinimumPayment, includedLoanNote } from './loanEngineInput.js';
 
 function isPlanStale(app) {
     if (!app.lastPaymentPlan || !app._planFingerprint) return false;
@@ -64,6 +56,13 @@ export function displayPaymentPlan(app) {
     // Update summary
     document.getElementById('totalDebtValue').textContent =
         formatCurrency(app.lastSummary.totalDebt);
+    // The plan pays a 401(k) loan off, so the total includes it; say so.
+    const loanNote = document.getElementById('totalDebtLoanNote');
+    if (loanNote) {
+        const note = includedLoanNote(app);
+        loanNote.textContent = note;
+        loanNote.classList.toggle('hidden', !note);
+    }
     document.getElementById('totalInterestValue').textContent =
         formatCurrency(app.lastSummary.totalInterest);
     document.getElementById('timeToPayOffValue').textContent =
@@ -95,7 +94,7 @@ export function displayPaymentPlan(app) {
 export function suggestMonthlyPayment(app) {
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = (app.debts || []).reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = totalMinimumPayment(app);
     const totalBills = (app.bills || []).reduce((s, b) => s + (b.amount || 0), 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount || 0), 0);
     const suggested = Math.max(0, monthlyTotal - totalBills - totalExpenses - totalDebtMin);
@@ -114,7 +113,7 @@ export function renderStrategyIncomeWidget(app) {
 
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = app.debts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = totalMinimumPayment(app);
     const pct = monthlyTotal > 0 ? (totalDebtMin / monthlyTotal * 100) : 0;
     const isWarn = pct > 40;
 

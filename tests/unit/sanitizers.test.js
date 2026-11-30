@@ -2,6 +2,9 @@ const {
     sanitizePerson,
     sanitizeAccount,
     sanitizeDebt,
+    isValidRetirementLoan,
+    withLoanOwner,
+    asPlainDebt,
     sanitizeOwnershipSplit,
     remapDebtPersonRefs,
     remapAccountPersonRefs,
@@ -121,6 +124,17 @@ describe('sanitizeDebt', () => {
         expect(result.dueDate).toBe(15);
     });
 
+    test('paidOffOn is kept only for a 401(k) loan at balance 0 and cleared otherwise', () => {
+        const loan = { debtType: 'retirementLoan', accountBalance: 0, paidOffOn: '2026-02-20', retirementAccountId: 2, incomeId: 1 };
+        expect(sanitizeDebt(loan, 1).paidOffOn).toBe('2026-02-20');
+        expect(sanitizeDebt({ ...loan, accountBalance: 5 }, 1).paidOffOn).toBeNull();
+        expect(sanitizeDebt({ ...loan, paidOffOn: 'not a date' }, 1).paidOffOn).toBeNull();
+        expect(sanitizeDebt({ ...loan, paidOffOn: undefined }, 1).paidOffOn).toBeNull();
+        expect(sanitizeDebt({ ...loan, debtType: 'creditCard' }, 1).paidOffOn).toBeNull();
+        expect(sanitizeDebt({ ...loan, debtType: 'fixedAmount' }, 1).paidOffOn).toBeNull();
+        expect(asPlainDebt(sanitizeDebt(loan, 1)).paidOffOn).toBeNull();
+    });
+
     test('falls back to creditCard for an unrecognized debtType', () => {
         expect(sanitizeDebt({ debtType: 'bogus' }, 1).debtType).toBe('creditCard');
     });
@@ -150,9 +164,9 @@ describe('sanitizeDebt', () => {
         expect(Object.keys(result).sort()).toEqual([
             'accountBalance', 'accountId', 'archived', 'category', 'creditLimit', 'debtStartDate', 'debtType',
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
-            'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'interestRate', 'minimumPayment',
-            'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'personIds', 'priority',
-            'promoEndDate', 'promoRate', 'updatedAt', 'weekendRule',
+            'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
+            'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'personIds', 'priority',
+            'promoEndDate', 'promoRate', 'retirementAccountId', 'updatedAt', 'weekendRule',
         ]);
     });
 
@@ -1156,5 +1170,138 @@ describe('sanitizePlanHistoryDebts', () => {
         expect(sanitizePlanHistoryDebts('[]')).toEqual([]);
         expect(sanitizePlanHistoryEntry({ debts: [{ debtId: 1, name: 'A', payoffDate: '2027-01-31', totalInterest: 1 }] }, 1).debts)
             .toEqual([{ debtId: 1, name: 'A', payoffDate: '2027-01-01', totalInterest: 1 }]);
+    });
+});
+
+// 401(k) loans: debtType 'retirementLoan' and its four loan fields.
+describe('sanitizeDebt retirementLoan', () => {
+    const loan = {
+        name: '401k loan', debtType: 'retirementLoan', accountBalance: 5000, originalBalance: 5000, interestRate: 8.5,
+        retirementAccountId: 3, incomeId: 4, loanPayments: 130, paycheckPayment: 61.5,
+        promoRate: 0, promoEndDate: '2027-06-30', deferredInterest: true, creditLimit: 9000,
+    };
+
+    test('accepts the type and keeps the four loan fields', () => {
+        expect(sanitizeDebt(loan, 1)).toMatchObject({
+            debtType: 'retirementLoan', retirementAccountId: 3, incomeId: 4, loanPayments: 130, paycheckPayment: 61.5,
+        });
+    });
+
+    test('clears promo, deferred interest and credit limit', () => {
+        expect(sanitizeDebt(loan, 1)).toMatchObject({
+            promoRate: null, promoEndDate: null, deferredInterest: false, deferredInterestAccrued: 0, creditLimit: null,
+        });
+    });
+
+    test('an unknown debtType still falls back to creditCard', () => {
+        expect(sanitizeDebt({ ...loan, debtType: 'retirementloan' }, 1).debtType).toBe('creditCard');
+    });
+
+    test('other types carry the four fields as null, whatever was sent', () => {
+        for (const debtType of ['creditCard', 'fixedAmount']) {
+            expect(sanitizeDebt({ ...loan, debtType }, 1)).toMatchObject({
+                retirementAccountId: null, incomeId: null, loanPayments: null, paycheckPayment: null,
+            });
+        }
+    });
+
+    test('junk loan fields become null', () => {
+        expect(sanitizeDebt({ ...loan, loanPayments: 'x', paycheckPayment: -4, incomeId: 'y' }, 1)).toMatchObject({
+            loanPayments: null, paycheckPayment: null, incomeId: null,
+        });
+        expect(sanitizeDebt({ ...loan, loanPayments: 0 }, 1).loanPayments).toBeNull();
+    });
+
+    test('creditCard and fixedAmount output is unchanged apart from the null loan fields', () => {
+        const card = sanitizeDebt({ name: 'Visa', debtType: 'creditCard', accountBalance: 100, creditLimit: 500, promoRate: 0, promoEndDate: '2027-01-01' }, 1);
+        const { retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, ...rest } = card;
+        expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn]).toEqual([null, null, null, null, null]);
+        expect(rest).toEqual({
+            id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
+            accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
+            dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,
+            fixedEndDate: null, creditLimit: 500, updatedAt: null, archived: false, personIds: [],
+            ownershipSplit: null, notes: '', nextPaymentDue: null, promoRate: 0, promoEndDate: '2027-01-01',
+            deferredInterest: false, deferredInterestAccrued: 0,
+        });
+    });
+});
+
+describe('isValidRetirementLoan', () => {
+    const accounts = [
+        { id: 10, type: 'Retirement', retirementSubtype: '401k', personIds: [1] },
+        { id: 11, type: 'Retirement', retirementSubtype: '401k', personIds: [] },
+        { id: 12, type: 'Retirement', retirementSubtype: 'Roth IRA', personIds: [1] },
+        { id: 13, type: 'Checking', personIds: [1] },
+    ];
+    const incomes = [{ id: 20, personId: 1 }, { id: 21, personId: 2 }, { id: 22, personId: null }];
+    const good = { debtType: 'retirementLoan', retirementAccountId: 10, incomeId: 20, loanPayments: 52, paycheckPayment: 40 };
+    const ok = d => isValidRetirementLoan({ ...good, ...d }, accounts, incomes);
+
+    test('a complete loan is valid', () => { expect(ok({})).toBe(true); });
+    test('a non-loan debt is always valid', () => {
+        expect(isValidRetirementLoan({ debtType: 'creditCard', retirementAccountId: 999 }, accounts, incomes)).toBe(true);
+    });
+    test('the account must exist and be a 401k', () => {
+        expect(ok({ retirementAccountId: 99 })).toBe(false);
+        expect(ok({ retirementAccountId: null })).toBe(false);
+        expect(ok({ retirementAccountId: 12 })).toBe(false);
+        expect(ok({ retirementAccountId: 13 })).toBe(false);
+    });
+    test('the income must exist', () => {
+        expect(ok({ incomeId: 99 })).toBe(false);
+        expect(ok({ incomeId: null })).toBe(false);
+    });
+    test('the income person must match the account owner, unless either side is unassigned', () => {
+        expect(ok({ incomeId: 21 })).toBe(false);
+        expect(ok({ incomeId: 22 })).toBe(true);
+        expect(ok({ retirementAccountId: 11, incomeId: 21 })).toBe(true);
+    });
+    test('loanPayments is an integer of at least 1', () => {
+        expect(ok({ loanPayments: 0 })).toBe(false);
+        expect(ok({ loanPayments: 1.5 })).toBe(false);
+        expect(ok({ loanPayments: null })).toBe(false);
+        expect(ok({ loanPayments: 1 })).toBe(true);
+    });
+    test('paycheckPayment is above zero', () => {
+        expect(ok({ paycheckPayment: 0 })).toBe(false);
+        expect(ok({ paycheckPayment: null })).toBe(false);
+        expect(ok({ paycheckPayment: 0.01 })).toBe(true);
+    });
+    test('tolerates missing lists', () => {
+        expect(isValidRetirementLoan(good, undefined, undefined)).toBe(false);
+    });
+});
+
+describe('401(k) loan limits and owner', () => {
+    const loan = { name: 'L', debtType: 'retirementLoan', retirementAccountId: 1, incomeId: 2, loanPayments: 100, paycheckPayment: 50 };
+
+    test('a term above 1200 is cleared, 1200 is kept', () => {
+        expect(sanitizeDebt({ ...loan, loanPayments: 1200 }, 1).loanPayments).toBe(1200);
+        expect(sanitizeDebt({ ...loan, loanPayments: 1201 }, 1).loanPayments).toBeNull();
+        expect(sanitizeDebt({ ...loan, loanPayments: 99999999999 }, 1).loanPayments).toBeNull();
+    });
+
+    test('the installment is rounded to cents and must reach one cent', () => {
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 61.456 }, 1).paycheckPayment).toBe(61.46);
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 0.004 }, 1).paycheckPayment).toBeNull();
+        expect(sanitizeDebt({ ...loan, paycheckPayment: 0.005 }, 1).paycheckPayment).toBe(0.01);
+    });
+
+    test('isValidRetirementLoan rejects a term above 1200 and an installment under a cent', () => {
+        const accounts = [{ id: 1, type: 'Retirement', retirementSubtype: '401k', personIds: [] }];
+        const incomes = [{ id: 2, personId: null }];
+        const ok = d => isValidRetirementLoan({ ...loan, ...d }, accounts, incomes);
+        expect(ok({})).toBe(true);
+        expect(ok({ loanPayments: 1201 })).toBe(false);
+        expect(ok({ paycheckPayment: 0.004 })).toBe(false);
+    });
+
+    test('withLoanOwner sets the account owner and clears the split for one owner', () => {
+        const debt = { name: 'L', personIds: [9], ownershipSplit: { 9: 1 } };
+        expect(withLoanOwner(debt, { personIds: [4], ownershipSplit: { 4: 1 } })).toEqual({ name: 'L', personIds: [4], ownershipSplit: null });
+        expect(withLoanOwner(debt, { personIds: [4, 5], ownershipSplit: { 4: 0.5, 5: 0.5 } })).toMatchObject({ personIds: [4, 5], ownershipSplit: { 4: 0.5, 5: 0.5 } });
+        expect(withLoanOwner(debt, { personIds: [] })).toBe(debt);
+        expect(withLoanOwner(debt, undefined)).toBe(debt);
     });
 });

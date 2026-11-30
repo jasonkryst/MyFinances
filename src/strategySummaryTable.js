@@ -12,6 +12,18 @@ import {
 import { t } from './i18n.js';
 import { applyWeekendRule } from './weekendRule.js';
 import { computeBreakEven } from './breakEven.js';
+import { debtMinimumPayment, getLoanMinimumPayment } from './retirementLoan.js';
+import { loanRankingLabel } from './loanEngineInput.js';
+
+// A 401(k) loan's row: how it is ranked, and a warning when the income it is
+// paid from is missing (its payment is then estimated).
+function loanNoteHtml(summary) {
+    const label = summary.loanRankingLabel
+        ? `<div class="text-sm-muted margin-top-2 loan-ranking-label">${escapeHtml(summary.loanRankingLabel)}</div>` : '';
+    const warning = summary.loanIncomeMissing
+        ? `<div class="loan-income-warning">${escapeHtml(t('strategy.loanIncomeMissing'))}</div>` : '';
+    return label + warning;
+}
 
 function renderDebtSummaryTable(app) {
     const summaryBody = document.getElementById('debtSummaryTableBody');
@@ -103,7 +115,7 @@ function renderDebtSummaryTable(app) {
                 : `<span class="be-col-zero">0</span>`)
             : '—';
         row.innerHTML = `
-            <td>${escapeHtml(summary.name)}${dueDateStr}${progressBar}</td>
+            <td>${escapeHtml(summary.name)}${dueDateStr}${loanNoteHtml(summary)}${progressBar}</td>
             <td class="min-due">${formatCurrency(summary.minDue)}</td>
             <td class="interest-rate">${summary.interestRate.toFixed(2)}%</td>
             <td class="amount">${formatCurrency(summary.totalPaid)}</td>
@@ -162,7 +174,9 @@ export function displayDebtSummary(app) {
                 debtOrderMap[payment.debtName] = orderIndex++;
                 const orig = originalDebts[payment.debtName] || {};
                 debtSummaryMap[payment.debtName] = {
-                    minDue: orig.minimumPayment || 0,
+                    minDue: debtMinimumPayment(orig, app.incomes),
+                    loanRankingLabel: loanRankingLabel(app, orig),
+                    loanIncomeMissing: orig.debtType === 'retirementLoan' && getLoanMinimumPayment(orig, app.incomes).missingIncome,
                     interestRate: orig.interestRate || 0,
                     dueDate: orig.dueDate || null,
                     weekendRule: orig.weekendRule || 'none',
@@ -209,7 +223,7 @@ export function displayDebtSummary(app) {
         let interestSaved = null;
         let monthsSaved = null;
         if (!summary.isFixedAmount && origDebt.accountBalance > 0) {
-            const planPayment = app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === name)?.payment || origDebt.minimumPayment;
+            const planPayment = app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === name)?.payment || debtMinimumPayment(origDebt, app.incomes);
             const be = computeBreakEven(origDebt, { minType: 'fixed', planPayment });
             if (be) {
                 interestSaved = be.interestSaved;

@@ -4,7 +4,8 @@ import { requestLogin } from './loginGate.js';
 import {
     calculatePaymentPlanFromInputs as calculatePaymentPlanFromInputsFeature,
     calculateRequiredPayment as calculateRequiredPaymentFeature,
-    restoreLastPlan as restoreLastPlanFeature
+    restoreLastPlan as restoreLastPlanFeature,
+    recalculateLoanRankedPlan as recalculateLoanRankedPlanFeature
 } from './strategyPlanCalculation.js';
 import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal } from './ui.js';
 import { registerServiceWorker } from './serviceWorker.js';
@@ -434,6 +435,11 @@ export class DebtTrackerApp {
      */
     restoreLastPlan(opts) {
         return restoreLastPlanFeature(this, opts);
+    }
+
+    /** Recalculate an existing plan after the 401(k) loan ranking setting changes. */
+    recalculateLoanRankedPlan() {
+        return recalculateLoanRankedPlanFeature(this);
     }
 
     /**

@@ -3096,6 +3096,12 @@ th.sort-active .sort-icon {
     color: var(--text-primary);
 }
 
+/* The inline 401(k) loan editor names each input with a real label. */
+.debt-detail > label {
+    display: inline;
+    margin-bottom: 0;
+}
+
 .text-muted {
     color: var(--text-muted, #9ca3af);
 }
@@ -3184,6 +3190,7 @@ body.dark-mode .text-muted {
     border-left: 3px solid var(--primary-color);
     display: flex;
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     gap: 10px;
     border-right: 1px solid var(--border-color);
@@ -4000,6 +4007,111 @@ body.dark-mode #ledgerOverrideModal .modal-content {
 }
 body.dark-mode .iptd-sub {
     color: #9ca3af;
+}
+.plan-loan-note {
+    display: block;
+    flex: 1 1 100%;
+    margin-top: 0;
+    overflow-wrap: anywhere;
+}
+.plan-loan-note.hidden {
+    display: none;
+}
+.loan-income-warning {
+    font-size: 0.78em;
+    color: var(--danger-text);
+    margin-top: 2px;
+}
+
+/* 401(k) loan: form section, card warnings, income prompt */
+.retirement-loan-fields {
+    margin-bottom: 12px;
+}
+.loan-summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0 0 12px;
+    font-size: 0.9rem;
+}
+.loan-summary-line {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.loan-summary:empty {
+    display: none;
+}
+.loan-form-errors {
+    margin-bottom: 12px;
+    color: var(--danger-text);
+}
+.loan-form-error {
+    margin: 4px 0;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+.loan-balloon-warn {
+    color: var(--danger-text);
+}
+.loan-balloon-warn:empty {
+    display: none;
+}
+.loan-warnings {
+    margin: 8px 0;
+}
+.loan-warning {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 4px 0;
+    font-size: 0.9rem;
+    color: var(--danger-text);
+}
+.loan-warning-text {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.loan-inline-note {
+    margin: 4px 0 0;
+}
+.income-card-loan-note {
+    display: block;
+    flex-basis: 100%;
+    font-size: 0.85rem;
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+.loan-income-prompt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background: var(--card-bg);
+}
+.loan-income-prompt-text {
+    flex: 1 1 220px;
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+.loan-income-prompt-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+@media (max-width: 768px), (pointer: coarse) {
+    .loan-income-prompt-actions .btn,
+    .loan-warning .btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
 }
 body.dark-mode .iptd-value {
     color: #f87171;

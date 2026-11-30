@@ -28,6 +28,10 @@ export const MUTATE_SCOPE = {
     'src/debtCalculator.js': ['calculatePaymentPlan', 'formatDate', 'calculateMonthsBetweenDates',
         // #681: promotional APR.
         'hasPromo', 'promoDaysInMonth', 'promoEndsInMonth', 'monthlyInterest', 'rateForMonth', 'getPaymentOrder'],
+    // 401(k) loans: pure payment maths and the ranking rate.
+    'src/retirementLoan.js': ['isValidLoanTerms', 'paychecksPerYear', 'computeInstallment', 'monthlyEquivalent', 'buildLoanSchedule', 'getRankingRate',
+        'isRetirementLoan', 'getLoanMinimumPayment', 'debtMinimumPayment', 'getRankingBasis', 'prepareDebtsForEngine', 'includedLoanPrincipal', 'buildLoanScheduleWithPayment', 'isRetirementLoanTx',
+        'loanFormErrors', 'loanRaiseAmount', 'loanOwnerChange', 'paymentBelowInterest', 'nextPaidOffOn'],
     'src/utils.js': [
         'formatCurrency', 'normalizeText', 'normalizeMultilineText', 'sanitizeFiniteNumber',
         'parseFiniteOrNull', 'formatShortDate', 'formatMonthYear', 'sanitizeInteger', 'sanitizeDateISO',
@@ -49,7 +53,7 @@ export const MUTATE_SCOPE = {
         'withValidIncomeAccountLink', 'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
         'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation',
         'isValidRecurringTemplate', 'sanitizeLowBalanceThreshold',
-        'isSingleOwnerAccount', 'isValidIncomeAccountLink',
+        'isSingleOwnerAccount', 'isValidIncomeAccountLink', 'isValidRetirementLoan', 'asPlainDebt', 'withLoanOwner',
         // #548: were neither listed nor excluded.
         'sanitizeTransfer', 'sanitizeBudgetCategories',
         // #312
@@ -62,7 +66,7 @@ export const MUTATE_SCOPE = {
     // #548: the pure settings helpers (DOM-free; setSetting's pgPut is mocked in Jest).
     'src/settings.js': [
         'budgetThresholdKey', 'getSetting', 'setSetting', 'getFireMultiplier', 'computeFireNumber',
-        'getCoastFireTarget', 'getZeroAmountPolicy', 'buildSettingsExport', 'parseSettingsImport',
+        'getCoastFireTarget', 'getZeroAmountPolicy', 'getRetirementLoanRanking', 'buildSettingsExport', 'parseSettingsImport',
     ],
     // #569: the shared settings key/value allowlist (browser export + server).
     'src/settingsSchema.js': ['validateExportedSetting', 'isAllowedSetting', 'isValidLedgerHiddenColumns'],

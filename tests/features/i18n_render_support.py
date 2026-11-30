@@ -1016,6 +1016,57 @@ TRANSLATED_PAGES = {
             window.app.renderDebtsList();
         }""",
     ),
+    'liabilities-debts-loan': (
+        ['#liabilitiesSection'],
+        """async () => {
+            // The 401(k) loan: its card with a warning, its form section and the income prompt.
+            const app = window.app;
+            // The empty-state guard has no income; the loan needs one for its prompt and selects.
+            if (!app.incomes.length) {
+                app.incomes.push({ id: 906, name: '⟦Seed Pay⟧', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId: null, withholdingPercent: 0 });
+            }
+            if (!app.accounts.some(a => a.id === 903)) {
+                app.accounts.push({ id: 903, name: '⟦Seed 401k⟧', type: 'Retirement', retirementSubtype: '401k', startingBalance: 5000 });
+            }
+            if (!app.debts.some(d => d.debtType === 'retirementLoan')) {
+                app.debts.push({ id: 905, name: '⟦Seed Loan⟧', debtType: 'retirementLoan', accountBalance: 2000, originalBalance: 2600,
+                    interestRate: 5, loanPayments: 26, paycheckPayment: 105, debtStartDate: '2026-01-01',
+                    retirementAccountId: 903, incomeId: 99999, category: '⟦Seed Cat⟧' });
+            }
+            app.switchPage('liabilities');
+            app.switchLiabilitiesSubTab('debts');
+            window.openDebtForm?.();
+            const type = document.getElementById('debtType');
+            type.value = 'retirementLoan';
+            app.updateFormVisibility();
+            app.renderDebtsList();
+            const form = await import('/src/retirementLoanForm.js');
+            form.refreshLoanForm(app, { showAll: true });
+            form.offerLoanIncomePrompt(app, { debtType: 'retirementLoan', incomeId: app.incomes[0].id, paycheckPayment: 105, debtStartDate: '2026-02-01' });
+        }""",
+    ),
+    'liabilities-debts-loan-edit': (
+        ['#liabilitiesSection'],
+        """async () => {
+            const app = window.app;
+            // The empty-state guard has no income; the loan needs one for its prompt and selects.
+            if (!app.incomes.length) {
+                app.incomes.push({ id: 906, name: '⟦Seed Pay⟧', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId: null, withholdingPercent: 0 });
+            }
+            if (!app.accounts.some(a => a.id === 903)) {
+                app.accounts.push({ id: 903, name: '⟦Seed 401k⟧', type: 'Retirement', retirementSubtype: '401k', startingBalance: 5000 });
+            }
+            if (!app.debts.some(d => d.debtType === 'retirementLoan')) {
+                app.debts.push({ id: 905, name: '⟦Seed Loan⟧', debtType: 'retirementLoan', accountBalance: 2000, originalBalance: 2600,
+                    interestRate: 5, loanPayments: 26, paycheckPayment: 105, debtStartDate: '2026-01-01',
+                    retirementAccountId: 903, incomeId: app.incomes[0].id, category: '⟦Seed Cat⟧' });
+            }
+            app.switchPage('liabilities');
+            app.switchLiabilitiesSubTab('debts');
+            app.editingDebtId = app.debts.find(d => d.debtType === 'retirementLoan').id;
+            app.renderDebtsList();
+        }""",
+    ),
     'liabilities-modals': (
         ['#alertModal', '#deleteConfirmModal', '#archiveConfirmModal', 'div[aria-labelledby="debtPaidOffTitle"]'],
         """async () => {

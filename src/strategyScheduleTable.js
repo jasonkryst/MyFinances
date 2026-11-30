@@ -7,6 +7,7 @@ import {
     formatPlanMonth
 } from './utils.js';
 import { t } from './i18n.js';
+import { debtMinimumPayment } from './retirementLoan.js';
 import { recalculatePaymentPlan } from './strategyPlanCalculation.js';
 
 /**
@@ -74,7 +75,7 @@ export function displayPaymentSchedule(app) {
             monthPaymentMap[payment.debtName] = payment.payment;
 
             const originalDebt = app.debts.find(d => d.name === payment.debtName);
-            const minimumPayment = originalDebt ? originalDebt.minimumPayment : 0;
+            const minimumPayment = originalDebt ? debtMinimumPayment(originalDebt, app.incomes) : 0;
             const overage = Math.max(0, payment.payment - minimumPayment);
 
             monthOverageMap[payment.debtName] = overage;

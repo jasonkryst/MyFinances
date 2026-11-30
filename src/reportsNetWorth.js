@@ -2,6 +2,7 @@
 
 import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml } from './utils.js';
 // #579: snapshot metrics are shared with the server's monthly snapshot job.
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeSnapshotMetrics, buildNetWorthSnapshot, snapshotMonthKey } from './netWorthCore.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { pgPut, pgPost } from './postgresSync.js';
@@ -51,6 +52,7 @@ export function getNetWorthTrend(app, months = 12) {
     return buildNetWorthTrend({
         snapshots,
         entries: history,
+        excludeDebtIds: (app.debts || []).filter(d => d.debtType === 'retirementLoan').map(d => d.id),
         baselineAssets: history.length > 0 ? computeUntrackedAssets(app, now) : 0,
         now: { year: now.getFullYear(), month: now.getMonth() },
         horizon: months,
@@ -83,6 +85,9 @@ export function computeNetWorthProjection(app, horizonMonths) {
     let nonDebtExpenses = 0, debtPayments = 0;
     for (const tx of txs) {
         if ((tx.amount || 0) >= 0) continue;
+        // A 401(k) loan is owed to yourself: its deductions restore your own plan
+        // balance, so like its liability they stay out of the flat model.
+        if (isRetirementLoanTx(app, tx)) continue;
         if (tx.type === 'debt') debtPayments += Math.abs(tx.amount);
         else nonDebtExpenses += Math.abs(tx.amount);
     }
@@ -96,8 +101,10 @@ export function computeNetWorthProjection(app, horizonMonths) {
         const planMonth = plan[i - 1];
         let netWorth, liabilities;
         if (planMonth) {
-            const liabilitiesThisMonth = planMonth.payments.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
-            const cashPaidThisMonth = planMonth.payments.reduce((s, p) => s + (p.payment || 0), 0);
+            // A 401(k) loan is left out of both (owed to yourself).
+            const counted = planMonth.payments.filter(p => app.lastWorkingDebts?.[p.debtIndex]?.debtType !== 'retirementLoan');
+            const liabilitiesThisMonth = counted.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
+            const cashPaidThisMonth = counted.reduce((s, p) => s + (p.payment || 0), 0);
             assets += monthlyIncome - nonDebtExpenses - cashPaidThisMonth;
             liabilities = liabilitiesThisMonth;
             netWorth = assets - liabilities;

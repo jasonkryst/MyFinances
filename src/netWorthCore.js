@@ -5,20 +5,58 @@
 // would have stored for the same data on the same day.
 
 import { isTransferLegTx } from './utils.js';
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeAccountBalance, getLedgerTransactionsForMonth } from './projectionCore.js';
+
+// The one asset total behind net worth (Reports' snapshot and Health's live net
+// worth and debt-to-asset ratio): every account whose projected balance for the
+// month is above zero, plus the 401(k) loan payroll deductions that left a
+// COUNTED account that month. A 401(k) loan is owed to yourself, so its
+// deductions restore your own plan balance and net worth is the same with and
+// without the loan; a deduction posted to an unlinked account, or to one not
+// counted (balance <= 0), never reduced assets, so it is not added back.
+// `balanceOf(accountId)` defaults to the pure projection (Health passes the
+// app's cached one); `txs` are the month's Ledger rows when the caller already
+// has them. Returns { totalAssets (unrounded), countedAccountIds }.
+export function computeNetWorthAssetsDetail(app, year, month, { balanceOf, txs } = {}) {
+    const balance = balanceOf || ((id) => computeAccountBalance(app, id, year, month));
+    let totalAssets = 0;
+    const countedAccountIds = new Set();
+    for (const account of app.accounts || []) {
+        const projected = balance(account.id);
+        if (projected > 0) {
+            totalAssets += projected;
+            countedAccountIds.add(String(account.id));
+        }
+    }
+    // The ledger is only needed for the loan add-back: skip it when there is no loan.
+    if (!(app.debts || []).some(d => d && d.debtType === 'retirementLoan')) return { totalAssets, countedAccountIds };
+    const rows = txs || getLedgerTransactionsForMonth(app, year, month);
+    for (const tx of rows) {
+        if (isRetirementLoanTx(app, tx) && tx.accountId !== null && countedAccountIds.has(String(tx.accountId))) {
+            totalAssets += Math.abs(tx.amount || 0);
+        }
+    }
+    return { totalAssets, countedAccountIds };
+}
+
+export function computeNetWorthAssets(app, year, month, options) {
+    return computeNetWorthAssetsDetail(app, year, month, options).totalAssets;
+}
 
 export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
     const year = snapshotDate.getFullYear();
     const month = snapshotDate.getMonth();
 
-    let totalAssets = 0;
-    for (const account of app.accounts || []) {
-        const projected = computeAccountBalance(app, account.id, year, month);
-        if (projected > 0) totalAssets += projected;
-    }
+    const txs = getLedgerTransactionsForMonth(app, year, month);
+    // Assets include the loan add-back (see computeNetWorthAssetsDetail).
+    const { totalAssets } = computeNetWorthAssetsDetail(app, year, month, { txs });
 
     let totalLiabilities = 0;
     for (const debt of app.debts || []) {
+        // A 401(k) loan is owed to yourself: the liability cancels against the
+        // plan balance (entered as the statement balance, which excludes it).
+        if (debt.debtType === 'retirementLoan') continue;
         if (debt.debtType === 'fixedAmount') {
             totalLiabilities += Math.max(0, Number(debt.fixedAmount) || 0);
             continue;
@@ -26,7 +64,6 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
         totalLiabilities += Math.max(0, Number(debt.accountBalance) || 0);
     }
 
-    const txs = getLedgerTransactionsForMonth(app, year, month);
     let debtPaymentMade = 0;
     let incomeReceived = 0;
     for (const tx of txs) {

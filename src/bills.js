@@ -5,6 +5,7 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showAlertModal } from './ui.js';
 import { renderCategoryBudgetsPanel } from './categoryBudgets.js';
 import { t, categoryLabel, getIntlLocale, plural } from './i18n.js';
+import { debtMinimumPayment } from './retirementLoan.js';
 
 
 // Render the full Budget page: bill cards, expense cards, cashflow summary.
@@ -157,7 +158,7 @@ export function renderCashFlowSummary(app) {
     const { monthlyTotal: monthlyIncome } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
     const totalBills = app.bills.reduce((s, b) => s + b.amount, 0);
     const totalExpenses = filteredExpenses.reduce((s, e) => s + e.budgetAmount, 0);
-    const totalDebtMin = app.debts.reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalDebtMin = app.debts.reduce((s, d) => s + debtMinimumPayment(d, app.incomes), 0);
     const totalOutflow = totalBills + totalExpenses + totalDebtMin;
     const net = monthlyIncome - totalOutflow;
     const netClass = net >= 0 ? 'cashflow-net--positive' : 'cashflow-net--negative';
@@ -200,9 +201,9 @@ export function renderCashFlowSummary(app) {
     let debtSubRows = '';
     if (totalDebtMin > 0) {
         debtSubRows = app.debts
-            .filter(d => (d.minimumPayment || 0) > 0)
-            .sort((a, b) => (b.minimumPayment || 0) - (a.minimumPayment || 0))
-            .map(d => subRow(d.name, d.minimumPayment, 'cashflow-subrow--debt'))
+            .filter(d => debtMinimumPayment(d, app.incomes) > 0)
+            .sort((a, b) => debtMinimumPayment(b, app.incomes) - debtMinimumPayment(a, app.incomes))
+            .map(d => subRow(d.name, debtMinimumPayment(d, app.incomes), 'cashflow-subrow--debt'))
             .join('');
     }
 
@@ -306,9 +307,9 @@ export function renderCashFlowCharts(app, monthlyIncome, totalDebtMin, totalBill
         const values = [];
         const colors = [];
 
-        app.debts.filter(d => (d.minimumPayment || 0) > 0)
-            .sort((a, b) => (b.minimumPayment || 0) - (a.minimumPayment || 0))
-            .forEach(d => { labels.push(d.name); values.push(d.minimumPayment); colors.push('#ef4444'); });
+        app.debts.filter(d => debtMinimumPayment(d, app.incomes) > 0)
+            .sort((a, b) => debtMinimumPayment(b, app.incomes) - debtMinimumPayment(a, app.incomes))
+            .forEach(d => { labels.push(d.name); values.push(debtMinimumPayment(d, app.incomes)); colors.push('#ef4444'); });
 
         const billCats = {};
         for (const b of app.bills) { const c = b.category || 'Other'; billCats[c] = (billCats[c] || 0) + b.amount; }
