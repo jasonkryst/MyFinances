@@ -253,3 +253,34 @@ export function attributeBalances(accounts, personIds, balanceOf) {
     if (Math.abs(unassigned) < 1e-9) unassigned = 0;
     return { byPerson, unassigned };
 }
+
+/**
+ * Like attributeBalances, but grouped by account type (an account with no
+ * type counts as "Other"). Returns { byPerson: { [personId]: { [type]: amount } },
+ * unassigned: { [type]: amount } }. A type appears only when the person (or
+ * the unassigned bucket) holds a share of an account of that type, even when
+ * that share's balance is 0, so the per-type amounts sum to attributeBalances.
+ */
+export function attributeBalancesByType(accounts, personIds, balanceOf) {
+    const byPerson = {};
+    for (const id of personIds || []) byPerson[id] = {};
+    const unassigned = {};
+    for (const a of accounts || []) {
+        const type = a.type || 'Other';
+        const bal = Number(balanceOf(a)) || 0;
+        let sharedFraction = 0;
+        let attributed = 0;
+        for (const id of personIds || []) {
+            const share = getDebtShare(a, id);
+            if (share <= 0) continue;
+            byPerson[id][type] = (byPerson[id][type] || 0) + share * bal;
+            sharedFraction += share;
+            attributed += share * bal;
+        }
+        if (1 - sharedFraction > 1e-9) {
+            const rest = bal - attributed;
+            unassigned[type] = (unassigned[type] || 0) + (Math.abs(rest) < 1e-9 ? 0 : rest);
+        }
+    }
+    return { byPerson, unassigned };
+}

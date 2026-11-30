@@ -368,7 +368,7 @@ function renderAccountsListUncached(app) {
 
     const cards = displayAccounts.map(a => {
         if (app.editingAccountId === a.id) {
-            return `<div class="acct-card acct-card--editing">
+            return `<div class="acct-card acct-card--editing" id="account-card-${a.id}">
                 <div class="acct-edit-grid">
                     <div class="form-group form-no-margin">
                         <label class="label-compact">${t('accounts.editName')}</label>
@@ -502,7 +502,7 @@ function renderAccountsListUncached(app) {
             ? `<details class="acct-note"><summary class="acct-note-summary" aria-label="${escapeHtml(t('accounts.noteShowAria', { name: a.name }))}"><span class="acct-note-preview">${escapeHtml(notePreview)}</span></summary><div class="acct-note-full">${escapeHtml(noteText)}</div></details>`
             : `<div class="acct-note"><span class="acct-note-preview">${escapeHtml(noteText)}</span></div>`);
 
-        return `<div class="acct-card${a.archived ? ' acct-card--archived' : ''}">
+        return `<div class="acct-card${a.archived ? ' acct-card--archived' : ''}" id="account-card-${a.id}">
             <div class="acct-card-header">
                 <span class="acct-type-icon">${typeIcon[a.type] || '🗂️'}</span>
                 <div class="acct-card-info">

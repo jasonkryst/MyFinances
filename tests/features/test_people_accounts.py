@@ -10,6 +10,7 @@ share to a replacement or renormalizes, and persists to the server.
 """
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.conftest import seed_state, wait_for_api
 
@@ -386,3 +387,294 @@ def test_failed_loan_save_reloads_to_the_server_state(app_page_no_sw):
     assert app_state['persons'] == sorted(p['id'] for p in server['/api/persons'])
     assert app_state['accounts'] == [[a['name'], a['personIds']] for a in server['/api/accounts']]
     assert app_state['debts'] == [[d['name'], d['personIds']] for d in server['/api/debts']]
+
+
+# ---- Per-account-type tiles and the accounts drop-down (#771) --------------
+
+def _money(text):
+    return float(text.replace(chr(36), '').replace(',', ''))
+
+
+def _card_tiles(page, name):
+    """{label: value text} of every KPI tile in the card named `name`."""
+    return page.evaluate("""(name) => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === name);
+        if (!card) return null;
+        const out = {};
+        card.querySelectorAll('.person-kpi-tile').forEach(t => {
+            out[t.querySelector('.person-kpi-label').textContent.trim()] = t.querySelector('.person-kpi-value').textContent.trim();
+        });
+        return out;
+    }""", name)
+
+
+def _type_tiles(page, name):
+    return page.evaluate("""(name) => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === name);
+        const out = {};
+        card.querySelectorAll('.person-type-tiles .person-kpi-tile').forEach(t => {
+            out[t.querySelector('.person-kpi-label').textContent.trim()] = t.querySelector('.person-kpi-value').textContent.trim();
+        });
+        return out;
+    }""", name)
+
+
+def _card(page, name):
+    return page.locator('#peopleList .income-card').filter(
+        has=page.locator('.income-card-name', has_text=name)).first
+
+
+@pytest.mark.feature
+def test_type_tiles_show_only_owned_types_and_sum_to_total(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint Checking", 1000, [ALEX, SAM]),
+        _acct(2, "Alex 401k", 500, [ALEX], type="Retirement", retirementSubtype="401k"),
+        _acct(3, "Sam Savings", 200, [SAM], type="Savings"),
+    ])
+    alex = _type_tiles(page, "Alex")
+    sam = _type_tiles(page, "Sam")
+    # Joint account contributes each owner's share to its type; unowned types have no tile.
+    assert alex == {"Checking": "$500.00", "Retirement": "$500.00"}
+    assert sam == {"Checking": "$500.00", "Savings": "$200.00"}
+    # Order follows the Accounts page type order.
+    assert list(sam) == ["Checking", "Savings"]
+    for name, parts in (("Alex", alex), ("Sam", sam)):
+        total = _money(_balance_text(page, name))
+        assert sum(_money(v) for v in parts.values()) == pytest.approx(total)
+
+
+@pytest.mark.feature
+def test_unassigned_card_has_type_breakdown(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Orphan Cash", 70, [], type="Cash"),
+        _acct(2, "Orphan Checking", 30, []),
+    ])
+    tiles = _type_tiles(page, "Unassigned")
+    assert tiles == {"Checking": "$30.00", "Cash": "$70.00"}
+    assert _balance_text(page, "Unassigned") == "$100.00"
+    card = _card(page, "Unassigned")
+    card.locator('details.person-accounts-details > summary').click()
+    assert card.locator('.person-account-row').count() == 2
+
+
+@pytest.mark.feature
+def test_accounts_dropdown_collapsed_expands_and_lists_details(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint", 400, [ALEX, SAM], ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(2, "Alex Solo", 100, [ALEX], type="Savings", archived=True),
+    ])
+    card = _card(page, "Alex")
+    details = card.locator('details.person-accounts-details')
+    summary = details.locator('> summary')
+    assert details.get_attribute('open') is None
+    assert summary.inner_text().strip() == "Accounts (2)"
+    # Keyboard operable: focus the summary and press Enter.
+    summary.focus()
+    page.keyboard.press('Enter')
+    assert details.get_attribute('open') is not None
+    rows = details.locator('.person-account-row')
+    assert rows.count() == 2
+    joint = rows.filter(has_text="Joint").first
+    assert joint.locator('.person-account-type').inner_text() == "Checking"
+    assert joint.locator('.person-account-share').inner_text() == "75% share"
+    assert joint.locator('.person-account-balance').inner_text() == "$300.00"
+    solo = rows.filter(has_text="Alex Solo").first
+    assert solo.locator('.person-account-share').inner_text() == "100% share"
+    assert solo.locator('.person-account-balance').inner_text() == "$100.00"
+    assert "Archived" in solo.inner_text()
+    page.keyboard.press('Space')
+    assert details.get_attribute('open') is None
+
+
+@pytest.mark.feature
+def test_person_without_accounts_has_no_breakdown_or_dropdown(app_page):
+    page = app_page
+    _seed(page, [_acct(1, "Alex Only", 250, [ALEX])])
+    sam = _card(page, "Sam")
+    assert sam.locator('.person-type-tiles').count() == 0
+    assert sam.locator('details.person-accounts-details').count() == 0
+    assert _card(page, "Alex").locator('.person-type-tiles .person-kpi-tile').count() == 1
+
+
+@pytest.mark.feature
+def test_type_tiles_sum_with_negative_balance_and_custom_split(app_page):
+    page = app_page
+    _seed(page, [
+        _acct(1, "Joint Savings", 800, [ALEX, SAM], type="Savings", ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(2, "Joint Card", -333.33, [ALEX, SAM], type="Credit Card", ownershipSplit={str(ALEX): 0.75, str(SAM): 0.25}),
+        _acct(3, "Orphan Loan", -50.01, [], type="Loan"),
+    ])
+    for name in ("Alex", "Sam", "Unassigned"):
+        parts = _type_tiles(page, name)
+        assert parts, name
+        total = _money(_balance_text(page, name).replace('-', ''))
+        signed = -total if _balance_text(page, name).startswith('-') else total
+        got = sum(-_money(v.replace('-', '')) if v.startswith('-') else _money(v) for v in parts.values())
+        assert got == pytest.approx(signed, abs=0.011)
+    assert set(_type_tiles(page, "Alex")) == {"Savings", "Credit Card"}
+    assert set(_type_tiles(page, "Unassigned")) == {"Loan"}
+
+
+@pytest.mark.feature
+@pytest.mark.parametrize("zoom", [None, "150%"])
+def test_people_breakdown_fits_phone_width(app_page, zoom):
+    page = app_page
+    _seed(page, [
+        _acct(1, "A very long joint account name for the narrow phone layout", 1234567.89, [ALEX, SAM]),
+        _acct(2, "Alex 401k", 500, [ALEX], type="Retirement", retirementSubtype="401k"),
+        _acct(3, "Alex Savings", 200, [ALEX], type="Savings"),
+        _acct(4, "Alex Cash", 20, [ALEX], type="Cash"),
+        _acct(5, "Alex Invest", 20, [ALEX], type="Investment"),
+    ])
+    page.set_viewport_size({"width": 320, "height": 700})
+    if zoom:
+        page.evaluate("(z) => { document.documentElement.style.fontSize = z; }", zoom)
+        page.wait_for_function(
+            "(z) => getComputedStyle(document.documentElement).fontSize === (parseFloat(z) / 100 * 16) + 'px'", arg=zoom)
+    _card(page, "Alex").locator('details.person-accounts-details > summary').click()
+    over = page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth")
+    assert over <= 0
+    summary = _card(page, "Alex").locator('details.person-accounts-details > summary')
+    assert summary.bounding_box()['height'] >= 44
+    res = page.evaluate("""() => {
+        const card = [...document.querySelectorAll('#peopleList .income-card')]
+            .find(c => c.querySelector('.income-card-name')?.textContent.trim() === 'Alex');
+        const clipped = [...card.querySelectorAll('.person-type-tiles .person-kpi-tile, .person-type-tiles .person-kpi-value, .person-account-row, .person-account-name, .person-account-balance')]
+            .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className);
+        const heights = [...card.querySelectorAll('.person-type-tiles .person-kpi-tile')].map(e => e.getBoundingClientRect().height);
+        return { clipped, heights };
+    }""")
+    assert not res['clipped'], res['clipped']
+    assert len(res['heights']) == 5
+    # Stacked tiles must be compact: a 120px flex-basis leaking into the column would fail this.
+    assert max(res['heights']) < 100, res['heights']
+
+
+def _open_accounts_dropdown(page, name):
+    details = _card(page, name).locator('details.person-accounts-details')
+    details.locator('> summary').click()
+    assert details.get_attribute('open') is not None
+    return details
+
+
+@pytest.mark.feature
+def test_account_names_in_dropdown_link_to_account_cards(app_page):
+    page = app_page
+    accounts = [_acct(i, f"Alex Filler {i:02d}", 10, [ALEX]) for i in range(1, 13)]
+    accounts.append(_acct(13, "Alex 401k", 500, [ALEX], type="Retirement", retirementSubtype="401k"))
+    _seed(page, accounts)
+    details = _open_accounts_dropdown(page, "Alex")
+    links = details.locator('.person-account-row button.person-link-btn')
+    assert links.count() == 13
+    link = details.get_by_role('button', name="Alex 401k")
+    expect(link).to_have_accessible_name("Alex 401k")
+    link.click()
+    page.wait_for_selector('#accountsSection.active', timeout=5000)
+    acct_id = page.evaluate("window.app.accounts.find(a => a.name === 'Alex 401k').id")
+    card = page.locator(f'#account-card-{acct_id}')
+    card.wait_for(state='attached', timeout=5000)
+    # With 13 cards the target starts below the fold, so only a real scrollIntoView
+    # (block: center) can bring its centre near the middle of the viewport.
+    page.wait_for_function(
+        "(id) => { const r = document.getElementById('account-card-' + id).getBoundingClientRect();"
+        " const mid = (r.top + r.bottom) / 2;"
+        " return Math.abs(mid - window.innerHeight / 2) < window.innerHeight * 0.2; }",
+        arg=acct_id, timeout=5000)
+    assert page.evaluate("window.scrollY") > 0
+
+
+@pytest.mark.feature
+def test_account_link_keyboard_enter_navigates(app_page):
+    page = app_page
+    _seed(page, [_acct(1, "Alex Checking", 100, [ALEX])])
+    details = _open_accounts_dropdown(page, "Alex")
+    details.get_by_role('button', name="Alex Checking").focus()
+    page.keyboard.press('Enter')
+    page.wait_for_selector('#accountsSection.active', timeout=5000)
+    acct_id = page.evaluate("window.app.accounts[0].id")
+    page.wait_for_selector(f'#account-card-{acct_id}', timeout=5000)
+
+
+@pytest.mark.feature
+def test_unassigned_dropdown_links_navigate(app_page):
+    page = app_page
+    _seed(page, [_acct(1, "Orphan Account", 50, []), _acct(2, "Alex Checking", 10, [ALEX])])
+    details = page.locator('#peopleUnassigned details.person-accounts-details')
+    details.locator('> summary').click()
+    details.get_by_role('button', name="Orphan Account").click()
+    page.wait_for_selector('#accountsSection.active', timeout=5000)
+    acct_id = page.evaluate("window.app.accounts.find(a => a.name === 'Orphan Account').id")
+    page.wait_for_selector(f'#account-card-{acct_id}', timeout=5000)
+
+
+@pytest.mark.feature
+def test_archived_account_link_does_not_throw_when_card_hidden(app_page):
+    page = app_page
+    _seed(page, [_acct(1, "Old Savings", 100, [ALEX], type="Savings", archived=True)])
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    details = _open_accounts_dropdown(page, "Alex")
+    details.get_by_role('button', name="Old Savings").click()
+    page.wait_for_selector('#accountsSection.active', timeout=5000)
+    acct_id = page.evaluate("window.app.accounts[0].id")
+    assert page.locator(f'#account-card-{acct_id}').count() == 0
+    page.evaluate("() => new Promise(r => requestAnimationFrame(() => r()))")
+    assert not errors, errors
+
+
+@pytest.mark.feature
+def test_accounts_and_linked_details_are_separate_blocks_with_markers_on_phone(app_page):
+    page = app_page
+    seed_state(page, {
+        "persons": [{"id": ALEX, "name": "Alex"}],
+        "accounts": [_acct(1, "Alex Checking", 100, [ALEX])],
+        "debts": [{"id": 1, "name": "Card", "debtType": "creditCard", "accountBalance": 500,
+                   "originalBalance": 500, "minimumPayment": 25, "interestRate": 19, "dueDate": 1,
+                   "personIds": [ALEX]}],
+    })
+    page.set_viewport_size({"width": 390, "height": 800})
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    card = _card(page, "Alex")
+    first = card.locator('details.person-accounts-details > summary')
+    second = card.locator('details.person-linked-details:not(.person-accounts-details) > summary')
+    a, b = first.bounding_box(), second.bounding_box()
+    assert b['y'] >= a['y'] + a['height'] - 1, (a, b)
+    for s in (first, second):
+        marker = s.evaluate("e => ({ d: getComputedStyle(e).display, l: getComputedStyle(e).listStyleType })")
+        assert marker['d'] == 'list-item', marker
+        assert marker['l'] != 'none', marker
+    for s in (first, second):
+        assert s.bounding_box()['height'] >= 44
+    first.click()
+    link = card.locator('.person-account-link').first
+    assert link.bounding_box()['height'] >= 44
+
+
+@pytest.mark.feature
+def test_details_stack_on_desktop_and_unassigned_summary_has_marker(app_page):
+    page = app_page
+    seed_state(page, {
+        "persons": [{"id": ALEX, "name": "Alex"}],
+        "accounts": [_acct(1, "Alex Checking", 100, [ALEX]), _acct(2, "Orphan Account", 50, [])],
+        "debts": [{"id": 1, "name": "Card", "debtType": "creditCard", "accountBalance": 500,
+                   "originalBalance": 500, "minimumPayment": 25, "interestRate": 19, "dueDate": 1,
+                   "personIds": [ALEX]}],
+    })
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+    card = _card(page, "Alex")
+    a = card.locator('details.person-accounts-details > summary').bounding_box()
+    b = card.locator('details.person-linked-details:not(.person-accounts-details) > summary').bounding_box()
+    assert b['y'] >= a['y'] + a['height'] - 1, (a, b)
+    page.set_viewport_size({"width": 390, "height": 800})
+    summary = page.locator('#peopleUnassigned details.person-accounts-details > summary')
+    marker = summary.evaluate("e => ({ d: getComputedStyle(e).display, l: getComputedStyle(e).listStyleType })")
+    assert marker['d'] == 'list-item' and marker['l'] != 'none', marker
+    assert summary.bounding_box()['height'] >= 44

@@ -2895,6 +2895,55 @@ body.dark-mode .person-pill {
     }
 }
 
+/* People page: per-account-type tiles and the accounts drop-down (#771) */
+.person-type-tiles .person-kpi-tile {
+    flex: 1 1 120px;
+}
+
+.person-accounts-list {
+    list-style: none;
+    margin: 0;
+    padding: 6px 0 2px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.person-account-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 12px;
+    min-width: 0;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+}
+
+.person-account-name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.person-account-type,
+.person-account-share {
+    color: var(--text-secondary);
+}
+
+.person-account-balance {
+    margin-left: auto;
+    font-weight: 600;
+}
+
+@media (max-width: 480px) {
+    .person-type-tiles .person-kpi-tile {
+        flex: 0 0 auto;
+    }
+    .person-account-balance {
+        margin-left: 0;
+    }
+}
+
 body.dark-mode .person-kpi--positive {
     color: #4ade80;
 }
@@ -2906,6 +2955,8 @@ body.dark-mode .person-kpi--negative {
 /* Collapsible linked-items section on the People page person card */
 .person-linked-details {
     margin-top: 6px;
+    flex: 0 0 100%;
+    min-width: 0;
 }
 
 .person-linked-details summary {
@@ -2954,6 +3005,20 @@ body.dark-mode .person-kpi--negative {
 
 .person-link-btn:hover {
     opacity: 0.75;
+}
+
+@media (max-width: 768px), (pointer: coarse) {
+    .person-linked-details summary {
+        display: list-item;
+        box-sizing: border-box;
+        min-height: 44px;
+        padding: 11px 0;
+    }
+    .person-account-link {
+        min-height: 44px;
+        padding: 12px 0;
+        box-sizing: border-box;
+    }
 }
 
 body.dark-mode .person-link-btn {

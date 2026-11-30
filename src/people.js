@@ -3,9 +3,9 @@ import { normalizeText, escapeHtml, formatCurrency, todayISO, isIncomeEnded } fr
 import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
-import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances } from './debtOwnership.js';
+import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePersonFromOwned, attributeBalances, attributeBalancesByType } from './debtOwnership.js';
 import { withValidIncomeAccountLink, isValidRetirementLoan } from './sanitizers.js';
-import { t, plural } from './i18n.js';
+import { t, plural, accountTypeLabel } from './i18n.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
@@ -64,6 +64,13 @@ export function refreshPersonSelectors(app) {
     }
 }
 
+// The Accounts page's type order; an unknown type sorts last.
+const ACCOUNT_TYPE_ORDER = ['Checking', 'Savings', 'Cash', 'Investment', 'Retirement', 'Credit Card', 'Loan', 'Other'];
+function _typeRank(type) {
+    const i = ACCOUNT_TYPE_ORDER.indexOf(type);
+    return i === -1 ? ACCOUNT_TYPE_ORDER.length : i;
+}
+
 function personAnnualIncome(app, personId) {
     return (app.incomes || [])
         .filter(inc => inc.personId === personId && !isIncomeEnded(inc, todayISO())) // #679
@@ -93,10 +100,40 @@ export function renderPeopleList(app) {
     const unassignedAccounts = accounts.filter(a => !personIdList.some(id => getDebtShare(a, id) > 0)
         && !(a.personIds || []).some(id => personIdList.includes(id)));
 
+    const byType = attributeBalancesByType(accounts, personIdList, a => app.computeAccountBalance(a.id));
+    const balanceOf = a => Number(app.computeAccountBalance(a.id)) || 0;
     const accountTile = (name, amount) => `<div class="person-kpi-tile" role="group" aria-label="${escapeHtml(t('people.accountBalancesAria', { name, amount: formatCurrency(amount) }))}">
                             <span class="person-kpi-label">${escapeHtml(t('people.accountBalances'))}</span>
                             <span class="person-kpi-value">${formatCurrency(amount)}</span>
                         </div>`;
+    // One tile per account type the owner holds a share of, in the Accounts page's type order.
+    const typeTiles = (name, amountsByType) => {
+        const types = Object.keys(amountsByType).sort((x, y) => _typeRank(x) - _typeRank(y));
+        if (!types.length) return '';
+        return `<div class="person-summary-card person-type-tiles">${types.map(type => {
+            const label = accountTypeLabel(type);
+            const amount = amountsByType[type];
+            return `<div class="person-kpi-tile" role="group" aria-label="${escapeHtml(t('people.accountTypeAria', { type: label, name, amount: formatCurrency(amount) }))}" data-account-type="${escapeHtml(type)}">
+                            <span class="person-kpi-label">${escapeHtml(label)}</span>
+                            <span class="person-kpi-value">${formatCurrency(amount)}</span>
+                        </div>`;
+        }).join('')}</div>`;
+    };
+    // Collapsed drop-down listing the accounts behind the tiles; `shareOf(a)` is the fraction held.
+    const accountsDropdown = (rows) => {
+        if (!rows.length) return '';
+        return `<details class="person-linked-details person-accounts-details">
+                        <summary>${escapeHtml(t('people.accountsSummary', { n: rows.length }))}</summary>
+                        <ul class="person-accounts-list" role="list">${rows.map(({ a, share }) => `
+                            <li class="person-account-row">
+                                <span class="person-account-name"><button type="button" class="person-link-btn person-account-link" data-person-nav="accounts" data-person-nav-id="${a.id}">${escapeHtml(a.name)}</button>${a.archived ? ` <span class="acct-archived-badge">${escapeHtml(t('accounts.archivedBadge'))}</span>` : ''}</span>
+                                <span class="person-account-type">${escapeHtml(accountTypeLabel(a.type || 'Other'))}</span>
+                                <span class="person-account-share">${escapeHtml(t('people.accountShare', { pct: Math.round(share * 10000) / 100 }))}</span>
+                                <span class="person-account-balance">${formatCurrency(share * balanceOf(a))}</span>
+                            </li>`).join('')}
+                        </ul>
+                    </details>`;
+    };
 
     const peopleHtml = (app.persons || []).map(p => {
         if (app.editingPersonId === p.id) {
@@ -177,6 +214,8 @@ export function renderPeopleList(app) {
                         ${utilTile}
                         ${accounts.some(a => (a.personIds || []).includes(p.id)) ? accountTile(p.name, attribution.byPerson[p.id] || 0) : ''}
                     </div>
+                    ${typeTiles(p.name, byType.byPerson[p.id] || {})}
+                    ${accountsDropdown(accounts.map(a => ({ a, share: getDebtShare(a, p.id) })).filter(r => r.share > 0))}
                     ${hasLinked ? `
                     <details class="person-linked-details">
                         <summary>${linkedSummary}</summary>
@@ -216,6 +255,8 @@ export function renderPeopleList(app) {
                     <div class="person-summary-card">
                         ${accountTile(t('people.unassigned'), attribution.unassigned)}
                     </div>
+                    ${typeTiles(t('people.unassigned'), byType.unassigned)}
+                    ${accountsDropdown(accounts.map(a => ({ a, share: 1 - personIdList.reduce((sum, id) => sum + getDebtShare(a, id), 0) })).filter(r => r.share > 1e-9))}
                 </div>
             </div>`;
     listEl.innerHTML = peopleHtml + unassignedHtml;
@@ -227,9 +268,8 @@ export function renderPeopleList(app) {
             const navId = parseInt(navEl.getAttribute('data-person-nav-id'), 10);
             app.switchPage(page);
             requestAnimationFrame(() => {
-                const target = page === 'liabilities'
-                    ? document.getElementById(`debt-card-${navId}`)
-                    : document.getElementById(`income-card-${navId}`);
+                const prefix = page === 'liabilities' ? 'debt-card' : page === 'accounts' ? 'account-card' : 'income-card';
+                const target = document.getElementById(`${prefix}-${navId}`);
                 if (target) target.scrollIntoView({ behavior: 'smooth', block: 'center' });
             });
             return;
