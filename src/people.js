@@ -272,11 +272,15 @@ export async function deletePerson(app, personId) {
     if (!confirmed) return;
 
     const patches = [];
+    const loanPatchIndexes = [];
     for (let i = 0; i < app.debts.length; i++) {
         if (!(app.debts[i].personIds || []).includes(personId)) continue;
         // #272: also moves/renormalizes the removed person's ownership share.
         app.debts[i] = removePersonFromDebt(app.debts[i], personId, replacementId);
-        patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
+        // A 401(k) loan follows its account's owner and the server checks that against the
+        // saved account and income, so loans are saved last (below), never alongside them.
+        if (app.debts[i].debtType === 'retirementLoan') loanPatchIndexes.push(i);
+        else patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
     }
 
     // Accounts: the person's share moves to the replacement or the rest renormalize;
@@ -307,6 +311,13 @@ export async function deletePerson(app, personId) {
         app.incomes[i] = next;
         patches.push(pgPatch(app, `/api/incomes/${next.id}`, next));
     }
+    if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
+    patches.length = 0;
+
+    // Loans last: the account owner and the income are saved now, so the server's loan check
+    // (owner of the account vs person of the income) sees the final state and agrees with the
+    // owner computed locally (the same removal as its account).
+    for (const i of loanPatchIndexes) patches.push(pgPatch(app, `/api/debts/${app.debts[i].id}`, app.debts[i]));
     // A failed save leaves the local copy ahead of the server: reload it instead.
     if (!(await allSaved(patches))) { await reloadAfterFailure(); return; }
 

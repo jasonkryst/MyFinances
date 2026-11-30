@@ -206,3 +206,81 @@ def test_delete_person_income_401k_link(app_page, with_replacement):
     assert rows
     account = _server_account(page, "Sam 401k")
     assert account['personIds'] == ([alex] if with_replacement else [])
+
+
+def _seed_loan(page, extra_debts=()):
+    """Sam's 401(k), his pay linked to it, a loan on it owned by Sam (and optional plain debts)."""
+    seed_state(page, {
+        "persons": [{"id": ALEX, "name": "Alex"}, {"id": SAM, "name": "Sam"}],
+        "accounts": [_acct(2, "Sam 401k", 800, [SAM], type="Retirement", retirementSubtype="401k"),
+                     _acct(3, "Checking", 100, [])],
+        "incomes": [{"id": 900, "name": "Sam Pay", "amount": 1000, "frequency": "biweekly",
+                     "firstPayDate": "2026-01-02", "personId": SAM, "retirementAccountId": 2, "accountId": 3}],
+        "debts": [{"id": 700, "name": "Sam 401k loan", "debtType": "retirementLoan", "accountBalance": 2600,
+                   "originalBalance": 2600, "interestRate": 5, "retirementAccountId": 2, "incomeId": 900,
+                   "loanPayments": 26, "paycheckPayment": 100, "personIds": [SAM]}, *extra_debts],
+    })
+    page.evaluate("window.app.switchPage('people')")
+    page.wait_for_selector('#peopleList .income-card', timeout=5000)
+
+
+def _server_debt(page, name, check=lambda d: True):
+    rows = wait_for_api(page, '/api/debts', lambda rs: any(d['name'] == name and check(d) for d in rs))
+    return next(d for d in rows if d['name'] == name)
+
+
+@pytest.mark.feature
+def test_delete_loan_owner_without_replacement_unassigns_account_and_loan(app_page):
+    page = app_page
+    _seed_loan(page)
+    sam = _pid(page, "Sam")
+    _delete_person(page, sam)
+    loan = _server_debt(page, "Sam 401k loan", lambda d: d['personIds'] == [])
+    assert loan['debtType'] == 'retirementLoan'
+    assert _server_account(page, "Sam 401k")['personIds'] == []
+    income = wait_for_api(page, '/api/incomes', lambda rs: any(r['name'] == "Sam Pay" and r['personId'] is None for r in rs))[0]
+    assert income['retirementAccountId'] is not None  # unassigned account: the link stays valid
+    assert sam not in loan['personIds']
+
+
+@pytest.mark.feature
+def test_delete_loan_owner_with_replacement_keeps_loan_and_account_owner_equal(app_page):
+    page = app_page
+    _seed_loan(page)
+    alex = _pid(page, "Alex")
+    _delete_person(page, _pid(page, "Sam"), replacement=alex)
+    loan = _server_debt(page, "Sam 401k loan", lambda d: d['personIds'] == [alex])
+    account = _server_account(page, "Sam 401k", lambda a: a['personIds'] == [alex])
+    assert loan['personIds'] == account['personIds'] == [alex]
+    assert loan['debtType'] == 'retirementLoan' and loan['incomeId'] is not None
+    wait_for_api(page, '/api/incomes', lambda rs: any(r['name'] == "Sam Pay" and r['personId'] is None and r['retirementAccountId'] is None for r in rs))
+
+
+@pytest.mark.feature
+def test_plain_debt_of_deleted_person_still_moves_to_replacement(app_page):
+    page = app_page
+    _seed_loan(page, extra_debts=[{"id": 701, "name": "Sam Visa", "debtType": "creditCard", "accountBalance": 50,
+                                   "originalBalance": 50, "interestRate": 20, "minimumPayment": 5, "personIds": [SAM]}])
+    alex = _pid(page, "Alex")
+    _delete_person(page, _pid(page, "Sam"), replacement=alex)
+    assert _server_debt(page, "Sam Visa", lambda d: d['personIds'] == [alex])
+    assert _server_debt(page, "Sam 401k loan", lambda d: d['personIds'] == [alex])
+
+
+@pytest.mark.feature
+def test_failed_debt_save_during_person_delete_reloads_and_keeps_the_person(app_page_no_sw):
+    page = app_page_no_sw
+    _seed_loan(page, extra_debts=[{"id": 701, "name": "Sam Visa", "debtType": "creditCard", "accountBalance": 50,
+                                   "originalBalance": 50, "interestRate": 20, "minimumPayment": 5, "personIds": [SAM]}])
+    sam = _pid(page, "Sam")
+    page.route("**/api/debts/*", lambda route: route.fulfill(status=500, body='{}', content_type='application/json')
+               if route.request.method == 'PATCH' else route.continue_())
+    page.evaluate(f"() => {{ window.app.deletePerson({sam}); }}")
+    page.wait_for_selector('#personReplacementModal:not(.hidden)', timeout=5000)
+    page.click('#personReplacementConfirmBtn')
+    page.wait_for_selector('#deleteConfirmModal:not(.hidden)', timeout=5000)
+    page.click('#deleteConfirmBtn')
+    page.wait_for_function(f"() => window.app.persons.some(p => p.id === {sam}) "
+                           "&& window.app.debts.find(d => d.name === 'Sam Visa').personIds.includes(" + str(sam) + ")",
+                           timeout=10000)
+    assert any(p['id'] == sam for p in wait_for_api(page, '/api/persons', lambda rs: True))
