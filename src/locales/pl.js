@@ -2124,6 +2124,9 @@ export default {
     'people.unassigned': 'Bez przypisania',
     'people.accountBalances': 'Salda kont',
     'people.accountBalancesAria': 'Salda kont przypisane do {name}: {amount}',
+    'people.accountTypeAria': '{type}: saldo przypisane do {name}: {amount}',
+    'people.accountsSummary': 'Konta ({n})',
+    'people.accountShare': 'udział {pct}%',
     // Password security + login gate (#456)
     "settings.security.title": "Zmień hasło",
     "settings.security.current": "Obecne hasło",

@@ -2153,6 +2153,9 @@ export default {
     'people.unassigned': 'Unassigned',
     'people.accountBalances': 'Account Balances',
     'people.accountBalancesAria': 'Account balances attributed to {name}: {amount}',
+    'people.accountTypeAria': '{type} balance attributed to {name}: {amount}',
+    'people.accountsSummary': 'Accounts ({n})',
+    'people.accountShare': '{pct}% share',
     // Password security + login gate (#456)
     "settings.security.title": "Change password",
     "settings.security.current": "Current password",
