@@ -10,6 +10,7 @@ import {
 } from './utils.js';
 import { t, getIntlLocale } from './i18n.js';
 import { applyWeekendRule } from './weekendRule.js';
+import { getLoanDeductionsInMonth } from './recurringOccurrences.js';
 
 /**
  * Render the payment calendar for a given page (1 month per page).
@@ -46,6 +47,21 @@ export function renderCalendarView(app, page = 0) {
         for (const payment of monthData.payments) {
             if (payment.payment <= 0) continue;
             const orig = app.debts.find(dbt => dbt.name === payment.debtName);
+            // A 401(k) loan is repaid by payroll on each payday of its income: one chip per deduction, the
+            // same dates and amounts as the Ledger (the plan itself uses the monthly equivalent, so the
+            // calendar shows the real per-paycheck deductions, not the plan's monthly figure).
+            if (orig?.debtType === 'retirementLoan' && (app.incomes || []).some(i => i && i.id === orig.incomeId)) {
+                for (const ded of getLoanDeductionsInMonth(orig, app.incomes, d.getFullYear(), d.getMonth())) {
+                    monthMap.get(key).payments.push({
+                        name: payment.debtName,
+                        payment: ded.amount,
+                        dueDay: ded.date.getDate(),
+                        color: debtColors[payment.debtName] || '#2563eb',
+                        badge: t('debts.loanBadge')
+                    });
+                }
+                continue;
+            }
             let dueDay = orig?.dueDate || 1;
             // #165: place the payment on the weekend-shifted day.
             if (orig?.dueDate && orig.weekendRule && orig.weekendRule !== 'none') {
@@ -147,9 +163,11 @@ export function renderCalendarView(app, page = 0) {
                 <span class="cal-day-num">${day}</span>`;
 
             for (const ev of events) {
-                gridHTML += `<div class="cal-event" data-event-bg="${ev.color}" title="${escapeHtml(ev.name)}: ${formatCurrency(ev.payment)}">
+                const badgeTitle = ev.badge ? ` (${escapeHtml(ev.badge)})` : '';
+                gridHTML += `<div class="cal-event" data-event-bg="${ev.color}" title="${escapeHtml(ev.name)}${badgeTitle}: ${formatCurrency(ev.payment)}">
                     <span class="cal-event-name">${escapeHtml(ev.name)}</span>
-                    <span class="cal-event-amount">${formatCurrency(ev.payment)}</span>
+                    <span class="cal-event-amount">${formatCurrency(ev.payment)}</span>${ev.badge ? `
+                    <span class="cal-event-amount">${escapeHtml(ev.badge)}</span>` : ''}
                 </div>`;
             }
 
