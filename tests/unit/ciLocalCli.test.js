@@ -135,6 +135,32 @@ describe('bash helpers agree with the Node ones', () => {
     });
 });
 
+describe('PowerShell wrapper (tools/ci-local.ps1)', () => {
+    const ps = () => fs.readFileSync(path.join(ROOT, 'tools/ci-local.ps1'), 'utf8');
+
+    test('exists, runs the bash script with the caller arguments and returns its exit code', () => {
+        const text = ps();
+        expect(text).toContain('ci-local.sh');
+        expect(text).toMatch(/@args|\$args/);
+        expect(text).toMatch(/exit\s+\$LASTEXITCODE/);
+    });
+
+    test('finds Git Bash from the standard install locations and says how to get it when missing', () => {
+        const text = ps();
+        expect(text).toMatch(/ProgramFiles/);
+        expect(text).toMatch(/bash\.exe/);
+        expect(text).toMatch(/git-scm\.com|Git for Windows/);
+    });
+
+    test('stops MSYS from rewriting container paths', () => {
+        expect(ps()).toContain('MSYS_NO_PATHCONV');
+    });
+
+    test('never builds a command from text (no Invoke-Expression / iex)', () => {
+        expect(ps()).not.toMatch(/Invoke-Expression|iex/i);
+    });
+});
+
 describe('scheduling', () => {
     const planLine = args => run(args).stdout.split(/\r?\n/).find(l => l.startsWith('ci-local: plan:'));
 
