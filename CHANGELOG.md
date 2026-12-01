@@ -4,6 +4,18 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.11.0] — 2026-12-01
+
+### Added
+- **Posted date for a cleared Ledger row.** Ticking **Cleared** on a single row opens a small "Posted on" prompt (default: the due date, or today for a row that has slipped). The Cleared entry stores an optional `postedDate` (migration `1755600000056`, a nullable `posted_date date` column on `ledger_cleared_transactions`; rolling it back discards the posted dates). The row then moves to its posted date in the Ledger running balance, the Forecast and the overdrawn alerts. The Ledger key stays `type|id|accountId|<scheduled date>`, so amount overrides and the Recurring paid sync are untouched. A Cleared row's date can be edited later, and a note such as "posted Jan 3 (due Jan 1)" shows only when the two dates differ. Bulk clear and clear-all skip the prompt (a slipped row gets today).
+- **Posted on date in Recurring Mark as paid.** Each occurrence has its own "Posted on" date. Editing an occurrence without naming a date keeps the stored one; clearing the field removes it. A manual-transaction re-key keeps the posted date while it is still within 14 days of the due date.
+- **Count overdue Ledger items from today (Settings > Advanced, off by default).** With the `ledgerSlipLateItems` setting on, an uncleared row whose scheduled date is in the past (within 14 days) counts from today and shows an "overdue, due <date>" badge. It never applies to interest, reconciliation or rollover rows, and it applies to income, bills, transfer legs and 401(k) loan rows. It is derived on every render and never saved.
+
+### Changed
+- **Month membership stays by due date.** Monthly interest, the Reports calendar and the cash-flow daily chart keep using the due month; the Ledger running balance, the Forecast and the overdrawn alerts follow the effective (posted or slipped) date. Bill-due notifications and the calendar feed (`.ics`) keep the scheduled date.
+- **Reconciliation statement ranges.** The generation window widens by one month each side, rows are filtered by their effective local day (this also fixes a one-day shift east of UTC) and de-duplicated by `transactionId`.
+- **First-paint budget raised to 1000 KB** (owner decision) for the new Ledger modules.
+
 ## [8.10.4] — 2026-12-01
 
 ### Fixed
