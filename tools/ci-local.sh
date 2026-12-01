@@ -150,6 +150,7 @@ run_one() {
     else
         echo "no runner for this kind of job ($kind)" > "$log"
     fi
+    teardown_job "$job"
     echo "$status|$((SECONDS - started))" > "$RUN_DIR/results/$job"
 }
 

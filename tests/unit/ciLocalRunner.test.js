@@ -128,6 +128,43 @@ describe('the migration-order step', () => {
     });
 });
 
+describe('a job removes its own resources when it finishes (Docker has few address pools)', () => {
+    function teardown(extra = '') {
+        return spawnSync('bash', ['-c', `source tools/ci-local/lib.sh
+            CI_LOCAL_STATE_DIR=$(mktemp -d); RUN_DIR=$CI_LOCAL_STATE_DIR/r; RUN_ID=td; mkdir -p "$RUN_DIR/registry"
+            docker() { echo "docker $*" >> "$RUN_DIR/calls"; }
+            ${extra || ':'}; teardown_job test-ui-a; touch "$RUN_DIR/calls"; cat "$RUN_DIR/calls"`], { cwd: ROOT, encoding: 'utf8' });
+    }
+
+    test('the compose project, work volume, network and database container of the job are removed', () => {
+        const res = teardown();
+        expect(res.stdout).toContain('docker compose -p cil-td-test-ui-a down -v --remove-orphans');
+        expect(res.stdout).toContain('docker volume rm ci-local-td-test-ui-a-work');
+        expect(res.stdout).toContain('docker network rm cil-td-test-ui-a-net');
+        expect(res.stdout).toContain('docker rm -f cil-td-test-ui-a-pg');
+    });
+
+    test('--keep leaves them for debugging', () => {
+        const res = teardown('KEEP=1');
+        expect(res.stdout).not.toContain('down -v');
+        expect(res.stdout).not.toContain('docker volume rm');
+    });
+
+    test('it never touches another job or the shared repo volume', () => {
+        const res = teardown();
+        expect(res.stdout).not.toMatch(/test-ui-b|-repo\b/);
+    });
+
+    test('cleanup_run does not complain about resources a job already removed', () => {
+        const res = spawnSync('bash', ['-c', `source tools/ci-local/lib.sh
+            CI_LOCAL_STATE_DIR=$(mktemp -d); RUN_DIR=$CI_LOCAL_STATE_DIR/r; RUN_ID=td; mkdir -p "$RUN_DIR/registry"
+            docker() { case "$*" in "volume inspect"*|"network inspect"*|"image inspect"*|"container inspect"*) return 1;; esac; echo "docker $*"; }
+            register_volume gone-vol; register_network gone-net; cleanup_run`], { cwd: ROOT, encoding: 'utf8' });
+        expect(res.stdout).not.toContain('docker volume rm gone-vol');
+        expect(res.stderr).not.toContain('could not remove');
+    });
+});
+
 describe('cleanup sweeps by label', () => {
     test('containers carrying the run label are removed even when nothing was registered', () => {
         const res = spawnSync('bash', ['-c', `source tools/ci-local/lib.sh

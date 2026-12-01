@@ -71,11 +71,13 @@ cleanup_run() {
         while IFS= read -r name; do
             [ -n "$name" ] || continue
             case "$kind" in
-                containers) docker rm -f "$name" || echo "cleanup: could not remove container $name" >&2 ;;
+                # A job removes its own resources when it finishes (teardown_job), so most are
+                # already gone by now: only remove what still exists, and stay quiet about the rest.
+                containers) ! docker container inspect "$name" >/dev/null 2>&1 || docker rm -f "$name" || echo "cleanup: could not remove container $name" >&2 ;;
                 projects) docker compose -p "$name" down -v --remove-orphans || echo "cleanup: could not remove project $name" >&2 ;;
-                volumes)  docker volume rm "$name" || echo "cleanup: could not remove volume $name" >&2 ;;
-                networks) docker network rm "$name" || echo "cleanup: could not remove network $name" >&2 ;;
-                images)   docker rmi "$name" || echo "cleanup: could not remove image $name" >&2 ;;
+                volumes)  ! docker volume inspect "$name" >/dev/null 2>&1 || docker volume rm "$name" || echo "cleanup: could not remove volume $name" >&2 ;;
+                networks) ! docker network inspect "$name" >/dev/null 2>&1 || docker network rm "$name" || echo "cleanup: could not remove network $name" >&2 ;;
+                images)   ! docker image inspect "$name" >/dev/null 2>&1 || docker rmi "$name" || echo "cleanup: could not remove image $name" >&2 ;;
             esac
         done < "$reg/$kind"
         : > "$reg/$kind"
@@ -653,4 +655,18 @@ run_migration_order_step() {
 # the runner builds them once per run for every job that needs them (build_images_once).
 run_build_images_job() {
     build_images_once
+}
+
+# teardown_job JOB: removes what one job created, as soon as it finishes. Docker has only a few
+# dozen address pools, and a full run creates a network per stack job, so leaving them all until
+# the end of the run exhausts the pools ("all predefined address pools have been fully subnetted").
+# Shared resources (the repo volume, the images) stay until the end of the run. --keep leaves all.
+teardown_job() {
+    local job="$1" slug
+    [ "${KEEP:-0}" = "1" ] && return 0
+    slug="$(_slug "$RUN_ID")-$(_slug "$job")"
+    docker compose -p "$(project_name "$RUN_ID" "$job")" down -v --remove-orphans >/dev/null 2>&1 || true
+    docker rm -f "cil-$slug-pg" >/dev/null 2>&1 || true
+    docker network rm "cil-$slug-net" >/dev/null 2>&1 || true
+    docker volume rm "ci-local-$slug-work" >/dev/null 2>&1 || true
 }
