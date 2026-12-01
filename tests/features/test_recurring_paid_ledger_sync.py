@@ -649,7 +649,7 @@ def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page, width):
     assert amount['height'] >= 44, amount
 
 
-# â”€â”€ Slipped (overdue) occurrences keep today's date when marked paid â”€â”€â”€â”€â”€â”€â”€â”€â”€
+# ── Slipped (overdue) occurrences keep today's date when marked paid ─────────
 
 def _slip_seed(page, slip):
     """Template due the 7th, today pinned to 12/10: the 7th is 3 days overdue."""

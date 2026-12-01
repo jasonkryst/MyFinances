@@ -24,6 +24,7 @@ import { getAmountOn } from './amountSchedule.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
 import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
 import { isValidPostedDate, getEffectiveDateISO, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
+import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
 import { getOverrideAmount, setLedgerAmountOverride, clearLedgerAmountOverride } from './ledgerOverrides.js';
 import { pgPatch } from './postgresSync.js';
 import { confirmZeroAmountAllowed } from './ui.js';
@@ -116,7 +117,7 @@ function _persistTemplate(app, tmpl) {
 // defaults to this date, so paying a slipped row never sends it back to its due
 // date and past running balances do not change.
 function _shownOnISO(app, iso) {
-    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === 'ledgerSlipLateItems');
+    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === LEDGER_SLIP_LATE_ITEMS);
     return getEffectiveDateISO({
         scheduledISO: iso, type: 'recurring', cleared: false,
         slipEnabled: !!entry && entry.value === true, todayISO: todayISO()
