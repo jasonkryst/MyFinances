@@ -33,3 +33,29 @@ export function sanitizePostedDate(postedDate, clearedKey) {
     if (isoToUtcMs(last) === null) return isoToUtcMs(postedDate) === null ? null : postedDate;
     return isValidPostedDate(postedDate, last) ? postedDate : null;
 }
+
+// Late-item slip (setting ledgerSlipLateItems): an uncleared row up to this
+// many days past its scheduled date is shown on today instead.
+export const SLIP_LOOKBACK_DAYS = 14;
+
+// Rows that are never moved: they are computed, not paid.
+const NEVER_SLIP_TYPES = new Set(['interest', 'reconciliation', 'rollover']);
+
+// The date a Ledger row is placed on. A Cleared row with a posted date uses
+// it (posted wins over slip); otherwise, with slip on, an uncleared row 1-14
+// days late moves to today; otherwise the scheduled date. Dates are ISO
+// YYYY-MM-DD strings; the result is derived per render, never persisted.
+export function getEffectiveDateISO({ scheduledISO, type, cleared, postedDate, slipEnabled, todayISO }) {
+    if (cleared && isoToUtcMs(postedDate) !== null) {
+        return { iso: postedDate, slipped: false, posted: true };
+    }
+    if (slipEnabled && !cleared && !NEVER_SLIP_TYPES.has(type)) {
+        const scheduled = isoToUtcMs(scheduledISO);
+        const today = isoToUtcMs(todayISO);
+        if (scheduled !== null && today !== null && scheduled < today
+            && today - scheduled <= SLIP_LOOKBACK_DAYS * DAY_MS) {
+            return { iso: todayISO, slipped: true, posted: false };
+        }
+    }
+    return { iso: scheduledISO, slipped: false, posted: false };
+}

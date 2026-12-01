@@ -8,7 +8,7 @@ import { getSetting,RECONCILIATION_ADJUSTS_BALANCE } from './settings.js';
 import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
 import {
     UNLINKED_KEY, makeLedgerTransactionId, getProjectionBuildCount,
-    buildProjectedAccountTransactions, getLedgerTransactionsForMonth
+    buildProjectedAccountTransactions, getLedgerTransactionsForMonth, effectiveDateFields
 } from './projectionCore.js';
 
 export function toLedgerTxOutput(app, tx) {
@@ -34,6 +34,7 @@ export function toLedgerTxOutput(app, tx) {
         isRollover: tx.type === 'rollover',
         cleared: isCleared(app, tx.transactionId),
         clearedAt: getClearedAt(app, tx.transactionId),
+        ...effectiveDateFields(app, tx),
         meta: tx.meta || null,
         _seq: tx._seq
     };
@@ -196,6 +197,9 @@ export function getLedgerTransactions(app) {
                 ...(tx.splits ? { splits: tx.splits } : {}),
                 sourceId: tx.sourceId,
                 transactionId: tx.transactionId,
+                scheduledDate: tx.scheduledDate,
+                slipped: tx.slipped,
+                posted: tx.posted,
                 meta: tx.meta || null,
                 _seq: seq++
             });

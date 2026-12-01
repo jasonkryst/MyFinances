@@ -12,8 +12,52 @@ import { getDebtDueDateInMonth } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
-import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
+import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt, getPostedDate } from './ledgerStateCore.js';
 import { getCachedProjection } from './projectionCache.js';
+import { getEffectiveDateISO } from './ledgerEffectiveDate.js';
+
+// Setting key of the late-item slip (settingsSchema.js LEDGER_SLIP_LATE_ITEMS),
+// read inline from app.settings: this module must not import settings.js.
+const SLIP_SETTING_KEY = 'ledgerSlipLateItems';
+
+function isSlipEnabled(app) {
+    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === SLIP_SETTING_KEY);
+    return entry ? entry.value === true : false;
+}
+
+// Rows on the same effective date: a posted row (really happened that day)
+// goes before the rest; otherwise keep generation order (sort is stable).
+function compareEffective(a, b) {
+    const diff = a.date - b.date;
+    if (diff !== 0) return diff;
+    return (b.posted ? 1 : 0) - (a.posted ? 1 : 0);
+}
+
+// Move each row to its effective date (posted date, or today when slipped).
+// transactionId was built from the scheduled date and stays on it; month
+// membership and interest were already settled by generation pass.
+function applyEffectiveDates(app, accountMap) {
+    const slipEnabled = isSlipEnabled(app);
+    const today = dateToISO(new Date());
+    for (const acctId in accountMap) {
+        for (const tx of accountMap[acctId].txs) {
+            tx.scheduledDate = tx.date;
+            const cleared = tx.transactionId ? isCleared(app, tx.transactionId) : false;
+            const scheduledISO = dateToISO(tx.date);
+            const eff = getEffectiveDateISO({
+                scheduledISO,
+                type: tx.type,
+                cleared,
+                postedDate: cleared ? getPostedDate(app, tx.transactionId) : null,
+                slipEnabled,
+                todayISO: today
+            });
+            tx.slipped = eff.slipped;
+            tx.posted = eff.posted;
+            if (eff.iso !== scheduledISO) tx.date = new Date(`${eff.iso}T00:00:00`);
+        }
+    }
+}
 
 export function makeLedgerTransactionId(tx) {
     const dateKey = dateToISO(new Date(tx.date));
@@ -393,11 +437,24 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject) {
         });
     }
 
+    applyEffectiveDates(app, accountMap);
     for (const acctId in accountMap) {
-        accountMap[acctId].txs.sort((a, b) => a.date - b.date);
+        accountMap[acctId].txs.sort(compareEffective);
     }
 
     return accountMap;
+}
+
+// Output fields of a row's effective date: dueDate is the scheduled ISO date
+// (the date in its transactionId); postedDate is the stored Cleared posted
+// date, or null.
+export function effectiveDateFields(app, tx) {
+    return {
+        dueDate: dateToISO(tx.scheduledDate || tx.date),
+        slipped: tx.slipped === true,
+        posted: tx.posted === true,
+        postedDate: tx.transactionId ? getPostedDate(app, tx.transactionId) : null
+    };
 }
 
 export function getLedgerTransactionsForMonth(app, year, month, accountId = null) {
@@ -428,11 +485,12 @@ export function getLedgerTransactionsForMonth(app, year, month, accountId = null
                 sourceId: tx.sourceId,
                 transactionId: tx.transactionId,
                 cleared: isCleared(app, tx.transactionId),
-                clearedAt: getClearedAt(app, tx.transactionId)
+                clearedAt: getClearedAt(app, tx.transactionId),
+                ...effectiveDateFields(app, tx)
             });
         }
     }
-    out.sort((a, b) => new Date(a.date) - new Date(b.date));
+    out.sort((a, b) => (new Date(a.date) - new Date(b.date)) || ((b.posted ? 1 : 0) - (a.posted ? 1 : 0)));
     return out;
 }
 
