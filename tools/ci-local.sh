@@ -103,6 +103,8 @@ mkdir -p "$RUN_DIR/jobs" "$LOG_DIR"
 on_exit() {
     local code=$?
     trap - EXIT INT TERM
+    kill $(jobs -p) 2>/dev/null || true
+    wait 2>/dev/null || true
     cleanup_run
     exit "$code"
 }
@@ -112,32 +114,78 @@ trap 'exit 130' INT TERM
 echo "ci-local: run $RUN_ID, ${#SELECTED[@]} job(s): ${SELECTED[*]}"
 [ "$DRY" = "1" ] && echo "ci-local: dry run, nothing will be started"
 
+# Order: everything but Lighthouse first (at most --jobs at a time), Lighthouse last and alone,
+# because CPU load from other jobs skews its performance score.
+ORDERED=(); LIGHT=()
 for job in "${SELECTED[@]}"; do
     emit_job "$job"
-    steps="$(wc -l < "$RUN_DIR/jobs/$job/steps.tsv" | tr -d ' ')"
-    echo "== $job: $steps step(s) in $RUN_DIR/jobs/$job"
-    if [ "$DRY" = "1" ]; then
-        record_result "$job" "DRY-RUN" 0 "$steps step(s)"
-    else
-        kind="$(job_kind "$job")"
-        started=$SECONDS
-        case "$kind" in
-            stack)
-                if run_stack_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
-            node)
-                if run_node_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
-            docker-build)
-                if run_docker_build_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then status="PASS"; else status="FAIL"; fi ;;
-            lighthouse)
-                if run_lighthouse_job "$job" > >(tee "$LOG_DIR/$job.log") 2>&1; then
-                    status="PASS"; [ "$LIGHTHOUSE_BORDERLINE" = "1" ] && status="PASS (BORDERLINE)"
-                else status="FAIL"; fi ;;
-            *)
-                status="CANNOT RUN" ;;
-        esac
-        record_result "$job" "$status" "$((SECONDS - started))" "$LOG_DIR/$job.log"
-    fi
+    if [ "$(job_kind "$job")" = "lighthouse" ]; then LIGHT+=("$job"); else ORDERED+=("$job"); fi
 done
+echo "ci-local: plan: ${ORDERED[*]:-(none)} | then alone: ${LIGHT[*]:-(none)} | up to $PARALLEL at a time"
+
+# run_one JOB MODE: runs the job, writes "<status>|<seconds>" to $RUN_DIR/results/JOB. MODE is
+# stream (output also to the terminal) or quiet (log file only, used when jobs overlap).
+mkdir -p "$RUN_DIR/results"
+run_one() {
+    local job="$1" mode="$2" kind status="CANNOT RUN" started=$SECONDS fn log="$LOG_DIR/$1.log"
+    kind="$(job_kind "$job")"
+    case "$kind" in
+        stack) fn=run_stack_job ;;
+        node) fn=run_node_job ;;
+        docker-build) fn=run_docker_build_job ;;
+        lighthouse) fn=run_lighthouse_job ;;
+        *) fn="" ;;
+    esac
+    if [ -n "$fn" ]; then
+        if [ "$mode" = "stream" ]; then
+            if "$fn" "$job" > >(tee "$log") 2>&1; then status="PASS"; else status="FAIL"; fi
+        else
+            if "$fn" "$job" > "$log" 2>&1; then status="PASS"; else status="FAIL"; fi
+        fi
+        [ "$status" = "PASS" ] && [ "$kind" = "lighthouse" ] && [ "$LIGHTHOUSE_BORDERLINE" = "1" ] && status="PASS (BORDERLINE)"
+    fi
+    echo "$status|$((SECONDS - started))" > "$RUN_DIR/results/$job"
+}
+
+if [ "$DRY" = "1" ]; then
+    for job in "${ORDERED[@]}" "${LIGHT[@]}"; do
+        steps="$(wc -l < "$RUN_DIR/jobs/$job/steps.tsv" | tr -d ' ')"
+        echo "== $job: $steps step(s) in $RUN_DIR/jobs/$job"
+        record_result "$job" "DRY-RUN" 0 "$steps step(s)"
+    done
+else
+    # Shared, once-per-run setup happens here, before any job is forked, so overlapping jobs
+    # reuse the same images and repo volume instead of building them twice.
+    for job in "${SELECTED[@]}"; do
+        case "$(job_kind "$job")" in
+            stack) NEED_STACK=1 ;;
+            lighthouse) NEED_STACK=1; NEED_LH=1 ;;
+        esac
+        [ "$(job_kind "$job")" = "stack" ] && NEED_PY=1
+    done
+    make_repo_volume
+    if [ "${NEED_STACK:-0}" = "1" ]; then build_images_once || exit 1; fi
+    if [ "${NEED_PY:-0}" = "1" ]; then ensure_python_image || exit 1; fi
+    if [ "${NEED_LH:-0}" = "1" ]; then ensure_lighthouse_image || exit 1; fi
+
+    running=0
+    mode=quiet; [ "$PARALLEL" = "1" ] && mode=stream
+    for job in "${ORDERED[@]}"; do
+        while [ "$running" -ge "$PARALLEL" ]; do wait -n || true; running=$((running - 1)); done
+        echo "ci-local: start $job (log: $LOG_DIR/$job.log)"
+        run_one "$job" "$mode" &
+        running=$((running + 1))
+    done
+    wait || true
+    for job in "${LIGHT[@]}"; do
+        echo "ci-local: start $job alone (log: $LOG_DIR/$job.log)"
+        run_one "$job" stream
+    done
+    for job in "${ORDERED[@]}" "${LIGHT[@]}"; do
+        IFS='|' read -r status secs < "$RUN_DIR/results/$job" || { status="FAIL"; secs=0; }
+        record_result "$job" "$status" "$secs" "$LOG_DIR/$job.log"
+    done
+fi
 
 print_summary
 if summary_exit_code; then exit 0; else exit 1; fi

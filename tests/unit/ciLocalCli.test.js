@@ -135,6 +135,34 @@ describe('bash helpers agree with the Node ones', () => {
     });
 });
 
+describe('scheduling', () => {
+    const planLine = args => run(args).stdout.split(/\r?\n/).find(l => l.startsWith('ci-local: plan:'));
+
+    test('Lighthouse is planned last and alone; everything else is limited to --jobs at a time', () => {
+        const plan = planLine(['--dry-run']);
+        expect(plan).toMatch(/\| then alone: lighthouse \| up to 2 at a time$/);
+        expect(plan.split('|')[0]).not.toContain('lighthouse');
+        expect(plan.split('|')[0]).toContain('test-unit');
+    });
+
+    test('--jobs N changes the limit', () => {
+        const plan = planLine(['--dry-run', '--jobs', '3', '--job', 'test-unit']);
+        expect(plan).toContain('up to 3 at a time');
+        expect(plan).toContain('then alone: (none)');
+    });
+
+    test('--quick never plans Lighthouse', () => {
+        const plan = planLine(['--dry-run', '--quick']);
+        expect(plan).toContain('then alone: (none)');
+    });
+
+    test('overlapping stack jobs get different compose projects, and two runs differ too', () => {
+        const proj = (run, job) => spawnSync('bash', ['-c', 'source tools/ci-local/lib.sh; project_name "$1" "$2"', '_', run, job], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+        expect(proj('r1', 'test-features-a')).not.toBe(proj('r1', 'test-features-b'));
+        expect(proj('r1', 'test-features-a')).not.toBe(proj('r2', 'test-features-a'));
+    });
+});
+
 describe('job kinds', () => {
     const kind = job => spawnSync('bash', ['-c', `REPO="$PWD"; RUN_ID=k; RUN_DIR=$(mktemp -d); CI_LOCAL_NODE=node
         source tools/ci-local/lib.sh; emit_job "$1"; job_kind "$1"`, '_', job], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
