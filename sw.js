@@ -20,7 +20,7 @@ const PRECACHE_URLS = [
     '/src/forecast.js', '/src/guideNav.js', '/src/guideTheme.js', '/src/health.js',
     '/src/homePurchase.js',
     '/src/i18n.js', '/src/income.js', '/src/ledger.js', '/src/ledgerOverrides.js',
-    '/src/ledgerCleared.js', '/src/keyboardShortcuts.js',
+    '/src/ledgerCleared.js', '/src/ledgerPostedDateModal.js', '/src/keyboardShortcuts.js',
     '/src/ledgerTransactions.js', '/src/lazyModules.js', '/src/reconciliation.js', '/src/recurring.js', '/src/recurringPaid.js', '/src/reports.js',
     '/src/reportsCalendar.js', '/src/reportsCashFlow.js', '/src/reportsMoneyFlowSankey.js', '/src/reportsNetWorth.js', '/src/reportsSummary.js',
     '/src/reportsVariance.js', '/src/retirement.js', '/src/retirementCalculator.js',

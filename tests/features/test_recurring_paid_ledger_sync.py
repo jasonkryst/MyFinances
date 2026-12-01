@@ -13,7 +13,7 @@ from datetime import date
 
 import pytest
 
-from tests.conftest import assert_no_errors, pin_clock, seed_state, wait_for_api
+from tests.conftest import assert_no_errors, confirm_posted_date, pin_clock, seed_state, wait_for_api
 
 # Seed ids. The server assigns its own ids when data is seeded, so _seed()
 # rebinds these to the real ids and every helper below reads them at call time.
@@ -231,6 +231,7 @@ def test_ledger_cleared_checkbox_marks_recurring_paid_and_back(app_page):
     page.wait_for_selector(sel, timeout=10000)
 
     page.click(sel)
+    confirm_posted_date(page)
     assert _mk() in _state(page)['paidMonths']
     page.evaluate("() => window.app.switchPage('recurring')")
     assert 'Paid this month' in _state(page)['badge']

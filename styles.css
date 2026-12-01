@@ -9305,6 +9305,41 @@ body.dark-mode .comparison-table th { color: #e2e8f0; }
     vertical-align: middle;
 }
 body.dark-mode .ledger-manual-badge { background: #312e81; color: #c7d2fe; }
+/* Posted date and late items: the note under a row's date (visible text, not colour
+   alone), the Cleared column's edit-date button and the "posted on" prompt's error. */
+.ledger-posted-note,
+.ledger-overdue-badge {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.74rem;
+    font-weight: 600;
+    white-space: normal;
+    color: var(--text-primary);
+}
+.ledger-overdue-badge { color: var(--danger-text); }
+.ledger-edit-posted-btn {
+    display: block;
+    margin: 4px auto 0;
+    border: 1px solid var(--border-color);
+    background: var(--card-bg, #fff);
+    color: var(--text-primary);
+    border-radius: 6px;
+    padding: 2px 8px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.ledger-edit-posted-btn:hover { border-color: #93c5fd; background: #eff6ff; }
+body.dark-mode .ledger-edit-posted-btn { background: #1e293b; color: #e2e8f0; border-color: #334155; }
+body.dark-mode .ledger-edit-posted-btn:hover { background: #334155; border-color: #60a5fa; }
+.ledger-posted-error { color: var(--danger-text); font-size: 0.85rem; margin: 6px 0 0; }
+@media (max-width: 768px), (pointer: coarse) {
+    .ledger-edit-posted-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
 /* Split manual transactions (#688): Ledger badge and the modal's split editor. */
 .ledger-split-badge {
     display: inline-block;

@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """
-Ledger posted date and late-item slip: Settings toggle.
-Covers the Settings > Advanced switch for ledgerSlipLateItems and its effect on
-where an overdue scheduled item sits in the Ledger projection.
+Ledger posted date and late-item slip.
+Covers the Settings > Advanced switch for ledgerSlipLateItems, the "posted on"
+prompt opened by ticking Cleared, the posted/overdue notes on Ledger rows, the
+edit-date button on a Cleared row, and bulk clear (no prompt).
 """
 
+import re
+
 import pytest
+from playwright.sync_api import expect
 
 from tests.conftest import open_settings_page, pin_clock, seed_state, wait_for_api
 
@@ -53,3 +57,317 @@ def test_slip_setting_saves_and_moves_late_row(app_page):
     wait_for_api(page, '/api/settings',
                  lambda rows: any(r['key'] == 'ledgerSlipLateItems' and r['value'] is False for r in rows))
     assert _ledger_date_of(page, 'Slip Late Bill') == DUE
+
+
+# --- Posted-date prompt, badges and editing ----------------------------------
+
+PD_ACCOUNT = 'PD Checking'
+PD_PAYCHECK = 'PD Paycheck'
+PD_BILL = 'PD Bill'
+
+
+def _pd_state(pay_first='2026-12-05', bill_date='2026-12-04', slip=False):
+    state = {
+        'version': '3.0',
+        'accounts': [{'id': 9601, 'name': PD_ACCOUNT, 'type': 'Checking', 'startingBalance': 1000}],
+        'incomes': [{'id': 9602, 'name': PD_PAYCHECK, 'amount': 2000, 'accountId': 9601,
+                     'frequency': 'monthly', 'firstDate': pay_first}],
+        'expenses': [{'id': 9603, 'name': PD_BILL, 'category': 'Housing', 'budgetAmount': 100,
+                      'date': bill_date, 'accountId': 9601}],
+    }
+    if slip:
+        state['settings'] = [{'key': 'ledgerSlipLateItems', 'value': True}]
+    return state
+
+
+def _open_ledger(page):
+    """Ledger over every date, oldest first, one page."""
+    page.evaluate("""() => {
+        const app = window.app;
+        app._ledgerDateRange = 'all';
+        app._ledgerSortKey = 'date';
+        app._ledgerSortDir = 'asc';
+        app._ledgerPageSize = 100;
+        app.switchPage('ledger');
+    }""")
+    page.wait_for_selector('#ledgerSection.active', timeout=5000)
+    page.wait_for_selector('#ledgerTableContainer tbody tr [data-ledger-cleared]', timeout=10000)
+
+
+def _rows(page):
+    """The rendered Ledger rows in screen order (read from the DOM)."""
+    return page.evaluate("""() => Array.from(document.querySelectorAll('#ledgerTableContainer tbody tr')).map(tr => {
+        const cb = tr.querySelector('[data-ledger-cleared]');
+        const cell = col => (tr.querySelector(`td[data-col="${col}"]`)?.textContent || '').replace(/\\s+/g, ' ').trim();
+        return { key: cb ? cb.getAttribute('data-ledger-cleared') : null, checked: cb ? cb.checked : null,
+                 name: cell('name'), date: cell('date'), balance: cell('balance') };
+    })""")
+
+
+def _money(text):
+    return float(re.sub(r'[^0-9.\-]', '', text))
+
+
+def _row(page, name, due):
+    """(index, row) for `name` whose Cleared key is on its scheduled date `due`."""
+    rows = _rows(page)
+    for i, r in enumerate(rows):
+        if r['key'] and name in r['name'] and r['key'].endswith('|' + due):
+            return i, r
+    raise AssertionError(f'no Ledger row for {name} due {due}: {rows!r}')
+
+
+def _fmt(page, iso):
+    return page.evaluate("async (iso) => (await import('/src/utils.js')).formatShortDate(iso)", iso)
+
+
+def _t(page, key, params):
+    return page.evaluate("async ([k, p]) => (await import('/src/i18n.js')).t(k, p)", [key, params])
+
+
+def _cleared_rows(page):
+    return page.evaluate("async () => { const r = await fetch('/api/ledger-cleared'); return r.ok ? r.json() : null; }")
+
+
+def _posted(row):
+    return str(row.get('postedDate'))[:10] if row.get('postedDate') else None
+
+
+def _tick_and_confirm(page, key, iso=None):
+    page.click(f'[data-ledger-cleared="{key}"]')
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible(timeout=5000)
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=5000)
+    if iso:
+        page.fill('#ledgerPostedDateInput', iso)
+    page.click('#ledgerPostedDateConfirmBtn')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+
+
+@pytest.mark.feature
+def test_tick_opens_posted_prompt_and_moves_row(app_page):
+    """(a) Ticking Cleared on a 12/5 paycheck asks when it posted (defaulting to
+    12/5); posting it on 12/4 moves it above the 12/4 bill, whose balance then
+    includes it, saves postedDate and labels the row 'posted 12/4 (due 12/5)'."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    _open_ledger(page)
+
+    bill_i, bill = _row(page, PD_BILL, '2026-12-04')
+    pay_i, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+    assert bill_i < pay_i
+    assert _money(bill['balance']) == pytest.approx(900)
+
+    page.click(f'[data-ledger-cleared="{pay["key"]}"]')
+    modal = page.locator('#ledgerPostedDateModal')
+    expect(modal).to_be_visible(timeout=5000)
+    assert modal.get_attribute('role') == 'dialog'
+    assert modal.get_attribute('aria-modal') == 'true'
+    expect(page.locator('#ledgerPostedDateInput')).to_have_value('2026-12-05')
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=5000)
+    # The tick waits for the answer: the box is not checked yet.
+    assert not page.locator(f'[data-ledger-cleared="{pay["key"]}"]').is_checked()
+    # The prompt names the item.
+    assert PD_PAYCHECK in modal.inner_text()
+
+    page.fill('#ledgerPostedDateInput', '2026-12-04')
+    page.click('#ledgerPostedDateConfirmBtn')
+    expect(modal).to_have_count(0, timeout=5000)
+
+    rows = wait_for_api(page, '/api/ledger-cleared',
+                        lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
+    assert len(rows) == 1
+
+    pay_i, pay_row = _row(page, PD_PAYCHECK, '2026-12-05')
+    bill_i, bill_row = _row(page, PD_BILL, '2026-12-04')
+    assert pay_i < bill_i, 'the paycheck posted on 12/4 sits above the 12/4 bill'
+    assert _money(bill_row['balance']) == pytest.approx(2900), 'the 12/4 balance includes the early paycheck'
+    assert pay_row['checked'] is True
+    note = _t(page, 'ledger.postedNote', {'posted': _fmt(page, '2026-12-04'), 'due': _fmt(page, '2026-12-05')})
+    assert note in pay_row['date']
+
+
+@pytest.mark.feature
+def test_escape_leaves_row_uncleared(app_page):
+    """(b) Escape closes the prompt without clearing: the box stays unchecked,
+    no Cleared entry is written and focus returns to the checkbox."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    _open_ledger(page)
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+    box = page.locator(f'[data-ledger-cleared="{pay["key"]}"]')
+
+    box.click()
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible(timeout=5000)
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=5000)
+    page.keyboard.press('Escape')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+
+    assert not box.is_checked()
+    expect(box).to_be_focused()
+    assert page.evaluate("() => Object.keys(window.app.ledgerClearedTransactions || {}).length") == 0
+    assert _cleared_rows(page) == []
+
+
+@pytest.mark.feature
+def test_untick_posted_row_returns_it_to_due_date(app_page):
+    """(c) Unticking a posted row removes the entry (and its posted date) and
+    the row returns to 12/5, below the bill, with no posted note."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    _open_ledger(page)
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+    _tick_and_confirm(page, pay['key'], '2026-12-04')
+    wait_for_api(page, '/api/ledger-cleared', lambda rs: any(r['clearedKey'] == pay['key'] for r in rs))
+
+    page.click(f'[data-ledger-cleared="{pay["key"]}"]')
+    # Unticking never asks.
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0)
+    wait_for_api(page, '/api/ledger-cleared', lambda rs: rs == [])
+
+    pay_i, pay_row = _row(page, PD_PAYCHECK, '2026-12-05')
+    bill_i, bill_row = _row(page, PD_BILL, '2026-12-04')
+    assert bill_i < pay_i
+    assert pay_row['checked'] is False
+    assert _fmt(page, '2026-12-05') in pay_row['date']
+    assert page.locator('#ledgerTableContainer .ledger-posted-note').count() == 0
+    assert _money(bill_row['balance']) == pytest.approx(900)
+
+
+@pytest.mark.feature
+def test_out_of_range_posted_date_is_refused(app_page):
+    """(d) A date 20 days from the due date shows the error, marks the field
+    invalid, keeps the prompt open and saves nothing."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    _open_ledger(page)
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+
+    page.click(f'[data-ledger-cleared="{pay["key"]}"]')
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible(timeout=5000)
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=5000)
+    page.fill('#ledgerPostedDateInput', '2026-12-25')
+    page.click('#ledgerPostedDateConfirmBtn')
+
+    error = page.locator('#ledgerPostedDateError')
+    expect(error).to_be_visible(timeout=5000)
+    expected = _t(page, 'ledger.postedDateInvalid', {'days': 14, 'date': _fmt(page, '2026-12-05')})
+    expect(error).to_have_text(expected)
+    field = page.locator('#ledgerPostedDateInput')
+    assert field.get_attribute('aria-invalid') == 'true'
+    assert 'ledgerPostedDateError' in (field.get_attribute('aria-describedby') or '')
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible()
+    assert page.evaluate("() => Object.keys(window.app.ledgerClearedTransactions || {}).length") == 0
+    assert _cleared_rows(page) == []
+
+    page.keyboard.press('Escape')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+    assert not page.locator(f'[data-ledger-cleared="{pay["key"]}"]').is_checked()
+
+
+@pytest.mark.feature
+def test_bulk_clear_skips_prompt_and_keeps_slipped_row_on_today(app_page):
+    """(e) Bulk Clear on two rows asks nothing; the slipped (overdue) row is
+    saved with postedDate = today so it stays where it was shown, the other
+    with no postedDate."""
+    page = app_page
+    seed_state(page, _pd_state(pay_first='2026-12-12', bill_date='2026-12-08', slip=True))
+    pin_clock(page, '2026-12-10')
+    _open_ledger(page)
+    _, bill = _row(page, PD_BILL, '2026-12-08')
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-12')
+
+    for key in (bill['key'], pay['key']):
+        page.check(f'[data-ledger-select="{key}"]')
+    page.click('#ledgerBulkClearBtn')
+    rows = wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) == 2)
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0)
+
+    by_key = {r['clearedKey']: r for r in rows}
+    assert _posted(by_key[bill['key']]) == '2026-12-10'
+    assert _posted(by_key[pay['key']]) is None
+    _, bill_row = _row(page, PD_BILL, '2026-12-08')
+    assert bill_row['checked'] is True
+    assert _fmt(page, '2026-12-10') in bill_row['date']
+
+
+@pytest.mark.feature
+def test_edit_posted_date_of_cleared_row_resorts(app_page):
+    """(f) A Cleared row's edit-date button reopens the prompt on its current
+    posted date; a new date re-sorts the grid and keeps clearedAt."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    _open_ledger(page)
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+    _tick_and_confirm(page, pay['key'])
+    first = wait_for_api(page, '/api/ledger-cleared',
+                         lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-05' for r in rs))
+    cleared_at = first[0]['clearedAt']
+    bill_i, _ = _row(page, PD_BILL, '2026-12-04')
+    pay_i, _ = _row(page, PD_PAYCHECK, '2026-12-05')
+    assert bill_i < pay_i
+    # Posted on its due date: no "posted ... (due ...)" note.
+    assert page.locator('#ledgerTableContainer .ledger-posted-note').count() == 0
+
+    edit = page.locator(f'[data-ledger-edit-posted="{pay["key"]}"]')
+    visible = edit.inner_text().strip()
+    label = edit.get_attribute('aria-label')
+    assert visible and label.startswith(visible) and PD_PAYCHECK in label
+    edit.click()
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible(timeout=5000)
+    expect(page.locator('#ledgerPostedDateInput')).to_have_value('2026-12-05')
+    page.fill('#ledgerPostedDateInput', '2026-12-04')
+    page.click('#ledgerPostedDateConfirmBtn')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+
+    rows = wait_for_api(page, '/api/ledger-cleared',
+                        lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
+    assert rows[0]['clearedAt'] == cleared_at
+    pay_i, _ = _row(page, PD_PAYCHECK, '2026-12-05')
+    bill_i, _ = _row(page, PD_BILL, '2026-12-04')
+    assert pay_i < bill_i
+
+
+@pytest.mark.feature
+def test_overdue_badge_and_prompt_defaults_to_today(app_page):
+    """(g) With slip on, an uncleared late row shows a visible 'overdue, due
+    <date>' badge, and ticking it opens the prompt on today."""
+    page = app_page
+    seed_state(page, _pd_state(pay_first='2026-12-12', bill_date='2026-12-08', slip=True))
+    pin_clock(page, '2026-12-10')
+    _open_ledger(page)
+    _, bill = _row(page, PD_BILL, '2026-12-08')
+
+    badge_text = _t(page, 'ledger.overdueBadge', {'date': _fmt(page, '2026-12-08')})
+    assert badge_text in bill['date']
+    assert _fmt(page, '2026-12-10') in bill['date']
+    badge = page.locator('#ledgerTableContainer .ledger-overdue-badge')
+    expect(badge).to_have_count(1)
+    expect(badge).to_have_text(badge_text)
+
+    page.click(f'[data-ledger-cleared="{bill["key"]}"]')
+    expect(page.locator('#ledgerPostedDateModal')).to_be_visible(timeout=5000)
+    expect(page.locator('#ledgerPostedDateInput')).to_have_value('2026-12-10')
+    page.click('#ledgerPostedDateCancelBtn')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+    assert not page.locator(f'[data-ledger-cleared="{bill["key"]}"]').is_checked()
+
+
+@pytest.mark.feature
+def test_edit_posted_button_is_tappable_on_phone(app_page):
+    """The edit-date button is at least 44px in both directions on a phone."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    page.set_viewport_size({'width': 390, 'height': 844})
+    _open_ledger(page)
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
+    _tick_and_confirm(page, pay['key'])
+    edit = page.locator(f'[data-ledger-edit-posted="{pay["key"]}"]')
+    edit.scroll_into_view_if_needed()
+    box = edit.bounding_box()
+    assert box and box['width'] >= 44 and box['height'] >= 44, box
