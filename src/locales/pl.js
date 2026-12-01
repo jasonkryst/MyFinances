@@ -1631,6 +1631,8 @@ export default {
     'recurring.markPaidDesc': 'Potwierdź każdą płatność: {name} w tym miesiącu oraz jej faktyczną kwotę. Odpowiednia transakcja w księdze zostanie oznaczona jako rozliczona, a inna kwota stanie się kwotą tej transakcji w księdze.',
     'recurring.markPaidBtn': 'Oznacz jako opłacone',
     'recurring.errPaidAmount': 'Wpisz prawidłową kwotę (0 lub więcej) dla {date}.',
+    'recurring.postedDateAria': 'Zaksięgowano dnia, dla płatności z {date}',
+    'recurring.errPostedDate': 'Płatność z {date} musi zostać zaksięgowana najwyżej {days} dni od terminu.',
     'recurring.paymentLabel': 'płatność: {name}',
     'strategy.title': 'Plan spłat',
     'strategy.printAria': 'Drukuj stronę Plan spłat',

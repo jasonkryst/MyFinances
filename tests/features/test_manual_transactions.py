@@ -289,3 +289,30 @@ def test_add_button_preselects_the_filtered_account(app_page):
     page.click('#ledgerAddTransactionBtn')
     page.wait_for_selector('#manualTxModal:not(.hidden)')
     assert page.input_value('#manualTxAccount') == str(ids['b'])
+
+
+def test_edit_carries_the_posted_date_to_the_new_key(app_page):
+    page = app_page
+    ids = _seed_accounts(page)
+    today = '2026-12-10'
+    new_date = '2026-12-12'
+    page.evaluate(f"""async () => {{
+        await window.app.addManualTransaction({{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '{today}', name: 'Posted Groceries', category: 'Food', memo: '' }});
+    }}""")
+    rec = page.evaluate("() => window.app.manualTransactions[0]")
+    old_key = f"manual|{rec['id']}|{ids['a']}|{today}"
+    page.evaluate("""async (k) => {
+        const { setLedgerCleared } = await import('/src/ledgerCleared.js');
+        setLedgerCleared(window.app, k, true, '2026-12-11');
+    }""", old_key)
+    page.evaluate(f"""async () => {{
+        await window.app.editManualTransaction({rec['id']}, {{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '{new_date}', name: 'Posted Groceries', category: 'Food', memo: '' }});
+    }}""")
+    new_key = f"manual|{rec['id']}|{ids['a']}|{new_date}"
+    entry = page.evaluate(f"() => window.app.ledgerClearedTransactions['{new_key}']")
+    assert entry and entry.get('postedDate') == '2026-12-11'
+    assert page.evaluate(f"() => !window.app.ledgerClearedTransactions['{old_key}']")
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') == '2026-12-11' for r in rows))

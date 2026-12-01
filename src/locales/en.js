@@ -1656,6 +1656,8 @@ export default {
     'recurring.markPaidDesc': 'Confirm each payment of {name} this month and its actual amount. This marks the matching Ledger transaction Cleared, and a different amount becomes that transaction\'s Ledger amount.',
     'recurring.markPaidBtn': 'Mark as Paid',
     'recurring.errPaidAmount': 'Enter a valid amount (0 or more) for {date}.',
+    'recurring.postedDateAria': 'Posted on, for the {date} payment',
+    'recurring.errPostedDate': 'The {date} payment must post within {days} days of its due date.',
     'recurring.paymentLabel': '{name} payment',
 
     'strategy.title': 'Payment Plan',

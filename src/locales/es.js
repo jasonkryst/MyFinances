@@ -1631,6 +1631,8 @@ export default {
     'recurring.markPaidDesc': 'Confirma cada pago de {name} de este mes y su importe real. Esto marca como Conciliada la transacción correspondiente del libro mayor, y un importe distinto pasa a ser el importe de esa transacción en el libro mayor.',
     'recurring.markPaidBtn': 'Marcar como pagado',
     'recurring.errPaidAmount': 'Introduce un importe válido (0 o más) para {date}.',
+    'recurring.postedDateAria': 'Registrado el, para el pago del {date}',
+    'recurring.errPostedDate': 'El pago del {date} debe registrarse a {days} días como máximo de su vencimiento.',
     'recurring.paymentLabel': 'pago de {name}',
     'strategy.title': 'Plan de pagos',
     'strategy.printAria': 'Imprimir la página Plan de pagos',

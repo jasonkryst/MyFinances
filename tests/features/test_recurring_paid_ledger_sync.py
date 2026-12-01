@@ -499,3 +499,128 @@ def test_cancel_leaves_ledger_untouched(app_page):
     page.click('#recurringMarkPaidCancelBtn')
     s = _state(page)
     assert s['cleared'] == {} and s['overrides'] == {}
+
+
+# ── Posted date (Mark as paid) ───────────────────────────────────────────────
+
+PD_NOW = "2026-12-03"
+
+
+def _pd_seed(page, cleared=None):
+    """A monthly template due on the 5th, today pinned to 12/3."""
+    _PINNED["today"] = pin_clock(page, PD_NOW)
+    _seed(page, [_tmpl(dayOfMonth=5)], cleared=cleared)
+
+
+def _pd_ledger_date(page):
+    """The date the Ledger gives the template's December row (looked up by name)."""
+    return page.evaluate("""async () => {
+        const m = await import('/src/ledgerTransactions.js');
+        const tx = m.getLedgerTransactions(window.app).find(r => r.name === 'Sync Phone Bill'
+            && String(r.dueDate || r.date).slice(0, 7) === '2026-12');
+        return tx ? String(tx.date).slice(0, 10) : null;
+    }""")
+
+
+@pytest.mark.feature
+def test_mark_paid_with_posted_date_moves_ledger_row_and_keeps_paid_month(app_page):
+    """A posted date of 12/4 for a 12/5 template is stored on the Cleared entry
+    under the scheduled key, the Ledger row moves, and paidMonths still derives
+    from the scheduled occurrence."""
+    page = app_page
+    _pd_seed(page)
+    _open_modal(page)
+    field = page.locator('#recurringPaidDate-0')
+    assert field.input_value() == '2026-12-05', "defaults to the occurrence date"
+    assert (field.get_attribute('aria-label') or '').startswith('Posted on')
+    field.fill('2026-12-04')
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+
+    s = _state(page)
+    assert s['cleared'][_tx_id(day=5)]['postedDate'] == '2026-12-04'
+    assert '2026-12' in s['paidMonths']
+    assert _pd_ledger_date(page) == '2026-12-04'
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == _tx_id(day=5) and r.get('postedDate') == '2026-12-04' for r in rows))
+
+
+@pytest.mark.feature
+def test_mark_paid_without_changing_date_stores_no_posted_date(app_page):
+    page = app_page
+    _pd_seed(page)
+    _open_modal(page)
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    s = _state(page)
+    assert _tx_id(day=5) in s['cleared']
+    assert 'postedDate' not in s['cleared'][_tx_id(day=5)]
+    assert _pd_ledger_date(page) == '2026-12-05'
+
+
+@pytest.mark.feature
+def test_unmark_paid_removes_posted_date(app_page):
+    page = app_page
+    _pd_seed(page)
+    _open_modal(page)
+    page.fill('#recurringPaidDate-0', '2026-12-04')
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    page.click(f'[data-recurring-action="unmark-paid"][data-recurring-id="{TID}"]')
+    s = _state(page)
+    assert _tx_id(day=5) not in s['cleared']
+    wait_for_api(page, '/api/ledger-cleared', lambda rows: not any(r['clearedKey'] == _tx_id(day=5) for r in rows))
+    assert _pd_ledger_date(page) == '2026-12-05'
+
+
+@pytest.mark.feature
+def test_posted_date_outside_window_is_rejected_inline(app_page):
+    page = app_page
+    _pd_seed(page)
+    _open_modal(page)
+    page.fill('#recurringPaidDate-0', '2026-12-25')
+    page.click('#recurringMarkPaidConfirmBtn')
+    assert page.locator('#recurringMarkPaidModal').count() == 1, "modal stays open"
+    assert page.locator('#recurringPaidDate-0').get_attribute('aria-invalid') == 'true'
+    err = page.locator('#recurringMarkPaidError')
+    assert err.is_visible() and '14' in err.text_content()
+    assert _state(page)['cleared'] == {}
+
+
+@pytest.mark.feature
+def test_mark_paid_modal_keeps_a_date_set_from_the_ledger(app_page):
+    """A posted date set on the Ledger prefills the modal, survives confirming it
+    unchanged, and survives an edit that names no date."""
+    page = app_page
+    _pd_seed(page, cleared={_tx_id(day=5): {"clearedAt": "2026-12-01T10:00:00.000Z", "postedDate": "2026-12-04"}})
+    key = _tx_id(day=5)
+    # Fully paid, so the card offers Unmark; the modal opens from the app.
+    page.evaluate(f"async () => (await import('/src/recurringPaid.js')).openRecurringMarkPaidModal(window.app, {TID}, '2026-12')")
+    page.wait_for_selector('#recurringMarkPaidModal', timeout=5000)
+    assert page.locator('#recurringPaidDate-0').input_value() == '2026-12-04'
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    assert _state(page)['cleared'][key]['postedDate'] == '2026-12-04'
+
+    page.evaluate(f"""async () => {{
+        const m = await import('/src/recurringPaid.js');
+        m.applyRecurringPaidEdits(window.app, {TID}, '2026-12',
+            [{{ iso: '2026-12-05', paid: true, amount: 55 }}]);
+    }}""")
+    assert _state(page)['cleared'][key]['postedDate'] == '2026-12-04'
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-04' for r in rows))
+    assert _pd_ledger_date(page) == '2026-12-04'
+
+
+@pytest.mark.feature
+def test_ledger_posted_date_survives_month_level_mark(app_page):
+    """markRecurringPaid (month-level) re-puts every leg; it must keep a posted date."""
+    page = app_page
+    _pd_seed(page, cleared={_tx_id(day=5): {"clearedAt": "2026-12-01T10:00:00.000Z", "postedDate": "2026-12-04"}})
+    key = _tx_id(day=5)
+    page.evaluate(f"""async () => {{
+        const m = await import('/src/recurringPaid.js');
+        m.markRecurringPaid(window.app, {TID}, '2026-12');
+    }}""")
+    assert _state(page)['cleared'][key]['postedDate'] == '2026-12-04'

@@ -493,3 +493,44 @@ def test_statement_range_survives_save_and_reload(app_page):
 
     assert entry['statementStartDate'] == '2026-09-01'
     assert entry['statementEndDate'] == '2026-09-30'
+
+
+# ---------------------------------------------------------------------------
+# Posted dates: a row belongs to the statement holding its EFFECTIVE date
+# ---------------------------------------------------------------------------
+
+def _expected_days(page, start, end):
+    return page.evaluate("""async ([s, e]) => {
+        const rows = await window.app.getExpectedTransactionsInRange(9001, s, e);
+        return rows.map(r => `${String(r.date).slice(0, 10)}:${r.name}`);
+    }""", [start, end])
+
+
+@pytest.mark.feature
+def test_row_posted_before_its_due_month_belongs_to_the_earlier_statement(app_page):
+    """Rent is due Dec 1 but Cleared as posted Nov 30: only the Nov 1-30
+    statement lists it (on Nov 30), the Dec 1-31 statement does not."""
+    page = app_page
+    _seed(page, with_bill=True, switch_page=False)
+    page.evaluate("""() => { window.app.ledgerClearedTransactions = {
+        'bill|90|9001|2026-12-01': { clearedAt: '2026-11-30T10:00:00.000Z', postedDate: '2026-11-30' } }; }""")
+    assert _expected_days(page, '2026-11-01', '2026-11-30') == ['2026-11-01:Rent', '2026-11-30:Rent']
+    assert _expected_days(page, '2026-12-01', '2026-12-31') == []
+
+
+@pytest.mark.feature
+def test_row_posted_after_its_due_month_belongs_to_the_later_statement(app_page):
+    """A Nov 28 bill Cleared as posted Dec 2 is on the Dec 1-31 statement only,
+    once, even though both neighbouring months generate the widened window."""
+    page = app_page
+    _seed(page, switch_page=False)
+    page.evaluate("""() => {
+        const app = window.app;
+        app.bills = [{ id: 91, name: 'Utility', dueDay: 28, amount: 80, category: 'Housing', accountId: 9001 }];
+        app.ledgerClearedTransactions = {
+            'bill|91|9001|2026-11-28': { clearedAt: '2026-12-02T10:00:00.000Z', postedDate: '2026-12-02' } };
+    }""")
+    assert _expected_days(page, '2026-11-01', '2026-11-30') == []
+    assert _expected_days(page, '2026-12-01', '2026-12-31') == ['2026-12-02:Utility', '2026-12-28:Utility']
+    spanning = _expected_days(page, '2026-11-01', '2026-12-31')
+    assert spanning.count('2026-12-02:Utility') == 1 and len(spanning) == 2, spanning

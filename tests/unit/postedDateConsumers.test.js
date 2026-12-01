@@ -7,6 +7,8 @@ jest.mock('../../src/postgresSync.js', () => ({ pgPut: jest.fn(), pgPatch: jest.
 const { computeNotificationEvents, getNotificationPrefs } = require('../../src/notificationsCore.js');
 const { getLedgerTransactionsForMonth, dueDayOfMonth } = require('../../src/ledgerTransactions.js');
 const { renderReportsCalendar } = require('../../src/reportsCalendar.js');
+const { getAccountForecastSeries, buildProjectedAccountTransactions } = require('../../src/ledgerTransactions.js');
+const { findProjectedBreach } = require('../../src/notificationsCore.js');
 
 const slipOn = [{ key: 'ledgerSlipLateItems', value: true }];
 
@@ -99,5 +101,36 @@ describe('by-month views place rows on their due day', () => {
         const days = renderCalendar(app(), -1);
         expect(days[28].bills.map(r => r.name)).toEqual(['Rent']);
         expect(days[3]).toBeUndefined();
+    });
+});
+
+describe('balance consumers follow the posted date', () => {
+    test('Forecast buckets a Feb 1 bill posted Jan 28 into January', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-03T12:00:00'));
+        const bills = [{ id: 20, name: 'Rent', amount: 900, dueDay: 1, accountId: 1, category: 'Housing' }];
+        const plain = getAccountForecastSeries(makeApp({ bills, settings: [] }), 1, 2);
+        expect(plain.map(p => p.outflow)).toEqual([0, 900, 900]);
+        const posted = getAccountForecastSeries(makeApp({
+            bills, settings: [],
+            ledgerClearedTransactions: { 'bill|20|1|2027-02-01': { clearedAt: '2026-12-01T00:00:00.000Z', postedDate: '2027-01-28' } }
+        }), 1, 2);
+        expect(posted.map(p => p.outflow)).toEqual([0, 1800, 0]);
+    });
+
+    test('the overdrawn projection lands on the posted day, not the due day', () => {
+        const now = new Date('2026-12-10T12:00:00');
+        jest.useFakeTimers().setSystemTime(now);
+        const bills = [{ id: 20, name: 'Rent', amount: 1500, dueDay: 20, accountId: 1, category: 'Housing' }];
+        const breach = app => {
+            const map = buildProjectedAccountTransactions(app, 2026, 11, 1);
+            return findProjectedBreach(app, app.accounts[0], map[1].txs, now, 30, null);
+        };
+        const base = { bills, settings: [], accounts: [{ id: 1, name: 'Checking', type: 'Checking', startingBalance: 1000 }] };
+        expect(breach(makeApp(base)).date).toBe('2026-12-20');
+        const posted = makeApp({
+            ...base,
+            ledgerClearedTransactions: { 'bill|20|1|2026-12-20': { clearedAt: '2026-12-10T00:00:00.000Z', postedDate: '2026-12-12' } }
+        });
+        expect(breach(posted).date).toBe('2026-12-12');
     });
 });

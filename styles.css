@@ -7016,9 +7016,16 @@ body.dark-mode .recurring-badge--partial { background: #2e1065; color: #c4b5fd; 
 .recurring-paid-rows { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
 .recurring-paid-row {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 140px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 140px) minmax(0, 150px);
     align-items: center;
     gap: 12px;
+}
+@media (max-width: 480px) {
+    .recurring-paid-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .recurring-paid-row-check { grid-column: 1 / -1; }
+}
+@media (max-width: 768px), (pointer: coarse) {
+    .recurring-paid-row-date, .recurring-paid-row-amount { min-height: 44px; }
 }
 .recurring-paid-row-check { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .recurring-paid-error { color: var(--danger-color, #dc2626); font-size: 0.85rem; margin: 0 0 8px; }
