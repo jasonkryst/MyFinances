@@ -2,6 +2,33 @@
 
 <!-- Moved verbatim from CLAUDE.md for #539. CLAUDE.md keeps the rules in short form and points here; when a rule changes, update both. -->
 
+## Run CI locally (`tools/ci-local.sh`, #767)
+
+One command runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack, so a change can be checked before a pull request without touching the stack you develop against.
+
+```bash
+tools/ci-local.sh --list             # the jobs, whether they gate ci-complete, and their shard files
+tools/ci-local.sh --quick            # test-unit, test-server, the static-guards shard and one more shard
+tools/ci-local.sh                    # every gating job, Lighthouse included (about as long as CI, slower on Docker Desktop)
+tools/ci-local.sh --job test-features-k --job test-server   # exact names, or a prefix such as test-features
+tools/ci-local.sh --jobs 3 --keep --logs ./ci-logs --dry-run  # parallelism, keep resources, log folder, print the plan only
+```
+
+On Windows run `.\tools\ci-local.ps1 <same options>` (it finds Git Bash). The host needs Docker (Compose v2.24 or newer, for `!reset`) and bash; nothing else: the workflow is read in a small cached Node container.
+
+- **The workflow is the only source of truth.** The runner parses `ci.yml` (jobs, shard files, steps, service containers) and the `start-stack` action's environment; it keeps no list of shards. `tests/unit/ciLocalGuard.test.js` fails when CI gains a step kind, a job missing from `ci-complete`'s `needs:`, or different exported test variables, so the two cannot drift apart silently.
+- **Isolation.** Every job gets its own compose project, network, Postgres volume and writable copy of the repo, run-scoped image tags and no published ports. Compose reads only a `.env` the runner writes into the run (the database password and the start-stack settings), never your own `.env`, so your SMTP credentials or analytics id cannot reach a test stack. Your running containers, ports and images are never touched. Everything the run creates is registered or labelled `ci-local.run=<run id>` and removed on exit (success, failure or Ctrl-C); `--keep` leaves it for debugging. The cached tool images (`ci-local-tools`, `ci-local-python`, `ci-local-lighthouse`) are kept between runs on purpose. Two host-side steps exist: `tools/check-csp-ga.sh` starts its containers with random host ports for a few seconds, and the backup check runs on the host against the job's own compose project.
+- **Test address.** The test container shares the stack's nginx network namespace and relays `localhost:32900` to it, so tests (and Lighthouse's `lighthouserc.json`) see exactly the address CI gives them and Chromium treats it as a secure origin. Mailpit (for `test-postgres`) is reached by service name through `MAILPIT_URL`; `test_smoke.py` reads `TEST_BASE_URL`.
+- **Repo copy.** The working tree (tracked and untracked files, not ignored ones) is copied into a run volume with text files normalised to LF, like a fresh checkout. `docker-build` builds from a tar of that copy.
+- **Lighthouse is part of the default run** (it gates `ci-complete`). It runs alone and last, because other jobs' CPU load skews its performance score, and reports stay on your machine (`--upload.target=filesystem`). If the only failures are performance scores within 0.05 of the threshold it retries once and reports `PASS (BORDERLINE)`.
+- **Summary and exit code.** A table of `PASS`, `PASS (BORDERLINE)`, `FAIL`, `CANNOT RUN` or `DRY-RUN` per job with seconds and the log path. Exit 0 when nothing failed, 1 when a job failed or could not run, 2 for a usage error. A job the runner cannot run is never reported green.
+- **Known local differences.** Results depend on the hardware: on a VM with spinning disks and an older Xeon the shards took about twice CI's time, Lighthouse's performance score read 0.63 to 0.69 against the 0.8 threshold, and tests with short fixed waits (for example `test_import_round_trip_preserves_statement_range`'s 300 ms) failed when two stacks ran at once. Rerun a failing job alone (`--jobs 1`) before treating it as a regression, and use `--jobs 1` on slow machines. The first run builds the images (about 3 minutes, cached afterwards). Docker Desktop on Windows runs the shards slower than CI (`test-features-k` took about 12 minutes of pytest against CI's 6) and Lighthouse's performance score can read well under CI's (0.63 to 0.66 against the 0.8 threshold on one Windows machine): that is reported as `FAIL`, not hidden. The Jest "worker failed to exit gracefully" guard can fire intermittently under load. The backup compose service runs only in the job that checks it (`test-integration`); its scripts are mounted from an LF copy, because they are CRLF in a Windows checkout.
+- **Not run locally:** the mutation jobs (they need CI's artifacts and a pull request base; `--job mutation-...` is refused) and CI-only housekeeping (artifact upload and download, caches, saving images). Steps conditioned on events other than `pull_request` are treated as a pull request. The migration-order check runs against your existing `origin/main` (or `CI_LOCAL_BASE_REF`) without fetching, so it never moves your refs; when that ref is missing the step is skipped and the job is reported as `PASS (STEP SKIPPED)`, with the command to fetch it.
+
+### What the runner automates
+
+The manual recipes below (a stack on port 32900, creating the test user, one pytest process per stack) are what the runner does for you per job. Use them to debug a single test against your own stack.
+
 ## Playwright suite
 ```bash
 pip install playwright pytest pytest-asyncio

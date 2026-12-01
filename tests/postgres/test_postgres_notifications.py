@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from playwright.async_api import expect
 
@@ -5,7 +7,8 @@ from tests.postgres.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
 
-MAILPIT_API = 'http://localhost:8025/api/v1'
+# Mailpit's address comes from the environment (the local CI runner reaches it by service name).
+MAILPIT_API = os.environ.get('MAILPIT_URL', 'http://localhost:8025').rstrip('/') + '/api/v1'
 
 
 async def _clear_mailpit(page):

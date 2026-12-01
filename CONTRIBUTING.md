@@ -53,6 +53,14 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for every setting.
 
 ## Run the tests
 
+To run what CI runs, on isolated stacks that never touch your own, use
+`tools/ci-local.sh` (`.\tools\ci-local.ps1` on Windows): `--quick` for a fast
+check, no options for every gating job including Lighthouse, `--list` to see
+the jobs. It needs Docker and bash only; see
+[docs/architecture/testing.md](docs/architecture/testing.md#run-ci-locally-toolsci-localsh-767).
+
+To run one test against a stack you started yourself:
+
 > **Warning:** the browser tests wipe all server data before every test. Never
 > point them at a stack that holds real data.
 
