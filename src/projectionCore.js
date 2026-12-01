@@ -457,6 +457,15 @@ export function effectiveDateFields(app, tx) {
     };
 }
 
+// Day of month a getLedgerTransactionsForMonth row belongs to in a by-month
+// view (Reports calendar, daily cash flow): its due day, since month
+// membership is by scheduled date while `date` may be a posted or slipped day
+// in another month.
+export function dueDayOfMonth(row) {
+    if (typeof row.dueDate === 'string' && row.dueDate.length >= 10) return Number(row.dueDate.slice(8, 10));
+    return new Date(row.date).getDate();
+}
+
 export function getLedgerTransactionsForMonth(app, year, month, accountId = null) {
     const accountMap = buildProjectedAccountTransactions(app, year, month, 1);
     const out = [];

@@ -8,7 +8,7 @@ import { getSetting,RECONCILIATION_ADJUSTS_BALANCE } from './settings.js';
 import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
 import {
     UNLINKED_KEY, makeLedgerTransactionId, getProjectionBuildCount,
-    buildProjectedAccountTransactions, getLedgerTransactionsForMonth, effectiveDateFields
+    buildProjectedAccountTransactions, getLedgerTransactionsForMonth, effectiveDateFields, dueDayOfMonth
 } from './projectionCore.js';
 
 export function toLedgerTxOutput(app, tx) {
@@ -42,7 +42,7 @@ export function toLedgerTxOutput(app, tx) {
 
 // The projection builder lives in projectionCore.js (pure, shared with the
 // server, #579); re-exported so existing imports keep working.
-export { makeLedgerTransactionId, getProjectionBuildCount, buildProjectedAccountTransactions, getLedgerTransactionsForMonth };
+export { makeLedgerTransactionId, getProjectionBuildCount, buildProjectedAccountTransactions, getLedgerTransactionsForMonth, dueDayOfMonth };
 
 // Project a single account's balance forward `monthsAhead` months from the
 // current calendar month. Index 0 is "Now" (the account's starting balance);
