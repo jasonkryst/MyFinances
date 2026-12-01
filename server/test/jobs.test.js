@@ -9,7 +9,7 @@ import {
 } from '../src/jobs/runner.js';
 import { JOBS } from '../src/jobs/index.js';
 import { monthPeriodKey, hourPeriodKey } from '../src/jobs/periods.js';
-import { pruneSessionsJob, JOB_RUN_RETENTION_DAYS } from '../src/jobs/pruneSessions.js';
+import { pruneSessionsJob, JOB_RUN_RETENTION_DAYS, DEVICE_RETENTION_DAYS } from '../src/jobs/pruneSessions.js';
 import { netWorthSnapshotJob, captureSnapshotForUser, insertSnapshot } from '../src/jobs/netWorthSnapshot.js';
 import { loadUserState, USER_STATE_COLLECTIONS } from '../src/jobs/loadUserState.js';
 import { buildNetWorthSnapshot } from '../../src/netWorthCore.js';
@@ -235,6 +235,49 @@ test('pruning removes job_runs history past the retention window only', async ()
     assert.equal(out.result.jobRunsDeleted, 1);
     const { rows } = await pool.query("SELECT job_name FROM job_runs WHERE period_key = 'x'");
     assert.deepEqual(rows.map(r => r.job_name), ['recent']);
+});
+
+// ─── #753: reset tokens and known devices ────────────────────────────────────
+
+test('password reset tokens are pruned a day after they expire, not before', async () => {
+    const user = await createTestUser();
+    await pool.query(
+        `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, used_at) VALUES
+            ($1, 'old-unused', now() - interval '2 days', NULL),
+            ($1, 'old-used', now() - interval '3 days', now() - interval '3 days'),
+            ($1, 'just-expired', now() - interval '1 hour', NULL),
+            ($1, 'live', now() + interval '1 hour', NULL)`,
+        [user.id]
+    );
+    const out = await runJob(pruneSessionsJob, new Date(), quietLog);
+    assert.equal(out.result.resetTokensDeleted, 2);
+    const { rows } = await pool.query('SELECT token_hash FROM password_reset_tokens ORDER BY token_hash');
+    assert.deepEqual(rows.map(r => r.token_hash), ['just-expired', 'live']);
+});
+
+test('known devices are pruned after the retention window, recent ones stay', async () => {
+    const user = await createTestUser();
+    await pool.query(
+        `INSERT INTO known_devices (user_id, device_key, last_seen_at) VALUES
+            ($1, 'stale', now() - make_interval(days => $2)),
+            ($1, 'recent', now() - make_interval(days => $3))`,
+        [user.id, DEVICE_RETENTION_DAYS + 1, DEVICE_RETENTION_DAYS - 1]
+    );
+    const out = await runJob(pruneSessionsJob, new Date(), quietLog);
+    assert.equal(out.result.knownDevicesDeleted, 1);
+    const { rows } = await pool.query('SELECT device_key FROM known_devices');
+    assert.deepEqual(rows.map(r => r.device_key), ['recent']);
+});
+
+test('pruning reset tokens and devices touches no other user data (users survive)', async () => {
+    const user = await createTestUser();
+    await pool.query(
+        `INSERT INTO known_devices (user_id, device_key, last_seen_at) VALUES ($1, 'stale', now() - interval '999 days')`,
+        [user.id]
+    );
+    await runJob(pruneSessionsJob, new Date(), quietLog);
+    const { rows } = await pool.query('SELECT id FROM users WHERE id = $1', [user.id]);
+    assert.equal(rows.length, 1);
 });
 
 // ─── #579: monthly net-worth snapshot ────────────────────────────────────────
