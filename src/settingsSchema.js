@@ -6,6 +6,8 @@
 // server answers 400 to every write of it.
 
 export const RECONCILIATION_ADJUSTS_BALANCE = 'reconciliationAdjustsBalance';
+// Ledger: show an uncleared row up to 14 days late on today (off by default).
+export const LEDGER_SLIP_LATE_ITEMS = 'ledgerSlipLateItems';
 export const SHOW_ARCHIVED_DEBTS = 'showArchivedDebts';
 export const SHOW_ARCHIVED_RECURRING = 'showArchivedRecurring';
 export const SHOW_ARCHIVED_ACCOUNTS = 'showArchivedAccounts';
@@ -99,6 +101,7 @@ const oneOf = list => v => typeof v === 'string' && list.includes(v);
 // Ranges mirror each setting's real consumer (health.js / retirement.js).
 export const SETTINGS_EXPORT_SCHEMA = {
     [RECONCILIATION_ADJUSTS_BALANCE]: isBool,
+    [LEDGER_SLIP_LATE_ITEMS]: isBool,
     [SHOW_ARCHIVED_DEBTS]: isBool,
     [SHOW_ARCHIVED_RECURRING]: isBool,
     [SHOW_ARCHIVED_ACCOUNTS]: isBool,

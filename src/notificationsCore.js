@@ -138,17 +138,20 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     const today = startOfDay(now);
     const todayIso = dateToISO(today);
     const daysAhead = prefs.daysAhead;
-    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS);
+    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS, now);
 
     if (prefs.billDue) {
         const windowEnd = addDays(today, daysAhead + 1);
         for (const key of Object.keys(accountMap)) {
             const entry = accountMap[key];
             for (const tx of entry.txs) {
-                if (tx.date < today || tx.date >= windowEnd) continue;
+                // Due-ness follows the scheduled date: a late row slipped to
+                // today (ledgerSlipLateItems) is overdue, not "due today".
+                const due = tx.scheduledDate || tx.date;
+                if (due < today || due >= windowEnd) continue;
                 if (!tx.transactionId || !isBillTransaction(app, tx)) continue;
                 if (isCleared(app, tx.transactionId)) continue;
-                const dueIso = dateToISO(tx.date);
+                const dueIso = dateToISO(due);
                 const type = dueIso === todayIso ? 'billDueToday' : 'billDueSoon';
                 events.push({
                     type,
@@ -158,7 +161,7 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
                         name: tx.name,
                         amount: round2(Math.abs(getEffectiveAmount(app, tx))),
                         dueDate: dueIso,
-                        daysUntil: Math.round((startOfDay(tx.date) - today) / 86400000),
+                        daysUntil: Math.round((startOfDay(due) - today) / 86400000),
                         accountId: key === UNLINKED_KEY ? null : entry.id,
                         accountName: key === UNLINKED_KEY ? null : (entry.name || null),
                         sourceType: tx.type,

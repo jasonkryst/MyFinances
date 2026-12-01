@@ -8,14 +8,18 @@ import { pgPut, pgDelete } from './postgresSync.js';
 
 // Pure read-side lookups live in ledgerStateCore.js (shared with the server,
 // #579); re-exported so existing imports keep working.
-export { isCleared, getClearedAt } from './ledgerStateCore.js';
+export { isCleared, getClearedAt, getPostedDate } from './ledgerStateCore.js';
 
-export function setLedgerCleared(app, transactionId, cleared) {
+// Re-posting an already-Cleared row keeps its clearedAt; `postedDate`
+// (YYYY-MM-DD) moves it in the running balance and is omitted when null.
+export function setLedgerCleared(app, transactionId, cleared, postedDate = null) {
     if (!transactionId) return;
     if (!app.ledgerClearedTransactions) app.ledgerClearedTransactions = {};
 
     if (cleared) {
-        const entry = { clearedAt: new Date().toISOString() };
+        const existing = app.ledgerClearedTransactions[transactionId];
+        const entry = { clearedAt: existing?.clearedAt || new Date().toISOString() };
+        if (postedDate) entry.postedDate = postedDate;
         app.ledgerClearedTransactions[transactionId] = entry;
         pgPut(app, `/api/ledger-cleared/${transactionId}`, entry);
     } else {

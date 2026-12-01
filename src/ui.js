@@ -1395,6 +1395,13 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.11.0 — 2026-12-01',
+        items: [
+            '<strong>Say when a Ledger item really posted.</strong> Ticking <em>Cleared</em> on a Ledger row now asks for the date it posted (the due date is the default). The row moves to that date in your running balance, the Forecast and the overdrawn alerts, and you can change the date later. Marking a recurring item paid has the same <em>Posted on</em> date.',
+            '<strong>Count late items from today.</strong> Turn on <em>Count overdue items from today</em> in <em>Settings → Advanced</em> and an uncleared item that is up to 14 days late is counted from today instead of its due date, with an <em>overdue</em> badge. It is off by default.'
+        ]
+    },
+    {
         version: '8.10.0 — 2026-11-30',
         items: [
             '<strong>Track a 401(k) loan.</strong> Add a <em>401(k) loan</em> from the Add Debt form: pick the 401(k) and the income it is deducted from, enter the number of paychecks, and the payment is worked out for you. Each payday shows the deduction in the Ledger, the calendar and your cash flow, and the loan stays out of your net worth.',

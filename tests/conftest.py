@@ -514,6 +514,16 @@ def wait_for_api(page, path, check, timeout=10.0):
     raise AssertionError(f"{path} never satisfied the expected condition; last response: {data!r}")
 
 
+def confirm_posted_date(page, iso=None, timeout=5000) -> None:
+    """Answer the Ledger's "posted on" prompt that ticking Cleared on one row
+    opens: keep its default date (or type `iso`), confirm, and wait for it to close."""
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=timeout)
+    if iso:
+        page.fill('#ledgerPostedDateInput', iso)
+    page.click('#ledgerPostedDateConfirmBtn')
+    page.wait_for_selector('#ledgerPostedDateModal', state='detached', timeout=timeout)
+
+
 def open_settings_page(page, name: str) -> None:
     """Open Settings on page `name` (appearance, language, notifications, backup, history,
     advanced, security, about). Works at any viewport: wide shows two panes, narrow

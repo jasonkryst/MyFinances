@@ -11,7 +11,7 @@ import re
 
 import pytest
 
-from tests.conftest import pin_clock, seed_state, wait_for_api
+from tests.conftest import confirm_posted_date, pin_clock, seed_state, wait_for_api
 
 LOAN = 'Work Loan'
 # 2026-01-02 is a Friday: biweekly paydays are Jan 2, 16, 30 and Feb 13, 27.
@@ -125,6 +125,7 @@ def test_clearing_a_loan_row_persists_across_reload(app_page):
     box.wait_for(timeout=10000)
     assert not box.is_checked()
     box.click()
+    confirm_posted_date(page)
     # The Ledger's toggle calls app.syncRecurringPaidFromLedger([key]) like any row;
     # a debt key matches no recurring template, so nothing else is written.
     wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == key for r in rows))

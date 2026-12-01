@@ -8,7 +8,7 @@ import { getSetting,RECONCILIATION_ADJUSTS_BALANCE } from './settings.js';
 import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
 import {
     UNLINKED_KEY, makeLedgerTransactionId, getProjectionBuildCount,
-    buildProjectedAccountTransactions, getLedgerTransactionsForMonth
+    buildProjectedAccountTransactions, getLedgerTransactionsForMonth, effectiveDateFields, dueDayOfMonth
 } from './projectionCore.js';
 
 export function toLedgerTxOutput(app, tx) {
@@ -34,6 +34,7 @@ export function toLedgerTxOutput(app, tx) {
         isRollover: tx.type === 'rollover',
         cleared: isCleared(app, tx.transactionId),
         clearedAt: getClearedAt(app, tx.transactionId),
+        ...effectiveDateFields(app, tx),
         meta: tx.meta || null,
         _seq: tx._seq
     };
@@ -41,7 +42,7 @@ export function toLedgerTxOutput(app, tx) {
 
 // The projection builder lives in projectionCore.js (pure, shared with the
 // server, #579); re-exported so existing imports keep working.
-export { makeLedgerTransactionId, getProjectionBuildCount, buildProjectedAccountTransactions, getLedgerTransactionsForMonth };
+export { makeLedgerTransactionId, getProjectionBuildCount, buildProjectedAccountTransactions, getLedgerTransactionsForMonth, dueDayOfMonth };
 
 // Project a single account's balance forward `monthsAhead` months from the
 // current calendar month. Index 0 is "Now" (the account's starting balance);
@@ -74,14 +75,23 @@ export function getAccountForecastSeries(app, accountId, monthsAhead) {
     const horizonAcct = horizonMap[accountId];
     const horizonTxs = horizonAcct ? horizonAcct.txs : [];
 
+    // Rows are bucketed by their effective date (posted or slipped day). A row
+    // whose effective date lies before the first forecast month (a next-month
+    // bill posted early, this month) still belongs to the forecast, so it joins
+    // the first month; one past the last month joins the last. Either way no
+    // row drops out of the series and the balances keep adding up.
+    const buckets = Array.from({ length: monthsAhead + 1 }, () => []);
+    for (const tx of horizonTxs) {
+        const offset = (tx.date.getFullYear() - now.getFullYear()) * 12 + tx.date.getMonth() - now.getMonth();
+        buckets[Math.min(Math.max(offset, 1), monthsAhead)].push(tx);
+    }
+
     for (let i = 1; i <= monthsAhead; i++) {
         const totalMonths = now.getMonth() + i;
         const year = now.getFullYear() + Math.floor(totalMonths / 12);
         const month = totalMonths % 12;
 
-        const txs = horizonTxs
-            .filter(tx => tx.date.getFullYear() === year && tx.date.getMonth() === month)
-            .map(tx => ({ date: tx.date, amount: getEffectiveAmount(app, tx) }));
+        const txs = buckets[i].map(tx => ({ date: tx.date, amount: getEffectiveAmount(app, tx) }));
         let income = 0;
         let outflow = 0;
         for (const tx of txs) {
@@ -196,6 +206,9 @@ export function getLedgerTransactions(app) {
                 ...(tx.splits ? { splits: tx.splits } : {}),
                 sourceId: tx.sourceId,
                 transactionId: tx.transactionId,
+                scheduledDate: tx.scheduledDate,
+                slipped: tx.slipped,
+                posted: tx.posted,
                 meta: tx.meta || null,
                 _seq: seq++
             });

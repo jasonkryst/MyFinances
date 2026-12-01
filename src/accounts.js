@@ -221,7 +221,9 @@ export function renderAccountBalanceBreakdown(app, accountId, triggerEl = null) 
     let running = Number(acct.startingBalance) || 0;
     const rows = txs.map(tx => {
         running += Number(tx.amount) || 0;
-        const d = new Date(tx.date);
+        // The list is by due month, so show the DUE date: a row posted on
+        // Nov 30 (due Dec 1) or slipped to today still sits on its due day.
+        const d = tx.dueDate ? new Date(`${tx.dueDate}T00:00:00`) : new Date(tx.date);
         const dateStr = d.toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' });
         const icon = BREAKDOWN_TYPE_ICONS[tx.type] || '•';
         const isNeg = tx.amount < 0;

@@ -3,7 +3,7 @@
 // Kept in sync with APP_VERSION (src/utils.js) by hand -- every version bump
 // must touch this string too, or old cached assets never get evicted.
 // Checked by tests/features/test_pwa.py::test_sw_cache_name_matches_app_version.
-const CACHE_NAME = 'myfinances-v8.10.4';
+const CACHE_NAME = 'myfinances-v8.11.0';
 
 const CDN_URL = 'https://cdn.jsdelivr.net/npm/chart.js';
 
@@ -20,7 +20,7 @@ const PRECACHE_URLS = [
     '/src/forecast.js', '/src/guideNav.js', '/src/guideTheme.js', '/src/health.js',
     '/src/homePurchase.js',
     '/src/i18n.js', '/src/income.js', '/src/ledger.js', '/src/ledgerOverrides.js',
-    '/src/ledgerCleared.js', '/src/keyboardShortcuts.js',
+    '/src/ledgerCleared.js', '/src/ledgerPostedDateModal.js', '/src/keyboardShortcuts.js',
     '/src/ledgerTransactions.js', '/src/lazyModules.js', '/src/reconciliation.js', '/src/recurring.js', '/src/recurringPaid.js', '/src/reports.js',
     '/src/reportsCalendar.js', '/src/reportsCashFlow.js', '/src/reportsMoneyFlowSankey.js', '/src/reportsNetWorth.js', '/src/reportsSummary.js',
     '/src/reportsVariance.js', '/src/retirement.js', '/src/retirementCalculator.js',
@@ -31,7 +31,7 @@ const PRECACHE_URLS = [
     '/src/serverUnreachableGate.js', '/src/strategy.js', '/src/strategyCalendar.js', '/src/strategyComparison.js',
     '/src/strategyPlanCalculation.js', '/src/strategyScheduleTable.js', '/src/strategySummaryTable.js', '/src/ui.js',
     '/src/utils.js', '/src/balanceHistoryCore.js', '/src/balanceSeries.js', '/src/reconciliationExport.js', '/src/netWorthEstimate.js', '/src/notificationsCore.js', '/src/notificationsCenter.js', '/src/notificationsFilter.js', '/src/notificationsPage.js', '/src/changeHistory.js', '/src/changeHistoryCore.js', '/src/notificationSettings.js', '/src/undo.js', '/src/undoCore.js', '/src/overlayFocus.js', '/src/balanceHistory.js', '/src/balanceHistoryModal.js',
-    '/src/transfers.js', '/src/manualTransactions.js', '/src/manualSplits.js', '/src/projectionCache.js', '/src/projectionCore.js', '/src/netWorthCore.js', '/src/recurringOccurrences.js', '/src/recurringCashFlow.js', '/src/appFeatures.js', '/src/ledgerStateCore.js', '/src/ledgerSearch.js', '/src/saveStatus.js', '/src/saveStatusChip.js', '/src/weekendRule.js', '/src/amountSchedule.js', '/src/sinkingFundSchedule.js', '/src/amountChangeUi.js', '/src/yearReviewCore.js', '/src/reportsYearReview.js', '/src/weekendRuleUi.js', '/src/promoApr.js', '/src/retirementLoan.js', '/src/loanEngineInput.js', '/src/retirementLoanForm.js', '/src/debtPromo.js', '/src/planHistoryCompare.js', '/src/passwordPolicy.js', '/src/passwordUi.js', '/src/securitySettings.js', '/src/activeSessions.js', '/src/apiTokens.js', '/src/pagination.js', '/src/paginationUi.js', '/src/paletteSearch.js', '/src/router.js',
+    '/src/transfers.js', '/src/manualTransactions.js', '/src/manualSplits.js', '/src/projectionCache.js', '/src/projectionCore.js', '/src/netWorthCore.js', '/src/recurringOccurrences.js', '/src/recurringCashFlow.js', '/src/appFeatures.js', '/src/ledgerStateCore.js', '/src/ledgerEffectiveDate.js','/src/ledgerSearch.js', '/src/saveStatus.js', '/src/saveStatusChip.js', '/src/weekendRule.js', '/src/amountSchedule.js', '/src/sinkingFundSchedule.js', '/src/amountChangeUi.js', '/src/yearReviewCore.js', '/src/reportsYearReview.js', '/src/weekendRuleUi.js', '/src/promoApr.js', '/src/retirementLoan.js', '/src/loanEngineInput.js', '/src/retirementLoanForm.js', '/src/debtPromo.js', '/src/planHistoryCompare.js', '/src/passwordPolicy.js', '/src/passwordUi.js', '/src/securitySettings.js', '/src/activeSessions.js', '/src/apiTokens.js', '/src/pagination.js', '/src/paginationUi.js', '/src/paletteSearch.js', '/src/router.js',
     '/src/locales/en.js', '/src/locales/es.js', '/src/locales/pl.js',
 ];
 
