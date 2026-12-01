@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.10.4] — 2026-12-01
+
+### Fixed
+- **Warm loads revalidate nothing that is precached; now guarded by a test (#756, PERF-01).** The audit read `nginx.conf`'s `no-cache` and the network-first worker and concluded every load sent about 127 conditional requests, but since #524 the service worker serves every precached module, stylesheet and icon cache-first from the versioned cache. Only the document, `/api/` and `/auth/` go to the network. `tests/features/test_pwa.py::test_warm_reload_serves_every_precached_module_from_the_service_worker` counts the requests that reach the network on a warm reload (it fails if the cache-first rule is turned off). Brotli is not available in the stock `nginx:alpine` image (it needs a custom build) and is not planned.
+
 ## [8.10.3] — 2026-12-01
 
 ### Fixed
