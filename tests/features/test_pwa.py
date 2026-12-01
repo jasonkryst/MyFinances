@@ -19,7 +19,7 @@ import time
 
 import pytest
 
-from tests.conftest import assert_no_errors
+from tests.conftest import assert_no_errors, wait_for_app_ready
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -250,3 +250,67 @@ def test_app_loads_without_error_when_service_worker_unsupported(page):
     page.goto(BASE_URL, wait_until="networkidle", timeout=60000)
     assert page.is_visible('h1')
     assert_no_errors(page)
+
+
+# --- warm loads revalidate nothing precached (#524, #756) ---
+
+def _wait_until_precached(page, timeout_ms=30000):
+    """True once the versioned cache holds the app modules (install finished)."""
+    deadline = time.monotonic() + timeout_ms / 1000
+    while time.monotonic() < deadline:
+        ready = page.evaluate("""
+            async () => {
+                const reg = await navigator.serviceWorker.getRegistration();
+                if (!reg || !reg.active) return false;
+                const keys = await caches.keys();
+                for (const k of keys) {
+                    const c = await caches.open(k);
+                    if (await c.match('/src/app.js')) return true;
+                }
+                return false;
+            }
+        """)
+        if ready:
+            return True
+        time.sleep(0.25)
+    return False
+
+
+@pytest.mark.feature
+def test_warm_reload_serves_every_precached_module_from_the_service_worker(app_page):
+    """A warm reload must not go to the network for precached subresources, so the
+    ~127 modules, CSS and icons cost no conditional requests (#756). The /api
+    calls stay network-only."""
+    page = app_page
+    assert _wait_for_service_worker_registration(page)
+    assert _wait_until_precached(page), "the shell was never precached"
+    page.reload(wait_until="networkidle")  # the first reload lets the worker take control
+    assert page.evaluate("!!navigator.serviceWorker.controller"), "page is not controlled by the worker"
+
+    # context.route also sees the requests the worker itself sends to the
+    # network, so a module that still revalidated would be counted here.
+    network = []
+
+    def _count(route):
+        network.append(route.request.url)
+        route.continue_()
+
+    page.context.route("**/*", _count)
+    seen = []
+    page.on("response", lambda r: seen.append((r.url, r.from_service_worker)))
+    page.reload(wait_until="networkidle")
+    wait_for_app_ready(page)
+    page.context.unroute("**/*", _count)
+
+    from urllib.parse import urlparse
+    paths = [(urlparse(u).path, sw) for u, sw in seen]
+    modules = [p for p, _ in paths if p.startswith("/src/") and p.endswith(".js")]
+    assert len(modules) > 20, f"expected the app modules to load, saw {len(modules)}"
+    precached = [u for u in network if urlparse(u).path.startswith("/src/")
+                 or urlparse(u).path.endswith((".css", ".png"))]
+    assert not precached, f"precached assets went to the network on a warm reload: {precached[:5]}"
+    # Negative: server data is never answered by the worker (financial data stays out of Cache Storage).
+    api = [(p, sw) for p, sw in paths if p.startswith("/api/")]
+    assert api, "expected API calls on reload"
+    assert not any(sw for _, sw in api), "an /api response came from the service worker"
+    assert any(urlparse(u).path.startswith("/api/") for u in network), "API calls must reach the network"
