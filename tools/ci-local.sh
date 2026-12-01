@@ -33,7 +33,6 @@ Options:
   --quick             test-unit, test-server, the static-guards shard and one more feature shard
   --job NAME          run NAME (an exact job name, or a prefix such as test-features); repeatable
   --jobs N            at most N stack jobs at a time (default 2); Lighthouse always runs alone, last
-  --with-mutation     also run the mutation-testing jobs (slow)
   --keep              leave containers, networks, volumes and images in place (debugging)
   --logs DIR          write job logs under DIR (default .ci-local/<run>/logs)
   --dry-run           print what would run, start nothing
@@ -43,7 +42,7 @@ Exit code: 0 when every selected job passed, 1 when any failed or could not run,
 EOF
 }
 
-LIST=0; QUICK=0; DRY=0; WITH_MUT=0; PARALLEL=2; LOGS=""
+LIST=0; QUICK=0; DRY=0; PARALLEL=2; LOGS=""
 JOB_NAMES=()
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -53,9 +52,9 @@ while [ $# -gt 0 ]; do
         --quick) QUICK=1 ;;
         --dry-run) DRY=1 ;;
         --keep) KEEP=1 ;;
-        --with-mutation) WITH_MUT=1 ;;
         --job)
             [ $# -ge 2 ] || usage_error "--job needs a value"
+            case "$2" in mutation*) usage_error "$2 runs in CI only (it needs CI's artifacts and a pull request base)" ;; esac
             JOB_NAMES+=("$2"); shift ;;
         --jobs)
             { [ $# -ge 2 ] && [[ "$2" =~ ^[1-9][0-9]*$ ]]; } || usage_error "--jobs needs a positive whole number"
@@ -79,7 +78,6 @@ fi
 # Selection (read from ci.yml by the parser). An unknown --job name is a usage error.
 SEL_ARGS=()
 [ "$QUICK" = "1" ] && SEL_ARGS+=(--quick)
-[ "$WITH_MUT" = "1" ] && SEL_ARGS+=(--with-mutation)
 for name in "${JOB_NAMES[@]+"${JOB_NAMES[@]}"}"; do
     SEL_ARGS+=(--job "$name")
     if [ -z "$(parse_workflow --select-text --job "$name")" ]; then
@@ -98,6 +96,8 @@ RUN_DIR="$STATE_DIR/$RUN_ID"
 LOG_DIR="${LOGS:-$RUN_DIR/logs}"
 CI_LOCAL_DB_PASSWORD="ci-${RUN_ID}-pw"
 export CI_LOCAL_DB_PASSWORD
+validate_run_id "$RUN_ID" || usage_error "invalid run id: $RUN_ID"
+init_labels
 mkdir -p "$RUN_DIR/jobs" "$LOG_DIR"
 
 on_exit() {
@@ -131,6 +131,7 @@ run_one() {
     kind="$(job_kind "$job")"
     case "$kind" in
         stack) fn=run_stack_job ;;
+        build-images) fn=run_build_images_job ;;
         node) fn=run_node_job ;;
         docker-build) fn=run_docker_build_job ;;
         lighthouse) fn=run_lighthouse_job ;;
@@ -143,6 +144,11 @@ run_one() {
             if "$fn" "$job" > "$log" 2>&1; then status="PASS"; else status="FAIL"; fi
         fi
         [ "$status" = "PASS" ] && [ "$kind" = "lighthouse" ] && [ "$LIGHTHOUSE_BORDERLINE" = "1" ] && status="PASS (BORDERLINE)"
+        # A step the runner had to skip (for example the migration-order check without origin/main)
+        # is never reported as a plain pass.
+        [ "$status" = "PASS" ] && grep -q 'ci-local: STEP SKIPPED' "$log" && status="PASS (STEP SKIPPED)"
+    else
+        echo "no runner for this kind of job ($kind)" > "$log"
     fi
     echo "$status|$((SECONDS - started))" > "$RUN_DIR/results/$job"
 }
@@ -164,7 +170,7 @@ else
         [ "$(job_kind "$job")" = "stack" ] && NEED_PY=1
     done
     make_repo_volume
-    if [ "${NEED_STACK:-0}" = "1" ]; then build_images_once || exit 1; fi
+    if [ "${NEED_STACK:-0}" = "1" ]; then build_images_once || exit 1; prepare_tree || exit 1; fi
     if [ "${NEED_PY:-0}" = "1" ]; then ensure_python_image || exit 1; fi
     if [ "${NEED_LH:-0}" = "1" ]; then ensure_lighthouse_image || exit 1; fi
 

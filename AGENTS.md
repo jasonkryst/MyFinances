@@ -6,7 +6,7 @@ Operational notes for automated agents (CI bots, Claude Code, Copilot and others
 
 ## Running all of CI locally
 
-`tools/ci-local.sh` (`.\tools\ci-local.ps1` on Windows) runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack with no published ports, and removes everything it created on exit: `--list`, `--quick`, `--job NAME`, `--dry-run`, `--keep`, `--with-mutation`. Lighthouse is part of the default run. It never touches your running stack, so prefer it over hand-built stacks before opening a pull request. Details and known local differences: [`docs/architecture/testing.md`](docs/architecture/testing.md#run-ci-locally-toolsci-localsh-767).
+`tools/ci-local.sh` (`.\tools\ci-local.ps1` on Windows) runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack with no published ports, and removes everything it created on exit: `--list`, `--quick`, `--job NAME`, `--dry-run`, `--keep`. The mutation jobs run in CI only. Lighthouse is part of the default run. It never touches your running stack, so prefer it over hand-built stacks before opening a pull request. Details and known local differences: [`docs/architecture/testing.md`](docs/architecture/testing.md#run-ci-locally-toolsci-localsh-767).
 
 ## Running the Playwright test suite locally
 

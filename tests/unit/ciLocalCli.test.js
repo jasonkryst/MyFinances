@@ -100,12 +100,6 @@ describe('--dry-run', () => {
         expect(res.stdout).not.toMatch(/mutation-testing\S*\s+DRY-RUN/);
     });
 
-    test('--with-mutation adds the mutation jobs', () => {
-        const res = run(['--dry-run', '--with-mutation', '--job', 'mutation']);
-        expect(res.status).toBe(0);
-        expect(res.stdout).toMatch(/mutation-testing-pr\s+DRY-RUN/);
-    });
-
     test('a dry run touches no containers: cleanup has nothing to remove', () => {
         const res = run(['--job', 'test-unit', '--dry-run']);
         expect(res.stdout).toContain('cleanup: nothing to remove');

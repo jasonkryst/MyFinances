@@ -26,15 +26,13 @@ function Find-GitBash {
 
 $bash = Find-GitBash
 if (-not $bash) {
-    Write-Error @'
-ci-local: Git Bash was not found.
-Install Git for Windows (https://git-scm.com/download/win), then run this again.
-'@
+    [Console]::Error.WriteLine('ci-local: Git Bash was not found.')
+    [Console]::Error.WriteLine('Install Git for Windows (https://git-scm.com/download/win), then run this again.')
     exit 2
 }
 
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    Write-Error 'ci-local: docker was not found on PATH. Start Docker Desktop and try again.'
+    [Console]::Error.WriteLine('ci-local: docker was not found on PATH. Start Docker Desktop and try again.')
     exit 2
 }
 
