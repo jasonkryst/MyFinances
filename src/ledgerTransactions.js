@@ -75,14 +75,23 @@ export function getAccountForecastSeries(app, accountId, monthsAhead) {
     const horizonAcct = horizonMap[accountId];
     const horizonTxs = horizonAcct ? horizonAcct.txs : [];
 
+    // Rows are bucketed by their effective date (posted or slipped day). A row
+    // whose effective date lies before the first forecast month (a next-month
+    // bill posted early, this month) still belongs to the forecast, so it joins
+    // the first month; one past the last month joins the last. Either way no
+    // row drops out of the series and the balances keep adding up.
+    const buckets = Array.from({ length: monthsAhead + 1 }, () => []);
+    for (const tx of horizonTxs) {
+        const offset = (tx.date.getFullYear() - now.getFullYear()) * 12 + tx.date.getMonth() - now.getMonth();
+        buckets[Math.min(Math.max(offset, 1), monthsAhead)].push(tx);
+    }
+
     for (let i = 1; i <= monthsAhead; i++) {
         const totalMonths = now.getMonth() + i;
         const year = now.getFullYear() + Math.floor(totalMonths / 12);
         const month = totalMonths % 12;
 
-        const txs = horizonTxs
-            .filter(tx => tx.date.getFullYear() === year && tx.date.getMonth() === month)
-            .map(tx => ({ date: tx.date, amount: getEffectiveAmount(app, tx) }));
+        const txs = buckets[i].map(tx => ({ date: tx.date, amount: getEffectiveAmount(app, tx) }));
         let income = 0;
         let outflow = 0;
         for (const tx of txs) {

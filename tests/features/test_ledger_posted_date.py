@@ -43,6 +43,11 @@ def test_slip_setting_saves_and_moves_late_row(app_page):
 
     # Off by default: the row stays on its scheduled day.
     assert _ledger_date_of(page, 'Slip Late Bill') == DUE
+    # The Ledger is rendered underneath Settings, so a missed live re-render
+    # would leave its table on the old date.
+    _open_ledger(page)
+    rendered = page.locator('#ledgerTableContainer tbody tr', has_text='Slip Late Bill').locator('td[data-col="date"]')
+    expect(rendered).to_contain_text(_fmt(page, DUE))
 
     open_settings_page(page, 'advanced')
     switch = page.locator('#settingLedgerSlipLateItems')
@@ -52,11 +57,14 @@ def test_slip_setting_saves_and_moves_late_row(app_page):
     wait_for_api(page, '/api/settings',
                  lambda rows: any(r['key'] == 'ledgerSlipLateItems' and r['value'] is True for r in rows))
     assert _ledger_date_of(page, 'Slip Late Bill') == TODAY
+    expect(rendered).to_contain_text(_fmt(page, TODAY))
+    assert _fmt(page, DUE) in rendered.text_content(), "the overdue badge still names the due date"
 
     switch.uncheck()
     wait_for_api(page, '/api/settings',
                  lambda rows: any(r['key'] == 'ledgerSlipLateItems' and r['value'] is False for r in rows))
     assert _ledger_date_of(page, 'Slip Late Bill') == DUE
+    expect(rendered).not_to_contain_text(_fmt(page, TODAY))
 
 
 # --- Posted-date prompt, badges and editing ----------------------------------
@@ -371,3 +379,124 @@ def test_edit_posted_button_is_tappable_on_phone(app_page):
     edit.scroll_into_view_if_needed()
     box = edit.bounding_box()
     assert box and box['width'] >= 44 and box['height'] >= 44, box
+
+
+# --- Wave 2: modal failure, bulk "Mark all cleared", focus, wording ----------
+
+@pytest.mark.feature
+def test_rejected_confirm_keeps_modal_open_with_an_error(app_page):
+    """A failing save must not leave a silent modal and an unhandled rejection:
+    the prompt stays open and says the date was not saved."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    page.evaluate("""async () => {
+        const { openPostedDateModal } = await import('/src/ledgerPostedDateModal.js');
+        openPostedDateModal(window.app, { name: 'Boom', dueDate: '2026-12-05', slipped: false },
+            { onConfirm: () => { throw new Error('render failed'); } });
+    }""")
+    page.wait_for_selector('#ledgerPostedDateInput:focus', timeout=5000)
+    page.click('#ledgerPostedDateConfirmBtn')
+    error = page.locator('#ledgerPostedDateError')
+    expect(error).to_be_visible(timeout=5000)
+    expect(error).to_have_text(_t(page, 'ledger.postedDateSaveFailed', {}))
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(1)
+    assert page.locator('#ledgerPostedDateModal').get_attribute('aria-busy') != 'true'
+    assert not getattr(page, 'page_errors', [])
+    page.click('#ledgerPostedDateCancelBtn')
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
+
+
+@pytest.mark.feature
+def test_prompt_without_a_due_date_does_not_claim_one(app_page):
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    page.evaluate("""async () => {
+        const { openPostedDateModal } = await import('/src/ledgerPostedDateModal.js');
+        openPostedDateModal(window.app, { name: 'Loose Row' }, {});
+    }""")
+    desc = page.locator('#ledgerPostedDateDesc')
+    expect(desc).to_have_text(_t(page, 'ledger.postedDateDescNoDue', {'name': 'Loose Row'}))
+    assert 'due' not in desc.text_content().lower()
+    page.click('#ledgerPostedDateCancelBtn')
+
+
+@pytest.mark.feature
+def test_mark_all_cleared_saves_today_for_the_slipped_row_only(app_page):
+    """The 'Mark all cleared' button (no prompt) saves postedDate = today for
+    the slipped (overdue) row and none for the row that is not late."""
+    page = app_page
+    seed_state(page, _pd_state(pay_first='2026-12-12', bill_date='2026-12-08', slip=True))
+    pin_clock(page, '2026-12-10')
+    _open_ledger(page)
+    _, bill = _row(page, PD_BILL, '2026-12-08')
+    _, pay = _row(page, PD_PAYCHECK, '2026-12-12')
+
+    page.click('#ledgerMarkAllClearedBtn')
+    page.click('#ledgerMarkAllClearedConfirmBtn')
+    rows = wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) >= 2)
+    by_key = {r['clearedKey']: r for r in rows}
+    assert _posted(by_key[bill['key']]) == '2026-12-10'
+    assert _posted(by_key[pay['key']]) is None
+    expect(page.locator('#ledgerPostedDateModal')).to_have_count(0)
+
+
+@pytest.mark.feature
+def test_focus_lands_on_the_heading_when_the_row_moves_to_another_page(app_page):
+    """Confirming a date that sends the row to the next pagination page removes
+    its controls; focus must go to the Ledger heading, never <body>."""
+    page = app_page
+    state = _pd_state()
+    state['expenses'] = [{'id': 9700 + d, 'name': f'Page Bill {d:02d}', 'category': 'Housing', 'budgetAmount': 10,
+                          'date': f'2026-12-{d:02d}', 'accountId': 9601} for d in range(1, 13)]
+    state['incomes'] = []
+    seed_state(page, state)
+    pin_clock(page, '2026-12-01')
+    page.evaluate("""() => {
+        const app = window.app;
+        app._ledgerDateRange = 'all'; app._ledgerSortKey = 'date'; app._ledgerSortDir = 'asc';
+        app._ledgerPageSize = 10; app._ledgerPage = 1;
+        app.switchPage('ledger');
+    }""")
+    page.wait_for_selector('#ledgerTableContainer tbody tr [data-ledger-cleared]', timeout=10000)
+    first = page.locator('#ledgerTableContainer tbody tr [data-ledger-cleared]').first
+    key = first.get_attribute('data-ledger-cleared')
+    assert key.endswith('|2026-12-01'), key
+    _tick_and_confirm(page, key, iso='2026-12-14')
+    # The row now sorts after the 12th: page 2, so no control for it on page 1.
+    assert page.locator(f'[data-ledger-cleared="{key}"]').count() == 0
+    page.wait_for_function(
+        "() => document.activeElement && document.activeElement.tagName === 'H2' && !!document.activeElement.closest('#ledgerSection')",
+        timeout=5000)
+
+
+@pytest.mark.feature
+def test_account_breakdown_lists_rows_on_their_due_date(app_page):
+    """The breakdown is the due month's rows: a paycheck due Dec 1 but posted
+    Nov 30 still reads Dec 1 (its due date), matching the month's totals."""
+    page = app_page
+    seed_state(page, {
+        'version': '3.0',
+        'accounts': [{'id': 9801, 'name': 'BD Checking', 'type': 'Checking', 'startingBalance': 1000}],
+        'incomes': [{'id': 9802, 'name': 'BD Paycheck', 'amount': 2000, 'accountId': 9801,
+                     'frequency': 'monthly', 'firstDate': '2026-12-01'}],
+    })
+    pin_clock(page, '2026-12-03')
+    page.evaluate("""async () => {
+        const { setLedgerCleared } = await import('/src/ledgerCleared.js');
+        const app = window.app;
+        const acct = app.accounts.find(a => a.name === 'BD Checking');
+        const inc = app.incomes.find(i => i.name === 'BD Paycheck');
+        setLedgerCleared(app, `income|${inc.id}|${acct.id}|2026-12-01`, true, '2026-11-30');
+    }""")
+    text = page.evaluate("""async () => {
+        const app = window.app;
+        const acct = app.accounts.find(a => a.name === 'BD Checking');
+        (await import('/src/accounts.js')).renderAccountBalanceBreakdown(app, acct.id);
+        const rows = Array.from(document.querySelectorAll('#acctBreakdownContent .acct-breakdown-row'));
+        const row = rows.find(r => r.textContent.includes('BD Paycheck'));
+        return row ? row.querySelector('.acct-breakdown-date').textContent.trim() : null;
+    }""")
+    expected = page.evaluate("() => new Date(2026, 11, 1).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })")
+    assert text == expected, (text, expected)

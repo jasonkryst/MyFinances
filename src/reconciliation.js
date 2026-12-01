@@ -3,6 +3,7 @@
 
 import { formatCurrency, normalizeText, sanitizeFiniteNumber, sanitizeDateISO, escapeHtml, todayISO, formatShortDate, dateToISO, isCollapsibleOpen, withBusy } from './utils.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
+import { withProjectionCache } from './projectionCache.js';
 import { renderLedgerPage } from './ledger.js';
 import { getSetting, RECONCILIATION_ADJUSTS_BALANCE } from './settings.js';
 import { ACCOUNT_TYPE_ICONS } from './accounts.js';
@@ -564,7 +565,13 @@ function attachReconciliationHistoryEvents(app, section) {
     });
 }
 
+// One projection scope for the whole page: every account's card asks for the
+// same months, so each month is built once (projectionCache.js, #518).
 export function renderReconciliationPage(app) {
+    return withProjectionCache(app, () => renderReconciliationPageUncached(app));
+}
+
+function renderReconciliationPageUncached(app) {
     const section = document.getElementById('reconcileSection');
     if (!section) return;
 

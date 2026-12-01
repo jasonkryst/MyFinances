@@ -138,7 +138,7 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     const today = startOfDay(now);
     const todayIso = dateToISO(today);
     const daysAhead = prefs.daysAhead;
-    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS);
+    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS, now);
 
     if (prefs.billDue) {
         const windowEnd = addDays(today, daysAhead + 1);

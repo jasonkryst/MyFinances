@@ -134,7 +134,11 @@ export async function editManualTransaction(app, id, fields) {
     // either changes; otherwise an edit would silently un-clear the record.
     if (newKey !== oldKey && wasCleared) {
         setLedgerCleared(app, oldKey, false);
-        setLedgerCleared(app, newKey, true, isValidPostedDate(postedDate, entry.date) ? postedDate : null);
+        // The server keeps a posted date only within 14 days of the key's date
+        // (sanitizePostedDate), so a re-key that moves the date further away
+        // drops it. A posted date equal to the new date is redundant: none.
+        const carried = isValidPostedDate(postedDate, entry.date) && postedDate !== entry.date ? postedDate : null;
+        setLedgerCleared(app, newKey, true, carried);
     }
 
     await pgPatch(app, `/api/manual-transactions/${id}`, entry);

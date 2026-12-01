@@ -627,11 +627,13 @@ def test_ledger_posted_date_survives_month_level_mark(app_page):
 
 
 @pytest.mark.feature
-def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page):
+@pytest.mark.parametrize("width", [375, 520])
+def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page, width):
     """The date field is explained on screen (column header and description) and
-    keeps 44px targets without overflowing at phone width."""
+    keeps 44px targets without overflowing at phone width or between 481 and
+    600px (where the three columns used to be cramped)."""
     page = app_page
-    page.set_viewport_size({"width": 375, "height": 740})
+    page.set_viewport_size({"width": width, "height": 740})
     _pd_seed(page)
     _open_modal(page)
     header = page.locator('#recurringMarkPaidModal .recurring-paid-row--head')
@@ -642,6 +644,9 @@ def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page):
     modal = page.locator('#recurringMarkPaidModal .modal-content').bounding_box()
     assert box['x'] >= modal['x'] and box['x'] + box['width'] <= modal['x'] + modal['width'] + 1, (box, modal)
     assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+    amount = page.locator('#recurringActualAmountInput').bounding_box()
+    assert amount['width'] >= 100 and box['width'] >= 130, (amount, box)
+    assert amount['height'] >= 44, amount
 
 
 # â”€â”€ Slipped (overdue) occurrences keep today's date when marked paid â”€â”€â”€â”€â”€â”€â”€â”€â”€

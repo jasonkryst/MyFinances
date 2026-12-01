@@ -2121,6 +2121,8 @@ export default {
     'ledger.selectRowAria': 'Zaznacz {name}',
     'ledger.postedDateTitle': 'Data zaksięgowania',
     'ledger.postedDateDesc': 'Termin dla {name}: {date}. Podaj datę, w której zostało zaksięgowane na koncie.',
+    'ledger.postedDateDescNoDue': 'Podaj datę, w której {name} zostało zaksięgowane na koncie.',
+    'ledger.postedDateSaveFailed': 'Nie udało się zapisać daty zaksięgowania. Spróbuj ponownie.',
     'ledger.postedDateLabel': 'Zaksięgowano',
     'ledger.postedDateInvalid': 'Podaj datę odległą o najwyżej {days} dni od terminu ({date}).',
     'ledger.postedNote': 'zaksięgowano {posted} (termin {due})',

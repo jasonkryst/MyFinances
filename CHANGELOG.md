@@ -14,7 +14,7 @@ Detailed specs and implementation notes live in [`docs/superpowers/`](docs/super
 ### Changed
 - **Month membership stays by due date.** Monthly interest, the Reports calendar and the cash-flow daily chart keep using the due month; the Ledger running balance, the Forecast and the overdrawn alerts follow the effective (posted or slipped) date. Bill-due notifications and the calendar feed (`.ics`) keep the scheduled date.
 - **Reconciliation statement ranges.** The generation window widens by one month each side, rows are filtered by their effective local day (this also fixes a one-day shift east of UTC) and de-duplicated by `transactionId`.
-- **First-paint budget raised to 1000 KB** (owner decision) for the new Ledger modules.
+- **First-paint budget raised to 1000 KB** for the new Ledger modules.
 
 ## [8.10.4] — 2026-12-01
 

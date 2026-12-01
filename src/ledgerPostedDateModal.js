@@ -69,7 +69,9 @@ export function openPostedDateModal(app, tx, { onConfirm, onCancel, focusAfter }
     modal.setAttribute('tabindex', '-1');
     modal.innerHTML = `<div class="modal-content ledger-posted-modal">
         <h3 class="modal-subtitle" id="ledgerPostedDateTitle">${escapeHtml(t('ledger.postedDateTitle'))}</h3>
-        <p class="modal-description" id="ledgerPostedDateDesc">${escapeHtml(t('ledger.postedDateDesc', { name, date: formatShortDate(due || initial) }))}</p>
+        <p class="modal-description" id="ledgerPostedDateDesc">${escapeHtml(due
+            ? t('ledger.postedDateDesc', { name, date: formatShortDate(due) })
+            : t('ledger.postedDateDescNoDue', { name }))}</p>
         <div class="form-group modal-form-group">
             <label for="ledgerPostedDateInput">${escapeHtml(t('ledger.postedDateLabel'))}</label>
             <input type="date" id="ledgerPostedDateInput" class="form-control" value="${escapeHtml(initial)}"${range} required>
@@ -117,7 +119,17 @@ export function openPostedDateModal(app, tx, { onConfirm, onCancel, focusAfter }
         }
         clearFieldInvalid(input, errorEl);
         errorEl.classList.add('hidden');
-        if (typeof onConfirm === 'function') await onConfirm(value);
+        try {
+            if (typeof onConfirm === 'function') await onConfirm(value);
+        } catch (err) {
+            // A failed save (or a render that threw) keeps the prompt open and
+            // says so, instead of an unhandled rejection and a silent modal.
+            console.error('Posted date was not saved', err);
+            errorEl.textContent = t('ledger.postedDateSaveFailed');
+            errorEl.classList.remove('hidden');
+            markFieldInvalid(input, errorEl);
+            return;
+        }
         close();
     }).then(() => {
         // withBusy restores the controls; put focus back on the field after a refusal.

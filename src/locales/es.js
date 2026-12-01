@@ -2121,6 +2121,8 @@ export default {
     'ledger.selectRowAria': 'Seleccionar {name}',
     'ledger.postedDateTitle': 'Fecha de registro',
     'ledger.postedDateDesc': '{name} vence el {date}. Indica la fecha en que se registró en la cuenta.',
+    'ledger.postedDateDescNoDue': 'Indica la fecha en que {name} se registró en la cuenta.',
+    'ledger.postedDateSaveFailed': 'No se pudo guardar la fecha de registro. Inténtalo de nuevo.',
     'ledger.postedDateLabel': 'Registrada el',
     'ledger.postedDateInvalid': 'Indica una fecha a {days} días como máximo del vencimiento ({date}).',
     'ledger.postedNote': 'registrada el {posted} (vence el {due})',

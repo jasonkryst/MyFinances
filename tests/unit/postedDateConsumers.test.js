@@ -134,3 +134,42 @@ describe('balance consumers follow the posted date', () => {
         expect(breach(posted).date).toBe('2026-12-12');
     });
 });
+
+describe('wave 2: forecast clamping and an injected clock', () => {
+    test('Forecast keeps a Jan 1 bill posted Dec 28 (before the first forecast month) in January', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-03T12:00:00'));
+        const bills = [{ id: 20, name: 'Rent', amount: 900, dueDay: 1, accountId: 1, category: 'Housing' }];
+        const posted = getAccountForecastSeries(makeApp({
+            bills, settings: [],
+            ledgerClearedTransactions: { 'bill|20|1|2027-01-01': { clearedAt: '2026-12-01T00:00:00.000Z', postedDate: '2026-12-28' } }
+        }), 1, 2);
+        // Jan and Feb both keep their bill: nothing drops out of the series.
+        expect(posted.map(p => p.outflow)).toEqual([0, 900, 900]);
+        expect(posted[2].balance).toBe(5000 - 1800);
+    });
+
+    test('buildProjectedAccountTransactions uses the clock it is given for the slip', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-01T12:00:00'));
+        const app = makeApp({ debts: [debt(10, 8)] });
+        const rowDate = now => {
+            const map = buildProjectedAccountTransactions(app, 2026, 11, 1, now);
+            return map[1].txs.find(r => r.transactionId === 'debt|10|1|2026-12-08').date.toISOString().slice(0, 10);
+        };
+        expect(rowDate(null)).toBe('2026-12-08');
+        expect(rowDate(new Date('2026-12-10T12:00:00'))).toBe('2026-12-10');
+    });
+
+    test('computeNotificationEvents passes its own now to the projection', () => {
+        const now = new Date('2026-12-10T12:00:00');
+        // The machine clock is later than the job's now: slipped to Dec 20 the
+        // bill would not count in today's balance; slipped to the job's Dec 10 it does.
+        jest.useFakeTimers().setSystemTime(new Date('2026-12-20T12:00:00'));
+        const bills = [{ id: 20, name: 'Rent', amount: 1500, dueDay: 8, accountId: 1, category: 'Housing' }];
+        const app = makeApp({
+            bills, accounts: [{ id: 1, name: 'Checking', type: 'Checking', startingBalance: 1000, lowBalanceThreshold: null }]
+        });
+        const prefs = { ...getNotificationPrefs(app.settings), daysAhead: 3 };
+        const types = computeNotificationEvents(app, now, prefs).events.map(e => e.type);
+        expect(types).toContain('zeroBalance');
+    });
+});

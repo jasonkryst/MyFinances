@@ -2149,6 +2149,8 @@ export default {
     'ledger.selectRowAria': 'Select {name}',
     'ledger.postedDateTitle': 'Date posted',
     'ledger.postedDateDesc': '{name} is due {date}. Enter the date it posted to the account.',
+    'ledger.postedDateDescNoDue': 'Enter the date {name} posted to the account.',
+    'ledger.postedDateSaveFailed': 'Could not save the posted date. Try again.',
     'ledger.postedDateLabel': 'Posted on',
     'ledger.postedDateInvalid': 'Enter a date within {days} days of the due date ({date}).',
     'ledger.postedNote': 'posted {posted} (due {due})',

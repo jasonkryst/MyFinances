@@ -7021,7 +7021,7 @@ body.dark-mode .recurring-badge--partial { background: #2e1065; color: #c4b5fd; 
     gap: 12px;
 }
 .recurring-paid-row--head { font-size: 0.8rem; color: var(--text-muted); margin-bottom: -4px; }
-@media (max-width: 480px) {
+@media (max-width: 600px) {
     .recurring-paid-row--head span:first-child { display: none; }
     .recurring-paid-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
     .recurring-paid-row-check { grid-column: 1 / -1; }

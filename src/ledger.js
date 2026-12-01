@@ -119,6 +119,14 @@ function bulkPostedDate(app, tx, today) {
     return tx?.slipped ? today : null;
 }
 
+// When the row moved to another page of the Ledger and neither of its controls
+// exists any more, focus lands on the page heading so it never drops to <body>.
+function ledgerHeadingFallback() {
+    const heading = document.querySelector('#ledgerSection h2');
+    if (heading && !heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    return heading;
+}
+
 // Ticking Cleared on one row (or its edit-date button) asks when it posted;
 // confirming saves the Cleared entry with that date and re-renders, so the
 // row moves to it and every balance after it updates.
@@ -132,6 +140,7 @@ function promptPostedDate(app, tx, focusAttr) {
         },
         focusAfter: () => document.querySelector(`[${focusAttr}="${CSS.escape(txId)}"]`)
             || document.querySelector(`[data-ledger-cleared="${CSS.escape(txId)}"]`)
+            || ledgerHeadingFallback()
     });
 }
 
