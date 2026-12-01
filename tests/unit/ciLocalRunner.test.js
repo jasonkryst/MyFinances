@@ -128,6 +128,31 @@ describe('the migration-order step', () => {
     });
 });
 
+describe('the tool images follow the repo Dockerfile rules (Trivy DS-0002 and DS-0026)', () => {
+    const images = ['tools', 'python', 'lighthouse'];
+    const dockerfile = n => fs.readFileSync(path.join(ROOT, `tools/ci-local/images/${n}.Dockerfile`), 'utf8');
+
+    test.each(images)('%s.Dockerfile ends as a non-root user', name => {
+        const users = dockerfile(name).split(/\r?\n/).filter(l => /^USER\s/i.test(l));
+        expect(users.length).toBeGreaterThan(0);
+        const last = users[users.length - 1].replace(/^USER\s+/i, '').trim();
+        expect(last).not.toMatch(/^(root|0)(:|$)/);
+    });
+
+    test.each(images)('%s.Dockerfile declares a health check decision', name => {
+        expect(dockerfile(name)).toMatch(/^HEALTHCHECK\s/im);
+    });
+
+    test('the job volume is handed to the image user, so non-root step containers can write it', () => {
+        expect(LIB).toMatch(/chown -R 1000:1000 \/to/);
+    });
+
+    test('cached images are keyed by their Dockerfile, so an edited Dockerfile is rebuilt', () => {
+        const hashes = LIB.match(/sha256sum "\$REPO\/tools\/ci-local\/images\/\w+\.Dockerfile"/g) || [];
+        expect(hashes.length).toBeGreaterThanOrEqual(3);
+    });
+});
+
 describe('a job removes its own resources when it finishes (Docker has few address pools)', () => {
     function teardown(extra = '') {
         return spawnSync('bash', ['-c', `source tools/ci-local/lib.sh

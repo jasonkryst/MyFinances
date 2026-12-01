@@ -12,3 +12,6 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 ENV CHROME_PATH=/usr/bin/google-chrome-stable
 WORKDIR /repo
+# One-shot tool container (a test or audit run), so there is nothing to health-check.
+HEALTHCHECK NONE
+USER node

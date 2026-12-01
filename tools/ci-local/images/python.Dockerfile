@@ -13,3 +13,7 @@ RUN apt-get update \
     && playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /repo
+RUN useradd --create-home --uid 1000 ci
+# One-shot tool container (a test or audit run), so there is nothing to health-check.
+HEALTHCHECK NONE
+USER ci

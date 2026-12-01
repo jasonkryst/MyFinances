@@ -99,7 +99,7 @@ ensure_tools_image() {
     node_ver="$(ci_first_value node-version)"; node_ver="${node_ver:-26}"
     js_yaml="$(sed -n 's/.*"js-yaml":[[:space:]]*"\([^"]*\)".*/\1/p' "$REPO/package.json" | head -n 1)"
     [ -n "$js_yaml" ] || { echo "ci-local: js-yaml is not in package.json" >&2; exit 1; }
-    tag="ci-local-tools:node${node_ver}-yaml${js_yaml}"
+    tag="ci-local-tools:node${node_ver}-yaml${js_yaml}-$(sha256sum "$REPO/tools/ci-local/images/tools.Dockerfile" | cut -c1-8)"
     if ! docker image inspect "$tag" >/dev/null 2>&1; then
         echo "ci-local: building the workflow-reader image $tag (first run only)" >&2
         local ctx
@@ -263,7 +263,7 @@ job_volume() {
     local v="ci-local-$(_slug "$RUN_ID")-$(_slug "$1")-work"
     register_volume "$v"
     docker volume create "${LABEL[@]+"${LABEL[@]}"}" "$v" >/dev/null || return 1
-    docker run --rm "${LABEL[@]+"${LABEL[@]}"}" -v "$REPO_VOLUME:/from:ro" -v "$v:/to" alpine:3 sh -c 'cp -a /from/. /to/' >/dev/null \
+    docker run --rm "${LABEL[@]+"${LABEL[@]}"}" -v "$REPO_VOLUME:/from:ro" -v "$v:/to" alpine:3 sh -c 'cp -a /from/. /to/ && chown -R 1000:1000 /to' >/dev/null \
         || { echo "ci-local: could not copy the repo into $v" >&2; return 1; }
     JOB_VOLUME="$v"
 }
@@ -336,7 +336,7 @@ ensure_python_image() {
     local ver hash tag ctx
     ver="$(ci_first_value python-version)"; ver="${ver:-3.14}"
     hash="$(sha256sum "$REPO/tests/requirements.txt" | cut -c1-12)"
-    tag="ci-local-python:py${ver}-${hash}"
+    tag="ci-local-python:py${ver}-${hash}-$(sha256sum "$REPO/tools/ci-local/images/python.Dockerfile" | cut -c1-8)"
     if ! docker image inspect "$tag" >/dev/null 2>&1; then
         echo "ci-local: building the Playwright image $tag (first run, or requirements changed; a few minutes)" >&2
         ctx="$RUN_DIR/ctx-python"
@@ -552,7 +552,7 @@ ensure_lighthouse_image() {
     [ -n "$LIGHTHOUSE_IMAGE" ] && return 0
     local ver tag ctx
     ver="$(ci_first_value node-version)"; ver="${ver:-26}"
-    tag="ci-local-lighthouse:node${ver}"
+    tag="ci-local-lighthouse:node${ver}-$(sha256sum "$REPO/tools/ci-local/images/lighthouse.Dockerfile" | cut -c1-8)"
     if ! docker image inspect "$tag" >/dev/null 2>&1; then
         echo "ci-local: building the Lighthouse image $tag (first run; Chrome download, a few minutes)" >&2
         ctx="$RUN_DIR/ctx-lighthouse"
