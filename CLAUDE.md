@@ -24,6 +24,7 @@ A plain static file server does not work: the app needs the API. The stack needs
 
 ### Tests
 ```bash
+tools/ci-local.sh --quick   # CI's jobs in isolated containers (--list, --job NAME, no flags = all gating jobs incl. Lighthouse); .\tools\ci-local.ps1 on Windows
 pip install -r tests/requirements.txt && playwright install chromium
 pytest tests/ -v                                     # all (or tests/security, features, ui, integration)
 pytest tests/features/test_debts.py::test_add_debt -v

@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.10.2] — 2026-11-30
+
+### Added
+- **Run CI locally (#767).** `tools/ci-local.sh` (`tools/ci-local.ps1` on Windows) runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack (own compose project, network and volume, no published ports), so it never touches the stack you develop against and removes everything it created on exit. It reads the workflow itself, so there is no second list of shards to keep in step (guard tests fail when CI changes in a way the runner cannot follow). Options: `--list`, `--quick`, `--job NAME`, `--jobs N`, `--with-mutation`, `--keep`, `--logs`, `--dry-run`. Lighthouse is part of the default run; it runs alone and last and retries once on a borderline performance score. See `docs/architecture/testing.md`.
+
+### Changed
+- `tests/integration/test_smoke.py` reads `TEST_BASE_URL` and `tests/postgres/test_postgres_notifications.py` reads `MAILPIT_URL` instead of hardcoding `localhost` (defaults unchanged), so the tests can run against a stack that publishes no host port.
+
 ## [8.10.1] — 2026-11-30
 
 ### Fixed

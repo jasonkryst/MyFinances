@@ -4,7 +4,13 @@ Operational notes for automated agents (CI bots, Claude Code, Copilot and others
 
 **Read with:** [`CLAUDE.md`](CLAUDE.md), the project's rulebook for any agent (commands, architecture, cross-cutting rules, security constraints, merge policy). It points to the detailed references in [`docs/architecture/`](docs/architecture/): [testing](docs/architecture/testing.md), [storage](docs/architecture/storage.md) and [features](docs/architecture/features.md). Where this file and CLAUDE.md disagree, CLAUDE.md wins; fix the drift in the same PR.
 
+## Running all of CI locally
+
+`tools/ci-local.sh` (`.\tools\ci-local.ps1` on Windows) runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack with no published ports, and removes everything it created on exit: `--list`, `--quick`, `--job NAME`, `--dry-run`, `--keep`, `--with-mutation`. Lighthouse is part of the default run. It never touches your running stack, so prefer it over hand-built stacks before opening a pull request. Details and known local differences: [`docs/architecture/testing.md`](docs/architecture/testing.md#run-ci-locally-toolsci-localsh-767).
+
 ## Running the Playwright test suite locally
+
+(The runner above does this per job; use the recipe below to debug one test against your own stack.)
 
 Since 7.0.0 the app has no browser-only mode, so every Playwright test runs against a real stack (nginx + Node API + PostgreSQL). A static file server is not enough.
 
