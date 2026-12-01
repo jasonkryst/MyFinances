@@ -624,3 +624,21 @@ def test_ledger_posted_date_survives_month_level_mark(app_page):
         m.markRecurringPaid(window.app, {TID}, '2026-12');
     }}""")
     assert _state(page)['cleared'][key]['postedDate'] == '2026-12-04'
+
+
+@pytest.mark.feature
+def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page):
+    """The date field is explained on screen (column header and description) and
+    keeps 44px targets without overflowing at phone width."""
+    page = app_page
+    page.set_viewport_size({"width": 375, "height": 740})
+    _pd_seed(page)
+    _open_modal(page)
+    header = page.locator('#recurringMarkPaidModal .recurring-paid-row--head')
+    assert header.is_visible() and 'Posted on' in header.text_content()
+    assert 'Posted on' in page.locator('#recurringMarkPaidModal .modal-description').text_content()
+    box = page.locator('#recurringPaidDate-0').bounding_box()
+    assert box['height'] >= 44, box
+    modal = page.locator('#recurringMarkPaidModal .modal-content').bounding_box()
+    assert box['x'] >= modal['x'] and box['x'] + box['width'] <= modal['x'] + modal['width'] + 1, (box, modal)
+    assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")

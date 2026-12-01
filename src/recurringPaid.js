@@ -298,6 +298,11 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
 
     // Row 0 keeps the historical #recurringActualAmountInput id.
     const inputId = i => (i === 0 ? 'recurringActualAmountInput' : `recurringActualAmountInput-${i}`);
+    const header = `<div class="recurring-paid-row recurring-paid-row--head" aria-hidden="true">
+            <span></span>
+            <span>${escapeHtml(tr('recurring.colAmount'))}</span>
+            <span>${escapeHtml(tr('recurring.colPostedOn'))}</span>
+        </div>`;
     const rows = status.occurrences.map((o, i) => {
         const label = escapeHtml(formatShortDate(o.date));
         const existingPosted = o.paid ? getPostedDate(app, o.legs[0].txId) : null;
@@ -324,7 +329,7 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
     modal.innerHTML = `<div class="modal-content">
         <h3 class="modal-subtitle" id="recurringMarkPaidModalTitle">${escapeHtml(tr('recurring.markPaidTitle'))}</h3>
         <p class="modal-description">${escapeHtml(tr('recurring.markPaidDesc', { name: t.name }))}</p>
-        <div class="recurring-paid-rows">${rows}</div>
+        <div class="recurring-paid-rows">${header}${rows}</div>
         <p class="recurring-paid-error hidden" id="recurringMarkPaidError" role="alert"></p>
         <div class="modal-actions">
             <button class="btn btn-primary" id="recurringMarkPaidConfirmBtn">✅ ${escapeHtml(tr('recurring.markPaidBtn'))}</button>

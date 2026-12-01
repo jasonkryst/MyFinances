@@ -11,7 +11,7 @@ import { recordBalanceHistory } from './balanceHistory.js';
 import { showAlertModal, showReconSaveProgressModal } from './ui.js';
 import { t, accountTypeLabel, categoryLabel } from './i18n.js';
 import { isCleared, getClearedAt } from './ledgerStateCore.js';
-import { buildReconciliationReport, buildReconciliationCsv, reconciliationFilename } from './reconciliationExport.js';
+import { buildReconciliationReport, buildReconciliationCsv, reconciliationFilename, ledgerTxDay } from './reconciliationExport.js';
 import { sanitizeReconDraft, sanitizeReconDrafts } from './sanitizers.js';
 
 function _diffClass(diff) {
@@ -112,7 +112,7 @@ export function getExpectedTransactionsInRange(app, accountId, startDate, endDat
         const monthTxs = getLedgerTransactionsForMonth(app, year, month, accountId);
         for (const tx of monthTxs) {
             if (tx.type === 'reconciliation') continue;
-            const txDay = String(tx.date).slice(0, 10);
+            const txDay = ledgerTxDay(tx.date);
             if (txDay < startDate || txDay > endDate) continue;
             if (tx.transactionId) {
                 if (seen.has(tx.transactionId)) continue;
@@ -168,7 +168,7 @@ function renderExpectedTransactionsHtml(expected, clearedIds) {
         const checkCell = clearedIds
             ? `<td><input type="checkbox" class="recon-expected-checkbox" data-recon-expected-id="${escapeHtml(tx.transactionId)}"${clearedIds.has(tx.transactionId) ? ' checked' : ''} aria-label="${escapeHtml(t('reconcile.markReviewedAria', { name: tx.name }))}"></td>`
             : '';
-        return `<tr>${checkCell}<td>${formatShortDate(tx.date.slice(0, 10))}</td><td>${escapeHtml(tx.name)}</td><td>${formatCurrency(tx.amount)}</td><td>${escapeHtml(categoryLabel(tx.category || ''))}</td></tr>`;
+        return `<tr>${checkCell}<td>${formatShortDate(ledgerTxDay(tx.date))}</td><td>${escapeHtml(tx.name)}</td><td>${formatCurrency(tx.amount)}</td><td>${escapeHtml(categoryLabel(tx.category || ''))}</td></tr>`;
     }).join('');
     return `<div class="recon-table-wrap"><table class="recon-expected-table"><thead><tr>${checkHeader}<th>${t('reconcile.colDate')}</th><th>${t('reconcile.colName')}</th><th>${t('reconcile.colAmount')}</th><th>${t('reconcile.colCategory')}</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }

@@ -25,6 +25,19 @@ function isoDay(value) {
     return typeof value === 'string' ? value.slice(0, 10) : '';
 }
 
+// The local calendar day (YYYY-MM-DD) of a ledger row's `date`. Rows carry
+// `toISOString()` of a LOCAL-midnight Date, so east of UTC a Dec 1 row reads
+// "2026-11-30T23:00:00.000Z": slicing the string gives the wrong day. A plain
+// YYYY-MM-DD value is returned as it is.
+export function ledgerTxDay(value) {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+    const d = value instanceof Date ? value : new Date(value);
+    if (Number.isNaN(d.getTime())) return '';
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 // Legacy reconciliations have no statementStartDate: fall back to the first of
 // the end date's month (the same default the Reconcile form uses).
 export function effectiveStatementStart(entry) {
@@ -44,11 +57,11 @@ export function selectClearedTransactions(transactions, start, end, isClearedFn,
     if (!start || !end || !Array.isArray(transactions)) return [];
     return transactions
         .filter(tx => {
-            const day = isoDay(tx && tx.date);
+            const day = ledgerTxDay(tx && tx.date);
             return day && day >= start && day <= end && isClearedFn(tx.transactionId);
         })
         .map(tx => ({
-            date: isoDay(tx.date),
+            date: ledgerTxDay(tx.date),
             name: tx.name || '',
             amount: Number(tx.amount) || 0,
             clearedAt: clearedAtFn(tx.transactionId) || ''
