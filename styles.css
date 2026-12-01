@@ -7030,7 +7030,7 @@ body.dark-mode .recurring-badge--partial { background: #2e1065; color: #c4b5fd; 
     .recurring-paid-row-date, .recurring-paid-row-amount { min-height: 44px; }
 }
 .recurring-paid-row-check { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.recurring-paid-error { color: var(--danger-color, #dc2626); font-size: 0.85rem; margin: 0 0 8px; }
+.recurring-paid-error { color: var(--danger-text, #b91c1c); font-size: 0.85rem; margin: 0 0 8px; }
 .recurring-badge--archived { background: var(--light-bg); color: var(--text-muted); }
 .recurring-pause-resume-note { font-weight: 500; }
 .recurring-card--archived { border-style: dashed; }
@@ -9327,6 +9327,7 @@ body.dark-mode .ledger-manual-badge { background: #312e81; color: #c7d2fe; }
 }
 .ledger-overdue-badge { color: var(--danger-text); }
 .ledger-edit-posted-btn {
+    min-height: 24px;
     display: block;
     margin: 4px auto 0;
     border: 1px solid var(--border-color);

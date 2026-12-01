@@ -642,3 +642,80 @@ def test_posted_date_has_a_visible_label_and_fits_a_phone(app_page):
     modal = page.locator('#recurringMarkPaidModal .modal-content').bounding_box()
     assert box['x'] >= modal['x'] and box['x'] + box['width'] <= modal['x'] + modal['width'] + 1, (box, modal)
     assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth")
+
+
+# â”€â”€ Slipped (overdue) occurrences keep today's date when marked paid â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+def _slip_seed(page, slip):
+    """Template due the 7th, today pinned to 12/10: the 7th is 3 days overdue."""
+    _PINNED["today"] = pin_clock(page, "2026-12-10")
+    _seed(page, [_tmpl(dayOfMonth=7)])
+    if slip:
+        page.evaluate("""async () => {
+            const { setSetting } = await import('/src/settings.js');
+            await setSetting(window.app, 'ledgerSlipLateItems', true);
+        }""")
+
+
+def _slip_ledger(page):
+    """(date of the template's December row, sum of every row dated before today)."""
+    return page.evaluate("""async () => {
+        const m = await import('/src/ledgerTransactions.js');
+        const rows = m.getLedgerTransactions(window.app);
+        const tx = rows.find(r => r.name === 'Sync Phone Bill' && String(r.dueDate || r.date).slice(0, 7) === '2026-12');
+        const past = rows.filter(r => String(r.date).slice(0, 10) < '2026-12-10')
+            .reduce((s, r) => s + r.amount, 0);
+        return { date: tx ? String(tx.date).slice(0, 10) : null, past };
+    }""")
+
+
+@pytest.mark.feature
+def test_slipped_occurrence_marked_paid_keeps_today_when_slip_is_on(app_page):
+    page = app_page
+    _slip_seed(page, slip=True)
+    before = _slip_ledger(page)
+    assert before['date'] == '2026-12-10', "unpaid and late: shown on today"
+    _open_modal(page)
+    assert page.locator('#recurringPaidDate-0').input_value() == '2026-12-10', "pre-fills today"
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    key = _tx_id(day=7)
+    assert _state(page)['cleared'][key]['postedDate'] == '2026-12-10'
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-10' for r in rows))
+    assert _slip_ledger(page) == before, "past running balances do not jump"
+
+
+@pytest.mark.feature
+def test_slipped_occurrence_can_be_put_back_on_its_due_date(app_page):
+    page = app_page
+    _slip_seed(page, slip=True)
+    _open_modal(page)
+    page.fill('#recurringPaidDate-0', '2026-12-07')
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    assert 'postedDate' not in _state(page)['cleared'][_tx_id(day=7)]
+    assert _slip_ledger(page)['date'] == '2026-12-07'
+
+
+@pytest.mark.feature
+def test_month_level_mark_keeps_a_slipped_row_on_today(app_page):
+    page = app_page
+    _slip_seed(page, slip=True)
+    page.evaluate(f"""async () => {{
+        const m = await import('/src/recurringPaid.js');
+        m.markRecurringPaid(window.app, {TID}, '2026-12');
+    }}""")
+    assert _state(page)['cleared'][_tx_id(day=7)]['postedDate'] == '2026-12-10'
+    assert _slip_ledger(page)['date'] == '2026-12-10'
+
+
+@pytest.mark.feature
+def test_overdue_occurrence_with_slip_off_prefills_due_date_and_saves_none(app_page):
+    page = app_page
+    _slip_seed(page, slip=False)
+    _open_modal(page)
+    assert page.locator('#recurringPaidDate-0').input_value() == '2026-12-07'
+    page.click('#recurringMarkPaidConfirmBtn')
+    page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
+    assert 'postedDate' not in _state(page)['cleared'][_tx_id(day=7)]

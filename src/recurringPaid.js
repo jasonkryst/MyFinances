@@ -18,12 +18,12 @@
 // card badge and was never persisted by the Postgres backend. It is migrated
 // into ledger overrides by reconcileRecurringPaidState() and then removed.
 
-import { isRecurringInflow, dateToISO, formatCurrency, formatShortDate, sanitizeFiniteNumber, escapeHtml, markFieldInvalid, clearFieldInvalid } from './utils.js';
+import { isRecurringInflow, dateToISO, formatCurrency, formatShortDate, sanitizeFiniteNumber, escapeHtml, todayISO, markFieldInvalid, clearFieldInvalid } from './utils.js';
 import { getRecurringOccurrencesInMonth } from './recurring.js';
 import { getAmountOn } from './amountSchedule.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
 import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
-import { isValidPostedDate, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
+import { isValidPostedDate, getEffectiveDateISO, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
 import { getOverrideAmount, setLedgerAmountOverride, clearLedgerAmountOverride } from './ledgerOverrides.js';
 import { pgPatch } from './postgresSync.js';
 import { confirmZeroAmountAllowed } from './ui.js';
@@ -110,17 +110,36 @@ function _persistTemplate(app, tmpl) {
     pgPatch(app, `/api/recurring-templates/${tmpl.id}`, tmpl);
 }
 
+// The date an unpaid occurrence is shown on today: its scheduled date, or today
+// when the late-item slip (setting ledgerSlipLateItems, read from app.settings
+// like projectionCore.js does) is on and it is 1-14 days late. Marking it paid
+// defaults to this date, so paying a slipped row never sends it back to its due
+// date and past running balances do not change.
+function _shownOnISO(app, iso) {
+    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === 'ledgerSlipLateItems');
+    return getEffectiveDateISO({
+        scheduledISO: iso, type: 'recurring', cleared: false,
+        slipEnabled: !!entry && entry.value === true, todayISO: todayISO()
+    }).iso;
+}
+
 // Sets one occurrence's paid state on every leg. When `actualAmount` is a
 // number it becomes the leg's override (or removes the override when it equals
 // the template amount); `clearOverride` drops any override outright.
 // `postedDate` is the date the payment really posted: a YYYY-MM-DD string sets
 // it, null clears it (on schedule), and undefined keeps whatever the leg
 // already has, because setLedgerCleared replaces the whole Cleared entry and
-// would otherwise wipe a date set from the Ledger. Unmarking always drops it.
+// would otherwise wipe a date set from the Ledger (a leg that is not Cleared
+// yet gets the date it is shown on, see _shownOnISO). Unmarking always drops it.
 function _applyOccurrence(app, tmpl, occ, { paid, actualAmount = null, clearOverride = false, postedDate }) {
     const base = Math.abs(Number(getAmountOn(tmpl, occ.iso)) || 0);
     for (const leg of occ.legs) {
-        const posted = !paid ? null : postedDate === undefined ? getPostedDate(app, leg.txId) : postedDate;
+        let posted = null;
+        if (paid) {
+            if (postedDate !== undefined) posted = postedDate;
+            else if (isCleared(app, leg.txId)) posted = getPostedDate(app, leg.txId);
+            else { const shown = _shownOnISO(app, occ.iso); posted = shown === occ.iso ? null : shown; }
+        }
         setLedgerCleared(app, leg.txId, paid, posted);
         if (clearOverride) {
             clearLedgerAmountOverride(app, leg.txId);
@@ -256,7 +275,7 @@ export function reconcileRecurringPaidState(app) {
             for (const occ of status.occurrences) {
                 if (occ.paid) continue;
                 const useLegacy = Number.isFinite(legacy) && !occ.hasOverride;
-                _applyOccurrence(app, tmpl, occ, { paid: true, actualAmount: useLegacy ? legacy : null });
+                _applyOccurrence(app, tmpl, occ, { paid: true, actualAmount: useLegacy ? legacy : null, postedDate: null });
             }
             if (status.total > 0) changed.add(tmpl);
         }
@@ -306,7 +325,7 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
     const rows = status.occurrences.map((o, i) => {
         const label = escapeHtml(formatShortDate(o.date));
         const existingPosted = o.paid ? getPostedDate(app, o.legs[0].txId) : null;
-        const postedValue = existingPosted || o.iso;
+        const postedValue = existingPosted || (o.paid ? o.iso : _shownOnISO(app, o.iso));
         return `<div class="recurring-paid-row">
             <label class="recurring-paid-row-check">
                 <input type="checkbox" id="recurringPaidCheck-${i}" data-paid-iso="${o.iso}" checked>
