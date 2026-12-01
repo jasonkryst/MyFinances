@@ -85,6 +85,9 @@ services:
     image: myfinances-server:latest
     container_name: myfinances-server
     restart: unless-stopped
+    # The server drains in-flight requests on SIGTERM (server/src/shutdown.js,
+    # 25 s hard limit); leave it longer than that before Docker's SIGKILL (#752).
+    stop_grace_period: 30s
     # Uncomment to cap CPU/memory on shared hosts.
     # deploy:
     #   resources:
