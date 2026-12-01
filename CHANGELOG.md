@@ -4,6 +4,12 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.10.3] — 2026-12-01
+
+### Fixed
+- **The server now shuts down gracefully (#752, OTH-01).** Node ran as PID 1 with no signal handlers, so `docker stop` waited its 10 s grace period and then killed the server, cutting in-flight requests (a long `POST /api/import` among them) and never closing the database pool. `server/src/shutdown.js` handles `SIGTERM` and `SIGINT` once: it stops the job scheduler, stops accepting connections and lets in-flight requests finish, ends the pool and exits 0. A 25 s hard timer exits 1 if that takes longer, and the server service's `stop_grace_period` is 30 s so the server leaves before Docker's kill. Restarts are no longer 10 s slower.
+- **The hourly job prunes `password_reset_tokens` and `known_devices` (#753, DB-01).** Reset tokens that expired more than a day ago are deleted, and so are known devices not seen for 180 days (an account whose every device aged out remembers its next sign-in silently, as a first device, with no email).
+
 ## [8.10.2] — 2026-11-30
 
 ### Added
