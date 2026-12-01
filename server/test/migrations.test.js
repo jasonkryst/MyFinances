@@ -251,3 +251,30 @@ test('bonus recurrence migration: columns exist with defaults, up is idempotent,
     }
     assert.equal(await cols(), 2);
 });
+
+// Ledger posted date (migration 1755600000056): nullable date column on Cleared.
+test('posted date migration: column exists, rows survive down/up, both are idempotent', async () => {
+    await resetDb();
+    const user = await createTestUser();
+    const mig = await import('../migrations/1755600000056_add-ledger-cleared-posted-date.js');
+    const run = async (fn) => {
+        const stmts = [];
+        await fn({ sql: s => stmts.push(s) });
+        for (const s of stmts) await pool.query(s);
+    };
+    const hasCol = async () => (await pool.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_name = 'ledger_cleared_transactions' AND column_name = 'posted_date' AND data_type = 'date' AND is_nullable = 'YES'")).rowCount === 1;
+    await pool.query("INSERT INTO ledger_cleared_transactions (user_id, cleared_key, cleared_at) VALUES ($1, 'income|1|1|2026-12-05', now())", [user.id]);
+    try {
+        assert.equal(await hasCol(), true);
+        await run(mig.up); // idempotent
+        await run(mig.down);
+        assert.equal(await hasCol(), false);
+        await run(mig.down); // down is idempotent too
+        assert.equal((await pool.query('SELECT 1 FROM ledger_cleared_transactions')).rowCount, 1);
+    } finally {
+        await run(mig.up);
+        await resetDb();
+    }
+    assert.equal(await hasCol(), true);
+});
