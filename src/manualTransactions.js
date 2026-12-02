@@ -16,7 +16,8 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal } from './ui.js';
 import { renderLedgerPage } from './ledger.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
-import { isCleared, setLedgerCleared } from './ledgerCleared.js';
+import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { isValidPostedDate } from './ledgerEffectiveDate.js';
 import { refreshCategoryDatalist } from './recurring.js';
 import { t } from './i18n.js';
 
@@ -126,13 +127,18 @@ export async function editManualTransaction(app, id, fields) {
 
     const oldKey = manualTransactionLedgerKey(entry);
     const wasCleared = isCleared(app, oldKey);
+    const postedDate = getPostedDate(app, oldKey);
     Object.assign(entry, buildRecord(fields));
     const newKey = manualTransactionLedgerKey(entry);
     // The Cleared flag is keyed by account and date, so carry it over when
     // either changes; otherwise an edit would silently un-clear the record.
     if (newKey !== oldKey && wasCleared) {
         setLedgerCleared(app, oldKey, false);
-        setLedgerCleared(app, newKey, true);
+        // The server keeps a posted date only within 14 days of the key's date
+        // (sanitizePostedDate), so a re-key that moves the date further away
+        // drops it. A posted date equal to the new date is redundant: none.
+        const carried = isValidPostedDate(postedDate, entry.date) && postedDate !== entry.date ? postedDate : null;
+        setLedgerCleared(app, newKey, true, carried);
     }
 
     await pgPatch(app, `/api/manual-transactions/${id}`, entry);
