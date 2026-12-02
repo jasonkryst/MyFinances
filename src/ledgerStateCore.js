@@ -51,7 +51,7 @@ export function ledgerBalanceState(balance, threshold, accountType) {
     if (LIABILITY_ACCOUNT_TYPES.includes(accountType)) return 'ok';
     const cents = Math.round(Number(balance) * 100) / 100;
     if (cents < 0) return 'negative';
-    const limit = threshold === '' || threshold == null ? NaN : Number(threshold);
-    if (Number.isFinite(limit) && limit > 0 && cents < limit) return 'low';
-    return 'ok';
+    // Number('') and Number(null) are 0, and 'abc'/undefined are NaN: none of
+    // them is above a non-negative balance, so "no threshold" needs no branch.
+    return cents < Number(threshold) ? 'low' : 'ok';
 }
