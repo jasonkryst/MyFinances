@@ -9106,6 +9106,8 @@ body.dark-mode .settings-danger-title { color: #f87171; }
     .ledger-table td[data-col="account"] { grid-area: acct; font-size: 0.8rem; color: var(--text-secondary, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ledger-table td[data-col="balance"] { grid-area: bal; text-align: right; white-space: nowrap; font-size: 0.8rem; color: var(--text-secondary, #6b7280); }
     .ledger-table td[data-col="balance"]::before { content: "Bal. "; }
+    /* Keep the marker emoji but drop the word, so a flagged balance fits the card. */
+    .ledger-balance-flag-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .ledger-table td.ledger-empty-cell { grid-column: 1 / -1; }
     .ledger-table .ledger-override-actions { margin-top: 4px; }
     .ledger-table td[data-col].ledger-col-hidden { display: none !important; }

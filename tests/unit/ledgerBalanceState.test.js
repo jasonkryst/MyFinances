@@ -21,4 +21,18 @@ describe('ledgerBalanceState', () => {
     ])('balance %p, threshold %p -> %s', (balance, threshold, expected) => {
         expect(ledgerBalanceState(balance, threshold)).toBe(expected);
     });
+
+    // A credit card or loan balance is normally negative: never red or orange.
+    test.each([
+        ['Credit Card', -1250, undefined],
+        ['Loan', -20000, 500],
+        ['Credit Card', -0.01, 500],
+    ])('%s with balance %p is ok', (type, balance, threshold) => {
+        expect(ledgerBalanceState(balance, threshold, type)).toBe('ok');
+    });
+
+    test('an asset account type still colours', () => {
+        expect(ledgerBalanceState(-5, undefined, 'Checking')).toBe('negative');
+        expect(ledgerBalanceState(10, 500, 'Savings')).toBe('low');
+    });
 });
