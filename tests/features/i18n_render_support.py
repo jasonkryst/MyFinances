@@ -522,6 +522,25 @@ TRANSLATED_PAGES = {
             document.getElementById('ledgerMarkAllClearedBtn')?.click();
         }""",
     ),
+    # The prompt is built on demand, so only this state lists it as a root.
+    'ledger-posted-date-modal': (
+        _LEDGER_ROOTS + ['#ledgerPostedDateModal'],
+        "async () => {" + _LEDGER_SEED + """
+            // A row posted the day before it was due (its "posted ... (due ...)" note and
+            // edit-date button), overdue rows shown on today, and the "posted on" prompt.
+            const settings = await import('/src/settings.js');
+            settings.setSetting(app, 'ledgerSlipLateItems', true);
+            const dayBefore = iso => new Date(Date.parse(iso + 'T00:00:00Z') - 86400000).toISOString().slice(0, 10);
+            const posted = pickAll('income', 1)[0];
+            if (posted) cl.setLedgerCleared(app, posted.transactionId, true, dayBefore(posted.dueDate));
+            app.refreshCurrentPageData();
+            const row = posted && lt.getFilteredSortedLedgerTransactions(app).find(t => t.transactionId === posted.transactionId);
+            // With no rows (the empty state) the prompt opens for an unnamed transaction.
+            const { todayISO } = await import('/src/utils.js');
+            (await import('/src/ledgerPostedDateModal.js')).openPostedDateModal(app,
+                row || { transactionId: 'income|1|1|' + todayISO(), name: '', dueDate: todayISO() }, {});
+        }""",
+    ),
     'ledger-recon-info': (
         _LEDGER_ROOTS,
         "async () => {" + _LEDGER_SEED + """

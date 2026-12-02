@@ -238,6 +238,9 @@ OVERLAYS = [
     ("ledgerOverrideModal",
      "(await import('/src/ledgerOverrides.js')).openLedgerOverrideModal(app, {transactionId: 'income|1|1|2026-01-02', "
      "name: 'Back Salary', accountId: 1, date: '2026-01-02', amount: 2000, type: 'income'})"),
+    ("ledgerPostedDateModal",
+     "(await import('/src/ledgerPostedDateModal.js')).openPostedDateModal(app, {transactionId: 'income|1|1|2026-01-02', "
+     "name: 'Back Salary', dueDate: '2026-01-02'}, {})"),
     ("manualTxModal", "(await import('/src/manualTransactions.js')).openManualTransactionModal(app, {})"),
     ("transferModal", "(await import('/src/transfers.js')).openTransferModal(app, {})"),
     ("reconcileModal", "(await import('/src/reconciliation.js')).openReconcileModal(app, app.accounts[0].id)"),

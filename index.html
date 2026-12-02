@@ -2338,6 +2338,13 @@
                     <p class="modal-helper-text" data-i18n="settings.reconciliationHelp">When on, reconciling an account replaces its tracked balance with the statement balance you enter. When off, reconciliations are recorded and shown on the Ledger for transparency, but the tracked balance keeps being computed from your transactions.</p>
                 </div>
                 <div class="form-group modal-form-group">
+                    <label class="settings-toggle-row" for="settingLedgerSlipLateItems">
+                        <input type="checkbox" role="switch" id="settingLedgerSlipLateItems">
+                        <span data-i18n="settings.ledgerSlipLate">Count overdue items from today</span>
+                    </label>
+                    <p class="modal-helper-text" data-i18n="settings.ledgerSlipLateHelp">When on, an unpaid item whose scheduled day has passed is counted from today in the Ledger, so balances and the projection reflect that it has not happened yet. When off, it stays on its scheduled day.</p>
+                </div>
+                <div class="form-group modal-form-group">
                     <label class="settings-toggle-row" for="settingShowArchivedDebts">
                         <input type="checkbox" role="switch" id="settingShowArchivedDebts">
                         <span data-i18n="settings.showArchivedDebts">Show archived debts</span>
