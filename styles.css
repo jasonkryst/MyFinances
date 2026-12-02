@@ -9326,6 +9326,20 @@ body.dark-mode .ledger-manual-badge { background: #312e81; color: #c7d2fe; }
     color: var(--text-primary);
 }
 .ledger-overdue-badge { color: var(--danger-text); }
+/* Running balance below the account's low balance threshold (orange) or below
+   zero (red); the flag's visible word keeps colour from being the only signal. */
+.ledger-table td.ledger-balance--low,
+.ledger-table td.ledger-balance--negative { font-weight: 600; }
+.ledger-table td.ledger-balance--low { color: #b45309; }
+body.dark-mode .ledger-table td.ledger-balance--low { color: #fbbf24; }
+.ledger-table td.ledger-balance--negative,
+body.dark-mode .ledger-table td.ledger-balance--negative { color: var(--danger-text); }
+.ledger-balance-flag {
+    display: inline-block;
+    margin-right: 6px;
+    font-size: 0.74rem;
+    white-space: nowrap;
+}
 .ledger-edit-posted-btn {
     min-height: 24px;
     display: block;
