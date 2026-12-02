@@ -9,7 +9,7 @@ import json
 import tempfile
 import os
 
-from tests.conftest import assert_no_errors, open_settings, seed_state, switch_settings_tab, wait_for_api, submit_account_form, submit_debt_form, open_debt_form
+from tests.conftest import assert_no_errors, confirm_posted_date, open_settings, seed_state, switch_settings_tab, wait_for_api, submit_account_form, submit_debt_form, open_debt_form
 
 ALL_NAV_PAGES = [
     "health", "accounts", "income", "liabilities", "recurring",
@@ -561,6 +561,7 @@ def test_ledger_export_csv_includes_cleared_columns(app_page):
     assert tx_id, "Expected at least one clearable ledger row"
 
     page.click(f'[data-ledger-cleared="{tx_id}"]')
+    confirm_posted_date(page)
 
     page.click('#ledgerExportCsvBtn')
     modal = page.query_selector('#ledgerExportModal')

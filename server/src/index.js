@@ -3,6 +3,8 @@ import { runner as migrate } from 'node-pg-migrate';
 import { isEmailConfigured } from './email/transport.js';
 import { startJobScheduler } from './jobs/runner.js';
 import { JOBS } from './jobs/index.js';
+import { pool } from './db.js';
+import { installShutdownHandlers } from './shutdown.js';
 
 async function main() {
     // Run any pending migrations before accepting connections. node-pg-migrate
@@ -22,11 +24,13 @@ async function main() {
     if (isEmailConfigured() && !process.env.SMTP_FROM) {
         console.warn('[email] SMTP_HOST is set but SMTP_FROM is empty — outgoing mail will likely be rejected by your SMTP provider.');
     }
-    app.listen(port, () => console.log(`myfinances-server listening on ${port}`));
+    const server = app.listen(port, () => console.log(`myfinances-server listening on ${port}`));
     // Background jobs (#579): monthly net-worth snapshot and session pruning.
     // Started only here, never from createApp(), so tests don't run them.
     // JOBS_ENABLED=false turns them off.
-    startJobScheduler({ jobs: JOBS });
+    const scheduler = startJobScheduler({ jobs: JOBS });
+    // SIGTERM/SIGINT: drain requests, stop jobs, close the pool (#752).
+    installShutdownHandlers({ server, scheduler, pool });
 }
 
 main().catch(err => {

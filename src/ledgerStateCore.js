@@ -31,3 +31,11 @@ export function getClearedAt(app, txId) {
     const map = app.ledgerClearedTransactions || {};
     return map[txId]?.clearedAt || null;
 }
+
+// The day the row really posted (YYYY-MM-DD), or null when it posted on its
+// scheduled date or is not Cleared.
+export function getPostedDate(app, txId) {
+    if (!txId) return null;
+    const map = app.ledgerClearedTransactions || {};
+    return map[txId]?.postedDate || null;
+}

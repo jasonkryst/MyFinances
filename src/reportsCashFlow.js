@@ -11,7 +11,7 @@ import {
 } from './utils.js';
 import { t, plural, categoryLabel, accountTypeLabel, getIntlLocale } from './i18n.js';
 import { expandManualSplits } from './manualSplits.js';
-import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
+import { getLedgerTransactionsForMonth, dueDayOfMonth } from './ledgerTransactions.js';
 import { ACCOUNT_TYPE_ICONS } from './accounts.js';
 
 export function computeMonthCashFlowTotals(app, year, month) {
@@ -298,7 +298,7 @@ export function renderReportsMoneyFlow(app) {
 
     const monthTxs = getLedgerTransactionsForMonth(app, year, month);
     for (const tx of monthTxs) {
-        const day = new Date(tx.date).getDate();
+        const day = dueDayOfMonth(tx); // reports stay by due date
         if (tx.amount >= 0) {
             dailyIn[day] += tx.amount;
         } else {

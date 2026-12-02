@@ -36,6 +36,8 @@
 ## Findings
 
 ### PERF-01 (Low, carried from PERF-07): every load revalidates every asset
+**Correction (8.10.4, #756):** this finding was a static read and is wrong for service-worker loads. Since #524 `sw.js` serves precached assets cache-first, and a browser test now confirms a warm reload sends none of them to the network. Only first visits, browsers without a worker, the document and `/api/` revalidate. The options below are kept for the record; brotli would need a custom nginx build.
+
 `nginx.conf` sends `Cache-Control: no-cache, must-revalidate` for all `.css`/`.js` (to avoid stale app code after a release) and `sw.js` uses `networkFirst`. A warm load therefore sends one conditional request per module (about 127), CSS and HTML even when nothing changed. Behind HTTP/2 this is cheap but not free, and it costs more on a high-latency or metered phone link. The one-file `styles.css` (309 KB) and `index.html` (223 KB) are also served with gzip only (no brotli).
 **Options:** (a) serve versioned, content-hashed asset URLs with `immutable` caching and keep only `index.html`/`sw.js` as `no-cache`, which needs a small release-time stamping step and keeps the "no build step" rule intact if done by the Docker build; (b) switch the service worker to stale-while-revalidate for `src/*.js` keyed by `CACHE_NAME` (the bump rule already exists); (c) enable brotli in the base image. (b) is the lowest-risk change. Measure with Lighthouse and a throttled trace before and after; the project's own CI Lighthouse audits the login gate only (#470).
 

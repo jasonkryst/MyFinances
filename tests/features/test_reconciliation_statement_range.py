@@ -493,3 +493,76 @@ def test_statement_range_survives_save_and_reload(app_page):
 
     assert entry['statementStartDate'] == '2026-09-01'
     assert entry['statementEndDate'] == '2026-09-30'
+
+
+# ---------------------------------------------------------------------------
+# Posted dates: a row belongs to the statement holding its EFFECTIVE date
+# ---------------------------------------------------------------------------
+
+def _expected_days(page, start, end):
+    return page.evaluate("""async ([s, e]) => {
+        const rows = await window.app.getExpectedTransactionsInRange(9001, s, e);
+        return rows.map(r => {
+            const d = new Date(r.date);
+            const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            return `${day}:${r.name}`;
+        });
+    }""", [start, end])
+
+
+@pytest.mark.feature
+def test_row_posted_before_its_due_month_belongs_to_the_earlier_statement(app_page):
+    """Rent is due Dec 1 but Cleared as posted Nov 30: only the Nov 1-30
+    statement lists it (on Nov 30), the Dec 1-31 statement does not."""
+    page = app_page
+    _seed(page, with_bill=True, switch_page=False)
+    page.evaluate("""() => { window.app.ledgerClearedTransactions = {
+        'bill|90|9001|2026-12-01': { clearedAt: '2026-11-30T10:00:00.000Z', postedDate: '2026-11-30' } }; }""")
+    assert _expected_days(page, '2026-11-01', '2026-11-30') == ['2026-11-01:Rent', '2026-11-30:Rent']
+    assert _expected_days(page, '2026-12-01', '2026-12-31') == []
+
+
+@pytest.mark.feature
+def test_row_posted_after_its_due_month_belongs_to_the_later_statement(app_page):
+    """A Nov 28 bill Cleared as posted Dec 2 is on the Dec 1-31 statement only,
+    once, even though both neighbouring months generate the widened window."""
+    page = app_page
+    _seed(page, switch_page=False)
+    page.evaluate("""() => {
+        const app = window.app;
+        app.bills = [{ id: 91, name: 'Utility', dueDay: 28, amount: 80, category: 'Housing', accountId: 9001 }];
+        app.ledgerClearedTransactions = {
+            'bill|91|9001|2026-11-28': { clearedAt: '2026-12-02T10:00:00.000Z', postedDate: '2026-12-02' } };
+    }""")
+    assert _expected_days(page, '2026-11-01', '2026-11-30') == []
+    assert _expected_days(page, '2026-12-01', '2026-12-31') == ['2026-12-02:Utility', '2026-12-28:Utility']
+    spanning = _expected_days(page, '2026-11-01', '2026-12-31')
+    assert spanning.count('2026-12-02:Utility') == 1 and len(spanning) == 2, spanning
+
+
+@pytest.fixture
+def warsaw_page(browser, stack_user):
+    """`app_page` in a UTC+1 browser context (Europe/Warsaw): ledger dates are
+    local-midnight Dates, so their ISO strings read as the previous day in UTC."""
+    from tests import conftest as c
+    context = browser.new_context(service_workers='block', timezone_id='Europe/Warsaw')
+    page = context.new_page()
+    c._attach_error_hooks(page)
+    c.ensure_session(context)
+    c.reset_server_state_http()
+    page.goto(c.BASE_URL, wait_until="networkidle", timeout=60000)
+    c.wait_for_app_ready(page)
+    c._wrap_reload(page)
+    yield page
+    context.close()
+
+
+@pytest.mark.feature
+def test_statement_range_uses_local_days_east_of_utc(warsaw_page):
+    """In UTC+1 a Dec 1 row is "2026-11-30T23:00:00.000Z" as a string; it must
+    still land on the Dec 1-31 statement, not the Nov 1-30 one."""
+    page = warsaw_page
+    assert page.evaluate("() => new Date(2026, 11, 1).getTimezoneOffset()") == -60
+    _seed(page, with_bill=True, switch_page=False)
+    assert _expected_days(page, '2026-12-01', '2026-12-31') == ['2026-12-01:Rent']
+    assert _expected_days(page, '2026-11-01', '2026-11-30') == ['2026-11-01:Rent']
