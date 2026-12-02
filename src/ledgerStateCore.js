@@ -39,3 +39,15 @@ export function getPostedDate(app, txId) {
     const map = app.ledgerClearedTransactions || {};
     return map[txId]?.postedDate || null;
 }
+
+// Colour state of a Ledger row's running balance: 'negative' (below zero, wins),
+// 'low' (below the account's low balance threshold) or 'ok'. A threshold that is
+// blank, zero or not a number means none is set, so a row is never 'low'.
+// Compared on cents so float dust (-1e-12) never turns a row red.
+export function ledgerBalanceState(balance, threshold) {
+    const cents = Math.round(Number(balance) * 100) / 100;
+    if (cents < 0) return 'negative';
+    const limit = threshold === '' || threshold == null ? NaN : Number(threshold);
+    if (Number.isFinite(limit) && limit > 0 && cents < limit) return 'low';
+    return 'ok';
+}
