@@ -114,3 +114,28 @@ def test_the_checker_rejects_an_unhardened_service():
     assert _scalar(bare, 'read_only') is None
     commented = '    # cap_drop:\n    #   - ALL\n'
     assert _list(commented, 'cap_drop') == []
+
+
+# ------------------------------------------------- graceful shutdown (#752) ---
+
+def _seconds(value):
+    m = re.fullmatch(r'(\d+)(ms|s|m)', value or '')
+    assert m, f'unsupported duration {value!r}'
+    n = int(m.group(1))
+    return n / 1000 if m.group(2) == 'ms' else n * (60 if m.group(2) == 'm' else 1)
+
+
+def test_server_grace_period_outlasts_the_shutdown_timer():
+    """The server's hard shutdown timer must fire before Docker's SIGKILL."""
+    src = (ROOT / 'server' / 'src' / 'shutdown.js').read_text(encoding='utf-8')
+    m = re.search(r'SHUTDOWN_TIMEOUT_MS = (\d+) \* 1000', src)
+    assert m, 'SHUTDOWN_TIMEOUT_MS not found in server/src/shutdown.js'
+    grace = _seconds(_scalar(_service_block('server'), 'stop_grace_period'))
+    assert grace > int(m.group(1)), 'stop_grace_period must exceed the shutdown hard timer'
+
+
+def test_server_installs_shutdown_handlers_from_main():
+    """Negative: without the handler, node as PID 1 ignores SIGTERM again."""
+    index = (ROOT / 'server' / 'src' / 'index.js').read_text(encoding='utf-8')
+    assert 'installShutdownHandlers(' in index
+    assert re.search(r'const server = app\.listen\(', index), 'the http.Server must be kept to close it'

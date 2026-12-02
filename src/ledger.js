@@ -1,11 +1,12 @@
 // Ledger logic: rendering, amount overrides
 
-import { formatCurrency, escapeHtml, formatShortDate, buildPersonPillsHtml, isCollapsibleOpen, buildFiltersLabel } from './utils.js';
+import { formatCurrency, escapeHtml, formatShortDate, buildPersonPillsHtml, isCollapsibleOpen, buildFiltersLabel, todayISO } from './utils.js';
 import { t, plural, categoryLabel, accountTypeLabel, getIntlLocale } from './i18n.js';
 import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_TABLE_COLUMNS, LEDGER_HIDDEN_COLUMNS, isValidLedgerHiddenColumns } from './settings.js';
 import { getFilteredSortedLedgerTransactions, getLedgerTransactions } from './ledgerTransactions.js';
 import { clearLedgerAmountOverride, openLedgerOverrideModal } from './ledgerOverrides.js';
-import { setLedgerCleared } from './ledgerCleared.js';
+import { setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { openPostedDateModal } from './ledgerPostedDateModal.js';
 import { LEDGER_EXPORT_COLUMN_KEYS } from './dataExport.js';
 import { sanitizeLedgerSettings } from './sanitizers.js';
 import { transactionCategories } from './manualSplits.js';
@@ -108,6 +109,41 @@ function openLedgerExportModal(app) {
     setTimeout(() => closeBtn.focus(), 30);
 }
 
+// Posted date a bulk clear (no prompt) saves for a row: the one it already
+// has, else today for a slipped (overdue) row so it stays on the day it was
+// shown on instead of jumping back to its due date, else none (posted on its
+// scheduled date).
+function bulkPostedDate(app, tx, today) {
+    const existing = tx?.transactionId ? getPostedDate(app, tx.transactionId) : null;
+    if (existing) return existing;
+    return tx?.slipped ? today : null;
+}
+
+// When the row moved to another page of the Ledger and neither of its controls
+// exists any more, focus lands on the page heading so it never drops to <body>.
+function ledgerHeadingFallback() {
+    const heading = document.querySelector('#ledgerSection h2');
+    if (heading && !heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    return heading;
+}
+
+// Ticking Cleared on one row (or its edit-date button) asks when it posted;
+// confirming saves the Cleared entry with that date and re-renders, so the
+// row moves to it and every balance after it updates.
+function promptPostedDate(app, tx, focusAttr) {
+    const txId = tx.transactionId;
+    openPostedDateModal(app, tx, {
+        onConfirm: (iso) => {
+            setLedgerCleared(app, txId, true, iso);
+            app.syncRecurringPaidFromLedger([txId]);
+            renderLedgerPage(app);
+        },
+        focusAfter: () => document.querySelector(`[${focusAttr}="${CSS.escape(txId)}"]`)
+            || document.querySelector(`[data-ledger-cleared="${CSS.escape(txId)}"]`)
+            || ledgerHeadingFallback()
+    });
+}
+
 function openLedgerMarkAllClearedModal(app, clearableTxs, onComplete) {
     const modal = document.getElementById('ledgerMarkAllClearedModal');
     if (!modal) return;
@@ -129,8 +165,9 @@ function openLedgerMarkAllClearedModal(app, clearableTxs, onComplete) {
     };
 
     confirmBtn.onclick = () => {
+        const today = todayISO();
         for (const tx of clearableTxs) {
-            setLedgerCleared(app, tx.transactionId, true);
+            setLedgerCleared(app, tx.transactionId, true, bulkPostedDate(app, tx, today));
         }
         app.syncRecurringPaidFromLedger(clearableTxs.map(tx => tx.transactionId));
         close();
@@ -507,15 +544,27 @@ export function renderLedgerPage(app) {
             const overrideActions = canOverride
                 ? `<div class="ledger-override-actions">${overrideKeys === null ? `<button class="ledger-override-btn ledger-enter-actual-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.enterActualAria', { name: txName }))}">${escapeHtml(t('ledger.enterActual'))}</button>` : `<button class="ledger-override-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t(overrideKeys.aria, { name: txName }))}">${escapeHtml(t(overrideKeys.text))}</button>`}${tx.hasOverride ? `<button class="ledger-override-clear-btn" data-ledger-clear-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.resetAria', { name: txName }))}">${escapeHtml(t('ledger.reset'))}</button>` : ''}</div>`
                 : '';
+            const rowName = tx.name || t('ledger.transactionFallback');
+            const editPostedBtn = canClear && tx.cleared
+                ? `<button type="button" class="ledger-edit-posted-btn" data-ledger-edit-posted="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.editPostedAria', { name: rowName }))}">${escapeHtml(t('ledger.editPosted'))}</button>`
+                : '';
+            // Visible text, not colour alone: an overdue row shown on today
+            // says so with its due date; a row posted on another day than it
+            // was due says both.
+            const dateNote = tx.slipped && tx.dueDate
+                ? ` <span class="ledger-overdue-badge">${escapeHtml(t('ledger.overdueBadge', { date: formatShortDate(tx.dueDate) }))}</span>`
+                : (tx.cleared && tx.posted && tx.postedDate && tx.dueDate && tx.postedDate !== tx.dueDate)
+                    ? ` <span class="ledger-posted-note">${escapeHtml(t('ledger.postedNote', { posted: formatShortDate(tx.postedDate), due: formatShortDate(tx.dueDate) }))}</span>`
+                    : '';
             const clearedCell = canClear
-                ? `<input type="checkbox" class="ledger-cleared-checkbox" data-ledger-cleared="${escapeHtml(tx.transactionId)}"${tx.cleared ? ' checked' : ''}${tx.clearedAt ? ` title="${escapeHtml(t('ledger.clearedTitle', { date: new Date(tx.clearedAt).toLocaleString(getIntlLocale()) }))}"` : ''} aria-label="${escapeHtml(t('ledger.markClearedAria', { name: tx.name || t('ledger.transactionFallback') }))}">`
+                ? `<input type="checkbox" class="ledger-cleared-checkbox" data-ledger-cleared="${escapeHtml(tx.transactionId)}"${tx.cleared ? ' checked' : ''}${tx.clearedAt ? ` title="${escapeHtml(t('ledger.clearedTitle', { date: new Date(tx.clearedAt).toLocaleString(getIntlLocale()) }))}"` : ''} aria-label="${escapeHtml(t('ledger.markClearedAria', { name: rowName }))}">${editPostedBtn}`
                 : '';
             const selectCell = canClear
                 ? `<input type="checkbox" class="ledger-row-select" data-ledger-select="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.selectRowAria', { name: tx.name || t('ledger.transactionFallback') }))}">`
                 : '';
             html += `<tr${isReconciliation ? ' class="ledger-row--reconciliation"' : ''}>
                 <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
-                <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}</td>
+                <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
                 <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
                 <td data-col="name"${ch('name')}>${nameCell}</td>
                 <td data-col="amount" class="text-right ${amountColorClass}"${ch('amount')}>${amountCell}${overrideActions}${transferActions}${manualActions}</td>
@@ -752,9 +801,25 @@ export function renderLedgerPage(app) {
     container.querySelectorAll('[data-ledger-cleared]').forEach(checkbox => {
         checkbox.onchange = () => {
             const txId = checkbox.getAttribute('data-ledger-cleared');
-            setLedgerCleared(app, txId, checkbox.checked);
-            app.syncRecurringPaidFromLedger([txId]);
-            renderLedgerPage(app);
+            if (!checkbox.checked) {
+                setLedgerCleared(app, txId, false);
+                app.syncRecurringPaidFromLedger([txId]);
+                renderLedgerPage(app);
+                return;
+            }
+            // Not cleared until the prompt is confirmed: Escape/Cancel leave it unticked.
+            checkbox.checked = false;
+            const tx = transactions.find(item => item.transactionId === txId) || { transactionId: txId };
+            promptPostedDate(app, tx, 'data-ledger-cleared');
+        };
+    });
+
+    container.querySelectorAll('[data-ledger-edit-posted]').forEach(btn => {
+        btn.onclick = () => {
+            const txId = btn.getAttribute('data-ledger-edit-posted');
+            const tx = transactions.find(item => item.transactionId === txId);
+            if (!tx) return;
+            promptPostedDate(app, tx, 'data-ledger-edit-posted');
         };
     });
 
@@ -790,7 +855,9 @@ export function renderLedgerPage(app) {
     if (bulkClearBtn) {
         bulkClearBtn.onclick = () => {
             const ids = [...container.querySelectorAll('.ledger-row-select:checked')].map(cb => cb.getAttribute('data-ledger-select'));
-            ids.forEach(txId => setLedgerCleared(app, txId, true));
+            const today = todayISO();
+            ids.forEach(txId => setLedgerCleared(app, txId, true,
+                bulkPostedDate(app, transactions.find(item => item.transactionId === txId) || { transactionId: txId }, today)));
             app.syncRecurringPaidFromLedger(ids);
             renderLedgerPage(app);
         };

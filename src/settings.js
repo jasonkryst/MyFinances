@@ -24,6 +24,8 @@ import {
     HOUSING_COST_OVERRIDE,
     ZERO_AMOUNT_POLICY,
     ZERO_AMOUNT_POLICIES,
+    RETIREMENT_LOAN_RANKING,
+    RETIREMENT_LOAN_RANKINGS,
     LEDGER_EXPORT_COLUMN_KEYS_COPY,
     LEDGER_EXPORT_COLUMNS,
     FORBIDDEN_KEYS, BCT_KEY_RE, SETTINGS_EXPORT_SCHEMA, validateExportedSetting, isKnownSettingKey
@@ -90,6 +92,13 @@ export function getCoastFireTarget(app) {
 export function getZeroAmountPolicy(app) {
     const value = getSetting(app, ZERO_AMOUNT_POLICY, 'allow');
     return ZERO_AMOUNT_POLICIES.includes(value) ? value : 'allow';
+}
+
+// How a 401(k) loan ranks against other debts; an unknown stored value falls
+// back to the default 'effective'.
+export function getRetirementLoanRanking(app) {
+    const value = getSetting(app, RETIREMENT_LOAN_RANKING, 'effective');
+    return RETIREMENT_LOAN_RANKINGS.includes(value) ? value : 'effective';
 }
 
 // ---------------------------------------------------------------------------

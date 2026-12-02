@@ -265,3 +265,63 @@ def test_a_failed_undo_says_so_and_restores_nothing(sw_blocked_page):
     page.unroute('**/api/debts')
     assert not any(r['name'] == 'Visa' for r in _get(page, '/api/debts'))
     assert not page.evaluate("window.app.debts.some(d => d.name === 'Visa')")
+
+
+LOAN_STATE = {
+    'accounts': [
+        {'id': 10, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 1000},
+        {'id': 11, 'name': 'Work 401k', 'type': 'Retirement', 'retirementSubtype': '401k', 'startingBalance': 20000},
+    ],
+    'incomes': [{'id': 1, 'name': 'Salary', 'amount': 2000, 'frequency': 'biweekly', 'firstPayDate': '2026-01-02', 'accountId': 10}],
+    'debts': [{'id': 5, 'name': 'Work Loan', 'debtType': 'retirementLoan', 'accountBalance': 2600, 'originalBalance': 2600,
+               'interestRate': 0, 'debtStartDate': '2026-01-01', 'retirementAccountId': 11, 'incomeId': 1,
+               'loanPayments': 26, 'paycheckPayment': 100}],
+}
+
+
+def test_undo_income_delete_relinks_the_loan_repaid_from_it(app_page):
+    """Deleting an income the loan is repaid from clears the loan's link (here and on the server);
+    Undo re-creates the income under a new id and links the loan to it again."""
+    page = app_page
+    seed_state(page, LOAN_STATE)
+    wait_for_app_ready(page)
+    old_income = page.evaluate("window.app.incomes[0].id")
+    assert page.evaluate("window.app.debts[0].incomeId") == old_income
+    _go(page, 'income', 'incomeSection')
+    page.click('[data-income-action="delete"]')
+    _toast_visible(page)
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['incomeId'] is None)
+    assert page.evaluate("window.app.debts[0].incomeId") is None, 'the loan no longer points at the deleted income'
+    _go(page, 'liabilities', 'liabilitiesSection')
+    page.locator('[data-loan-warning="incomeMissing"]').wait_for(timeout=5000)
+
+    page.click('#undoToastBtn')
+    incomes = wait_for_api(page, '/api/incomes', lambda rows: [r['name'] for r in rows] == ['Salary'])
+    new_income = incomes[0]['id']
+    assert new_income != old_income
+    debts = wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['incomeId'] == new_income)
+    assert debts[0]['debtType'] == 'retirementLoan'
+    page.wait_for_function("(id) => window.app.debts[0].incomeId === id", arg=new_income, timeout=5000)
+    page.wait_for_selector('[data-loan-warning="incomeMissing"]', state='detached', timeout=5000)
+
+    # Consistent after a reload, and a later edit of the loan still saves (its row version moved on).
+    page.reload()
+    assert page.evaluate("window.app.debts[0].incomeId") == new_income
+    page.evaluate("() => window.app.updateDebtBalance(window.app.debts[0].id, 2500)")
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['accountBalance'] == 2500)
+
+
+def test_deleting_an_income_no_loan_uses_leaves_loans_alone(app_page):
+    page = app_page
+    state = {**LOAN_STATE, 'incomes': LOAN_STATE['incomes'] + [
+        {'id': 2, 'name': 'Side gig', 'amount': 100, 'frequency': 'monthly', 'firstPayDate': '2026-01-05', 'accountId': 10}]}
+    seed_state(page, state)
+    wait_for_app_ready(page)
+    side = page.evaluate("window.app.incomes.find(i => i.name === 'Side gig').id")
+    page.evaluate("(id) => window.app.deleteIncome(id)", side)
+    _toast_visible(page)
+    wait_for_api(page, '/api/incomes', lambda rows: [r['name'] for r in rows] == ['Salary'])
+    assert page.evaluate("window.app.debts[0].incomeId") == page.evaluate("window.app.incomes[0].id")
+    page.click('#undoToastBtn')
+    wait_for_api(page, '/api/incomes', lambda rows: len(rows) == 2)
+    assert _get(page, '/api/debts')[0]['incomeId'] == page.evaluate("window.app.incomes.find(i => i.name === 'Salary').id")

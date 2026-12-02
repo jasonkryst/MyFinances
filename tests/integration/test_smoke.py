@@ -4,10 +4,13 @@ Smoke Test - Full Application Workflow
 End-to-end test of major features in sequence.
 """
 
+import os
+
 import pytest
 from tests.conftest import open_debt_form, submit_account_form, submit_debt_form
 
-BASE_URL = "http://localhost:32900/"
+# The stack's address comes from the environment (CI and the local runner set TEST_BASE_URL).
+BASE_URL = os.environ.get("TEST_BASE_URL", "http://localhost:32900/")
 
 
 @pytest.mark.integration

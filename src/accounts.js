@@ -15,6 +15,7 @@ import { sanitizeLowBalanceThreshold, sanitizeOwnershipSplit, isValidIncomeAccou
 import { renderOwnershipControl, readOwnershipSplit } from './debtOwnership.js';
 import { buildPersonOptionsHtml } from './people.js';
 import { runNotificationCheck } from './notificationsCenter.js';
+import { loanOwnerChange } from './retirementLoan.js';
 
 // #211: the low-balance alert input. Blank or 0 clears it (null); undefined
 // means invalid input (negative, non-numeric or too large).
@@ -220,7 +221,9 @@ export function renderAccountBalanceBreakdown(app, accountId, triggerEl = null) 
     let running = Number(acct.startingBalance) || 0;
     const rows = txs.map(tx => {
         running += Number(tx.amount) || 0;
-        const d = new Date(tx.date);
+        // The list is by due month, so show the DUE date: a row posted on
+        // Nov 30 (due Dec 1) or slipped to today still sits on its due day.
+        const d = tx.dueDate ? new Date(`${tx.dueDate}T00:00:00`) : new Date(tx.date);
         const dateStr = d.toLocaleDateString(getIntlLocale(), { month: 'short', day: 'numeric' });
         const icon = BREAKDOWN_TYPE_ICONS[tx.type] || '•';
         const isNeg = tx.amount < 0;
@@ -653,6 +656,12 @@ export async function deleteAccount(app, id) {
     const account = app.accounts.find(a => a.id === id);
     if (!account) return;
 
+    // A 401(k) a loan is borrowed from cannot go (the server refuses too).
+    if (app.debts.some(d => d.debtType === 'retirementLoan' && d.retirementAccountId === id)) {
+        await showAlertModal(t('accounts.deleteBlockedByLoan'));
+        return;
+    }
+
     const linkedIncome    = app.incomes.filter(i => i.accountId === id);
     const linkedBonuses   = (app.bonuses || []).filter(b => b.accountId === id);
     const linkedDebts     = app.debts.filter(d => d.accountId === id);
@@ -683,7 +692,13 @@ export async function deleteAccount(app, id) {
 
     app.accounts = app.accounts.filter(a => a.id !== id);
     removeHistoryForOwner(app, { kind: 'account', id });
-    pgDelete(app, `/api/accounts/${id}`);
+    const deleted = await pgDelete(app, `/api/accounts/${id}`);
+    if (deleted?.blocked) {
+        // Another tab or device added a loan since this page loaded: the server
+        // kept the account, so put the list back to what it says.
+        await showAlertModal(deleted.blocked || t('accounts.deleteBlockedByLoan'));
+        await app.refreshFromServer?.();
+    }
     app.renderAccountsList();
     app.renderNetWorthWidget();
     refreshAccountSelectors(app);
@@ -758,10 +773,27 @@ export async function saveEditAccount(app, id) {
     if (!name) { await showAlertModal(t('accounts.errName')); return; }
     if (isNaN(startingBalance)) { await showAlertModal(t('accounts.errValidStartingBalance')); return; }
     if (lowBalanceThreshold === undefined) { await showAlertModal(t('accounts.errLowBalance')); return; }
+    // A 401(k) with a loan stays a 401(k): retyping it would orphan the loan.
+    if ((type !== 'Retirement' || retirementSubtype !== '401k')
+        && app.debts.some(d => d.debtType === 'retirementLoan' && d.retirementAccountId === id)) {
+        await showAlertModal(t('accounts.retypeBlockedByLoan'));
+        return;
+    }
     const wasMuted = Boolean(app.accounts[idx].muteBalanceAlerts);
     const owners = document.getElementById(`ac-owner-${id}`) || document.getElementById(`ac-persons-${id}`)
         ? readAccountOwners(editOwnerIds(id), type === 'Retirement')
         : { personIds: app.accounts[idx].personIds || [], ownershipSplit: app.accounts[idx].ownershipSplit ?? null };
+    // The loan follows its 401(k)'s owner, and its income must be that person's:
+    // a new owner the loan's income does not belong to is refused up front.
+    const strandedLoan = owners.personIds.length > 0 && app.debts.find(d => {
+        if (d.debtType !== 'retirementLoan' || d.retirementAccountId !== id) return false;
+        const income = app.incomes.find(i => i.id === d.incomeId);
+        return income && income.personId != null && !owners.personIds.includes(income.personId);
+    });
+    if (strandedLoan) {
+        await showAlertModal(t('accounts.ownerBlockedByLoanIncome'));
+        return;
+    }
     app.accounts[idx] = { ...app.accounts[idx], name, type, startingBalance, interestRate, retirementSubtype, rateOfReturn, employerMatchPercent, pensionAnnualSalary, pensionContributionRatePct, pensionVestingYears, pensionEstimatedMonthlyBenefit, pensionYearsOfService, minimumPayment, notes, lowBalanceThreshold, muteBalanceAlerts, ...owners };
     app.editingAccountId = null;
     const saved = pgPatch(app, `/api/accounts/${app.accounts[idx].id}`, app.accounts[idx]);
@@ -776,6 +808,27 @@ export async function saveEditAccount(app, id) {
             if (patched && i !== -1) app.incomes[i] = { ...app.incomes[i], retirementAccountId: null, rowVersion: patched.rowVersion ?? app.incomes[i].rowVersion };
         }
         app.renderIncomeList?.();
+    }
+    // A new owner carries to the account's loans (the server aligns them on
+    // their next write; this is that write), after the account and its incomes.
+    const loansToAlign = loanOwnerChange(app.debts, app.accounts[idx]);
+    if (loansToAlign.length && (await saved)) {
+        let loanSaveFailed = false;
+        for (const loan of loansToAlign) {
+            const j = app.debts.findIndex(d => d.id === loan.id);
+            if (j === -1) continue;
+            app.debts[j] = { ...app.debts[j], personIds: loan.personIds, ownershipSplit: loan.ownershipSplit };
+            const patched = await pgPatch(app, `/api/debts/${loan.id}`, app.debts[j]);
+            if (patched?.rowVersion != null) app.debts[j] = { ...app.debts[j], rowVersion: patched.rowVersion };
+            else if (!patched) loanSaveFailed = true;
+        }
+        // A refused loan save leaves memory ahead of the server: show what the server holds.
+        if (loanSaveFailed) {
+            const { loadFromPostgres } = await import('./storage.js');
+            await loadFromPostgres(app);
+            app.renderAccountsList?.();
+        }
+        app.renderDebtsList?.();
     }
     // Muting closes the account's open alerts and cancels unsent emails on the
     // next check; run it now so the bell updates right away.

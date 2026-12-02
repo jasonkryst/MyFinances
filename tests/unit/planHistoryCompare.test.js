@@ -1,6 +1,6 @@
 // #312: Plan History per-debt snapshot and comparison.
 const {
-    PLAN_HISTORY_DEBTS_MAX, buildPlanDebtSnapshot, monthsBetween, comparePlanEntries, deltaTone, remapPlanHistoryDebtIds, sortPlanEntries,
+    PLAN_HISTORY_DEBTS_MAX, buildPlanDebtSnapshot, monthsBetween, comparePlanEntries, deltaTone, remapPlanHistoryDebtIds, sortPlanEntries, computeDebtFingerprint,
 } = require('../../src/planHistoryCompare.js');
 
 const plan = [
@@ -172,5 +172,27 @@ describe('sortPlanEntries', () => {
     test('non-arrays give an empty list', () => {
         expect(sortPlanEntries(undefined)).toEqual([]);
         expect(sortPlanEntries(null)).toEqual([]);
+    });
+});
+
+describe('computeDebtFingerprint', () => {
+    const card = { id: 1, accountBalance: 100, interestRate: 20, minimumPayment: 25, promoRate: null, promoEndDate: null };
+
+    test('a non-loan debt keeps the established fingerprint', () => {
+        expect(computeDebtFingerprint([card])).toBe('1|100|20|25|||false|0');
+        expect(computeDebtFingerprint([{ ...card, debtType: 'fixedAmount' }])).toBe('1|100|20|25|||false|0');
+    });
+
+    test('a loan adds its type marker, installment and term', () => {
+        const loan = { ...card, id: 2, debtType: 'retirementLoan', paycheckPayment: 61.5, loanPayments: 130 };
+        expect(computeDebtFingerprint([loan])).toBe('2|100|20|25|||false|0|loan:61.5|130');
+        expect(computeDebtFingerprint([{ ...loan, paycheckPayment: 70 }])).not.toBe(computeDebtFingerprint([loan]));
+        expect(computeDebtFingerprint([{ ...loan, loanPayments: 120 }])).not.toBe(computeDebtFingerprint([loan]));
+        expect(computeDebtFingerprint([{ ...loan, debtType: 'creditCard' }])).not.toBe(computeDebtFingerprint([loan]));
+    });
+
+    test('skips archived debts and sorts by id', () => {
+        expect(computeDebtFingerprint([{ ...card, id: 3 }, { ...card, id: 2, archived: true }, card])).toBe('1|100|20|25|||false|0,3|100|20|25|||false|0');
+        expect(computeDebtFingerprint(null)).toBe('');
     });
 });

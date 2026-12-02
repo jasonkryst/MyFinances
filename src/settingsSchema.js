@@ -6,6 +6,8 @@
 // server answers 400 to every write of it.
 
 export const RECONCILIATION_ADJUSTS_BALANCE = 'reconciliationAdjustsBalance';
+// Ledger: show an uncleared row up to 14 days late on today (off by default).
+export const LEDGER_SLIP_LATE_ITEMS = 'ledgerSlipLateItems';
 export const SHOW_ARCHIVED_DEBTS = 'showArchivedDebts';
 export const SHOW_ARCHIVED_RECURRING = 'showArchivedRecurring';
 export const SHOW_ARCHIVED_ACCOUNTS = 'showArchivedAccounts';
@@ -32,6 +34,10 @@ export const HOUSING_COST_OVERRIDE = 'healthHousingCostOverride';
 // #412: how $0 ledger/recurring amounts are treated: 'allow' | 'warn' | 'block'.
 export const ZERO_AMOUNT_POLICY = 'zeroAmountPolicy';
 export const ZERO_AMOUNT_POLICIES = ['allow', 'warn', 'block'];
+// How a 401(k) loan ranks against other debts: 'effective' (the growth given
+// up in the linked account, falling back to the stated rate) or 'stated'.
+export const RETIREMENT_LOAN_RANKING = 'retirementLoanRanking';
+export const RETIREMENT_LOAN_RANKINGS = ['effective', 'stated'];
 
 // Duplicate of dataExport.js's LEDGER_EXPORT_COLUMN_KEYS (importing it would
 // pull dataExport -> ledgerTransactions -> ... into this module's import
@@ -95,6 +101,7 @@ const oneOf = list => v => typeof v === 'string' && list.includes(v);
 // Ranges mirror each setting's real consumer (health.js / retirement.js).
 export const SETTINGS_EXPORT_SCHEMA = {
     [RECONCILIATION_ADJUSTS_BALANCE]: isBool,
+    [LEDGER_SLIP_LATE_ITEMS]: isBool,
     [SHOW_ARCHIVED_DEBTS]: isBool,
     [SHOW_ARCHIVED_RECURRING]: isBool,
     [SHOW_ARCHIVED_ACCOUNTS]: isBool,
@@ -110,6 +117,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [FIRE_MULTIPLIER]: numberIn(0, FIRE_MULTIPLIER_MAX, { minExclusive: true }),
     [HOUSING_COST_OVERRIDE]: numberIn(0, 1e12),
     [ZERO_AMOUNT_POLICY]: oneOf(ZERO_AMOUNT_POLICIES),
+    [RETIREMENT_LOAN_RANKING]: oneOf(RETIREMENT_LOAN_RANKINGS),
     [NOTIFY_BILL_DUE]: isBool,
     [NOTIFY_LOW_BALANCE]: isBool,
     [NOTIFY_ZERO_BALANCE]: isBool,

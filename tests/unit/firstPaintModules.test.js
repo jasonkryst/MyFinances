@@ -29,7 +29,11 @@ function staticClosure(entry) {
 // Measured at 46 modules / 747 KB raw when the split landed. A little headroom
 // for ordinary changes; a jump means a page module was imported statically.
 const MAX_MODULES = 52;
-const MAX_RAW_KB = 800;
+// Raised from 800 to 850 on 2026-11-29 by the owner for the 401(k) loan work (loan maths,
+// engine inputs and the per-payday schedule are used synchronously by many render loops).
+// Raised from 850 KB to 1000 KB (1 MB) on 2026-12-01 by the owner for the posted-date
+// and late-item work, which added to the always-loaded projection closure.
+const MAX_RAW_KB = 1000;
 
 // Modules only a page other than Health (or a form/modal) needs.
 const MUST_BE_LAZY = [

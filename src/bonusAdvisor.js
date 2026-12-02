@@ -6,6 +6,8 @@
 import { dailyCompoundInterest, formatCurrency, escapeHtml, sanitizeFiniteNumber } from './utils.js';
 import { showAlertModal } from './ui.js';
 import { t } from './i18n.js';
+import { LOAN_BASIS_LABEL_KEYS } from './retirementLoan.js';
+import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
 
 /**
  * Pure calculation — no DOM/app access.
@@ -82,11 +84,15 @@ function calculateCashFlowAdvice(bonusAmount, debts, monthlyPayment, strategy, e
  *   the candidate pool before the smallest-balance-first elimination pass.
  */
 function calculateEliminationPlan(bonusAmount, debts, interestFilter) {
+    // A 401(k) loan arrives with a `rankingRate` (see loanEngineInput.js); it
+    // decides the filter and the leftover target. Interest actually paid
+    // still uses the stated rate.
+    const rankOf = d => (Number.isFinite(d.rankingRate) ? d.rankingRate : (d.interestRate || 0));
     let candidates = debts.filter(d => d.debtType !== 'fixedAmount');
     if (interestFilter === 'interestBearing') {
-        candidates = candidates.filter(d => (d.interestRate || 0) > 0);
+        candidates = candidates.filter(d => rankOf(d) > 0);
     } else if (interestFilter === 'noInterest') {
-        candidates = candidates.filter(d => !((d.interestRate || 0) > 0));
+        candidates = candidates.filter(d => !(rankOf(d) > 0));
     }
 
     if (candidates.length === 0) {
@@ -95,6 +101,7 @@ function calculateEliminationPlan(bonusAmount, debts, interestFilter) {
             eliminatedDebts: [],
             remainderApplied: 0,
             remainderTargetName: null,
+            remainderTargetBasis: null,
             monthlyInterestReduction: 0,
             freedMonthly: 0
         };
@@ -117,7 +124,7 @@ function calculateEliminationPlan(bonusAmount, debts, interestFilter) {
 
     const remainderApplied = parseFloat(remaining.toFixed(2));
     const remainderTarget = surviving.length > 0
-        ? surviving.reduce((best, d) => (d.interestRate || 0) > (best.interestRate || 0) ? d : best)
+        ? surviving.reduce((best, d) => rankOf(d) > rankOf(best) ? d : best)
         : null;
 
     const monthlyInterestReduction = remainderTarget
@@ -130,6 +137,8 @@ function calculateEliminationPlan(bonusAmount, debts, interestFilter) {
         eliminatedDebts,
         remainderApplied: remainderTarget ? remainderApplied : 0,
         remainderTargetName: remainderTarget ? remainderTarget.name : null,
+        remainderTargetBasis: remainderTarget && remainderTarget.debtType === 'retirementLoan'
+            ? (remainderTarget.rankingBasis || 'stated') : null,
         monthlyInterestReduction,
         freedMonthly: parseFloat((eliminatedMinPayments + monthlyInterestReduction).toFixed(2))
     };
@@ -164,7 +173,7 @@ export async function showBonusAdvice(app) {
     const accountId = parseInt(document.getElementById('bonusAccount')?.value) || null;
     const advice = calculateBonusAdvice({
         bonusAmount,
-        debts: app.debts || [],
+        debts: engineDebts(app, app.debts || []),
         monthlyPayment: getConfiguredMonthlyPayment(app),
         strategy: document.getElementById('paymentStrategy')?.value || 'avalanche',
         accountRate: getAccountRate(app, accountId),
@@ -175,7 +184,7 @@ export async function showBonusAdvice(app) {
 }
 
 function getConfiguredMonthlyPayment(app) {
-    const totalMinimum = (app.debts || []).reduce((s, d) => s + (d.minimumPayment || 0), 0);
+    const totalMinimum = totalMinimumPayment(app);
     const configured = parseFloat(document.getElementById('monthlyPayment')?.value);
     return (configured && configured >= totalMinimum) ? configured : totalMinimum;
 }
@@ -206,12 +215,17 @@ function renderEliminationPlanHtml(plan) {
     const remainderLine = plan.remainderTargetName
         ? `<div class="bonus-advice-stat">${t('bonusAdvisor.remainder', { amount: formatCurrency(plan.remainderApplied), name: escapeHtml(plan.remainderTargetName), reduction: formatCurrency(plan.monthlyInterestReduction) })}</div>`
         : '';
+    const basisKey = LOAN_BASIS_LABEL_KEYS[plan.remainderTargetBasis];
+    const basisLine = basisKey
+        ? `<div class="bonus-advice-stat bonus-advice-basis">${escapeHtml(t(basisKey))}</div>`
+        : '';
 
     return `
         <div class="bonus-advice-subsection">
             <h6 class="bonus-advice-subtitle">🎯 ${t('bonusAdvisor.payOffTitle')}</h6>
             ${eliminatedLine}
             ${remainderLine}
+            ${basisLine}
             <div class="bonus-advice-stat"><strong>${t('bonusAdvisor.perMonth', { amount: formatCurrency(plan.freedMonthly) })}</strong> ${t('bonusAdvisor.freedUp')}</div>
         </div>`;
 }

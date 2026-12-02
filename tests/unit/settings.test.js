@@ -2,6 +2,7 @@ jest.mock('../../src/postgresSync.js', () => ({ pgPut: jest.fn() }));
 
 const {
     getZeroAmountPolicy, ZERO_AMOUNT_POLICY,
+    getRetirementLoanRanking, RETIREMENT_LOAN_RANKING,
     getCoastFireTarget, RETIREMENT_COAST_TARGET, COAST_FIRE_TARGET_MAX,
     computeFireNumber, FIRE_MULTIPLIER
 } = require('../../src/settings.js');
@@ -20,6 +21,23 @@ describe('getZeroAmountPolicy', () => {
 
     test.each(['banana', '', 'WARN', 5, true, null])('unknown value %p falls back to allow', (v) => {
         expect(getZeroAmountPolicy(appWith(v))).toBe('allow');
+    });
+});
+
+describe('getRetirementLoanRanking', () => {
+    const appWith = (value) => ({ settings: value === undefined ? [] : [{ key: RETIREMENT_LOAN_RANKING, value }] });
+
+    test('defaults to effective when unset', () => {
+        expect(getRetirementLoanRanking(appWith())).toBe('effective');
+        expect(getRetirementLoanRanking({})).toBe('effective');
+    });
+
+    test.each(['effective', 'stated'])('returns stored valid value %s', (v) => {
+        expect(getRetirementLoanRanking(appWith(v))).toBe(v);
+    });
+
+    test.each(['banana', '', 'STATED', 5, true, null])('unknown value %p falls back to effective', (v) => {
+        expect(getRetirementLoanRanking(appWith(v))).toBe('effective');
     });
 });
 

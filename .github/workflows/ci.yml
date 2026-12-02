@@ -174,6 +174,7 @@ jobs:
             tests/features/test_forecast.py \
             tests/features/test_savings.py \
             tests/features/test_recurring_paid_ledger_sync.py \
+            tests/features/test_ledger_posted_date.py \
             tests/features/test_response_bodies.py \
             tests/features/test_income_end_date.py \
             tests/features/test_plan_history_compare.py \
@@ -434,7 +435,7 @@ jobs:
       - run: pip install -r tests/requirements.txt
       - uses: ./.github/actions/install-playwright
       - uses: ./.github/actions/start-stack
-      - run: pytest tests/features/test_i18n_render_guard_empty.py tests/features/test_notification_bell_filters.py --maxfail=15 -v
+      - run: pytest tests/features/test_i18n_render_guard_empty.py tests/features/test_notification_bell_filters.py tests/features/test_retirement_loan_strategy.py tests/features/test_retirement_loan_ledger.py tests/features/test_retirement_loan_form.py --maxfail=15 -v
 
   # ---------------------------------------------------------------------------
   # Integration

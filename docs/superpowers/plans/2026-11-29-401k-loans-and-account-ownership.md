@@ -128,7 +128,7 @@ Branch `feat/retirement-loan` from `main` after PR 1 merges.
 ### Task 8: Debt schema, route and import for `retirementLoan`
 
 **Files:**
-- Create: `server/migrations/<next>_add-retirement-loan-to-debts.js` (`retirement_account_id integer REFERENCES accounts ON DELETE RESTRICT`, `income_id integer REFERENCES incomes ON DELETE SET NULL`, `loan_payments integer`, `paycheck_payment numeric`, indexes)
+- Create: `server/migrations/<next>_add-retirement-loan-to-debts.js` (`retirement_account_id integer REFERENCES accounts ON DELETE NO ACTION`, `income_id integer REFERENCES incomes ON DELETE SET NULL`, `loan_payments integer`, `paycheck_payment numeric`, indexes)
 - Modify: `src/sanitizers.js` (`sanitizeDebt` accepts `debtType: 'retirementLoan'`, clears promo and credit limit for it, forces `personIds` to the linked account's owner when known), new `isValidRetirementLoan(debt, accounts, incomes): boolean` (account is a Retirement `401k`; income exists and its person equals the account owner; `loanPayments >= 1`; `paycheckPayment > 0`), `server/src/routes/debts.js` (columns, `foreignKeys` add `retirementAccountId: 'accounts'`, `incomeId: 'incomes'`), `src/resourceDeletion.js` (`'/api/debts': ['/api/accounts', '/api/incomes']`), `src/importCore.js` (move `incomes` ahead of `debts` in `CRUD_RESOURCES`; remap debt `incomeId` through the income id map and `retirementAccountId` through the account id map; an unresolvable account or income imports the record as a plain `creditCard` debt with a `coerced` warning), `server/src/audit.js`, `src/planFingerprint` consumer (include `debtType`, `paycheckPayment`, `loanPayments`)
 - Test: `server/test/retirementLoan.test.js`, `tests/unit/sanitizers.test.js`, `tests/unit/importCore.test.js`
 

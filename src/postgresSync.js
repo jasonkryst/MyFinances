@@ -132,6 +132,20 @@ export function seedShadows(app) {
     }
 }
 
+// Re-seed the shadows of just the records `ids` of one collection (`field` is an
+// app collection such as 'debts') from memory, for code that changed fields the
+// server changed the same way (a foreign key nulled by ON DELETE SET NULL). Unlike
+// seedShadows it leaves every other record's shadow alone, so a queued PATCH on
+// another record is still diffed against what it started from.
+export function seedShadowsFor(app, field, ids) {
+    const collectionPath = POSTGRES_RESOURCE_ENDPOINTS[field];
+    for (const record of app?.[field] || []) {
+        if (!ids.includes(record?.id)) continue;
+        const path = itemPath(collectionPath, record.id);
+        if (path) shadows.set(path, record);
+    }
+}
+
 // The collection and index of the in-memory record an item path refers to.
 function locateRecord(app, path) {
     const slash = path.lastIndexOf('/');
@@ -303,6 +317,10 @@ export async function pgDelete(app, path) {
         if (isRecordPath(path)) recordGone(app, path);
         return;
     }
+    // A record another one still needs (a 401(k) with a loan): the server says
+    // why in plain words. Hand the message to the caller to show; it is not a
+    // sync failure.
+    if (res.status === 409 && res.body?.error?.code === 'IN_USE') return { blocked: String(res.body.error.message || '') };
     reportFailure('DELETE', path, res);
 }
 

@@ -13,6 +13,7 @@
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount, isCleared } from './ledgerStateCore.js';
 import { dateToISO } from './utils.js';
+import { isRetirementLoanTx } from './retirementLoan.js';
 import { daysUntilPromoEnd } from './promoApr.js';
 import { getSinkingAlertState } from './sinkingFundSchedule.js';
 import {
@@ -120,6 +121,8 @@ export function findProjectedBreach(app, account, txs, now, daysAhead, threshold
 // A "bill" is money going out on a schedule: a debt's minimum payment, a
 // legacy bill, or a recurring outflow that is not one leg of a transfer.
 export function isBillTransaction(app, tx) {
+    // A payroll deduction (401(k) loan) happens by itself: it cannot be missed.
+    if (isRetirementLoanTx(app, tx)) return false;
     if (tx.type === 'debt' || tx.type === 'bill') return true;
     return tx.type === 'recurring' && !tx.isTransferLeg && getEffectiveAmount(app, tx) < 0;
 }
@@ -135,17 +138,20 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     const today = startOfDay(now);
     const todayIso = dateToISO(today);
     const daysAhead = prefs.daysAhead;
-    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS);
+    const accountMap = buildProjectedAccountTransactions(app, today.getFullYear(), today.getMonth(), PROJECTION_MONTHS, now);
 
     if (prefs.billDue) {
         const windowEnd = addDays(today, daysAhead + 1);
         for (const key of Object.keys(accountMap)) {
             const entry = accountMap[key];
             for (const tx of entry.txs) {
-                if (tx.date < today || tx.date >= windowEnd) continue;
+                // Due-ness follows the scheduled date: a late row slipped to
+                // today (ledgerSlipLateItems) is overdue, not "due today".
+                const due = tx.scheduledDate || tx.date;
+                if (due < today || due >= windowEnd) continue;
                 if (!tx.transactionId || !isBillTransaction(app, tx)) continue;
                 if (isCleared(app, tx.transactionId)) continue;
-                const dueIso = dateToISO(tx.date);
+                const dueIso = dateToISO(due);
                 const type = dueIso === todayIso ? 'billDueToday' : 'billDueSoon';
                 events.push({
                     type,
@@ -155,7 +161,7 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
                         name: tx.name,
                         amount: round2(Math.abs(getEffectiveAmount(app, tx))),
                         dueDate: dueIso,
-                        daysUntil: Math.round((startOfDay(tx.date) - today) / 86400000),
+                        daysUntil: Math.round((startOfDay(due) - today) / 86400000),
                         accountId: key === UNLINKED_KEY ? null : entry.id,
                         accountName: key === UNLINKED_KEY ? null : (entry.name || null),
                         sourceType: tx.type,
@@ -200,7 +206,7 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     // (the end date is in the key, so a new promo alerts again).
     if (prefs.promoEnding) {
         for (const debt of app.debts || []) {
-            if (!debt || debt.archived || debt.debtType === 'fixedAmount') continue;
+            if (!debt || debt.archived || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan') continue;
             if (!((Number(debt.accountBalance) || 0) > 0)) continue;
             const days = daysUntilPromoEnd(debt, todayIso);
             if (days === null || days > PROMO_ALERT_DAYS) continue;

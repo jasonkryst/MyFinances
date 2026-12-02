@@ -6,7 +6,7 @@ Tests transaction history, filtering, and overrides.
 
 import pytest
 
-from tests.conftest import accept_creates_for_local_parents, wait_for_api, submit_account_form
+from tests.conftest import accept_creates_for_local_parents, confirm_posted_date, wait_for_api, submit_account_form
 
 
 @pytest.fixture(autouse=True)
@@ -336,6 +336,7 @@ def test_ledger_cleared_checkbox_marks_row_and_records_timestamp(app_page):
     assert not checkbox.is_checked(), "Row should start uncleared"
 
     checkbox.click()
+    confirm_posted_date(page)
 
     tx_id = checkbox.get_attribute('data-ledger-cleared')
     state = page.evaluate(
@@ -366,6 +367,7 @@ def test_ledger_cleared_persists_after_reload(app_page):
     checkbox = page.query_selector('[data-ledger-cleared]')
     tx_id = checkbox.get_attribute('data-ledger-cleared')
     checkbox.click()
+    confirm_posted_date(page)
 
     stored = _server_cleared(page, tx_id)
     assert stored, "ledgerClearedTransactions should be persisted to the server"
@@ -399,6 +401,7 @@ def test_ledger_cleared_unchecking_clears_state_and_timestamp(app_page):
     checkbox = page.query_selector('[data-ledger-cleared]')
     tx_id = checkbox.get_attribute('data-ledger-cleared')
     checkbox.click()
+    confirm_posted_date(page)
     # The click re-renders the Ledger and saves asynchronously: wait for the re-rendered,
     # checked row before clicking again, or the second click can hit the detached element.
     page.wait_for_function(
@@ -438,6 +441,7 @@ def test_ledger_cleared_for_different_keys_do_not_collide(app_page):
     assert tx_id_1 != tx_id_2
 
     checkboxes[0].click()
+    confirm_posted_date(page)
 
     state = page.evaluate(
         """([txId1, txId2]) => ({
@@ -1815,6 +1819,7 @@ def test_ledger_bulk_unclear_unmarks_selected_rows(app_page):
     cleared_cb = page.query_selector('[data-ledger-cleared]')
     tx_id = cleared_cb.get_attribute('data-ledger-cleared')
     cleared_cb.click()
+    confirm_posted_date(page)
     page.wait_for_selector(f'[data-ledger-cleared="{tx_id}"][checked], [data-ledger-cleared="{tx_id}"]:checked',
                            timeout=5000)
 

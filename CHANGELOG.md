@@ -4,6 +4,67 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.11.0] — 2026-12-01
+
+### Added
+- **Posted date for a cleared Ledger row.** Ticking **Cleared** on a single row opens a small "Posted on" prompt (default: the due date, or today for a row that has slipped). The Cleared entry stores an optional `postedDate` (migration `1755600000056`, a nullable `posted_date date` column on `ledger_cleared_transactions`; rolling it back discards the posted dates). The row then moves to its posted date in the Ledger running balance, the Forecast and the overdrawn alerts. The Ledger key stays `type|id|accountId|<scheduled date>`, so amount overrides and the Recurring paid sync are untouched. A Cleared row's date can be edited later, and a note such as "posted Jan 3 (due Jan 1)" shows only when the two dates differ. Bulk clear and clear-all skip the prompt (a slipped row gets today).
+- **Posted on date in Recurring Mark as paid.** Each occurrence has its own "Posted on" date. Editing an occurrence without naming a date keeps the stored one; clearing the field removes it. A manual-transaction re-key keeps the posted date while it is still within 14 days of the due date.
+- **Count overdue Ledger items from today (Settings > Advanced, off by default).** With the `ledgerSlipLateItems` setting on, an uncleared row whose scheduled date is in the past (within 14 days) counts from today and shows an "overdue, due <date>" badge. It never applies to interest, reconciliation or rollover rows, and it applies to income, bills, transfer legs and 401(k) loan rows. It is derived on every render and never saved.
+
+### Changed
+- **Month membership stays by due date.** Monthly interest, the Reports calendar and the cash-flow daily chart keep using the due month; the Ledger running balance, the Forecast and the overdrawn alerts follow the effective (posted or slipped) date. Bill-due notifications and the calendar feed (`.ics`) keep the scheduled date.
+- **Reconciliation statement ranges.** The generation window widens by one month each side, rows are filtered by their effective local day (this also fixes a one-day shift east of UTC) and de-duplicated by `transactionId`.
+- **First-paint budget raised to 1000 KB** for the new Ledger modules.
+
+## [8.10.4] — 2026-12-01
+
+### Fixed
+- **Warm loads revalidate nothing that is precached; now guarded by a test (#756, PERF-01).** The audit read `nginx.conf`'s `no-cache` and the network-first worker and concluded every load sent about 127 conditional requests, but since #524 the service worker serves every precached module, stylesheet and icon cache-first from the versioned cache. Only the document, `/api/` and `/auth/` go to the network. `tests/features/test_pwa.py::test_warm_reload_serves_every_precached_module_from_the_service_worker` counts the requests that reach the network on a warm reload (it fails if the cache-first rule is turned off). Brotli is not available in the stock `nginx:alpine` image (it needs a custom build) and is not planned.
+
+## [8.10.3] — 2026-12-01
+
+### Fixed
+- **The server now shuts down gracefully (#752, OTH-01).** Node ran as PID 1 with no signal handlers, so `docker stop` waited its 10 s grace period and then killed the server, cutting in-flight requests (a long `POST /api/import` among them) and never closing the database pool. `server/src/shutdown.js` handles `SIGTERM` and `SIGINT` once: it stops the job scheduler, stops accepting connections and lets in-flight requests finish, ends the pool and exits 0. A 25 s hard timer exits 1 if that takes longer, and the server service's `stop_grace_period` is 30 s so the server leaves before Docker's kill. Restarts are no longer 10 s slower.
+- **The hourly job prunes `password_reset_tokens` and `known_devices` (#753, DB-01).** Reset tokens that expired more than a day ago are deleted, and so are known devices not seen for 180 days (an account whose every device aged out remembers its next sign-in silently, as a first device, with no email).
+
+## [8.10.2] — 2026-11-30
+
+### Added
+- **Run CI locally (#767).** `tools/ci-local.sh` (`tools/ci-local.ps1` on Windows) runs the jobs of `.github/workflows/ci.yml` in containers, each on its own isolated stack (own compose project, network and volume, no published ports), so it never touches the stack you develop against and removes everything it created on exit. It reads the workflow itself, so there is no second list of shards to keep in step (guard tests fail when CI changes in a way the runner cannot follow). Options: `--list`, `--quick`, `--job NAME`, `--jobs N`, `--keep`, `--logs`, `--dry-run`. Lighthouse is part of the default run; it runs alone and last and retries once on a borderline performance score. See `docs/architecture/testing.md`.
+
+### Changed
+- `tests/integration/test_smoke.py` reads `TEST_BASE_URL` and `tests/postgres/test_postgres_notifications.py` reads `MAILPIT_URL` instead of hardcoding `localhost` (defaults unchanged), so the tests can run against a stack that publishes no host port.
+
+## [8.10.1] — 2026-11-30
+
+### Fixed
+- **Plan calendar and 401(k) loans.** The Strategy calendar now shows a 401(k) loan's deductions on each payday of its income, with the loan's name and a "401(k) loan" label, the same dates and amounts as the Ledger, instead of one payment on day 1 of the month. Other debts are unchanged.
+- **Server guard on retyping a 401(k) with a loan.** The server now refuses (400, with a plain message) a change of an account's type or retirement subtype away from 401(k) while a 401(k) loan borrows from it, so a second open tab cannot orphan the loan.
+- **Payoff date from the top edit form.** Zeroing a 401(k) loan's balance in the top edit form now records its payoff date (and raising the balance clears it), the same as Update Balance and the inline Save.
+
+## [8.10.0] — 2026-11-30
+
+### Added
+- **401(k) loans (#769).** A new **401(k) loan** debt type for a loan from your own 401(k), repaid by payroll deduction. The Add Debt form takes the 401(k) account, the income it is deducted from, the number of paychecks and an optional payment override, and shows the calculated payment (level amortization over weekly, biweekly, semimonthly or monthly pay), the first and last payment dates and the total interest as you type. The debt card shows the per-paycheck payment, paychecks left, last payment and the linked 401(k) and income, with a Fix button for a missing or ended income. After saving, an optional prompt offers to raise the income by the deduction (grossed up for withholding) so take-home pay stays right.
+- **Per-payday deductions.** Each payday of the loan's income posts one deduction in the Ledger, the calendar feed (.ics), the forecast and the Reports cash flow; a three-payday month shows three. Net worth is unchanged by the loan: it is left out of total debt, and the deductions are added back to assets.
+- **Ranking setting.** Settings > Advanced > **401(k) loan ranking** chooses how the Avalanche strategy ranks a loan: by its **effective cost** (the 401(k)'s expected return, the default) or by its stated rate. The Plan summary labels the basis and the Plan total shows **Includes 401(k) loan: $X**.
+- **Home Purchase and Health.** The loan's monthly equivalent counts in the debt-to-income ratio (Health, People and Home Purchase), in the monthly minimums and in the debt-free date.
+
+### Changed
+- **Import order.** A backup now creates incomes before debts so a loan's income link can be remapped; a loan whose account or income cannot be resolved imports as a plain credit card with a warning instead of failing.
+- **Deleting an account that a 401(k) loan uses is blocked** (the server answers 409 with a plain message, and the Accounts page explains it before asking). Retyping such a 401(k) or giving it an owner that does not match the loan's income is refused, and an allowed owner change is carried to the loan.
+- **Deleting a person** now checks that no 401(k) loan would become invalid before changing anything, and saves non-loan debts and accounts, then incomes, then loans last (so a loan is checked against the saved account and income); an archived loan counts too.
+- **A 401(k) loan entered after its start date starts from the schedule.** The new debt's balance is what the schedule still leaves today (the paychecks already made are taken off), so the plan's payoff date, the debt-free date and the card's last payment agree; the amount borrowed stays the principal. An optional **Current balance** field overrides it; leave it empty to use the calculated balance.
+- **A loan you paid off early (balance 0) stops counting.** Its installment leaves the monthly minimums, the debt-to-income ratios, the cash flow and the plan, and it never warns; only its later deductions stop, so past months in the Ledger, Reports and balances (and Cleared marks) stay as they were. The payoff day is stored on the loan (`paid_off_on`), so renaming, editing, archiving or unarchiving a paid-off loan never restores deductions; a paid-off loan from an older backup with no stored day keeps its whole schedule.
+- **Health net worth matches Reports.** The live net worth and the debt-to-asset ratio add the loan's deductions back like the Reports snapshot does, so a loan changes neither.
+- **Deleting an income a loan is repaid from can be undone with the loan relinked**, and changing the person of an income a loan uses is blocked (the server refuses it too).
+- **The inline loan editor's inputs are labelled** for screen readers, and the payment hint is linked to its field.
+- **First-paint budget raised from 800 to 850 KB** (`tests/unit/firstPaintModules.test.js`); the loan maths lives in modules the Health page already loads.
+
+### Notes
+- **Redeploy:** restart the server so migration `1755600000055` runs. It adds five nullable columns (`retirement_account_id`, `income_id`, `loan_payments`, `paycheck_payment`, `paid_off_on`) to `debts` and changes no existing data. Rolling it back discards loan terms and leaves each loan as a plain credit card.
+- `sw.js` `PRECACHE_URLS` gains `retirementLoan.js`, `loanEngineInput.js` and `retirementLoanForm.js`.
+
 ## [8.9.2] — 2026-11-29
 
 ### Added

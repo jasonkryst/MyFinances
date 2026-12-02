@@ -8,6 +8,7 @@ import {
     sanitizeDateISO
 } from './utils.js';
 import { hasPromo } from './promoApr.js';
+import { engineDebts } from './loanEngineInput.js';
 import { t, plural } from './i18n.js';
 import { strategyLabel } from './strategy.js';
 
@@ -27,9 +28,10 @@ export function displayInterestComparison(app, currentStrategy, monthlyPayment) 
 
     const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
     const results = [];
+    const debtsForEngine = engineDebts(app, app.debts);
     for (const s of strategies) {
         try {
-            const r = DebtCalculator.calculatePaymentPlan(app.debts, monthlyPayment, s.key, stimulus);
+            const r = DebtCalculator.calculatePaymentPlan(debtsForEngine, monthlyPayment, s.key, stimulus);
             const sm = DebtCalculator.generateSummary(r.workingDebts, r.paymentPlan);
             results.push({ ...s, totalInterest: sm.totalInterest, months: sm.monthsToPayOff, isCurrent: s.key === currentStrategy });
         } catch (e) {
@@ -91,11 +93,11 @@ export function parseRefinanceApr(raw) {
  */
 export function computeRefinanceScenario(app, basePayment, strategy, debtId, newApr, promo = null) {
     const activeDebts = (app.debts || []).filter(d => !d.archived);
-    const target = activeDebts.find(d => String(d.id) === String(debtId) && d.debtType !== 'fixedAmount');
+    const target = activeDebts.find(d => String(d.id) === String(debtId) && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan');
     if (!target) throw new Error(t('strategy.refiPickError'));
     const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
     const run = (debts) => {
-        const r = DebtCalculator.calculatePaymentPlan(debts, basePayment, strategy, stimulus);
+        const r = DebtCalculator.calculatePaymentPlan(engineDebts(app, debts), basePayment, strategy, stimulus);
         return DebtCalculator.generateSummary(r.workingDebts, r.paymentPlan);
     };
     const current = run(activeDebts);
@@ -228,7 +230,7 @@ export function displayWhatIfSimulator(app, basePayment, strategy) {
 
     const sliderMax = Math.min(1000, Math.max(200, Math.round(basePayment)));
     const refiOptions = (app.debts || [])
-        .filter(d => !d.archived && d.debtType !== 'fixedAmount')
+        .filter(d => !d.archived && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan') // a 401(k) loan is not refinanced
         .map(d => `<option value="${escapeHtml(String(d.id))}">${escapeHtml(t('strategy.refiOption', { name: d.name, rate: String(d.interestRate || 0) }))}</option>`)
         .join('');
 
@@ -283,7 +285,7 @@ export function displayWhatIfSimulator(app, basePayment, strategy) {
             return;
         }
         try {
-            const r = DebtCalculator.calculatePaymentPlan(app.debts, basePayment + extra, strategy, stimulus);
+            const r = DebtCalculator.calculatePaymentPlan(engineDebts(app, app.debts), basePayment + extra, strategy, stimulus);
             const s = DebtCalculator.generateSummary(r.workingDebts, r.paymentPlan);
             const monthsSaved = Math.max(0, baseSummary.monthsToPayOff - s.monthsToPayOff);
             const interestSaved = Math.max(0, baseSummary.totalInterest - s.totalInterest);

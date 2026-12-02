@@ -4,8 +4,8 @@
 
 import {
     getSetting, setSetting, buildSettingsExport, parseSettingsImport, SETTINGS_EXPORT_MAX_BYTES, THEME_PREF_KEY,
-    RECONCILIATION_ADJUSTS_BALANCE, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT,
-    getZeroAmountPolicy
+    RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT,
+    getZeroAmountPolicy, getRetirementLoanRanking
 } from './settings.js';
 import { applyTheme } from './ui.js';
 import { t, getCurrentLocale, getCurrencyCode, setCurrencyCode, setLocale } from './i18n.js';
@@ -49,11 +49,14 @@ function syncOpenSettingsControls(app) {
         if (el) el.checked = Boolean(getSetting(app, key, false));
     };
     setChecked('settingReconciliationAdjusts', RECONCILIATION_ADJUSTS_BALANCE);
+    setChecked('settingLedgerSlipLateItems', LEDGER_SLIP_LATE_ITEMS);
     setChecked('settingShowArchivedDebts', SHOW_ARCHIVED_DEBTS);
     setChecked('settingShowArchivedRecurring', SHOW_ARCHIVED_RECURRING);
     setChecked('settingAutoNwSnapshot', AUTO_NW_SNAPSHOT);
     const zero = document.getElementById('settingZeroAmountPolicy');
     if (zero) zero.value = getZeroAmountPolicy(app);
+    const loanRanking = document.getElementById('settingRetirementLoanRanking');
+    if (loanRanking) loanRanking.value = getRetirementLoanRanking(app);
     const locale = document.getElementById('settingLocale');
     if (locale) locale.value = getCurrentLocale();
     const currency = document.getElementById('settingCurrency');

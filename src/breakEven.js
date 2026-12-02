@@ -88,7 +88,8 @@ function runPercentScenario(debt, minPct) {
  *             planBalances: number[], minBalances: number[] } | null}
  */
 export function computeBreakEven(debt, options = {}) {
-    if (!debt || debt.debtType === 'fixedAmount') return null;
+    // A 401(k) loan has no break-even: its interest returns to your own 401(k).
+    if (!debt || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan') return null;
     if (!debt.accountBalance || debt.accountBalance <= 0) return null;
     const minPayment = debt.minimumPayment || 0;
     if (minPayment <= 0) return null;

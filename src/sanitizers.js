@@ -6,6 +6,7 @@ import { sanitizeWeekendRule } from './weekendRule.js';
 import { sanitizeAmountChanges } from './amountSchedule.js';
 import { MANUAL_SPLIT_MIN, MANUAL_SPLIT_MAX, toCents } from './manualSplits.js';
 import { isValidIsoDate } from './sinkingFundSchedule.js';
+import { sanitizePostedDate } from './ledgerEffectiveDate.js';
 import { isValidRolloverMode, isValidRolloverStart } from './budgetRollover.js';
 
 const RETIREMENT_SUBTYPES = ['401k', 'Traditional IRA', 'Roth IRA', 'HSA', 'Pension', 'Other'];
@@ -204,8 +205,17 @@ export function remapIncomePersonRef(income, personIdMap) {
     return { ...income, personId: mapped };
 }
 
+export const MAX_LOAN_PAYMENTS = 1200;
+
 export function sanitizeDebt(record, idFallback) {
-    const debtType = record?.debtType === 'fixedAmount' ? 'fixedAmount' : 'creditCard';
+    const debtType = record?.debtType === 'fixedAmount' || record?.debtType === 'retirementLoan' ? record.debtType : 'creditCard';
+    const isLoan = debtType === 'retirementLoan';
+    // A term above MAX_LOAN_PAYMENTS is cleared (and so invalid), which also keeps the
+    // value inside a Postgres INTEGER; the installment is rounded to cents.
+    const rawLoanPayments = sanitizeInteger(record?.loanPayments, null);
+    const loanPayments = rawLoanPayments !== null && rawLoanPayments <= MAX_LOAN_PAYMENTS ? rawLoanPayments : null;
+    const rawPaycheckPayment = sanitizeFiniteNumber(record?.paycheckPayment, null, { min: 0, max: 1e9 });
+    const paycheckPayment = rawPaycheckPayment === null ? null : Math.round(rawPaycheckPayment * 100) / 100;
     const dueDate = sanitizeInteger(record?.dueDate, null, { min: 1, max: 31 });
     const accountBalance = sanitizeFiniteNumber(record?.accountBalance, 0, { min: 0 });
     const minimumPayment = sanitizeFiniteNumber(record?.minimumPayment, 0, { min: 0 });
@@ -241,9 +251,16 @@ export function sanitizeDebt(record, idFallback) {
         fixedAmount: sanitizeFiniteNumber(record?.fixedAmount, minimumPayment, { min: 0 }),
         fixedStartDate: sanitizeDateISO(record?.fixedStartDate),
         fixedEndDate: sanitizeDateISO(record?.fixedEndDate),
-        creditLimit: record?.creditLimit != null ? sanitizeFiniteNumber(record.creditLimit, null, { min: 0 }) : null,
+        creditLimit: !isLoan && record?.creditLimit != null ? sanitizeFiniteNumber(record.creditLimit, null, { min: 0 }) : null,
         updatedAt: sanitizeDateISO(record?.updatedAt),
         archived: Boolean(record?.archived ?? false),
+        // 401(k) loan fields: meaningful only for a retirementLoan, null otherwise.
+        retirementAccountId: isLoan ? sanitizeInteger(record?.retirementAccountId, null) : null,
+        incomeId: isLoan ? sanitizeInteger(record?.incomeId, null) : null,
+        loanPayments: isLoan && loanPayments >= 1 ? loanPayments : null,
+        paycheckPayment: isLoan && paycheckPayment > 0 ? paycheckPayment : null,
+        // The day a loan's balance went from above 0 to 0 (null while owed, and for any other debt).
+        paidOffOn: isLoan && accountBalance <= 0 ? sanitizeDateISO(record?.paidOffOn) : null,
         personIds,
         ownershipSplit: sanitizeOwnershipSplit(record?.ownershipSplit, personIds),
         notes: normalizeText(record?.notes ?? '', 500),
@@ -255,6 +272,38 @@ export function sanitizeDebt(record, idFallback) {
             ? sanitizeFiniteNumber(record?.deferredInterestAccrued, 0, { min: 0, max: 1e9 })
             : 0
     };
+}
+
+// A retirementLoan is valid when its account exists and is a 401(k) Retirement
+// account, its income exists and belongs to the account's owner (either side
+// unassigned is allowed), and the term and installment are real numbers. Any
+// other debt type is valid. `accounts` and `incomes` are the lists the links
+// are resolved against.
+export function isValidRetirementLoan(debt, accounts, incomes) {
+    if (!debt || debt.debtType !== 'retirementLoan') return true;
+    const account = (Array.isArray(accounts) ? accounts : []).find(a => a && a.id === debt.retirementAccountId);
+    if (!account || account.type !== 'Retirement' || account.retirementSubtype !== '401k') return false;
+    const income = (Array.isArray(incomes) ? incomes : []).find(i => i && i.id === debt.incomeId);
+    if (!income) return false;
+    const owners = Array.isArray(account.personIds) ? account.personIds : [];
+    if (owners.length > 0 && income.personId !== null && income.personId !== undefined && !owners.includes(income.personId)) return false;
+    if (!Number.isInteger(debt.loanPayments) || debt.loanPayments < 1 || debt.loanPayments > MAX_LOAN_PAYMENTS) return false;
+    return typeof debt.paycheckPayment === 'number' && debt.paycheckPayment >= 0.01;
+}
+
+// The loan carries its 401(k) owner: personIds from the account (with the
+// account's split when there are several owners, otherwise none). An account
+// with no owner leaves the loan's own people untouched.
+export function withLoanOwner(debt, account) {
+    const owners = Array.isArray(account?.personIds) ? account.personIds : [];
+    if (owners.length === 0) return debt;
+    return { ...debt, personIds: [...owners], ownershipSplit: owners.length > 1 ? (account.ownershipSplit ?? null) : null };
+}
+
+// The debt as a plain credit card with the four loan fields cleared (an import
+// whose loan cannot be resolved keeps the debt rather than dropping it).
+export function asPlainDebt(debt) {
+    return { ...debt, debtType: 'creditCard', retirementAccountId: null, incomeId: null, loanPayments: null, paycheckPayment: null, paidOffOn: null };
 }
 
 const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Rental', 'Investment', 'Other'];
@@ -473,7 +522,8 @@ export function sanitizeLedgerClearedTransactions(entries, warnings) {
             if (warnings) warnings.push({ recordType: 'Ledger Cleared Flag', recordName: key, kind: 'rejected', reason: 'Missing or invalid clearedAt — flag was not imported.' });
             continue;
         }
-        out[key] = { clearedAt };
+        const postedDate = sanitizePostedDate(value?.postedDate, key);
+        out[key] = postedDate ? { clearedAt, postedDate } : { clearedAt };
     }
     return out;
 }
@@ -954,6 +1004,15 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             });
         }
         return { ...inc, retirementAccountId: null };
+    });
+    // A loan whose 401(k) or income does not resolve never costs the debt: it
+    // imports as a plain credit card.
+    state.debts = state.debts.map(d => {
+        if (isValidRetirementLoan(d, state.accounts, state.incomes)) return d;
+        if (warnings) {
+            warnings.push({ recordType: 'Debt', recordName: d.name, kind: 'coerced', field: 'debtType', from: 'retirementLoan', to: 'creditCard' });
+        }
+        return asPlainDebt(d);
     });
     state.transfers = state.transfers.filter((t, idx) => {
         const keep = accountIds.has(t.fromAccountId) && accountIds.has(t.toAccountId);

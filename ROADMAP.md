@@ -58,11 +58,11 @@ Translating the app into Spanish and Polish is the main open effort. The Health 
 
 Full report set: [docs/audit/AUDIT_SUMMARY_2026-11-27.md](docs/audit/AUDIT_SUMMARY_2026-11-27.md). Filed as issues:
 
-- #752 Server shuts down gracefully on `SIGTERM` (p2).
+- #752 Server shuts down gracefully on `SIGTERM` (p2). Done in 8.10.3.
 - #754 Dim archived and paused cards without `opacity` (p2, accessibility contrast).
-- #753 Prune `password_reset_tokens` and `known_devices` in the hourly job.
+- #753 Prune `password_reset_tokens` and `known_devices` in the hourly job. Done in 8.10.3.
 - #755 Route the 19 direct `toLocale*String` calls through the `utils.js` formatters.
-- #756 Revalidate fewer assets per load.
+- #756 Revalidate fewer assets per load. Resolved in 8.10.4: #524 already serves precached assets cache-first; a test now guards it. Brotli needs a custom nginx build and is not planned.
 - #757 to #760 Container hardening, CSP without Google hosts unless GA is on, login throttling, SHA-pinned Actions (security, Low severity, labelled p0).
 
 ## Recently shipped (8.x)
