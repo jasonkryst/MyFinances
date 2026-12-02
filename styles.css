@@ -9106,6 +9106,8 @@ body.dark-mode .settings-danger-title { color: #f87171; }
     .ledger-table td[data-col="account"] { grid-area: acct; font-size: 0.8rem; color: var(--text-secondary, #6b7280); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ledger-table td[data-col="balance"] { grid-area: bal; text-align: right; white-space: nowrap; font-size: 0.8rem; color: var(--text-secondary, #6b7280); }
     .ledger-table td[data-col="balance"]::before { content: "Bal. "; }
+    /* Keep the marker emoji but drop the word, so a flagged balance fits the card. */
+    .ledger-balance-flag-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .ledger-table td.ledger-empty-cell { grid-column: 1 / -1; }
     .ledger-table .ledger-override-actions { margin-top: 4px; }
     .ledger-table td[data-col].ledger-col-hidden { display: none !important; }
@@ -9326,6 +9328,20 @@ body.dark-mode .ledger-manual-badge { background: #312e81; color: #c7d2fe; }
     color: var(--text-primary);
 }
 .ledger-overdue-badge { color: var(--danger-text); }
+/* Running balance below the account's low balance threshold (orange) or below
+   zero (red); the flag's visible word keeps colour from being the only signal. */
+.ledger-table td.ledger-balance--low,
+.ledger-table td.ledger-balance--negative { font-weight: 600; }
+.ledger-table td.ledger-balance--low { color: #b45309; }
+body.dark-mode .ledger-table td.ledger-balance--low { color: #fbbf24; }
+.ledger-table td.ledger-balance--negative,
+body.dark-mode .ledger-table td.ledger-balance--negative { color: var(--danger-text); }
+.ledger-balance-flag {
+    display: inline-block;
+    margin-right: 6px;
+    font-size: 0.74rem;
+    white-space: nowrap;
+}
 .ledger-edit-posted-btn {
     min-height: 24px;
     display: block;

@@ -6,6 +6,7 @@ import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_TABLE_CO
 import { getFilteredSortedLedgerTransactions, getLedgerTransactions } from './ledgerTransactions.js';
 import { clearLedgerAmountOverride, openLedgerOverrideModal } from './ledgerOverrides.js';
 import { setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { ledgerBalanceState } from './ledgerStateCore.js';
 import { openPostedDateModal } from './ledgerPostedDateModal.js';
 import { LEDGER_EXPORT_COLUMN_KEYS } from './dataExport.js';
 import { sanitizeLedgerSettings } from './sanitizers.js';
@@ -405,6 +406,9 @@ export function renderLedgerPage(app) {
 
     const hiddenCols = loadHiddenCols(app);
     const ch = col => hiddenCols.has(col) ? ' class="ledger-col-hidden"' : '';
+    // Accounts by id, looked up once per render for the running-balance
+    // colouring (each row uses its own account's type and threshold).
+    const accountById = new Map((app.accounts || []).map(a => [String(a.id), a]));
 
     // #315: cross-nav breadcrumb when arriving here via the Spending
     // drill-down modal's "View in Ledger →" link.
@@ -562,13 +566,28 @@ export function renderLedgerPage(app) {
             const selectCell = canClear
                 ? `<input type="checkbox" class="ledger-row-select" data-ledger-select="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.selectRowAria', { name: tx.name || t('ledger.transactionFallback') }))}">`
                 : '';
+            // Balance colour: red below zero, orange below the account's low
+            // balance threshold (none set = never orange; credit cards and loans
+            // are never flagged). The flag is plain text (the emoji is hidden from
+            // assistive tech, the word is read), with the detail in a title, so
+            // colour is not the only signal.
+            const balanceAccount = accountById.get(String(tx.accountId));
+            const balanceState = ledgerBalanceState(tx.balance, balanceAccount?.lowBalanceThreshold, balanceAccount?.type);
+            const balanceClass = balanceState === 'ok' ? '' : ` ledger-balance--${balanceState}`;
+            const balanceFlag = balanceState === 'ok' ? '' : (() => {
+                const isNegative = balanceState === 'negative';
+                const title = isNegative
+                    ? t('ledger.balanceNegativeAria')
+                    : t('ledger.balanceLowAria', { threshold: formatCurrency(Number(balanceAccount.lowBalanceThreshold)) });
+                return `<span class="ledger-balance-flag" title="${escapeHtml(title)}"><span aria-hidden="true">${isNegative ? '⛔' : '⚠'}</span> <span class="ledger-balance-flag-word">${escapeHtml(t(isNegative ? 'ledger.balanceNegative' : 'ledger.balanceLow'))}</span></span>`;
+            })();
             html += `<tr${isReconciliation ? ' class="ledger-row--reconciliation"' : ''}>
                 <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
                 <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
                 <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
                 <td data-col="name"${ch('name')}>${nameCell}</td>
                 <td data-col="amount" class="text-right ${amountColorClass}"${ch('amount')}>${amountCell}${overrideActions}${transferActions}${manualActions}</td>
-                <td data-col="balance" class="text-right"${ch('balance')}>${formatCurrency(tx.balance)}</td>
+                <td data-col="balance" class="text-right${balanceClass}"${ch('balance')}>${balanceFlag}${formatCurrency(tx.balance)}</td>
                 <td data-col="cleared" class="text-center"${ch('cleared')}>${clearedCell}</td>
             </tr>`;
         }

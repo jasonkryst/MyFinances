@@ -39,3 +39,19 @@ export function getPostedDate(app, txId) {
     const map = app.ledgerClearedTransactions || {};
     return map[txId]?.postedDate || null;
 }
+
+// Colour state of a Ledger row's running balance: 'negative' (below zero, wins),
+// 'low' (below the account's low balance threshold) or 'ok'. A threshold that is
+// blank, zero or not a number means none is set, so a row is never 'low'.
+// Compared on cents so float dust (-1e-12) never turns a row red. A credit card
+// or loan balance is normally negative, so those account types are always 'ok'
+// (the same liabilities the low-balance notifications skip).
+const LIABILITY_ACCOUNT_TYPES = ['Credit Card', 'Loan'];
+export function ledgerBalanceState(balance, threshold, accountType) {
+    if (LIABILITY_ACCOUNT_TYPES.includes(accountType)) return 'ok';
+    const cents = Math.round(Number(balance) * 100) / 100;
+    if (cents < 0) return 'negative';
+    // Number('') and Number(null) are 0, and 'abc'/undefined are NaN: none of
+    // them is above a non-negative balance, so "no threshold" needs no branch.
+    return cents < Number(threshold) ? 'low' : 'ok';
+}
