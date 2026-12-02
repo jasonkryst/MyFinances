@@ -12,8 +12,53 @@ import { getDebtDueDateInMonth } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
-import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
+import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt, getPostedDate } from './ledgerStateCore.js';
 import { getCachedProjection } from './projectionCache.js';
+import { getEffectiveDateISO } from './ledgerEffectiveDate.js';
+import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
+
+// The late-item slip setting is read inline from app.settings: this module
+// must not import settings.js (settingsSchema.js is pure and import-free).
+function isSlipEnabled(app) {
+    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === LEDGER_SLIP_LATE_ITEMS);
+    return entry ? entry.value === true : false;
+}
+
+// Rows on the same effective date: a posted row (really happened that day)
+// goes before the rest; otherwise keep generation order (sort is stable).
+// `date` is a Date (projection rows) or an ISO string (ledger output rows).
+function compareEffective(a, b) {
+    const ms = d => (d instanceof Date ? d.getTime() : Date.parse(d));
+    const diff = ms(a.date) - ms(b.date);
+    if (diff !== 0) return diff;
+    return (b.posted ? 1 : 0) - (a.posted ? 1 : 0);
+}
+
+// Move each row to its effective date (posted date, or today when slipped).
+// transactionId was built from the scheduled date and stays on it; month
+// membership and interest were already settled by generation pass.
+function applyEffectiveDates(app, accountMap, now) {
+    const slipEnabled = isSlipEnabled(app);
+    const today = dateToISO(now || new Date());
+    for (const acctId in accountMap) {
+        for (const tx of accountMap[acctId].txs) {
+            tx.scheduledDate = tx.date;
+            const cleared = tx.transactionId ? isCleared(app, tx.transactionId) : false;
+            const scheduledISO = dateToISO(tx.date);
+            const eff = getEffectiveDateISO({
+                scheduledISO,
+                type: tx.type,
+                cleared,
+                postedDate: cleared ? getPostedDate(app, tx.transactionId) : null,
+                slipEnabled,
+                todayISO: today
+            });
+            tx.slipped = eff.slipped;
+            tx.posted = eff.posted;
+            if (eff.iso !== scheduledISO) tx.date = new Date(`${eff.iso}T00:00:00`);
+        }
+    }
+}
 
 export function makeLedgerTransactionId(tx) {
     const dateKey = dateToISO(new Date(tx.date));
@@ -37,12 +82,16 @@ export function getProjectionBuildCount() {
 
 // Inside a withProjectionCache() scope (projectionCache.js) the same window is
 // built once and shared; callers must treat the returned map as read-only.
-export function buildProjectedAccountTransactions(app, startYear, startMonth, monthsToProject = 12) {
-    return getCachedProjection(app, `${startYear}|${startMonth}|${monthsToProject}`,
-        () => buildProjectionUncached(app, startYear, startMonth, monthsToProject));
+// `now` (optional) is the instant "today" means for the slip and the posted/late
+// flags; a job that already has its own clock passes it (the cache key then
+// includes that day). Default: the real current date.
+export function buildProjectedAccountTransactions(app, startYear, startMonth, monthsToProject = 12, now = null) {
+    const nowKey = now ? `|${dateToISO(now)}` : '';
+    return getCachedProjection(app, `${startYear}|${startMonth}|${monthsToProject}${nowKey}`,
+        () => buildProjectionUncached(app, startYear, startMonth, monthsToProject, now));
 }
 
-function buildProjectionUncached(app, startYear, startMonth, monthsToProject) {
+function buildProjectionUncached(app, startYear, startMonth, monthsToProject, now) {
     projectionBuildCount++;
     const accountMap = {};
     for (const acct of app.accounts || []) {
@@ -393,11 +442,33 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject) {
         });
     }
 
+    applyEffectiveDates(app, accountMap, now);
     for (const acctId in accountMap) {
-        accountMap[acctId].txs.sort((a, b) => a.date - b.date);
+        accountMap[acctId].txs.sort(compareEffective);
     }
 
     return accountMap;
+}
+
+// Output fields of a row's effective date: dueDate is the scheduled ISO date
+// (the date in its transactionId); postedDate is the stored Cleared posted
+// date, or null.
+export function effectiveDateFields(app, tx) {
+    return {
+        dueDate: dateToISO(tx.scheduledDate || tx.date),
+        slipped: tx.slipped === true,
+        posted: tx.posted === true,
+        postedDate: tx.transactionId ? getPostedDate(app, tx.transactionId) : null
+    };
+}
+
+// Day of month a getLedgerTransactionsForMonth row belongs to in a by-month
+// view (Reports calendar, daily cash flow): its due day, since month
+// membership is by scheduled date while `date` may be a posted or slipped day
+// in another month.
+export function dueDayOfMonth(row) {
+    if (typeof row.dueDate === 'string' && row.dueDate.length >= 10) return Number(row.dueDate.slice(8, 10));
+    return new Date(row.date).getDate();
 }
 
 export function getLedgerTransactionsForMonth(app, year, month, accountId = null) {
@@ -428,11 +499,12 @@ export function getLedgerTransactionsForMonth(app, year, month, accountId = null
                 sourceId: tx.sourceId,
                 transactionId: tx.transactionId,
                 cleared: isCleared(app, tx.transactionId),
-                clearedAt: getClearedAt(app, tx.transactionId)
+                clearedAt: getClearedAt(app, tx.transactionId),
+                ...effectiveDateFields(app, tx)
             });
         }
     }
-    out.sort((a, b) => new Date(a.date) - new Date(b.date));
+    out.sort(compareEffective);
     return out;
 }
 

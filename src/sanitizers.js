@@ -6,6 +6,7 @@ import { sanitizeWeekendRule } from './weekendRule.js';
 import { sanitizeAmountChanges } from './amountSchedule.js';
 import { MANUAL_SPLIT_MIN, MANUAL_SPLIT_MAX, toCents } from './manualSplits.js';
 import { isValidIsoDate } from './sinkingFundSchedule.js';
+import { sanitizePostedDate } from './ledgerEffectiveDate.js';
 import { isValidRolloverMode, isValidRolloverStart } from './budgetRollover.js';
 
 const RETIREMENT_SUBTYPES = ['401k', 'Traditional IRA', 'Roth IRA', 'HSA', 'Pension', 'Other'];
@@ -521,7 +522,8 @@ export function sanitizeLedgerClearedTransactions(entries, warnings) {
             if (warnings) warnings.push({ recordType: 'Ledger Cleared Flag', recordName: key, kind: 'rejected', reason: 'Missing or invalid clearedAt — flag was not imported.' });
             continue;
         }
-        out[key] = { clearedAt };
+        const postedDate = sanitizePostedDate(value?.postedDate, key);
+        out[key] = postedDate ? { clearedAt, postedDate } : { clearedAt };
     }
     return out;
 }

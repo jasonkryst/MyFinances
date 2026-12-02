@@ -289,3 +289,73 @@ def test_add_button_preselects_the_filtered_account(app_page):
     page.click('#ledgerAddTransactionBtn')
     page.wait_for_selector('#manualTxModal:not(.hidden)')
     assert page.input_value('#manualTxAccount') == str(ids['b'])
+
+
+def test_edit_carries_the_posted_date_to_the_new_key(app_page):
+    page = app_page
+    ids = _seed_accounts(page)
+    today = '2026-12-10'
+    new_date = '2026-12-12'
+    page.evaluate(f"""async () => {{
+        await window.app.addManualTransaction({{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '{today}', name: 'Posted Groceries', category: 'Food', memo: '' }});
+    }}""")
+    rec = page.evaluate("() => window.app.manualTransactions[0]")
+    old_key = f"manual|{rec['id']}|{ids['a']}|{today}"
+    page.evaluate("""async (k) => {
+        const { setLedgerCleared } = await import('/src/ledgerCleared.js');
+        setLedgerCleared(window.app, k, true, '2026-12-11');
+    }""", old_key)
+    page.evaluate(f"""async () => {{
+        await window.app.editManualTransaction({rec['id']}, {{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '{new_date}', name: 'Posted Groceries', category: 'Food', memo: '' }});
+    }}""")
+    new_key = f"manual|{rec['id']}|{ids['a']}|{new_date}"
+    entry = page.evaluate(f"() => window.app.ledgerClearedTransactions['{new_key}']")
+    assert entry and entry.get('postedDate') == '2026-12-11'
+    assert page.evaluate(f"() => !window.app.ledgerClearedTransactions['{old_key}']")
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') == '2026-12-11' for r in rows))
+
+
+def _rekey(page, ids, name, posted, new_date):
+    """Add a Cleared manual transaction on 2026-12-10 with `posted`, edit it to
+    `new_date`; returns the new key's Cleared entry (None if the key is absent)."""
+    page.evaluate(f"""async () => {{
+        await window.app.addManualTransaction({{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '2026-12-10', name: '{name}', category: 'Food', memo: '' }});
+    }}""")
+    rec = page.evaluate(f"() => window.app.manualTransactions.find(m => m.name === '{name}')")
+    old_key = f"manual|{rec['id']}|{ids['a']}|2026-12-10"
+    page.evaluate("""async ([k, d]) => {
+        const { setLedgerCleared } = await import('/src/ledgerCleared.js');
+        setLedgerCleared(window.app, k, true, d);
+    }""", [old_key, posted])
+    page.evaluate(f"""async () => {{
+        await window.app.editManualTransaction({rec['id']}, {{ accountId: {ids['a']}, direction: 'expense', amount: 20,
+            date: '{new_date}', name: '{name}', category: 'Food', memo: '' }});
+    }}""")
+    new_key = f"manual|{rec['id']}|{ids['a']}|{new_date}"
+    return new_key, page.evaluate(f"() => window.app.ledgerClearedTransactions['{new_key}'] || null")
+
+
+def test_rekey_beyond_14_days_drops_the_posted_date(app_page):
+    """The server keeps a posted date only within 14 days of the key's date, so
+    moving the transaction further away drops it (it stays Cleared)."""
+    page = app_page
+    ids = _seed_accounts(page)
+    new_key, entry = _rekey(page, ids, 'Far Move', '2026-12-11', '2027-01-20')
+    assert entry is not None and 'postedDate' not in entry
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))
+
+
+def test_rekey_onto_the_posted_date_stores_none(app_page):
+    """A posted date equal to the new date is redundant: no postedDate is stored
+    (the same convention as the Recurring Mark-as-paid modal)."""
+    page = app_page
+    ids = _seed_accounts(page)
+    new_key, entry = _rekey(page, ids, 'Onto Posted', '2026-12-12', '2026-12-12')
+    assert entry is not None and 'postedDate' not in entry
+    wait_for_api(page, '/api/ledger-cleared',
+                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))

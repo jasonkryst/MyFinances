@@ -8,7 +8,7 @@ import {
     formatLongDate
 } from './utils.js';
 import { t, plural } from './i18n.js';
-import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
+import { getLedgerTransactionsForMonth, dueDayOfMonth } from './ledgerTransactions.js';
 
 export function renderReportsCalendar(app) {
     const container = document.getElementById('reportsCalendar');
@@ -38,7 +38,7 @@ export function renderReportsCalendar(app) {
     let ci = 0;
 
     for (const tx of monthTxs) {
-        const day = new Date(tx.date).getDate();
+        const day = dueDayOfMonth(tx); // reports stay by due date
         if (tx.type === 'income' || tx.type === 'interest' || (tx.type === 'manual' && tx.amount >= 0)) {
             if (!dayIncome[day]) dayIncome[day] = [];
             dayIncome[day].push(tx);

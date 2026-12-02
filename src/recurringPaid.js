@@ -18,11 +18,13 @@
 // card badge and was never persisted by the Postgres backend. It is migrated
 // into ledger overrides by reconcileRecurringPaidState() and then removed.
 
-import { isRecurringInflow, dateToISO, formatCurrency, formatShortDate, sanitizeFiniteNumber, escapeHtml } from './utils.js';
+import { isRecurringInflow, dateToISO, formatCurrency, formatShortDate, sanitizeFiniteNumber, escapeHtml, todayISO, markFieldInvalid, clearFieldInvalid } from './utils.js';
 import { getRecurringOccurrencesInMonth } from './recurring.js';
 import { getAmountOn } from './amountSchedule.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
-import { isCleared, setLedgerCleared } from './ledgerCleared.js';
+import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { isValidPostedDate, getEffectiveDateISO, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
+import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
 import { getOverrideAmount, setLedgerAmountOverride, clearLedgerAmountOverride } from './ledgerOverrides.js';
 import { pgPatch } from './postgresSync.js';
 import { confirmZeroAmountAllowed } from './ui.js';
@@ -109,13 +111,37 @@ function _persistTemplate(app, tmpl) {
     pgPatch(app, `/api/recurring-templates/${tmpl.id}`, tmpl);
 }
 
+// The date an unpaid occurrence is shown on today: its scheduled date, or today
+// when the late-item slip (setting ledgerSlipLateItems, read from app.settings
+// like projectionCore.js does) is on and it is 1-14 days late. Marking it paid
+// defaults to this date, so paying a slipped row never sends it back to its due
+// date and past running balances do not change.
+function _shownOnISO(app, iso) {
+    const entry = (Array.isArray(app.settings) ? app.settings : []).find(s => s && s.key === LEDGER_SLIP_LATE_ITEMS);
+    return getEffectiveDateISO({
+        scheduledISO: iso, type: 'recurring', cleared: false,
+        slipEnabled: !!entry && entry.value === true, todayISO: todayISO()
+    }).iso;
+}
+
 // Sets one occurrence's paid state on every leg. When `actualAmount` is a
 // number it becomes the leg's override (or removes the override when it equals
 // the template amount); `clearOverride` drops any override outright.
-function _applyOccurrence(app, tmpl, occ, { paid, actualAmount = null, clearOverride = false }) {
+// `postedDate` is the date the payment really posted: a YYYY-MM-DD string sets
+// it, null clears it (on schedule), and undefined keeps whatever the leg
+// already has, because setLedgerCleared replaces the whole Cleared entry and
+// would otherwise wipe a date set from the Ledger (a leg that is not Cleared
+// yet gets the date it is shown on, see _shownOnISO). Unmarking always drops it.
+function _applyOccurrence(app, tmpl, occ, { paid, actualAmount = null, clearOverride = false, postedDate }) {
     const base = Math.abs(Number(getAmountOn(tmpl, occ.iso)) || 0);
     for (const leg of occ.legs) {
-        setLedgerCleared(app, leg.txId, paid);
+        let posted = null;
+        if (paid) {
+            if (postedDate !== undefined) posted = postedDate;
+            else if (isCleared(app, leg.txId)) posted = getPostedDate(app, leg.txId);
+            else { const shown = _shownOnISO(app, occ.iso); posted = shown === occ.iso ? null : shown; }
+        }
+        setLedgerCleared(app, leg.txId, paid, posted);
         if (clearOverride) {
             clearLedgerAmountOverride(app, leg.txId);
         } else if (actualAmount !== null) {
@@ -165,8 +191,10 @@ export function markRecurringPaid(app, id, monthKey, unmark = false, actualAmoun
 
 /**
  * Applies the Mark-as-paid modal's per-occurrence rows. Each edit is
- * `{ iso, paid, amount }` where amount is a non-negative number or null
- * (leave the occurrence's amount as it is).
+ * `{ iso, paid, amount, postedDate }` where amount is a non-negative number or
+ * null (leave the occurrence's amount as it is) and postedDate is the date it
+ * posted (YYYY-MM-DD), null for on schedule, or absent to keep the current one.
+ * paidMonths still derives from the scheduled occurrence.
  */
 export function applyRecurringPaidEdits(app, id, monthKey, edits) {
     const found = _findTemplateAndMonth(app, id, monthKey);
@@ -178,7 +206,8 @@ export function applyRecurringPaidEdits(app, id, monthKey, edits) {
         if (!edit) continue;
         _applyOccurrence(app, tmpl, occ, {
             paid: !!edit.paid,
-            actualAmount: edit.paid && edit.amount !== null ? edit.amount : null
+            actualAmount: edit.paid && edit.amount !== null ? edit.amount : null,
+            postedDate: edit.postedDate
         });
     }
     _syncPaidMonth(app, tmpl, year, month);
@@ -247,7 +276,7 @@ export function reconcileRecurringPaidState(app) {
             for (const occ of status.occurrences) {
                 if (occ.paid) continue;
                 const useLegacy = Number.isFinite(legacy) && !occ.hasOverride;
-                _applyOccurrence(app, tmpl, occ, { paid: true, actualAmount: useLegacy ? legacy : null });
+                _applyOccurrence(app, tmpl, occ, { paid: true, actualAmount: useLegacy ? legacy : null, postedDate: null });
             }
             if (status.total > 0) changed.add(tmpl);
         }
@@ -289,8 +318,15 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
 
     // Row 0 keeps the historical #recurringActualAmountInput id.
     const inputId = i => (i === 0 ? 'recurringActualAmountInput' : `recurringActualAmountInput-${i}`);
+    const header = `<div class="recurring-paid-row recurring-paid-row--head" aria-hidden="true">
+            <span></span>
+            <span>${escapeHtml(tr('recurring.colAmount'))}</span>
+            <span>${escapeHtml(tr('recurring.colPostedOn'))}</span>
+        </div>`;
     const rows = status.occurrences.map((o, i) => {
         const label = escapeHtml(formatShortDate(o.date));
+        const existingPosted = o.paid ? getPostedDate(app, o.legs[0].txId) : null;
+        const postedValue = existingPosted || (o.paid ? o.iso : _shownOnISO(app, o.iso));
         return `<div class="recurring-paid-row">
             <label class="recurring-paid-row-check">
                 <input type="checkbox" id="recurringPaidCheck-${i}" data-paid-iso="${o.iso}" checked>
@@ -298,6 +334,8 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
             </label>
             <input type="number" id="${inputId(i)}" class="form-control recurring-paid-row-amount" data-paid-iso="${o.iso}"
                 value="${o.actualAmount}" step="0.01" min="0" aria-label="${escapeHtml(tr('recurring.actualAmountAria', { date: formatShortDate(o.date) }))}">
+            <input type="date" id="recurringPaidDate-${i}" class="form-control recurring-paid-row-date" data-paid-iso="${o.iso}"
+                value="${escapeHtml(postedValue)}" aria-label="${escapeHtml(tr('recurring.postedDateAria', { date: formatShortDate(o.date) }))}">
         </div>`;
     }).join('');
 
@@ -311,7 +349,7 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
     modal.innerHTML = `<div class="modal-content">
         <h3 class="modal-subtitle" id="recurringMarkPaidModalTitle">${escapeHtml(tr('recurring.markPaidTitle'))}</h3>
         <p class="modal-description">${escapeHtml(tr('recurring.markPaidDesc', { name: t.name }))}</p>
-        <div class="recurring-paid-rows">${rows}</div>
+        <div class="recurring-paid-rows">${header}${rows}</div>
         <p class="recurring-paid-error hidden" id="recurringMarkPaidError" role="alert"></p>
         <div class="modal-actions">
             <button class="btn btn-primary" id="recurringMarkPaidConfirmBtn">✅ ${escapeHtml(tr('recurring.markPaidBtn'))}</button>
@@ -332,6 +370,20 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
         for (const o of status.occurrences) {
             const paid = modal.querySelector(`input[type="checkbox"][data-paid-iso="${o.iso}"]`)?.checked ?? false;
             const raw = modal.querySelector(`input[type="number"][data-paid-iso="${o.iso}"]`)?.value ?? '';
+            const dateInput = modal.querySelector(`input[type="date"][data-paid-iso="${o.iso}"]`);
+            const dateRaw = (dateInput?.value ?? '').trim();
+            let postedDate = null;
+            if (paid && dateRaw !== '' && dateRaw !== o.iso) {
+                if (!isValidPostedDate(dateRaw, o.iso)) {
+                    errorEl.textContent = tr('recurring.errPostedDate', { date: formatShortDate(o.date), days: POSTED_DATE_MAX_DRIFT_DAYS });
+                    errorEl.classList.remove('hidden');
+                    markFieldInvalid(dateInput, errorEl);
+                    dateInput.focus();
+                    return;
+                }
+                postedDate = dateRaw;
+            }
+            if (dateInput) clearFieldInvalid(dateInput, errorEl);
             let amount = null;
             if (paid && raw.trim() !== '') {
                 amount = sanitizeFiniteNumber(raw, null, { min: 0 });
@@ -341,7 +393,7 @@ export function openRecurringMarkPaidModal(app, id, monthKey) {
                     return;
                 }
             }
-            edits.push({ iso: o.iso, paid, amount });
+            edits.push({ iso: o.iso, paid, amount, postedDate });
         }
         if (edits.some(e => e.paid && e.amount === 0)
             && !(await confirmZeroAmountAllowed(app, tr('recurring.paymentLabel', { name: t.name })))) {
