@@ -14,7 +14,7 @@
     "@stryker-mutator/jest-runner": "^10.0.0",
     "babel-jest": "^30.5.0",
     "jest": "^30.5.2",
-    "js-yaml": "4.3.2"
+    "js-yaml": "5.5.0"
   },
   "overrides": {
     "minimatch": "^11.0.8"
