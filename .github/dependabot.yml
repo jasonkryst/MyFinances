@@ -7,6 +7,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       dev-tooling:
         patterns:
@@ -19,6 +23,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       server-deps:
         patterns:
@@ -31,6 +39,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # Docker — backend Node.js image (server/Dockerfile)
   - package-ecosystem: "docker"
@@ -39,6 +51,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
 
   # pip — Python test dependencies (tests/requirements.txt, pinned per #559)
   - package-ecosystem: "pip"
@@ -47,6 +63,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       test-deps:
         patterns:
@@ -59,6 +79,10 @@ updates:
       interval: "weekly"
     labels:
       - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       github-actions:
         patterns:
