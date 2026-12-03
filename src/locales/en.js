@@ -63,6 +63,11 @@ export default {
     'app.documentTitle': "MyFinances - Track Your Money",
     'health.surplusSparklineColDate': "Date",
     'health.surplusSparklineColBalance': "Balance",
+    'health.surplusLowLine': "Lowest projected balance: {amount} ({date}).",
+    'health.surplusLowToday': "today",
+    'health.surplusLowOk': "Stays above your minimum reserve.",
+    'health.surplusLowBelow': "⚠ Below your minimum reserve of {reserve}.",
+    'health.surplusLowNegative': "⛔ Overdrawn: below zero.",
 
     'nav.overview': 'Overview',
     'nav.manage': 'Manage',

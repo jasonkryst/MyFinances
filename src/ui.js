@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.16.0 — 2026-12-03',
+        items: [
+            '<strong>See your lowest balance coming.</strong> Under the <em>Surplus Analysis</em> chart on the Health page, a line now says how low your projected balance gets and on what date, and whether that stays above your minimum reserve, dips below it, or goes below zero. The low point is marked on the chart.'
+        ]
+    },
+    {
         version: '8.15.0 — 2026-12-03',
         items: [
             '<strong>See how your pay has changed.</strong> An income that has had a raise (or a cut) now has a <em>Pay history</em> chart on its card on the Income page: open it to see your pay as steps over time, with how much it has changed since the start.'

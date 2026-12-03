@@ -7605,13 +7605,12 @@ body.dark-mode .health-surplus-rec-amount { color: #4ade80; }
 .health-bonus-cta-link { color: #4338ca; text-decoration: none; }
 .health-bonus-cta-link:hover { text-decoration: underline; }
 body.dark-mode .health-bonus-cta-link { color: #a5b4fc; }
-.health-surplus-dip-warning {
-    display: flex; align-items: flex-start; gap: 0.4rem;
-    padding: 0.45rem 0.7rem; margin-bottom: 0.5rem;
-    background: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px;
-    font-size: 0.77rem; color: #92400e;
-}
-body.dark-mode .health-surplus-dip-warning { background: rgba(245,158,11,0.12); color: #fcd34d; border-color: #d97706; }
+/* Lowest projected balance under the chart: ok / below the reserve / below zero.
+   The words and icon carry the state too, not only the colour. */
+.health-surplus-low { margin: 0.4rem 0 0.5rem; font-size: 0.82rem; font-weight: 600; color: var(--text-primary); }
+.health-surplus-low--low { color: #b45309; }
+.health-surplus-low--negative { color: var(--danger-text); }
+body.dark-mode .health-surplus-low--low { color: #fbbf24; }
 .health-surplus-sparkline-wrap {
     position: relative; height: 80px; max-height: 80px;
     margin-bottom: 0.5rem; overflow: hidden;
