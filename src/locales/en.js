@@ -1561,6 +1561,7 @@ export default {
     'recurring.freqMonthly': 'Monthly',
     'recurring.freqQuarterly': 'Quarterly',
     'recurring.freqYearly': 'Yearly',
+    'recurring.freqBiennial': 'Every other year',
     'recurring.dayLabel': 'Day of Month',
     'weekend.label': 'If due on a weekend',
     'weekend.none': 'Keep the date',

@@ -312,6 +312,12 @@ describe('sanitizeRecurringTemplate', () => {
         expect(result.type).toBe('subscription');
     });
 
+    test('keeps every supported frequency, including biennial (every other year)', () => {
+        for (const frequency of ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'biennial']) {
+            expect(sanitizeRecurringTemplate({ frequency }, 1).frequency).toBe(frequency);
+        }
+    });
+
     test('keeps the income type (#252) and leaves reimbursement unchanged', () => {
         expect(sanitizeRecurringTemplate({ type: 'income' }, 1).type).toBe('income');
         expect(sanitizeRecurringTemplate({ type: 'reimbursement' }, 1).type).toBe('reimbursement');

@@ -7,6 +7,8 @@ import for quarterly/yearly cadences and month-boundary day clamping.
 
 import pytest
 
+from tests.conftest import seed_state
+
 
 def _occurrences(page, template, year, month):
     """Return ISO date strings for occurrences of `template` in the given year/month (0-indexed)."""
@@ -57,6 +59,34 @@ def test_yearly_recurrence_only_in_start_month(app_page):
 
     # Before the start date entirely, no occurrence
     assert len(_occurrences(page, template, 2025, 2)) == 0, "Expected no occurrence before the start date"
+
+
+@pytest.mark.feature
+def test_every_other_year_option_label_and_occurrences(app_page):
+    """'Every other year' is a Frequency choice; its card shows that label and the
+    template recurs in its start month every second year only."""
+    page = app_page
+    options = page.eval_on_selector_all('#recurringFrequency option', 'els => els.map(e => [e.value, e.textContent.trim()])')
+    assert ['biennial', 'Every other year'] in options, options
+
+    seed_state(page, {
+        'version': '3.0',
+        'accounts': [{'id': 1, 'name': 'EOY Checking', 'type': 'Checking', 'startingBalance': 100}],
+        'recurringTemplates': [{
+            'id': 1, 'name': 'EOY Registration', 'type': 'subscription', 'frequency': 'biennial',
+            'amount': 120, 'dayOfMonth': 5, 'startDate': '2026-12-05', 'category': 'Other', 'accountId': 1,
+        }],
+    })
+    page.evaluate("() => window.app.switchPage('recurring')")
+    badge = page.locator('#recurringSection .recurring-freq-badge')
+    badge.first.wait_for(state='visible', timeout=10000)
+    assert badge.first.inner_text().strip() == 'Every other year'
+
+    template = page.evaluate("() => window.app.recurringTemplates.find(t => t.name === 'EOY Registration')")
+    assert len(_occurrences(page, template, 2026, 11)) == 1
+    assert len(_occurrences(page, template, 2027, 11)) == 0, "the off year must be empty"
+    assert len(_occurrences(page, template, 2028, 11)) == 1
+    assert len(_occurrences(page, template, 2028, 10)) == 0
 
 
 @pytest.mark.feature

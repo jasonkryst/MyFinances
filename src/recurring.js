@@ -43,13 +43,14 @@ function typeLabel(type) {
 }
 const TYPE_ICONS = { subscription: '📦', income: '💰', reimbursement: '💸', transfer: '🔄' };
 
-const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
+const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'quarterly', 'yearly', 'biennial'];
 const FREQ_LABEL_KEYS = {
     weekly: 'recurring.freqWeekly',
     biweekly: 'recurring.freqBiweekly',
     monthly: 'recurring.freqMonthly',
     quarterly: 'recurring.freqQuarterly',
-    yearly: 'recurring.freqYearly'
+    yearly: 'recurring.freqYearly',
+    biennial: 'recurring.freqBiennial'
 };
 function freqLabel(freq) {
     return FREQ_LABEL_KEYS[freq] ? tr(FREQ_LABEL_KEYS[freq]) : String(freq ?? '');

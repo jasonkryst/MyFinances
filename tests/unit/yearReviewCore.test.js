@@ -233,6 +233,14 @@ describe('amountChanges', () => {
         }));
         expect(out).toEqual([expect.objectContaining({ key: 'yearReview.i.payChange', vars: { name: 'Salary', from: { $: 1000 }, to: { $: 1080 }, month: { m: '2025-07' } } })]);
     });
+    test('an every-other-year template annualizes at half the change', () => {
+        const out = run('amountChanges', input({ recurringTemplates: [
+            tmpl({ id: 1, name: 'Biennial', frequency: 'biennial', amount: 100, amountChanges: [{ from: '2025-02-01', amount: 130 }] }), // 30 x 0.5 = 15
+            tmpl({ id: 2, name: 'Monthly', amount: 100, amountChanges: [{ from: '2025-02-01', amount: 102 }] })                            // 2 x 12 = 24
+        ] }));
+        // Counted as 12 a year it would be 360 and rank first; at 0.5 it is 15 and ranks second.
+        expect(out.map(i => i.vars.name)).toEqual(['Monthly', 'Biennial']);
+    });
     test('the top two by annualized difference are named, the rest counted', () => {
         const out = run('amountChanges', input({ recurringTemplates: [
             tmpl({ id: 1, name: 'Small', amountChanges: [{ from: '2025-02-01', amount: 16 }] }),       // 1 x 12 = 12
