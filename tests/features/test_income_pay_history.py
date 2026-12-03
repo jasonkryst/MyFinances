@@ -45,6 +45,26 @@ _PAY_CHARTS_JS = """() => Object.values(window.Chart ? window.Chart.instances : 
     .filter(c => c.canvas && c.canvas.id.startsWith('payHistoryChart-'))"""
 
 
+def _draw_chart(page, card):
+    """Open the card's Pay history disclosure and wait for its chart. A background
+    refresh that lands late (live refresh, boot work) re-renders the Income list,
+    which closes the disclosure and destroys the chart, so reopen until one exists."""
+    for _ in range(6):
+        details = card.locator('details.pay-history')
+        if not details.evaluate('el => el.open'):
+            details.locator('summary').click()
+        try:
+            page.wait_for_function(f"() => ({_PAY_CHARTS_JS})().length === 1", timeout=2500)
+            return
+        except Exception:  # the list was re-rendered under us: try again
+            continue
+    diag = page.evaluate(f"""() => ({{
+        chart: typeof window.Chart, lastRefresh: document.documentElement.dataset.lastRefresh,
+        open: [...document.querySelectorAll('details.pay-history')].map(d => d.open),
+        payCharts: ({_PAY_CHARTS_JS})().length, canvases: document.querySelectorAll('canvas[id^="payHistoryChart-"]').length }})""")
+    raise AssertionError(f'no pay history chart was drawn: {diag}')
+
+
 @pytest.mark.feature
 def test_pay_history_chart_draws_when_the_changes_disclosure_opens(app_page):
     page = app_page
@@ -55,7 +75,7 @@ def test_pay_history_chart_draws_when_the_changes_disclosure_opens(app_page):
     assert details.locator('summary').inner_text().strip() == 'Pay history'
     # Not drawn until the disclosure is opened.
     assert page.evaluate(f"() => ({_PAY_CHARTS_JS})().length") == 0
-    details.locator('summary').click()
+    _draw_chart(page, card)
 
     canvas = card.locator('canvas[id^="payHistoryChart-"]')
     canvas.wait_for(state='visible', timeout=10000)
@@ -114,8 +134,7 @@ def test_chart_data_table_escapes_the_canvas_id(app_page):
 def test_charts_are_destroyed_when_the_list_re_renders(app_page):
     page = app_page
     _open_income(page)
-    _card(page, 'PH Salary').locator('details.pay-history summary').click()
-    page.locator('canvas[id^="payHistoryChart-"]').wait_for(state='visible', timeout=10000)
+    _draw_chart(page, _card(page, 'PH Salary'))
     assert page.evaluate(f"() => ({_PAY_CHARTS_JS})().length") == 1
     page.evaluate("() => { window.app.renderIncomeList(); window.app.renderIncomeList(); }")
     assert page.evaluate(f"() => ({_PAY_CHARTS_JS})().length") == 0
