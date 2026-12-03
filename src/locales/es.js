@@ -2359,6 +2359,12 @@ export default {
     "amounts.changeCount.few": "{count} cambios",
     "amounts.changeCount.other": "{count} cambios",
     "amounts.changeItem": "{amount} desde el {date}",
+    "amounts.payHistoryTitle": "Historial de pago",
+    "amounts.payHistorySummary": "De {first} a {current} ({change}) desde el {date}",
+    "amounts.payHistoryChartAria": "Gráfico del historial de pago de {name}",
+    "amounts.payHistoryCaption": "Historial de pago de {name}",
+    "amounts.payHistoryDateCol": "Fecha",
+    "amounts.payHistoryAmountCol": "Importe del pago",
     "amounts.scheduled": "Programado",
     "amounts.deleteScheduledAria": "Eliminar el cambio programado a {amount} el {date}",
     // #689: Year in review

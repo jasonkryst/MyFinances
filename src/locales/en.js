@@ -2388,6 +2388,12 @@ export default {
     "amounts.changeCount.few": "{count} changes",
     "amounts.changeCount.other": "{count} changes",
     "amounts.changeItem": "{amount} from {date}",
+    "amounts.payHistoryTitle": "Pay history",
+    "amounts.payHistorySummary": "From {first} to {current} ({change}) since {date}",
+    "amounts.payHistoryChartAria": "Pay history chart for {name}",
+    "amounts.payHistoryCaption": "Pay history for {name}",
+    "amounts.payHistoryDateCol": "Date",
+    "amounts.payHistoryAmountCol": "Pay amount",
     "amounts.scheduled": "Scheduled",
     "amounts.deleteScheduledAria": "Delete scheduled change to {amount} on {date}",
     // #689: Year in review
