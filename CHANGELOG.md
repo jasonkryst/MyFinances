@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.16.0] — 2026-12-03
+
+### Added
+- **Lowest projected balance under the Surplus Analysis chart.** A line under the chart always names the lowest projected balance and its date ("Lowest projected balance: $1,000.00 (Dec 20, 2026)", or "(today)" when the current balance is the low) and says which kind of low it is: *Stays above your minimum reserve*, *⚠ Below your minimum reserve of $X* (orange) or *⛔ Overdrawn: below zero* (red), using the same rule as the Ledger's balance colours (`ledgerBalanceState`). The low point on the chart is enlarged and coloured to match.
+
+### Changed
+- **The old "Balance dips to … below your minimum reserve" warning box is gone**: the new line covers it, and covers the cases it missed (it only appeared when there was a surplus).
+- **The chart's first point is dated today**, not the date of the first projected transaction, so a low that is just the current balance is reported for today.
+
 ## [8.15.0] — 2026-12-03
 
 ### Added
