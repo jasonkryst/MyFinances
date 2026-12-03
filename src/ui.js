@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.13.0 — 2026-12-03',
+        items: [
+            '<strong>Recurring items every other year.</strong> The <em>Frequency</em> list on Recurring now has <em>Every other year</em>, for things like a registration or a membership that renews every second year. It counts from the item\'s start date.'
+        ]
+    },
+    {
         version: '8.12.0 — 2026-12-03',
         items: [
             '<strong>See how your balances change over time.</strong> Checking, Cash, Investment and Other accounts now keep a <em>History</em> like Savings does: each time you change a balance, or save a reconciliation, a dated entry is added, and the Net Worth trend uses it. Existing accounts get a first entry automatically.',

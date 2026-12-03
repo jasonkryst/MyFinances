@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.13.0] — 2026-12-03
+
+### Added
+- **Every other year as a recurring frequency.** The Recurring form's Frequency list gains **Every other year** (stored as `biennial`). A template recurs in its start date's month in the start year and every second year after it (never before the start year), honouring its end date, paused and skipped months and the day-of-month clamp. Migration `1755600000057` widens the `recurring_templates` frequency CHECK; rolling it back turns any `biennial` template into `yearly` first, so those recur every year again. The Year Review counts such a template as half a year's worth of occurrences. Labels in English, Spanish and Polish.
+
 ## [8.12.0] — 2026-12-03
 
 ### Added

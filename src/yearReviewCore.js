@@ -187,7 +187,7 @@ export function interestEstimate(input) {
         { amount: { $: round2(total) }, name: _debtName(input, top.debtId) }, { estimated: true });
 }
 
-const OCCURRENCES_PER_YEAR = { weekly: 52, biweekly: 26, twice_monthly: 24, monthly: 12, quarterly: 4, yearly: 1 };
+const OCCURRENCES_PER_YEAR = { weekly: 52, biweekly: 26, twice_monthly: 24, monthly: 12, quarterly: 4, yearly: 1, biennial: 0.5 };
 
 // The amount in effect the day before `iso`: the base amount, or the latest
 // change dated before `iso` (#678's rule, inlined: this module imports only pure helpers).

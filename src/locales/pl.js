@@ -1536,6 +1536,7 @@ export default {
     'recurring.freqMonthly': 'Co miesiąc',
     'recurring.freqQuarterly': 'Co kwartał',
     'recurring.freqYearly': 'Co rok',
+    'recurring.freqBiennial': 'Co dwa lata',
     'recurring.dayLabel': 'Dzień miesiąca',
     'weekend.label': 'Jeśli termin wypada w weekend',
     'weekend.none': 'Zachowaj datę',

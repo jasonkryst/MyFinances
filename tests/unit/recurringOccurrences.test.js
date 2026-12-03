@@ -71,6 +71,30 @@ describe('getRecurringOccurrencesInMonth', () => {
         expect(dates({ frequency: 'quarterly', dayOfMonth: 20 }, 2026, 0)).toEqual([]);
     });
 
+    test('biennial occurs only in the start month, every second year from the start year', () => {
+        const t = { frequency: 'biennial', dayOfMonth: 5, startDate: '2026-12-05' };
+        expect(dates(t, 2026, 11)).toEqual(['2026-12-05']);
+        expect(dates(t, 2027, 11)).toEqual([]);          // the off year
+        expect(dates(t, 2028, 11)).toEqual(['2028-12-05']);
+        expect(dates(t, 2030, 11)).toEqual(['2030-12-05']);
+        expect(dates(t, 2028, 10)).toEqual([]);          // an on year, wrong month
+        expect(dates(t, 2024, 11)).toEqual([]);          // two years before the start
+        expect(dates(t, 2025, 11)).toEqual([]);
+    });
+
+    test('biennial needs a start date, honours the end date, skipped months and day clamping', () => {
+        expect(dates({ frequency: 'biennial', dayOfMonth: 1 }, 2026, 0)).toEqual([]);
+        const ended = { frequency: 'biennial', dayOfMonth: 5, startDate: '2026-12-05', endDate: '2028-12-04' };
+        expect(dates(ended, 2026, 11)).toEqual(['2026-12-05']);
+        expect(dates(ended, 2028, 11)).toEqual([]);
+        const skipped = { frequency: 'biennial', dayOfMonth: 5, startDate: '2026-12-05', skippedMonths: ['2028-12'] };
+        expect(dates(skipped, 2028, 11)).toEqual([]);
+        const leap = { frequency: 'biennial', dayOfMonth: 29, startDate: '2024-02-29' };
+        expect(dates(leap, 2024, 1)).toEqual(['2024-02-29']);
+        expect(dates(leap, 2026, 1)).toEqual(['2026-02-28']);
+        expect(dates(leap, 2028, 1)).toEqual(['2028-02-29']);
+    });
+
     test('yearly occurs only in the start month', () => {
         const t = { frequency: 'yearly', dayOfMonth: 29, startDate: '2024-02-29' };
         expect(dates(t, 2027, 1)).toEqual(['2027-02-28']);

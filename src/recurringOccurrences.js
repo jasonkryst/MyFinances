@@ -70,6 +70,17 @@ export function getRecurringOccurrencesInMonth(template, year, month) {
             const d = new Date(year, month, day, 12);
             if (!endDate || d <= endDate) dates.push(d);
         }
+    } else if (freq === 'biennial') {
+        // Every other year: the start date's month, in the start year and every
+        // second year after it. Earlier years are already excluded by the
+        // "start date after this month" check above.
+        if (!startDate) return [];
+        if (startDate.getMonth() === month && (year - startDate.getFullYear()) % 2 === 0) {
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const day = Math.min(dayOfMonth, daysInMonth);
+            const d = new Date(year, month, day, 12);
+            if (!endDate || d <= endDate) dates.push(d);
+        }
     } else if (freq === 'weekly' || freq === 'biweekly') {
         if (!startDate) return [];
         const interval = freq === 'weekly' ? 7 : 14;
