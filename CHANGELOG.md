@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.16.1] — 2026-12-03
+
+### Fixed
+- **Hidden Ledger columns stayed visible in the rows.** Hiding the Amount, Balance or Cleared column hid only the header: those row cells carried two `class` attributes, so the browser kept the first and dropped the hidden class. The hidden class now joins the cell's one `class` attribute, so the whole column disappears. (The phone card layout's "Cleared checkbox and Edit date" rule, which keys on the same class, now also behaves when Cleared is hidden.)
+
 ## [8.16.0] — 2026-12-03
 
 ### Added

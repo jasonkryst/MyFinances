@@ -322,6 +322,7 @@ jobs:
             tests/features/test_bonus_advisor_discoverability.py \
             tests/features/test_category_autocomplete.py \
             tests/features/test_ledger_filter_persistence.py \
+            tests/features/test_ledger_hidden_columns.py \
             tests/features/test_ledger_filters_server.py \
             tests/features/test_sync_device_state.py \
             tests/features/test_income_labels.py \
