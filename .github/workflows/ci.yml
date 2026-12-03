@@ -282,6 +282,7 @@ jobs:
             tests/features/test_versioning.py \
             tests/features/test_boot_landing_only.py \
             tests/features/test_recurring_occurrences.py \
+            tests/features/test_income_pay_history.py \
             tests/features/test_reports_nav_groups.py \
             tests/features/test_category_budgets.py \
             tests/features/test_plan_settings_partial_save.py \

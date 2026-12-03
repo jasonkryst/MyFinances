@@ -2359,6 +2359,12 @@ export default {
     "amounts.changeCount.few": "{count} zmiany",
     "amounts.changeCount.other": "{count} zmian",
     "amounts.changeItem": "{amount} od {date}",
+    "amounts.payHistoryTitle": "Historia wypłat",
+    "amounts.payHistorySummary": "Od {first} do {current} ({change}) od {date}",
+    "amounts.payHistoryChartAria": "Wykres historii wypłat: {name}",
+    "amounts.payHistoryCaption": "Historia wypłat: {name}",
+    "amounts.payHistoryDateCol": "Data",
+    "amounts.payHistoryAmountCol": "Kwota wypłaty",
     "amounts.scheduled": "Zaplanowana",
     "amounts.deleteScheduledAria": "Usuń zaplanowaną zmianę na {amount} od {date}",
     // #689: Year in review

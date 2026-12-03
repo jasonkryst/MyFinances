@@ -3,7 +3,7 @@ import { getIntlLocale, getCurrencyCode, getCurrentLocale, t } from './i18n.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation } from './sinkingFundSchedule.js';
 
-export const APP_VERSION = '8.14.0';
+export const APP_VERSION = '8.15.0';
 
 // Returns a debounced wrapper that delays invoking `fn` until `waitMs` has
 // elapsed since the last call — for expensive work triggered by
@@ -379,7 +379,7 @@ export function renderChartDataTable(canvasId, { caption, columns, rows }) {
     ).join('');
 
     host.insertAdjacentHTML('beforeend', `
-        <table id="${tableId}" class="sr-only chart-sr-table">
+        <table id="${escapeHtml(tableId)}" class="sr-only chart-sr-table">
             <caption>${escapeHtml(caption)}</caption>
             <thead>${theadHtml}</thead>
             <tbody>${tbodyHtml}</tbody>

@@ -31,6 +31,7 @@ import { t, getIntlLocale } from './i18n.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { getSetting, setSetting, SHOW_ENDED_INCOMES } from './settings.js';
 import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, resolveAmountEdit } from './amountChangeUi.js';
+import { renderPayHistory, installPayHistoryListeners, destroyPayHistoryCharts } from './payHistoryChart.js';
 
 // #678: a month's net pay, each payday at the amount in effect on it.
 function netIncomeForMonth(inc, year, month) {
@@ -74,6 +75,8 @@ export function renderIncomeList(app) {
     const container = document.getElementById('incomeList');
     const summaryEl = document.getElementById('incomeSummary');
     if (!container) return;
+    installPayHistoryListeners(() => app);
+    destroyPayHistoryCharts(app); // the cards (and their canvases) are rebuilt below
 
     if (app.incomes.length === 0) {
         container.innerHTML = `<div class="empty-state">
@@ -218,6 +221,7 @@ export function renderIncomeList(app) {
                     ${grossNote ? `<span class="income-card-gross-note">${escapeHtml(grossNote)}</span>` : ''}
                     ${(app.debts || []).some(d => d.debtType === 'retirementLoan' && d.incomeId === inc.id && !d.archived) ? `<span class="income-card-loan-note" data-loan-income-note>${escapeHtml(t('debts.loanIncomeNote'))}</span>` : ''}
                     ${renderAmountChangeSummary(inc, 'income')}
+                    ${renderPayHistory(inc, todayISO())}
                     <span class="income-card-detail">${escapeHtml(t('income.firstPay', { date: dateStr }))}</span>
                     ${endHTML}
                     <span class="income-card-freq">${escapeHtml(labelFor(INCOME_FREQ_KEYS, inc.frequency))} &mdash; ${escapeHtml(pdayLabel)}</span>

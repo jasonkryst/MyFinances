@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.15.0 — 2026-12-03',
+        items: [
+            '<strong>See how your pay has changed.</strong> An income that has had a raise (or a cut) now has a <em>Pay history</em> chart on its card on the Income page: open it to see your pay as steps over time, with how much it has changed since the start.'
+        ]
+    },
+    {
         version: '8.14.0 — 2026-12-03',
         items: [
             '<strong>Jump from the calendar to a debt.</strong> On the Reports calendar, a debt payment in a day\'s popup now has a <em>↗</em> button that takes you to that debt on the Debts page.'
