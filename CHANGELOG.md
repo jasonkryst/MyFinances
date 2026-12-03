@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.15.0] — 2026-12-03
+
+### Added
+- **Pay history chart on income cards.** An income that has had at least one amount change (a raise or cut that has already taken effect) gets a **Pay history** disclosure under its change list. Opening it draws a stepped line of the pay over time, from the starting amount through each change to today (or to the end date of an ended income), with a summary such as "From $2,000.00 to $2,400.00 (+$400.00, +20%) since Jan 2, 2025" and the standard screen-reader data table. Scheduled future changes are not charted. The chart is drawn only when the disclosure opens and is destroyed when the Income list re-renders. Pure builder `buildPayHistory` in `src/payHistory.js`; chart in `src/payHistoryChart.js` (loaded with the Income page, not at first paint).
+
 ## [8.14.0] — 2026-12-03
 
 ### Added
