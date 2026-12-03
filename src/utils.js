@@ -379,7 +379,7 @@ export function renderChartDataTable(canvasId, { caption, columns, rows }) {
     ).join('');
 
     host.insertAdjacentHTML('beforeend', `
-        <table id="${tableId}" class="sr-only chart-sr-table">
+        <table id="${escapeHtml(tableId)}" class="sr-only chart-sr-table">
             <caption>${escapeHtml(caption)}</caption>
             <thead>${theadHtml}</thead>
             <tbody>${tbodyHtml}</tbody>

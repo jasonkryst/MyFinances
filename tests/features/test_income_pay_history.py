@@ -31,6 +31,9 @@ def _open_income(page):
     seed_state(page, _state())
     page.evaluate("() => window.app.switchPage('income')")
     page.wait_for_selector('#incomeList .income-card', timeout=10000)
+    # Chart.js is a deferred CDN script; on a slow runner it can arrive after the
+    # app is ready, and a chart can only be drawn once it exists.
+    page.wait_for_function("() => typeof window.Chart !== 'undefined'", timeout=30000)
 
 
 def _card(page, name):
@@ -84,6 +87,27 @@ def test_only_incomes_with_changes_get_a_chart(app_page):
     sub.first.locator('details.amount-changes summary').click()
     # Scoped: the (hidden) Income page keeps its own canvases in the document.
     assert page.locator('#recurringSection canvas[id^="payHistoryChart-"], #recurringSection .pay-history').count() == 0
+
+
+@pytest.mark.feature
+def test_chart_data_table_escapes_the_canvas_id(app_page):
+    """The data table's id is built from the canvas id: a hostile id must stay
+    inside the attribute (CodeQL js/xss-through-dom)."""
+    page = app_page
+    result = page.evaluate("""async () => {
+        const { renderChartDataTable } = await import('/src/utils.js');
+        const host = document.createElement('div');
+        const canvas = document.createElement('canvas');
+        canvas.id = 'x" onmouseover="window.__pwned=1" data-y="';
+        host.appendChild(canvas);
+        document.body.appendChild(host);
+        renderChartDataTable(canvas.id, { caption: 'c', columns: ['a'], rows: [['b']] });
+        const table = host.querySelector('table');
+        return { onmouseover: table.getAttribute('onmouseover'), id: table.id, tables: host.querySelectorAll('table').length };
+    }""")
+    assert result['tables'] == 1
+    assert result['onmouseover'] is None, result
+    assert result['id'].startswith('x" onmouseover='), result
 
 
 @pytest.mark.feature

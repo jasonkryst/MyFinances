@@ -66,16 +66,25 @@ export function destroyPayHistoryCharts(app) {
     app[CHARTS_KEY] = {};
 }
 
+// `incomeId` comes from the card's data attribute (page text); only the matching
+// income record's own id is used from here on (for the canvas id and the chart key).
 export function renderPayHistoryChart(app, incomeId) {
     const income = (app.incomes || []).find(i => String(i.id) === String(incomeId));
-    const canvasId = `payHistoryChart-${incomeId}`;
+    if (!income) return;
+    const canvasId = `payHistoryChart-${income.id}`;
     const canvas = document.getElementById(canvasId);
-    if (!income || !canvas || typeof Chart === 'undefined') return;
+    if (!canvas) return;
+    if (typeof Chart === 'undefined') {
+        // Chart.js is a deferred CDN script: if the disclosure was opened before it
+        // arrived, draw once the page has finished loading.
+        if (document.readyState !== 'complete') window.addEventListener('load', () => renderPayHistoryChart(app, income.id), { once: true });
+        return;
+    }
     const history = buildPayHistory(income, todayISO());
     if (!history) return;
 
     if (!app[CHARTS_KEY]) app[CHARTS_KEY] = {};
-    if (app[CHARTS_KEY][incomeId]) app[CHARTS_KEY][incomeId].destroy();
+    if (app[CHARTS_KEY][income.id]) app[CHARTS_KEY][income.id].destroy();
 
     // The axis spans exactly the data with three evenly spaced date ticks (start,
     // middle, end): a linear axis would pick arbitrary "nice" numbers as dates, and
@@ -88,7 +97,7 @@ export function renderPayHistoryChart(app, incomeId) {
     const label = dark ? '#d1d5db' : '#374151';
     const color = dark ? '#60a5fa' : '#2563eb';
 
-    app[CHARTS_KEY][incomeId] = new Chart(canvas, {
+    app[CHARTS_KEY][income.id] = new Chart(canvas, {
         type: 'line',
         data: {
             datasets: [{
