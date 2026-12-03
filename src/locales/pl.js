@@ -61,6 +61,11 @@ export default {
     'app.documentTitle': "MyFinances - Kontroluj swoje pieniądze",
     'health.surplusSparklineColDate': "Data",
     'health.surplusSparklineColBalance': "Saldo",
+    'health.surplusLowLine': "Najniższe prognozowane saldo: {amount} ({date}).",
+    'health.surplusLowToday': "dzisiaj",
+    'health.surplusLowOk': "Pozostaje powyżej minimalnej rezerwy.",
+    'health.surplusLowBelow': "⚠ Poniżej minimalnej rezerwy {reserve}.",
+    'health.surplusLowNegative': "⛔ Debet: poniżej zera.",
 
     'nav.overview': 'Przegląd',
     'nav.manage': 'Zarządzaj',

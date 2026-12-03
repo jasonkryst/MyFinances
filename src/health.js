@@ -2,6 +2,7 @@ import { getDebtRateOn } from './promoApr.js';
 import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
+import { ledgerBalanceState } from './ledgerStateCore.js';
 import { t, getIntlLocale } from './i18n.js';
 import { buildProjectedAccountTransactions } from './ledgerTransactions.js';
 import { computeRecurringCashFlowForMonth } from './recurringCashFlow.js';
@@ -375,9 +376,11 @@ function trendArrow(curr, prev, higherIsBetter, { suffix = '%', decimals = 1 } =
 
 // Walk windowTxs in date order and build a running-balance series plus the
 // minimum balance and the date it occurs.
-function computeRunningBalance(startBalance, windowTxs) {
+// `startDate` is when `startBalance` is the balance (today): a low that is just
+// the current balance is reported for that day, not for the first transaction.
+function computeRunningBalance(startBalance, windowTxs, startDate) {
     const sorted = [...windowTxs].sort((a, b) => a.date - b.date);
-    const points = [{ date: sorted[0]?.date ?? new Date(), balance: startBalance }];
+    const points = [{ date: startDate ?? sorted[0]?.date ?? new Date(), balance: startBalance }];
     let bal = startBalance;
     let minBalance = startBalance;
     let minDate = points[0].date;
@@ -450,7 +453,7 @@ function computeSurplusAnalysis(app, accountId, windowDays, cushionPct) {
 
     const { points: sparkPoints, minBalance, minDate } =
         windowTxs.length > 0
-            ? computeRunningBalance(currentBalance, windowTxs)
+            ? computeRunningBalance(currentBalance, windowTxs, today)
             : { points: [{ date: today, balance: currentBalance }, { date: endDate, balance: currentBalance }], minBalance: currentBalance, minDate: today };
 
     return { account, windowIncome, windowOutflow, netOutflow, cushionAmount, minimumReserve, currentBalance, surplus, windowTxs, sparkPoints, minBalance, minDate };
@@ -548,13 +551,22 @@ function renderSurplusSection(app) {
     const hasSavingsRecs = recs.some(r => r.category === 'savings');
     const showAllocSlider = hasDebtRecs && hasSavingsRecs;
 
-    // ── Balance dip warning ───────────────────────────────────────────────────
-    const dipWarningHtml = (surplus > 0 && minBalance < minimumReserve) ? `
-        <div class="health-surplus-dip-warning">
-            &#9888; Balance dips to ${escapeHtml(formatCurrency(minBalance))} on
-            ${escapeHtml(minDate instanceof Date ? formatShortDate(minDate) : String(minDate))}
-            &mdash; below your minimum reserve.
-        </div>` : '';
+    // ── Lowest projected balance ──────────────────────────────────────────────
+    // Always shown under the chart, with whether that low is fine (above the
+    // minimum reserve), below the reserve, or below zero: words and an icon as
+    // well as colour. The same rule as the Ledger's balance colours.
+    const lowState = ledgerBalanceState(minBalance, minimumReserve); // 'ok' | 'low' | 'negative'
+    const todayMidnight = new Date(); todayMidnight.setHours(0, 0, 0, 0);
+    const lowIsToday = minDate instanceof Date && minDate.getTime() === todayMidnight.getTime();
+    const lowDateText = lowIsToday
+        ? t('health.surplusLowToday')
+        : (minDate instanceof Date ? formatShortDate(minDate) : String(minDate));
+    const lowStatusText = lowState === 'negative'
+        ? t('health.surplusLowNegative')
+        : lowState === 'low'
+            ? t('health.surplusLowBelow', { reserve: formatCurrency(minimumReserve) })
+            : t('health.surplusLowOk');
+    const lowLineHtml = `<p class="health-surplus-low health-surplus-low--${lowState}" id="healthSurplusLow">${escapeHtml(t('health.surplusLowLine', { amount: formatCurrency(minBalance), date: lowDateText }))} ${escapeHtml(lowStatusText)}</p>`;
 
     // ── Transaction detail toggle ─────────────────────────────────────────────
     const incomeTxs  = (windowTxs || []).filter(tx => tx.originalAmount > 0);
@@ -623,10 +635,10 @@ function renderSurplusSection(app) {
             <span>Cushion (${cushionPct}%)</span><span class="health-cf-out">&minus;${escapeHtml(formatCurrency(cushionAmount))}</span>
             <span>Minimum reserve</span><span class="health-cf-out">&minus;${escapeHtml(formatCurrency(minimumReserve))}</span>
         </div>
-        ${dipWarningHtml}
         <div class="health-surplus-sparkline-wrap">
             <canvas id="healthSurplusSparkline" height="80" aria-label="${escapeHtml(t('health.surplusSparklineCaption', { days: windowDays }))}"></canvas>
         </div>
+        ${lowLineHtml}
         ${txDetailHtml}
         ${recs.length > 0 ? `
             ${allocSliderHtml}
@@ -661,6 +673,9 @@ function renderSurplusSection(app) {
         const fillClr  = surplus >= 0 ? 'rgba(21,128,61,0.10)' : 'rgba(220,38,38,0.10)';
         const gridClr  = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.05)';
         const tickClr  = isDark ? '#94a3b8' : '#64748b';
+        const lowClr   = lowState === 'negative' ? '#dc2626' : lowState === 'low' ? '#d97706' : lineClr;
+        let lowIdx = sparkPoints.findIndex(p => p.balance === minBalance);
+        if (lowIdx < 0) lowIdx = 0;
 
         app._healthSurplusSparkline = new Chart(sparkCanvas, {
             type: 'line',
@@ -675,7 +690,10 @@ function renderSurplusSection(app) {
                         borderColor: lineClr,
                         backgroundColor: fillClr,
                         borderWidth: 2,
-                        pointRadius: sparkPoints.length <= 12 ? 3 : 0,
+                        // The lowest point is enlarged and coloured like the line under the chart.
+                        pointRadius: sparkPoints.map((p, i) => (i === lowIdx ? 5 : (sparkPoints.length <= 12 ? 3 : 0))),
+                        pointBackgroundColor: sparkPoints.map((p, i) => (i === lowIdx ? lowClr : lineClr)),
+                        pointBorderColor: sparkPoints.map((p, i) => (i === lowIdx ? lowClr : lineClr)),
                         pointHoverRadius: 5,
                     },
                     {
