@@ -84,6 +84,34 @@ def test_apply_reconciliation_updates_balance_and_history(app_page):
 
 
 @pytest.mark.feature
+def test_reconciliation_records_balance_history_even_when_it_does_not_adjust(app_page):
+    """In the default visible-only mode the account balance is left alone, but the
+    statement balance is still a real balance on the statement end date, so it joins
+    the account's balance history (dated the statement end, not today)."""
+    page = app_page
+    seed_state(page, {'accounts': [{'id': 1, 'name': 'Hist Checking', 'type': 'Checking', 'startingBalance': 1000}]})
+    page.reload(wait_until='networkidle')
+    page.wait_for_function("() => window.app && window.app.accounts.some(a => a.name === 'Hist Checking')", timeout=15000)
+
+    result = page.evaluate("""async () => {
+        const app = window.app;
+        const acct = app.accounts.find(a => a.name === 'Hist Checking');
+        const res = await app.applyReconciliation(acct.id, 1250.5, '',
+            { statementStartDate: '2026-05-11', statementEndDate: '2026-06-10' });
+        return {
+            success: res.success, id: acct.id, balance: acct.startingBalance,
+            history: app.balanceHistory.filter(h => h.accountId === acct.id).map(h => [h.date, h.balance]),
+        };
+    }""")
+    assert result['success'] is True
+    assert result['balance'] == 1000, "visible-only mode must not change the account balance"
+    assert ['2026-06-10', 1250.5] in result['history'], result['history']
+    wait_for_api(page, '/api/balance-history',
+                 lambda rows: any(r['accountId'] == result['id'] and str(r['date'])[:10] == '2026-06-10'
+                                  and r['balance'] == 1250.5 for r in rows))
+
+
+@pytest.mark.feature
 def test_apply_reconciliation_records_zero_difference(app_page):
     """Reconciling to the same balance still records a history entry with difference 0."""
     page = app_page

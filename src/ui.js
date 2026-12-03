@@ -1395,6 +1395,13 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.12.0 — 2026-12-03',
+        items: [
+            '<strong>See how your balances change over time.</strong> Checking, Cash, Investment and Other accounts now keep a <em>History</em> like Savings does: each time you change a balance, or save a reconciliation, a dated entry is added, and the Net Worth trend uses it. Existing accounts get a first entry automatically.',
+            '<strong>History without the minimum payment.</strong> The history window only shows <em>Min. payment</em> for credit cards and loans, where it applies.'
+        ]
+    },
+    {
         version: '8.11.0 — 2026-12-01',
         items: [
             '<strong>Say when a Ledger item really posted.</strong> Ticking <em>Cleared</em> on a Ledger row now asks for the date it posted (the due date is the default). The row moves to that date in your running balance, the Forecast and the overdrawn alerts, and you can change the date later. Marking a recurring item paid has the same <em>Posted on</em> date.',

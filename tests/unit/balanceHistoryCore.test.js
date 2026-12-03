@@ -18,14 +18,18 @@ const DEBT = { kind: 'debt', id: 1 };
 const ACCT = { kind: 'account', id: 7 };
 
 describe('isHistoryTrackedAccount', () => {
-    test('true only for Credit Card, Loan and Savings (#307)', () => {
-        expect(HISTORY_TRACKED_ACCOUNT_TYPES).toEqual(['Credit Card', 'Loan', 'Savings']);
-        expect(isHistoryTrackedAccount({ type: 'Credit Card' })).toBe(true);
-        expect(isHistoryTrackedAccount({ type: 'Loan' })).toBe(true);
-        expect(isHistoryTrackedAccount({ type: 'Savings' })).toBe(true);
-        expect(isHistoryTrackedAccount({ type: 'Checking' })).toBe(false);
-        expect(isHistoryTrackedAccount({ type: 'Investment' })).toBe(false);
+    test('every balance-bearing type is tracked; Retirement is not (#307)', () => {
+        expect(HISTORY_TRACKED_ACCOUNT_TYPES).toEqual(['Credit Card', 'Loan', 'Savings', 'Checking', 'Cash', 'Investment', 'Other']);
+        for (const type of ['Credit Card', 'Loan', 'Savings', 'Checking', 'Cash', 'Investment', 'Other']) {
+            expect(isHistoryTrackedAccount({ type })).toBe(true);
+        }
+        // Retirement balances are projected from returns and contributions.
+        expect(isHistoryTrackedAccount({ type: 'Retirement' })).toBe(false);
         expect(isHistoryTrackedAccount(null)).toBe(false);
+    });
+
+    test('only Credit Card and Loan have a minimum payment', () => {
+        expect(MINIMUM_PAYMENT_ACCOUNT_TYPES).toEqual(['Credit Card', 'Loan']);
     });
 });
 

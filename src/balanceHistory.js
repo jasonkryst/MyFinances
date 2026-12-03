@@ -1,4 +1,4 @@
-// Balance & minimum-payment history for debts and history-tracked accounts (Credit Card, Loan, Savings).
+// Balance & minimum-payment history for debts and history-tracked accounts (see HISTORY_TRACKED_ACCOUNT_TYPES).
 // Pure logic lives in balanceHistoryCore.js; this module mutates app state and
 // syncs to Postgres. Exports stay hoisted function declarations: this module
 // is imported by debts.js/accounts.js, which sit in the ui.js/postgresSync.js
@@ -28,12 +28,16 @@ function findOwnerRecord(app, owner) {
         : (app.accounts || []).find(a => Number(a.id) === Number(owner.id));
 }
 
-export async function recordBalanceHistory(app, owner) {
+// `at` (optional, accounts only) records a known balance on a given day instead
+// of the account's current one: a saved reconciliation's statement balance on the
+// statement end date, when the reconciliation does not adjust the account.
+export async function recordBalanceHistory(app, owner, at = null) {
     const record = findOwnerRecord(app, owner);
     if (!record) return null;
     if (owner.kind === 'account' && !isHistoryTrackedAccount(record)) return null;
 
-    const entry = buildHistoryEntry({ kind: owner.kind, id: record.id }, record, todayISO());
+    const entry = buildHistoryEntry({ kind: owner.kind, id: record.id }, record, at?.date || todayISO());
+    if (at && owner.kind === 'account' && Number.isFinite(at.balance)) entry.balance = at.balance;
     const result = upsertHistoryEntry(app.balanceHistory || [], entry, nextLocalId());
     if (result.action === 'none') return result.target;
 

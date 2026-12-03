@@ -264,8 +264,12 @@ export async function applyReconciliation(app, accountId, statementBalance, note
     if (adjustsBalance) {
         account.startingBalance = balance;
         pgPatch(app, `/api/accounts/${accountId}`, account);
-        // Same history entry an account edit records (Credit Card, Loan, Savings).
+        // Same history entry an account edit records (any history-tracked account).
         await recordBalanceHistory(app, { kind: 'account', id: accountId });
+    } else {
+        // Visible-only mode leaves the balance alone, but the statement balance is
+        // still a real balance on the statement end date: it joins the history.
+        await recordBalanceHistory(app, { kind: 'account', id: accountId }, { date: statementEndDate, balance });
     }
     if (typeof app.renderReconciliationPage === 'function') app.renderReconciliationPage();
     if (typeof app.renderAccountsList === 'function') app.renderAccountsList();
