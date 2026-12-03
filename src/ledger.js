@@ -406,7 +406,11 @@ export function renderLedgerPage(app) {
     const reconAdjusts = getSetting(app, RECONCILIATION_ADJUSTS_BALANCE, false);
 
     const hiddenCols = loadHiddenCols(app);
+    // ch: a whole class attribute, for cells that have no other class. hid: just the
+    // class name, for cells that do (a second `class` attribute would be dropped by the
+    // parser, leaving the cell visible under a hidden header).
     const ch = col => hiddenCols.has(col) ? ' class="ledger-col-hidden"' : '';
+    const hid = col => hiddenCols.has(col) ? ' ledger-col-hidden' : '';
     // Accounts by id, looked up once per render for the running-balance
     // colouring (each row uses its own account's type and threshold).
     const accountById = new Map((app.accounts || []).map(a => [String(a.id), a]));
@@ -587,9 +591,9 @@ export function renderLedgerPage(app) {
                 <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
                 <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
                 <td data-col="name"${ch('name')}>${nameCell}</td>
-                <td data-col="amount" class="text-right ${amountColorClass}"${ch('amount')}>${amountCell}${overrideActions}${transferActions}${manualActions}</td>
-                <td data-col="balance" class="text-right${balanceClass}"${ch('balance')}>${balanceFlag}${formatCurrency(tx.balance)}</td>
-                <td data-col="cleared" class="text-center"${ch('cleared')}>${clearedCell}</td>
+                <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}</td>
+                <td data-col="balance" class="text-right${balanceClass}${hid('balance')}">${balanceFlag}${formatCurrency(tx.balance)}</td>
+                <td data-col="cleared" class="text-center${hid('cleared')}">${clearedCell}</td>
             </tr>`;
         }
     }
