@@ -195,6 +195,42 @@ def test_report_tab_switching_toggles_panel_visibility(app_page):
 
 
 @pytest.mark.ui
+def test_calendar_debt_line_links_to_the_debt(app_page):
+    """The debt line in the day modal has a link that closes the modal, opens the
+    Debts page and highlights that debt's card."""
+    page = app_page
+    page.evaluate("""async () => {
+        const app = window.app;
+        const now = new Date();
+        app.accounts = [{ id: 9201, name: 'Cal Checking', type: 'Checking', startingBalance: 1000 }];
+        app.debts = [{ id: 9203, name: 'Cal Visa', debtType: 'creditCard', accountBalance: 1200, originalBalance: 1200,
+                       minimumPayment: 40, interestRate: 20, dueDate: 5, accountId: 9201, debtStartDate: `${now.getFullYear() - 1}-01-01` }];
+        app.incomes = []; app.bills = []; app.expenses = []; app.bonuses = [];
+        app.recurringTemplates = []; app.emergencyFunds = []; app.sinkingFunds = [];
+        app.monthlySnapshots = [];
+        app._reportMonthOffset = 0;
+        app.switchPage('reports');
+        await app.renderReportsPage();
+    }""")
+    page.locator('[data-cal-day="5"]').click()
+    modal = page.locator('#calendarDayModal')
+    modal.wait_for(state='visible')
+
+    link = modal.locator('[data-cal-debt-id]')
+    assert link.count() == 1
+    label = link.get_attribute('aria-label')
+    assert 'Cal Visa' in label, label
+    link.click()
+
+    modal.wait_for(state='hidden')
+    page.wait_for_selector('#liabilitiesSection.active', timeout=5000)
+    card = page.locator('#debt-card-9203')
+    card.wait_for(state='visible', timeout=5000)
+    page.wait_for_function("() => document.getElementById('debt-card-9203').classList.contains('ledger-nav-highlight')",
+                           timeout=5000)
+
+
+@pytest.mark.ui
 def test_summary_tab_monthly_yearly_toggle(app_page):
     """Switching to the Summary tab and toggling Yearly updates the period label."""
     page = app_page
