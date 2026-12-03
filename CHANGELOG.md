@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.12.0] — 2026-12-03
+
+### Added
+- **Balance history for more accounts.** Checking, Cash, Investment and Other accounts are now history-tracked like Savings (Retirement stays out: its balance is projected). A dated entry is recorded on each balance edit and each saved reconciliation, existing accounts are seeded with a first entry on load, and the account card gets a History button. The Net Worth trend's estimated months use these entries instead of holding the balances flat.
+- **Reconciliation feeds the history in visible-only mode.** With *Reconciliation adjusts the balance* off, a saved reconciliation leaves the account balance alone but records the statement balance, dated the statement end date, in the account's history. (With it on, the entry was already recorded.)
+
+### Changed
+- **The History window shows Min. payment only where one applies.** For accounts without a minimum payment (everything except Credit Card and Loan) the chart line, table column and change figure are gone; debts, credit cards and loans are unchanged.
+
 ## [8.11.2] — 2026-12-03
 
 ### Fixed

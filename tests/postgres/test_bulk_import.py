@@ -16,8 +16,10 @@ pytestmark = pytest.mark.feature
 BACKUP = {
     'version': '3.0',
     'accounts': [
-        {'id': 1, 'name': 'Bulk Checking', 'type': 'Checking', 'startingBalance': 100},
-        {'id': 2, 'name': 'Bulk Savings', 'type': 'Checking', 'startingBalance': 900},  # not Savings: history-tracked types are seeded after an import
+        # Retirement, the one account type that is not history-tracked: every other
+        # balance account gets a history entry seeded (a second request) after an import.
+        {'id': 1, 'name': 'Bulk Checking', 'type': 'Retirement', 'startingBalance': 100},
+        {'id': 2, 'name': 'Bulk Savings', 'type': 'Retirement', 'startingBalance': 900},
     ],
     'bills': [{'id': i, 'name': f'Bill {i}', 'amount': 10 + i, 'dueDay': (i % 28) + 1, 'category': 'Housing',
                'accountId': 1 + (i % 2)} for i in range(1, 41)],
@@ -87,7 +89,7 @@ def test_merge_import_is_one_request_and_reports_duplicates(app_page_no_sw):
     page = app_page_no_sw
     seed_state(page, BACKUP)
     page.evaluate(_RECORD_REQUESTS_JS)
-    extra = {**BACKUP, 'accounts': BACKUP['accounts'] + [{'id': 3, 'name': 'Bulk Brokerage', 'type': 'Investment', 'startingBalance': 5}]}
+    extra = {**BACKUP, 'accounts': BACKUP['accounts'] + [{'id': 3, 'name': 'Bulk Brokerage', 'type': 'Retirement', 'startingBalance': 5}]}
     result = _import(page, extra, replace=False)
     assert result['ok'] is True, result
     assert _writes(page) == ['POST /api/import']

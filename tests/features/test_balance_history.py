@@ -51,7 +51,9 @@ def test_legacy_data_is_seeded_on_load(app_page):
     assert len(daycare) == 1 and daycare[0]['balance'] is None and daycare[0]['minimumPayment'] == 900
     loan = [h for h in history if h['accountId'] == ids['loan']]
     assert len(loan) == 1 and loan[0]['balance'] == -9000 and loan[0]['minimumPayment'] == 210
-    assert not [h for h in history if h['accountId'] == ids['checking']]
+    # Checking is tracked too: it is seeded with its current balance and no minimum payment.
+    checking = [h for h in history if h['accountId'] == ids['checking']]
+    assert len(checking) == 1 and checking[0]['balance'] == 500 and checking[0]['minimumPayment'] == 0
 
 
 @pytest.mark.feature
@@ -240,11 +242,79 @@ def test_credit_card_account_add_and_edit_record_history(app_page):
 
 
 @pytest.mark.feature
-def test_checking_account_records_nothing_and_has_no_history_button(app_page):
+def test_checking_account_records_history_and_has_history_button(app_page):
     page = app_page
     acct_id = _add_account(page, 'Everyday', 'Checking', '500')
-    assert _account_history(page, acct_id) == []
-    assert page.locator(f'[data-account-action="history"][data-account-id="{acct_id}"]').count() == 0
+    history = _account_history(page, acct_id)
+    assert len(history) == 1 and history[0]['balance'] == 500 and history[0]['minimumPayment'] == 0
+    page.wait_for_selector(f'[data-account-action="history"][data-account-id="{acct_id}"]')
+
+    # A later balance edit records a second entry.
+    page.evaluate("() => { window.app.balanceHistory.forEach(h => { h.date = '2026-01-01'; }); }")
+    page.click(f'[data-account-action="edit"][data-account-id="{acct_id}"]')
+    page.fill(f'#ac-bal-{acct_id}', '650')
+    page.click(f'[data-account-action="save"][data-account-id="{acct_id}"]')
+    page.wait_for_function(f"() => window.app.balanceHistory.filter(h => h.accountId === {acct_id}).length === 2")
+    assert _account_history(page, acct_id)[-1]['balance'] == 650
+
+
+@pytest.mark.feature
+def test_every_balance_account_type_is_tracked_but_retirement_is_not(app_page):
+    page = app_page
+    seed_state(page, {
+        'accounts': [
+            {'id': 1, 'name': 'T Checking', 'type': 'Checking', 'startingBalance': 10},
+            {'id': 2, 'name': 'T Cash', 'type': 'Cash', 'startingBalance': 20},
+            {'id': 3, 'name': 'T Invest', 'type': 'Investment', 'startingBalance': 30},
+            {'id': 4, 'name': 'T Other', 'type': 'Other', 'startingBalance': 40},
+            {'id': 5, 'name': 'T Retire', 'type': 'Retirement', 'startingBalance': 50},
+        ],
+    })
+    _reload_app(page)
+    by_name = page.evaluate("""() => Object.fromEntries(window.app.accounts.map(a =>
+        [a.name, window.app.balanceHistory.filter(h => h.accountId === a.id).map(h => h.balance)]))""")
+    assert by_name == {'T Checking': [10], 'T Cash': [20], 'T Invest': [30], 'T Other': [40], 'T Retire': []}
+
+
+@pytest.mark.feature
+def test_history_modal_hides_min_payment_for_accounts_without_one(app_page):
+    """Checking has no minimum payment: the modal shows the balance only (no
+    Min. payment column, chart line or change figure); a Credit Card still does."""
+    page = app_page
+    seed_state(page, {
+        'accounts': [
+            {'id': 1, 'name': 'MP Checking', 'type': 'Checking', 'startingBalance': 500},
+            {'id': 2, 'name': 'MP Card', 'type': 'Credit Card', 'startingBalance': -900, 'minimumPayment': 35},
+        ],
+    })
+    _reload_app(page)
+    ids = page.evaluate("""() => Object.fromEntries(window.app.accounts.map(a => [a.name, a.id]))""")
+    page.evaluate("""(ids) => {
+        window.app.balanceHistory = [
+            { id: 901, debtId: null, accountId: ids['MP Checking'], date: '2026-01-01', balance: 500, minimumPayment: 0 },
+            { id: 902, debtId: null, accountId: ids['MP Checking'], date: '2026-05-01', balance: 650, minimumPayment: 0 },
+            { id: 903, debtId: null, accountId: ids['MP Card'], date: '2026-01-01', balance: -900, minimumPayment: 35 },
+            { id: 904, debtId: null, accountId: ids['MP Card'], date: '2026-05-01', balance: -800, minimumPayment: 30 },
+        ];
+        window.app.showBalanceHistoryModal({ kind: 'account', id: ids['MP Checking'] });
+    }""", ids)
+    modal = page.locator('#balanceHistoryModal')
+    modal.wait_for(state='visible')
+    assert 'bh-table--no-min' in page.locator('.bh-table').get_attribute('class')
+    assert page.locator('#bhColMin').is_hidden()
+    assert page.locator('#balanceHistoryRows tr').first.locator('td[data-label="Min. payment"]').is_hidden()
+    newest = page.locator('#balanceHistoryRows tr').first.text_content()
+    assert '650' in newest and '+$150.00' in newest and 'Min' not in newest
+    assert page.evaluate("() => window.app._balanceHistoryChart.data.datasets.map(d => d.label)") == ['Balance']
+    assert 'Min' not in page.locator('#balanceHistoryChart-sr-table').text_content()
+
+    page.keyboard.press('Escape')
+    modal.wait_for(state='hidden')
+    page.evaluate("(ids) => window.app.showBalanceHistoryModal({ kind: 'account', id: ids['MP Card'] })", ids)
+    modal.wait_for(state='visible')
+    assert 'bh-table--no-min' not in page.locator('.bh-table').get_attribute('class')
+    assert page.locator('#bhColMin').is_visible()
+    assert page.evaluate("() => window.app._balanceHistoryChart.data.datasets.length") == 2
 
 
 @pytest.mark.feature
@@ -256,7 +326,8 @@ def test_account_changed_to_credit_card_starts_recording(app_page):
     assert page.locator(f'#ac-minpay-group-{acct_id}').is_visible()
     page.fill(f'#ac-minpay-{acct_id}', '15')
     page.click(f'[data-account-action="save"][data-account-id="{acct_id}"]')
-    page.wait_for_function(f"() => window.app.balanceHistory.some(h => h.accountId === {acct_id})")
+    # Checking already records (same-day entry), so wait for the minimum payment to land.
+    page.wait_for_function(f"() => window.app.balanceHistory.some(h => h.accountId === {acct_id} && h.minimumPayment === 15)")
     assert _account_history(page, acct_id)[0]['minimumPayment'] == 15
     page.wait_for_selector(f'[data-account-action="history"][data-account-id="{acct_id}"]')
     assert page.locator(f'[data-account-action="history"][data-account-id="{acct_id}"]').count() == 1

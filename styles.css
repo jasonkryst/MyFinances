@@ -8715,6 +8715,7 @@ body.dark-mode .login-gate-form .form-control:focus {
 .bh-table th:first-child,
 .bh-table td:first-child { text-align: left; }
 .bh-table--fixed .bh-col-balance { display: none; }
+.bh-table--no-min .bh-col-min { display: none; }
 
 @media (max-width: 640px) {
     .bh-table thead { display: none; }

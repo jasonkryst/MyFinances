@@ -3,7 +3,7 @@
 
 import { formatCurrency, formatCurrencyAxis, formatShortDate, renderChartDataTable } from './utils.js';
 import { getBalanceHistory, deleteBalanceHistoryEntry } from './balanceHistory.js';
-import { computeHistoryDeltas } from './balanceHistoryCore.js';
+import { computeHistoryDeltas, MINIMUM_PAYMENT_ACCOUNT_TYPES } from './balanceHistoryCore.js';
 import { t } from './i18n.js';
 
 const CHART_KEY = '_balanceHistoryChart';
@@ -23,7 +23,13 @@ function formatDelta(value) {
     return value > 0 ? `+${formatCurrency(value)}` : formatCurrency(value);
 }
 
-function renderHistoryChart(app, entries, isFixed, minLabel) {
+// Debts and Credit Card / Loan accounts have a minimum payment; Savings,
+// Checking and the other balance accounts do not, so their history is balance only.
+function hasMinimumPayment(owner, record) {
+    return owner.kind === 'debt' || MINIMUM_PAYMENT_ACCOUNT_TYPES.includes(record.type);
+}
+
+function renderHistoryChart(app, entries, isFixed, minLabel, showMin) {
     destroyHistoryChart(app);
     const canvas = document.getElementById('balanceHistoryChart');
     if (!canvas) return;
@@ -45,13 +51,13 @@ function renderHistoryChart(app, entries, isFixed, minLabel) {
     if (!isFixed) {
         datasets.push({ label: t('balanceHistory.colBalance'), data: entries.map(e => e.balance), borderColor: '#dc2626', yAxisID: 'y', tension: 0.3, pointRadius: 3 });
     }
-    datasets.push({ label: minLabel, data: entries.map(e => e.minimumPayment), borderColor: '#2563eb', yAxisID: isFixed ? 'y' : 'y1', tension: 0.3, pointRadius: 3 });
+    if (showMin) datasets.push({ label: minLabel, data: entries.map(e => e.minimumPayment), borderColor: '#2563eb', yAxisID: isFixed ? 'y' : 'y1', tension: 0.3, pointRadius: 3 });
 
     const scales = {
         x: { ticks: { color: label }, grid: { color: grid } },
         y: { position: 'left', ticks: { color: label, callback: formatCurrencyAxis }, grid: { color: grid } }
     };
-    if (!isFixed) scales.y1 = { position: 'right', ticks: { color: label, callback: formatCurrencyAxis }, grid: { drawOnChartArea: false } };
+    if (!isFixed && showMin) scales.y1 = { position: 'right', ticks: { color: label, callback: formatCurrencyAxis }, grid: { drawOnChartArea: false } };
 
     app[CHART_KEY] = new Chart(canvas, {
         type: 'line',
@@ -68,10 +74,14 @@ function renderHistoryChart(app, entries, isFixed, minLabel) {
 
     renderChartDataTable('balanceHistoryChart', {
         caption: isFixed ? t('balanceHistory.captionFixed') : t('balanceHistory.captionBalance'),
-        columns: isFixed ? [t('balanceHistory.colDate'), minLabel] : [t('balanceHistory.colDate'), t('balanceHistory.colBalance'), minLabel],
+        columns: isFixed ? [t('balanceHistory.colDate'), minLabel]
+            : showMin ? [t('balanceHistory.colDate'), t('balanceHistory.colBalance'), minLabel]
+                : [t('balanceHistory.colDate'), t('balanceHistory.colBalance')],
         rows: entries.map(e => isFixed
             ? [e.date, formatCurrency(e.minimumPayment)]
-            : [e.date, formatCurrency(e.balance), formatCurrency(e.minimumPayment)])
+            : showMin
+                ? [e.date, formatCurrency(e.balance), formatCurrency(e.minimumPayment)]
+                : [e.date, formatCurrency(e.balance)])
     });
 }
 
@@ -83,7 +93,7 @@ function makeCell(text, labelText, className) {
     return td;
 }
 
-function renderHistoryRows(app, owner, entries, isFixed, minLabel) {
+function renderHistoryRows(app, owner, entries, isFixed, minLabel, showMin) {
     const tbody = document.getElementById('balanceHistoryRows');
     tbody.replaceChildren();
     const withDeltas = computeHistoryDeltas(entries);
@@ -91,12 +101,14 @@ function renderHistoryRows(app, owner, entries, isFixed, minLabel) {
         const tr = document.createElement('tr');
         tr.appendChild(makeCell(formatShortDate(entry.date), t('balanceHistory.colDate')));
         tr.appendChild(makeCell(entry.balance === null ? '—' : formatCurrency(entry.balance), t('balanceHistory.colBalance'), 'bh-col-balance'));
-        tr.appendChild(makeCell(formatCurrency(entry.minimumPayment), minLabel));
+        tr.appendChild(makeCell(formatCurrency(entry.minimumPayment), minLabel, 'bh-col-min'));
         const change = entry.minimumPaymentDelta === null
             ? '—'
             : isFixed
                 ? formatDelta(entry.minimumPaymentDelta)
-                : t('balanceHistory.changeBalMin', { balance: formatDelta(entry.balanceDelta), min: formatDelta(entry.minimumPaymentDelta) });
+                : showMin
+                    ? t('balanceHistory.changeBalMin', { balance: formatDelta(entry.balanceDelta), min: formatDelta(entry.minimumPaymentDelta) })
+                    : formatDelta(entry.balanceDelta);
         tr.appendChild(makeCell(change, t('balanceHistory.colChange')));
 
         const actionTd = makeCell('', '');
@@ -129,15 +141,18 @@ function renderBalanceHistoryContent(app, owner) {
     if (!record) return;
     const isFixed = owner.kind === 'debt' && record.debtType === 'fixedAmount';
     const minLabel = isFixed ? t('balanceHistory.colMonthlyAmount') : t('balanceHistory.colMinPayment');
+    const showMin = hasMinimumPayment(owner, record);
     const entries = getBalanceHistory(app, owner);
 
     document.getElementById('balanceHistoryName').textContent = record.name;
     document.getElementById('bhColMin').textContent = minLabel;
-    document.querySelector('#balanceHistoryModal .bh-table').classList.toggle('bh-table--fixed', isFixed);
+    const table = document.querySelector('#balanceHistoryModal .bh-table');
+    table.classList.toggle('bh-table--fixed', isFixed);
+    table.classList.toggle('bh-table--no-min', !showMin);
     document.getElementById('balanceHistoryEmpty').classList.toggle('hidden', entries.length > 1);
 
-    renderHistoryChart(app, entries, isFixed, minLabel);
-    renderHistoryRows(app, owner, entries, isFixed, minLabel);
+    renderHistoryChart(app, entries, isFixed, minLabel, showMin);
+    renderHistoryRows(app, owner, entries, isFixed, minLabel, showMin);
 }
 
 export function showBalanceHistoryModal(app, owner) {

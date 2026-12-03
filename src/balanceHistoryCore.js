@@ -4,8 +4,11 @@
 
 // Accounts whose balance changes are recorded as history entries. Credit Card
 // and Loan are liabilities (negative balances); Savings is an asset (#307), so
-// its entries are positive balances and feed the Emergency Fund chart.
-export const HISTORY_TRACKED_ACCOUNT_TYPES = ['Credit Card', 'Loan', 'Savings'];
+// its entries are positive balances and feed the Emergency Fund chart. Checking,
+// Cash, Investment and Other are plain balance accounts and are tracked the same
+// way (an entry on each balance edit and each saved reconciliation). Retirement
+// is left out: its balance is projected from returns and contributions.
+export const HISTORY_TRACKED_ACCOUNT_TYPES = ['Credit Card', 'Loan', 'Savings', 'Checking', 'Cash', 'Investment', 'Other'];
 
 // The subset that has a minimum payment (the account form's Minimum payment field).
 export const MINIMUM_PAYMENT_ACCOUNT_TYPES = ['Credit Card', 'Loan'];
