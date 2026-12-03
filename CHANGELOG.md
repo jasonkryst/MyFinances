@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.11.2] — 2026-12-03
+
+### Fixed
+- **Ledger cards on phones.** On a Cleared row the **Edit date** button was wider than its column and covered the date and the "posted … (due …)" note. The checkbox and button now sit on a line of their own under the row.
+- **Spending ranking on phones.** The "vs <month>" badge crushed the category name so it overlapped the amount. The badge now wraps onto a second line under the name and amount.
+- **Runaway change percentages.** A category that grew from a few cents showed a six-digit percentage ("840100%"); it now shows ">999%".
+
 ## [8.11.1] — 2026-12-02
 
 ### Added

@@ -381,6 +381,43 @@ def test_edit_posted_button_is_tappable_on_phone(app_page):
     assert box and box['width'] >= 44 and box['height'] >= 44, box
 
 
+@pytest.mark.feature
+def test_edit_posted_button_does_not_cover_the_row_on_a_phone(app_page):
+    """On a 360px card the Cleared checkbox and the edit-date button sit on a
+    line of their own: they must not overlap the date, its "posted ... (due
+    ...)" note, the amount or the balance, and the card must not overflow."""
+    page = app_page
+    seed_state(page, _pd_state())
+    pin_clock(page, '2026-12-01')
+    page.set_viewport_size({'width': 360, 'height': 800})
+    _open_ledger(page)
+    _, bill = _row(page, PD_BILL, '2026-12-04')
+    _tick_and_confirm(page, bill['key'], '2026-12-03')   # posted a day early: the note shows
+    edit = page.locator(f'[data-ledger-edit-posted="{bill["key"]}"]')
+    edit.scroll_into_view_if_needed()
+    geo = page.evaluate("""(key) => {
+        const btn = document.querySelector(`[data-ledger-edit-posted="${key}"]`);
+        const tr = btn.closest('tr');
+        const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const date = tr.querySelector('td[data-col="date"]');
+        return {
+            btn: box(btn), tr: box(tr),
+            checkbox: box(tr.querySelector('.ledger-cleared-checkbox')),
+            others: ['date', 'name', 'amount', 'balance'].map(c => [c, box(tr.querySelector(`td[data-col="${c}"]`))]),
+            dateClipped: date.scrollWidth > date.clientWidth + 1,
+            pageOverflow: document.documentElement.scrollWidth > window.innerWidth,
+        };
+    }""", bill['key'])
+    def overlap(a, b):
+        return a['l'] < b['r'] - 0.5 and b['l'] < a['r'] - 0.5 and a['t'] < b['b'] - 0.5 and b['t'] < a['b'] - 0.5
+    for name, rect in geo['others']:
+        assert not overlap(geo['btn'], rect), f"edit-date button overlaps the {name} cell: {geo}"
+    assert not overlap(geo['btn'], geo['checkbox']), geo
+    assert geo['btn']['l'] >= geo['tr']['l'] and geo['btn']['r'] <= geo['tr']['r'], geo
+    assert geo['btn']['b'] <= geo['tr']['b'] + 0.5, geo
+    assert not geo['dateClipped'] and not geo['pageOverflow'], geo
+
+
 # --- Wave 2: modal failure, bulk "Mark all cleared", focus, wording ----------
 
 @pytest.mark.feature
