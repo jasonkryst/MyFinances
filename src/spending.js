@@ -107,7 +107,9 @@ export function computeSpendingByCategoryRange(app, year, month, rangeMonths) {
 
 function _changeBadgeHTML(change, prevLabel, cls) {
     if (change === null || change === undefined) return '<span></span>';
-    const pct = Math.round(Math.abs(change) * 100);
+    // A tiny baseline (a few cents) would otherwise print "840100%".
+    const rounded = Math.round(Math.abs(change) * 100);
+    const pct = rounded > 999 ? '>999' : rounded;
     const dir = change >= 0 ? '↑' : '↓';
     return `<span class="spending-change-badge ${cls}">${dir} ${escapeHtml(t('reports.spendChangeVs', { pct, label: prevLabel }))}</span>`;
 }

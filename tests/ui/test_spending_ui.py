@@ -580,3 +580,75 @@ def test_ledger_category_filter_persists_across_navigation(app_page):
     page.wait_for_selector('#ledgerSection.active', timeout=5000)
 
     assert page.eval_on_selector('#ledgerCategoryFilter', 'el => el.value') == non_all[0]
+
+
+def _seed_with_prior_month(page, amounts):
+    """Seed {category: (this_month, last_month)} expenses (a 0 skips that month)
+    so every ranked row carries a "vs <last month>" change badge. Navigates
+    through the app (the desktop nav button is hidden at phone width)."""
+    page.evaluate("window.app.switchPage('reports')")
+    page.wait_for_selector('#reportsSection.active', timeout=5000)
+    page.evaluate("""(amounts) => {
+        const app = window.app;
+        const now = new Date();
+        const iso = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}-10`;
+        const last = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        let id = 9300;
+        app.expenses = [];
+        for (const [category, [cur, prev]] of Object.entries(amounts)) {
+            if (cur) app.expenses.push({ id: id++, name: category + ' now', category, budgetAmount: cur, date: iso(now.getFullYear(), now.getMonth()), accountId: null });
+            if (prev) app.expenses.push({ id: id++, name: category + ' before', category, budgetAmount: prev, date: iso(last.getFullYear(), last.getMonth()), accountId: null });
+        }
+        app.bills = []; app.recurringTemplates = []; app.debts = [];
+        app.emergencyFunds = []; app.sinkingFunds = [];
+        app.incomes = []; app.bonuses = []; app.accounts = [];
+        app.ledgerAmountOverrides = {};
+        app._reportMonthOffset = 0;
+        app._spendingYoYMode = false;
+        app.renderReportsPage();
+    }""", amounts)
+    page.click('[data-rptab="spending"]')
+    page.wait_for_selector('#rptPanel-spending.rpt-tab-panel--active', timeout=5000)
+
+
+@pytest.mark.ui
+def test_spending_ranked_rows_do_not_overlap_on_a_phone(app_page):
+    """At 360px the category name, amount and "vs <month>" badge of each ranked
+    row stay apart: the badge wraps under the name instead of crushing it."""
+    page = app_page
+    page.set_viewport_size({'width': 360, 'height': 800})
+    _seed_with_prior_month(page, {
+        'Housing': (10490, 9300), 'Education': (1757, 1800), 'Entertainment': (27, 27),
+        'Subscription': (84, 70), 'Utilities': (1423, 1300),
+    })
+    geo = page.evaluate("""() => [...document.querySelectorAll('#spendingRankedList .spending-ranked-row')].map(row => {
+        const box = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+        const name = row.querySelector('.spending-ranked-name');
+        return {
+            cat: row.dataset.spendingCat,
+            name: box(name), total: box(row.querySelector('.spending-ranked-total')),
+            badge: box(row.querySelector('.spending-change-badge')),
+            nameClipped: name.scrollWidth > name.clientWidth + 1,
+            rowOverflow: row.scrollWidth > row.clientWidth + 1,
+        };
+    })""")
+    assert len(geo) == 5, geo
+
+    def overlap(a, b):
+        return a['l'] < b['r'] - 0.5 and b['l'] < a['r'] - 0.5 and a['t'] < b['b'] - 0.5 and b['t'] < a['b'] - 0.5
+    for g in geo:
+        assert not overlap(g['name'], g['total']), f"name overlaps amount: {g}"
+        assert not overlap(g['name'], g['badge']), f"name overlaps badge: {g}"
+        assert not overlap(g['total'], g['badge']), f"amount overlaps badge: {g}"
+        assert not g['nameClipped'] and not g['rowOverflow'], g
+
+
+@pytest.mark.ui
+def test_spending_change_percent_is_capped_for_a_tiny_baseline(app_page):
+    """A category that grew from a few cents shows ">999%" instead of a
+    six-digit percentage."""
+    page = app_page
+    _seed_with_prior_month(page, {'Subscription': (84.01, 0.01), 'Housing': (200, 100)})
+    sub = page.locator('[data-spending-cat="Subscription"] .spending-change-badge').inner_text()
+    assert '>999%' in sub and '840100' not in sub, sub
+    assert '100%' in page.locator('[data-spending-cat="Housing"] .spending-change-badge').inner_text()
