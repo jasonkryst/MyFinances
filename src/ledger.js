@@ -7,6 +7,7 @@ import { getFilteredSortedLedgerTransactions, getLedgerTransactions } from './le
 import { clearLedgerAmountOverride, openLedgerOverrideModal } from './ledgerOverrides.js';
 import { setLedgerCleared, getPostedDate } from './ledgerCleared.js';
 import { ledgerBalanceState } from './ledgerStateCore.js';
+import { navigateToRecordCard } from './recordNavigation.js';
 import { openPostedDateModal } from './ledgerPostedDateModal.js';
 import { LEDGER_EXPORT_COLUMN_KEYS } from './dataExport.js';
 import { sanitizeLedgerSettings } from './sanitizers.js';
@@ -801,19 +802,7 @@ export function renderLedgerPage(app) {
     container.querySelectorAll('[data-ledger-nav-type]').forEach(btn => {
         btn.onclick = (e) => {
             e.stopPropagation();
-            const type = btn.dataset.ledgerNavType;
-            const sourceId = parseInt(btn.dataset.ledgerNavId, 10);
-            const pageMap = { debt: 'liabilities', income: 'income', recurring: 'recurring' };
-            const cardIdMap = { debt: `debt-card-${sourceId}`, income: `income-card-${sourceId}`, recurring: `recurring-card-${sourceId}` };
-            if (!pageMap[type]) return;
-            app.switchPage(pageMap[type]);
-            setTimeout(() => {
-                const el = document.getElementById(cardIdMap[type]);
-                if (!el) return;
-                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                el.classList.add('ledger-nav-highlight');
-                setTimeout(() => el.classList.remove('ledger-nav-highlight'), 2000);
-            }, 150);
+            navigateToRecordCard(app, btn.dataset.ledgerNavType, parseInt(btn.dataset.ledgerNavId, 10));
         };
     });
 

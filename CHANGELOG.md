@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.14.0] — 2026-12-03
+
+### Added
+- **Debt link in the Reports calendar.** The debt line in a day's popup has a ↗ button that closes the popup, opens the Debts page and highlights that debt's card, the same jump the Ledger's ↗ button makes. Both now share one helper (`src/recordNavigation.js`, `navigateToRecordCard`).
+
 ## [8.13.0] — 2026-12-03
 
 ### Added

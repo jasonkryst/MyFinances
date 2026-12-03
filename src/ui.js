@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.14.0 — 2026-12-03',
+        items: [
+            '<strong>Jump from the calendar to a debt.</strong> On the Reports calendar, a debt payment in a day\'s popup now has a <em>↗</em> button that takes you to that debt on the Debts page.'
+        ]
+    },
+    {
         version: '8.13.0 — 2026-12-03',
         items: [
             '<strong>Recurring items every other year.</strong> The <em>Frequency</em> list on Recurring now has <em>Every other year</em>, for things like a registration or a membership that renews every second year. It counts from the item\'s start date.'

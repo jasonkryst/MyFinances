@@ -5950,6 +5950,25 @@ body.dark-mode .rpt-cal-today .rpt-cal-count {
     font-size: 0.9rem;
 }
 .rpt-cal-modal-evt .rpt-cal-evt-amt { font-weight: 700; }
+/* ↗ on a debt line: jumps to the debt. White on the line's own colour, so it has
+   the contrast the line's text already has. */
+.rpt-cal-evt-link {
+    flex: 0 0 auto;
+    min-width: 28px;
+    min-height: 28px;
+    padding: 0 6px;
+    background: transparent;
+    border: 1px solid #fff;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.85rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.rpt-cal-evt-link:hover, .rpt-cal-evt-link:focus-visible { background: rgba(255, 255, 255, 0.25); }
+@media (max-width: 768px), (pointer: coarse) {
+    .rpt-cal-evt-link { min-width: 44px; min-height: 44px; }
+}
 
 /* Net worth reports panel */
 .nw-report-header {

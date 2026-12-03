@@ -9,6 +9,7 @@ import {
 } from './utils.js';
 import { t, plural } from './i18n.js';
 import { getLedgerTransactionsForMonth, dueDayOfMonth } from './ledgerTransactions.js';
+import { navigateToRecordCard } from './recordNavigation.js';
 
 export function renderReportsCalendar(app) {
     const container = document.getElementById('reportsCalendar');
@@ -185,7 +186,11 @@ export function openCalendarDayModal(app, day) {
     for (const debt of debts) {
         const amount = Math.abs(debt.amount || 0);
         const debtColor = debt._color ? debt._color.replace(/'/g, '') : '#2563eb';
-        html += `<div class="rpt-cal-modal-evt rpt-cal-evt--debt-dynamic" data-debt-color="${debtColor}"><span class="rpt-cal-evt-name">💳 ${escapeHtml(debt.name)}</span><span class="rpt-cal-evt-amt">${escapeHtml(t('reports.calMinAmount', { amount: formatCurrency(amount) }))}</span></div>`;
+        // ↗ opens the debt itself (the same jump the Ledger's ↗ button makes).
+        const link = Number.isFinite(Number(debt.sourceId))
+            ? `<button type="button" class="rpt-cal-evt-link" data-cal-debt-id="${Number(debt.sourceId)}" title="${escapeHtml(t('ledger.navDebtTitle'))}" aria-label="${escapeHtml(t('ledger.navDebtAria', { name: debt.name || '' }))}">↗</button>`
+            : '';
+        html += `<div class="rpt-cal-modal-evt rpt-cal-evt--debt-dynamic" data-debt-color="${debtColor}"><span class="rpt-cal-evt-name">💳 ${escapeHtml(debt.name)}</span>${link}<span class="rpt-cal-evt-amt">${escapeHtml(t('reports.calMinAmount', { amount: formatCurrency(amount) }))}</span></div>`;
     }
     for (const b of bonuses) {
         html += `<div class="rpt-cal-modal-evt rpt-cal-evt--bonus"><span class="rpt-cal-evt-name">🎁 ${escapeHtml(b.name)}</span><span class="rpt-cal-evt-amt">${formatCurrency(b.amount)}</span></div>`;
@@ -201,6 +206,12 @@ export function openCalendarDayModal(app, day) {
         if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
     };
     closeBtn.onclick = close;
+    bodyEl.querySelectorAll('[data-cal-debt-id]').forEach(btn => {
+        btn.onclick = () => {
+            close();
+            navigateToRecordCard(app, 'debt', Number(btn.dataset.calDebtId));
+        };
+    });
     modal.onclick = (event) => {
         if (event.target === modal) close();
     };
