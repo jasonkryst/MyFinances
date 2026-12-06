@@ -539,6 +539,8 @@ jobs:
             tests/ui/test_command_palette_records.py \
             tests/ui/test_reconciliation_actions.py \
             tests/ui/test_reports_actions.py \
+            tests/ui/test_celebration_modals.py \
+            tests/ui/test_reconcile_mobile.py \
             tests/ui/test_css_load.py \
             tests/ui/test_chart_accessibility.py \
             tests/ui/test_modals.py \

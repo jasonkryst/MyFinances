@@ -522,11 +522,13 @@ function renderReconciliationHistory(app) {
             const periodHtml = entry.statementStartDate && entry.statementEndDate
                 ? `<span class="recon-period">${t('reconcile.statementPeriod', { start: formatShortDate(entry.statementStartDate), end: formatShortDate(entry.statementEndDate) })}</span>`
                 : '';
+            // On phones each row is a card of "label: value" lines (data-label on the cell,
+            // the value in .recon-cell-value); the header row is hidden there.
             return `<tr>
-                <td>${formatShortDate(entry.date)}</td>
-                <td>${accountName}</td>
-                <td><span class="recon-badge">🔄 ${t('reconcile.eventBadge')}</span>${entry.note ? ` ${escapeHtml(entry.note)}` : ''}${periodHtml}</td>
-                <td class="${_diffClass(entry.difference)}">${formatCurrency(entry.previousBalance)} → ${formatCurrency(entry.statementBalance)} (${formatCurrency(entry.difference)})</td>
+                <td data-label="${escapeHtml(t('reconcile.colDate'))}"><span class="recon-cell-value">${formatShortDate(entry.date)}</span></td>
+                <td data-label="${escapeHtml(t('reconcile.colAccount'))}"><span class="recon-cell-value">${accountName}</span></td>
+                <td data-label="${escapeHtml(t('reconcile.colEvent'))}"><span class="recon-cell-value"><span class="recon-badge">🔄 ${t('reconcile.eventBadge')}</span>${entry.note ? ` ${escapeHtml(entry.note)}` : ''}${periodHtml}</span></td>
+                <td data-label="${escapeHtml(t('reconcile.colPrevStatement'))}" class="${_diffClass(entry.difference)}"><span class="recon-cell-value">${formatCurrency(entry.previousBalance)} → ${formatCurrency(entry.statementBalance)} (${formatCurrency(entry.difference)})</span></td>
                 <td><div class="recon-history-actions">
                     <button class="btn btn-secondary btn-small" data-recon-action="export-history" data-recon-history-id="${entry.id}" aria-label="${escapeHtml(t('reconcile.exportCsvAria', { name: account ? account.name : t('reconcile.unknownAccount') }))}">${t('reconcile.exportCsv')}</button>
                     <button class="btn btn-secondary btn-small" data-recon-action="print-history" data-recon-history-id="${entry.id}" aria-label="${escapeHtml(t('reconcile.printReportAria', { name: account ? account.name : t('reconcile.unknownAccount') }))}">${t('common.print')}</button>

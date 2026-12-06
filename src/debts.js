@@ -6,6 +6,7 @@ import { recalculatePaymentPlan } from './strategyPlanCalculation.js';
 import { renderBreakEvenBadge } from './debtBreakEven.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { offerUndo, restoreDeletedRecord } from './undo.js';
+import { makeBackgroundInert } from './overlayFocus.js';
 import { showDeleteConfirmModal, showAlertModal, showArchiveConfirmModal } from './ui.js';
 import { getSetting, SHOW_ARCHIVED_DEBTS } from './settings.js';
 import { recordBalanceHistory, removeHistoryForOwner } from './balanceHistory.js';
@@ -233,24 +234,29 @@ async function openDebtPaidOffModal(app, debtId) {
     if (!debt) return;
     const lastFocused = document.activeElement;
     const modal = document.createElement('div');
-    modal.className = 'modal flex-visible';
+    // The app's modal classes: a fixed overlay (.modal-overlay) holding a styled card
+    // (.modal-content). The old .modal / .modal-card / .modal-title / .modal-message
+    // classes have no CSS, so this rendered as bare text at the bottom of the page.
+    modal.className = 'modal-overlay flex-visible';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'debtPaidOffTitle');
     modal.tabIndex = -1;  // lets modal.focus() succeed so Escape works before the button focus timer fires
     modal.innerHTML = `
-      <div class="modal-card">
-        <h3 class="modal-title" id="debtPaidOffTitle">🎉 ${escapeHtml(t('debts.paidOffTitle'))}</h3>
-        <p class="modal-message">${escapeHtml(t('debts.paidOffMsg', { name: debt.name }))}</p>
-        <p class="modal-message">${escapeHtml(t('debts.paidOffQuestion'))}</p>
+      <div class="modal-content">
+        <h3 class="modal-subtitle" id="debtPaidOffTitle">🎉 ${escapeHtml(t('debts.paidOffTitle'))}</h3>
+        <p class="modal-description">${escapeHtml(t('debts.paidOffMsg', { name: debt.name }))}</p>
+        <p class="modal-description">${escapeHtml(t('debts.paidOffQuestion'))}</p>
         <div class="modal-actions">
           <button class="btn btn-primary" id="dpoArchiveBtn">${escapeHtml(t('debts.archiveDebt'))}</button>
           <button class="btn btn-secondary" id="dpoKeepBtn">${escapeHtml(t('debts.keepActive'))}</button>
         </div>
       </div>`;
     document.body.appendChild(modal);
+    const releaseInert = makeBackgroundInert(modal);
 
     const close = () => {
+        releaseInert();
         modal.remove();
         if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
     };
