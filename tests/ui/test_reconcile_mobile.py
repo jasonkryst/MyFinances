@@ -59,7 +59,9 @@ def test_reconciliation_history_is_readable_cards_on_a_phone(app_page, width):
         assert row['h'] < 420, f"a card must not be a tall one-letter-per-line column: {row}"
         for cell in row['cells'][:4]:
             assert cell['w'] >= 150, f"cell too narrow to read: {cell} in {row}"
-            assert cell['h'] < 90, f"cell text must not wrap per letter: {cell}"
+            # A few wrapped lines are fine (wider CI fonts wrap the balances more than a dev
+            # machine); a one-letter-per-line column would be several hundred px tall.
+            assert cell['h'] < 160, f"cell text must not wrap per letter: {cell}"
         assert [c['label'] for c in row['cells'][:4]] == LABELS, row['cells']
 
 
