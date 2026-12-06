@@ -4386,6 +4386,18 @@ body.dark-mode .target-result--warn .target-result-payment {
     font-weight: 600;
 }
 
+/* Archive: the inline "last paycheck" form under an income card's details. */
+.income-archive-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0;
+    min-width: 0;
+}
+.income-archive-help { flex: 1 1 100%; margin: 0; font-size: 0.85rem; color: var(--text-muted); }
+.income-archive-row .form-control { width: auto; max-width: 100%; }
+
 /* Inline edit state — card expands to show the form */
 .income-card--editing {
     display: block;

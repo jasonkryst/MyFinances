@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.17.0] — 2026-12-06
+
+### Added
+- **Archive and Restore for incomes.** Each active income card has an **Archive** button for a job change, an ended contract or any pay that has stopped. It opens an inline form asking for the **last paycheck** (defaulting to the most recent payday on or before today) and sets the income's end date to it: past paychecks stay in the Ledger and every report, future ones stop, and the card moves behind **Show ended**. An ended income has a one-click **Restore** that clears the end date. Both offer the usual **Undo**. No new field or migration: this is the existing `endDate` (#679) with a clearer way in, and a background refresh waits while the form is open. The default date comes from `lastPayDateOnOrBefore` (`src/incomeArchive.js`), which uses the one payday generator.
+
 ## [8.16.1] — 2026-12-03
 
 ### Fixed

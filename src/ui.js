@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.17.0 — 2026-12-06',
+        items: [
+            '<strong>Archive an income when a job ends.</strong> Each income on the Income page now has an <em>Archive</em> button: pick the date of the last paycheck and the income stops there. Your past paychecks stay in your history, the income moves behind <em>Show ended</em>, and a <em>Restore</em> button (or Undo) brings it back.'
+        ]
+    },
+    {
         version: '8.16.0 — 2026-12-03',
         items: [
             '<strong>See your lowest balance coming.</strong> Under the <em>Surplus Analysis</em> chart on the Health page, a line now says how low your projected balance gets and on what date, and whether that stays above your minimum reserve, dips below it, or goes below zero. The low point is marked on the chart.'
