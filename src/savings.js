@@ -4,6 +4,7 @@ import { t } from './i18n.js';
 import { buildAccountOptionsHtml, computeAccountBalance } from './accounts.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { offerUndo } from './undo.js';
+import { makeBackgroundInert } from './overlayFocus.js';
 import { showDeleteConfirmModal, showAlertModal } from './ui.js';
 import { getSetting, setSetting, SHOW_ARCHIVED_SINKING_FUNDS } from './settings.js';
 import { renderHomePurchaseContent, attachHomePurchaseEventListeners } from './homePurchase.js';
@@ -856,15 +857,18 @@ async function openSinkingCompleteModal(app, fundId) {
   if (!fund) return;
   const lastFocused = document.activeElement;
   const modal = document.createElement('div');
-  modal.className = 'modal flex-visible';
+  // The app's modal classes (a fixed .modal-overlay holding a .modal-content card); the old
+  // .modal / .modal-card / .modal-title / .modal-message classes have no CSS.
+  modal.className = 'modal-overlay flex-visible';
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'sinkingCompleteTitle');
+  modal.tabIndex = -1;
   modal.innerHTML = `
-    <div class="modal-card">
-      <h3 class="modal-title" id="sinkingCompleteTitle">🎉 ${t('savings.goalCompleteTitle')}</h3>
-      <p class="modal-message">${`<strong>${escapeHtml(fund.name)}</strong> ${t('savings.goalFunded', { amount: escapeHtml(formatCurrency(fund.currentAmount)) })}`}</p>
-      <p class="modal-message">${t('savings.goalWhatNext')}</p>
+    <div class="modal-content">
+      <h3 class="modal-subtitle" id="sinkingCompleteTitle">🎉 ${t('savings.goalCompleteTitle')}</h3>
+      <p class="modal-description">${`<strong>${escapeHtml(fund.name)}</strong> ${t('savings.goalFunded', { amount: escapeHtml(formatCurrency(fund.currentAmount)) })}`}</p>
+      <p class="modal-description">${t('savings.goalWhatNext')}</p>
       <div class="modal-actions">
         <button class="btn btn-primary" id="scArchiveBtn">${t('savings.archiveGoal')}</button>
         <button class="btn btn-danger" id="scDeleteBtn">${t('savings.deleteGoal')}</button>
@@ -872,8 +876,10 @@ async function openSinkingCompleteModal(app, fundId) {
       </div>
     </div>`;
   document.body.appendChild(modal);
+  const releaseInert = makeBackgroundInert(modal);
 
   const close = () => {
+    releaseInert();
     modal.remove();
     if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
   };

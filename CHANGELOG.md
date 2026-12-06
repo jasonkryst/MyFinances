@@ -4,6 +4,12 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.17.1] — 2026-12-06
+
+### Fixed
+- **"Debt paid off!" and "Goal complete" dialogs.** Both were built with class names that have no CSS (`modal`, `modal-card`, `modal-title`, `modal-message`), so on a phone they showed as bare text at the bottom of the page. They now use the app's modal classes: a fixed overlay with a centred, styled card, the page behind made inert, and Escape / Keep Active to close.
+- **Reconciliation history on phones.** The history table reused the Ledger's phone layout (a grid keyed on the Ledger's own column names), which crushed its cells to a letter per line. Each entry is now a card of labelled lines (Date, Account, Event, Previous → Statement) with full-size Export CSV / Print / Delete buttons.
+
 ## [8.17.0] — 2026-12-06
 
 ### Added

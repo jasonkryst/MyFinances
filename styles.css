@@ -7849,6 +7849,43 @@ body.dark-mode .recon-expected summary { color: #60a5fa; }
 
 .recon-history-table { margin-top: 8px; }
 
+/* Phones: the history table also carries .ledger-table, whose phone layout is a grid
+   keyed on the Ledger's data-col names, so these cells were crushed to a letter per
+   line. Give the history its own cards: one "label: value" line per cell. */
+@media (max-width: 768px) {
+    .recon-history-table.ledger-table thead { display: none; }
+    .recon-history-table.ledger-table tbody tr {
+        display: block;
+        margin: 0 0 8px;
+        padding: 6px 12px;
+        border: 1px solid var(--border-color);
+        border-radius: 8px;
+    }
+    .recon-history-table.ledger-table tbody td {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 12px;
+        padding: 4px 0;
+        border: 0;
+        overflow-wrap: normal;
+        text-align: right;
+    }
+    .recon-history-table.ledger-table tbody td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        text-align: left;
+        font-size: 0.76rem;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+    }
+    .recon-history-table .recon-cell-value { min-width: 0; overflow-wrap: anywhere; }
+    .recon-history-table .recon-history-actions { width: 100%; justify-content: flex-end; }
+    .recon-history-table .recon-history-actions button { min-width: 44px; min-height: 44px; }
+}
+
 .recon-badge {
     display: inline-flex;
     align-items: center;
