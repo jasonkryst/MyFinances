@@ -32,6 +32,7 @@ import { getCurrentAmount } from './amountSchedule.js';
 import { getSetting, setSetting, SHOW_ENDED_INCOMES } from './settings.js';
 import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, resolveAmountEdit } from './amountChangeUi.js';
 import { renderPayHistory, installPayHistoryListeners, destroyPayHistoryCharts } from './payHistoryChart.js';
+import { lastPayDateOnOrBefore } from './incomeArchive.js';
 
 // #678: a month's net pay, each payday at the amount in effect on it.
 function netIncomeForMonth(inc, year, month) {
@@ -224,11 +225,15 @@ export function renderIncomeList(app) {
                     ${renderPayHistory(inc, todayISO())}
                     <span class="income-card-detail">${escapeHtml(t('income.firstPay', { date: dateStr }))}</span>
                     ${endHTML}
+                    ${app.editingIncomeArchiveId === inc.id ? renderArchiveRow(inc, today) : ''}
                     <span class="income-card-freq">${escapeHtml(labelFor(INCOME_FREQ_KEYS, inc.frequency))} &mdash; ${escapeHtml(pdayLabel)}</span>
                     ${upcomingHTML ? `<span class="income-card-upcoming-label">${t('income.nextPaydays')}</span>${upcomingHTML}` : ''}
                 </div>
                 <div class="debt-actions">
                     <button class="btn-edit" data-income-action="edit" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.editAria', { name: inc.name }))}">${t('common.edit')}</button>
+                    ${ended
+                        ? `<button class="btn btn-secondary btn-small" data-income-action="restore" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.restoreAria', { name: inc.name }))}">${t('income.restore')}</button>`
+                        : `<button class="btn btn-secondary btn-small" data-income-action="archive" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.archiveAria', { name: inc.name }))}">${t('income.archive')}</button>`}
                     <button class="btn btn-danger btn-small" data-income-action="delete" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: inc.name }))}">${t('common.delete')}</button>
                 </div>
             </div>`;
@@ -248,7 +253,15 @@ export function renderIncomeList(app) {
             app.cancelEditIncome();
             return;
         }
+        if (action === 'archive-cancel') {
+            app.editingIncomeArchiveId = null;
+            app.renderIncomeList();
+            return;
+        }
         if (Number.isNaN(id)) return;
+        if (action === 'archive') { startArchiveIncome(app, id); return; }
+        if (action === 'archive-confirm') { confirmArchiveIncome(app, id); return; }
+        if (action === 'restore') { restoreIncome(app, id); return; }
         if (action === 'save') app.saveEditIncome(id);
         if (action === 'edit') app.startEditIncome(id);
         if (action === 'delete') app.deleteIncome(id);
@@ -446,6 +459,58 @@ export async function saveEditIncome(app, incomeId) {
     pgPatch(app, `/api/incomes/${app.incomes[idx].id}`, app.incomes[idx]);
     app.renderIncomeList();
     app.renderStrategyIncomeWidget();
+}
+
+// Archive: end an income on the date of its last paycheck (its `endDate`), so past
+// paychecks stay in the history and future ones stop. Restore clears the end date.
+// While the inline form is open `editingIncomeArchiveId` is set, which a background
+// refresh treats as an open edit (it waits instead of re-rendering the form away).
+function renderArchiveRow(inc, todayIso) {
+    const id = escapeHtml(String(inc.id));
+    const name = escapeHtml(inc.name);
+    return `<div class="income-archive-row" id="income-archive-${id}">
+        <p class="income-archive-help">${escapeHtml(t('income.archiveHelp'))}</p>
+        <label for="ia-date-${id}">${escapeHtml(t('income.archiveDateLabel'))}</label>
+        <input type="date" id="ia-date-${id}" value="${escapeHtml(lastPayDateOnOrBefore(inc, todayIso))}" class="form-control">
+        <button type="button" class="btn btn-primary btn-small" data-income-action="archive-confirm" data-income-id="${id}" aria-label="${escapeHtml(t('income.archiveAria', { name: inc.name }))}">${escapeHtml(t('income.archive'))}</button>
+        <button type="button" class="btn btn-secondary btn-small" data-income-action="archive-cancel" aria-label="${escapeHtml(t('income.archiveCancelAria', { name: inc.name }))}">${escapeHtml(t('common.cancel'))}</button>
+    </div>`;
+}
+
+function startArchiveIncome(app, id) {
+    app.editingIncomeArchiveId = id;
+    app.renderIncomeList();
+    document.getElementById(`ia-date-${id}`)?.focus();
+}
+
+// Sets (or clears) an income's end date and saves it.
+function setIncomeEndDate(app, id, endDate) {
+    const idx = app.incomes.findIndex(i => i.id === id);
+    if (idx === -1) return;
+    app.incomes[idx] = { ...app.incomes[idx], endDate, updatedAt: todayISO() };
+    app.editingIncomeArchiveId = null;
+    pgPatch(app, `/api/incomes/${app.incomes[idx].id}`, app.incomes[idx]);
+    app.renderIncomeList();
+    app.renderStrategyIncomeWidget();
+}
+
+async function confirmArchiveIncome(app, id) {
+    const inc = app.incomes.find(i => i.id === id);
+    if (!inc) return;
+    const endDate = sanitizeDateISO(document.getElementById(`ia-date-${id}`)?.value);
+    if (!endDate) { await showAlertModal(t('income.errArchiveDate')); return; }
+    if (inc.firstPayDate && endDate < inc.firstPayDate) { await showAlertModal(t('income.errEndBeforeFirst')); return; }
+    const previous = getIncomeEndDate(inc);
+    setIncomeEndDate(app, id, endDate);
+    offerUndo(t('undo.archived', { name: inc.name || t('undo.unnamed') }), async () => setIncomeEndDate(app, id, previous));
+}
+
+function restoreIncome(app, id) {
+    const inc = app.incomes.find(i => i.id === id);
+    if (!inc) return;
+    const previous = getIncomeEndDate(inc);
+    setIncomeEndDate(app, id, null);
+    offerUndo(t('undo.unarchived', { name: inc.name || t('undo.unnamed') }), async () => setIncomeEndDate(app, id, previous));
 }
 
 // Bonus CRUD
