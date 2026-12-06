@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.18.0] — 2026-12-06
+
+### Changed
+- **Surplus Analysis now continues from the Ledger, so the two no longer drift apart.** It used the account's stored balance as "current balance" and looked only forward from today, which ignored everything already posted since the stored balance was set, used the planned instead of the overridden amounts, and ignored reconciliation snaps. The card's **Current balance** is now the Ledger's balance at the end of yesterday and its upcoming items carry the Ledger's real amounts (each is the change in the Ledger's running balance), so the chart, the figures and the lowest-balance line match what the Ledger shows. Expect the card's Current balance to change from the stored number to the Ledger's. Pure `surplusWindowFromLedger` in `ledgerStateCore.js`; the card text says it starts from the Ledger.
+
+### Added
+- **Documentation of how Surplus Analysis works**: a "Surplus Analysis" section in the in-app guide (`guide.html`) and a full write-up in `docs/architecture/features.md` (inputs, where the numbers come from, the formulas, limits and the invariant that keeps it in step with the Ledger).
+
 ## [8.17.1] — 2026-12-06
 
 ### Fixed

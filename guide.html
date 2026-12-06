@@ -95,6 +95,16 @@
                     <li><strong>Savings Rate</strong> — your monthly savings contributions as a percentage of income, with a status badge: Strong (20%+), Moderate (10–20%), or Low (under 10%)</li>
                     <li><strong>Emergency Fund Runway</strong> — how many months of expenses your emergency fund(s) would cover, with a status badge ranging from Critical (under 1 month) to Excellent (6+ months)</li>
                 </ul>
+
+                <h3>Surplus Analysis</h3>
+                <p>The Surplus Analysis card answers "how much of my balance is free to put to work?" Pick an account, a window (7 to 365 days, 90 by default) and a cushion (20% by default). It then works out:</p>
+                <ul>
+                    <li><strong>Current balance</strong> — the account's balance in the Ledger at the start of today, so it matches what the Ledger shows (not the number you typed when you created the account).</li>
+                    <li><strong>Estimated income and expenses</strong> — everything the Ledger has scheduled for that account from today through the end of the window, using the amounts you see there (including any you changed with <em>Override</em>).</li>
+                    <li><strong>Minimum reserve</strong> — the money you need to hold back: any shortfall where expenses exceed income, plus the cushion (a percentage of expenses).</li>
+                    <li><strong>Surplus</strong> — current balance minus the minimum reserve. Positive is a <em>Surplus</em>, zero is <em>Break-even</em>, negative is a <em>Deficit</em>.</li>
+                </ul>
+                <p>Under the chart, a line names the <strong>lowest projected balance</strong> and its date and tells you whether it stays above your minimum reserve, dips below it (⚠, orange), or goes below zero (⛔, red). The same low point is marked on the chart. Because the card continues from the Ledger, the two always agree: the lowest balance shown there is a balance you will find on that date in the Ledger. Planned items that are not yet cleared are assumed to happen, and the Ledger looks about a year ahead, so a very long window stops at that horizon.</p>
             </section>
 
             <section class="guide-section" id="adding-debts">
