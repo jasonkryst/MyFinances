@@ -278,6 +278,7 @@ jobs:
           pytest \
             tests/features/test_health.py \
             tests/features/test_surplus_lowest_balance.py \
+            tests/features/test_surplus_matches_ledger.py \
             tests/features/test_settings_backup.py \
             tests/features/test_validation_modals.py \
             tests/features/test_versioning.py \

@@ -43,6 +43,39 @@ export function getPostedDate(app, txId) {
 // Colour state of a Ledger row's running balance: 'negative' (below zero, wins),
 // 'low' (below the account's low balance threshold) or 'ok'. A threshold that is
 // blank, zero or not a number means none is set, so a row is never 'low'.
+// Surplus Analysis continues from the Ledger instead of computing its own balance:
+// `rows` are ONE account's Ledger rows (getLedgerTransactions output, newest first),
+// each with a running `balance` that already includes amount overrides, slipped and
+// posted dates and reconciliation snaps. Returns
+//   currentBalance: the Ledger balance at the end of yesterday (the last row dated
+//                   before `today`), or `startingBalance` when no row precedes today;
+//   windowTxs:      the rows from `today` to `endDate` (both inclusive) as
+//                   { ...row, date: Date, amount }, where amount is the change in the
+//                   running balance (so it is the Ledger's real amount, not the planned
+//                   one). Rows that change nothing (rollovers, a reconciliation that
+//                   does not adjust the balance) are left out.
+// Rows come back newest first, so they are put back in the order their balances were
+// computed: by date, then by the Ledger's own `_seq` counter for same-day rows.
+export function surplusWindowFromLedger(rows, startingBalance, today, endDate) {
+    const ordered = (rows || [])
+        .map(row => ({ row, time: new Date(row.date).getTime() }))
+        .sort((a, b) => (a.time - b.time) || ((a.row._seq ?? 0) - (b.row._seq ?? 0)));
+    let previous = Number(startingBalance) || 0;
+    let currentBalance = previous;
+    const windowTxs = [];
+    for (const { row, time } of ordered) {
+        const balance = Number(row.balance);
+        if (time < today.getTime()) {
+            currentBalance = balance;
+        } else if (time <= endDate.getTime()) {
+            const amount = Math.round((balance - previous) * 100) / 100;
+            if (amount !== 0) windowTxs.push({ ...row, date: new Date(time), amount });
+        }
+        previous = balance;
+    }
+    return { currentBalance, windowTxs };
+}
+
 // Compared on cents so float dust (-1e-12) never turns a row red. A credit card
 // or loan balance is normally negative, so those account types are always 'ok'
 // (the same liabilities the low-balance notifications skip).

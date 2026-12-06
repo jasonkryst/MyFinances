@@ -2,9 +2,9 @@ import { getDebtRateOn } from './promoApr.js';
 import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
-import { ledgerBalanceState } from './ledgerStateCore.js';
+import { ledgerBalanceState, surplusWindowFromLedger } from './ledgerStateCore.js';
 import { t, getIntlLocale } from './i18n.js';
-import { buildProjectedAccountTransactions } from './ledgerTransactions.js';
+import { getLedgerTransactions } from './ledgerTransactions.js';
 import { computeRecurringCashFlowForMonth } from './recurringCashFlow.js';
 import {
     getSetting, setSetting, SURPLUS_ACCOUNT_ID, SURPLUS_WINDOW_DAYS, SURPLUS_CUSHION_PCT,
@@ -386,7 +386,7 @@ function computeRunningBalance(startBalance, windowTxs, startDate) {
     let minDate = points[0].date;
 
     for (const tx of sorted) {
-        bal += tx.originalAmount;
+        bal += tx.amount;
         if (bal < minBalance) { minBalance = bal; minDate = tx.date; }
         const last = points[points.length - 1];
         if (last.date.getTime() === tx.date.getTime()) {
@@ -428,27 +428,25 @@ function computeSurplusAnalysis(app, accountId, windowDays, cushionPct) {
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const endDate = new Date(today.getTime() + windowDays * 24 * 60 * 60 * 1000);
-    const monthsNeeded = Math.ceil(windowDays / 28) + 2;
-
-    const accountMap = buildProjectedAccountTransactions(
-        app, today.getFullYear(), today.getMonth(), monthsNeeded
+    // Continue from the Ledger (docs/architecture/features.md, "Surplus Analysis"): the
+    // current balance is the Ledger's balance at the end of yesterday and the upcoming
+    // items carry the Ledger's real amounts (overrides, reconciliation snaps), so this card
+    // never drifts from the Ledger. The stored balance is only the fallback when no Ledger
+    // row precedes today.
+    const { currentBalance, windowTxs } = surplusWindowFromLedger(
+        getLedgerTransactions(app).filter(row => String(row.accountId) === String(accountId)),
+        account.startingBalance, today, endDate
     );
-    const txs = (accountMap[accountId]?.txs) || [];
 
     let windowIncome = 0, windowOutflow = 0;
-    const windowTxs = [];
-    for (const tx of txs) {
-        if (tx.date >= today && tx.date <= endDate) {
-            windowTxs.push(tx);
-            if (tx.originalAmount >= 0) windowIncome  += tx.originalAmount;
-            else                        windowOutflow  += Math.abs(tx.originalAmount);
-        }
+    for (const tx of windowTxs) {
+        if (tx.amount >= 0) windowIncome  += tx.amount;
+        else                windowOutflow += Math.abs(tx.amount);
     }
 
     const netOutflow      = Math.max(0, windowOutflow - windowIncome);
     const cushionAmount   = windowOutflow * (cushionPct / 100);
     const minimumReserve  = netOutflow + cushionAmount;
-    const currentBalance  = Number(account.startingBalance) || 0;
     const surplus         = currentBalance - minimumReserve;
 
     const { points: sparkPoints, minBalance, minDate } =
@@ -569,17 +567,17 @@ function renderSurplusSection(app) {
     const lowLineHtml = `<p class="health-surplus-low health-surplus-low--${lowState}" id="healthSurplusLow">${escapeHtml(t('health.surplusLowLine', { amount: formatCurrency(minBalance), date: lowDateText }))} ${escapeHtml(lowStatusText)}</p>`;
 
     // ── Transaction detail toggle ─────────────────────────────────────────────
-    const incomeTxs  = (windowTxs || []).filter(tx => tx.originalAmount > 0);
-    const expenseTxs = (windowTxs || []).filter(tx => tx.originalAmount < 0);
+    const incomeTxs  = (windowTxs || []).filter(tx => tx.amount > 0);
+    const expenseTxs = (windowTxs || []).filter(tx => tx.amount < 0);
     const txCount    = incomeTxs.length + expenseTxs.length;
 
     function txRow(tx) {
-        const sign = tx.originalAmount >= 0 ? '+' : '';
-        const cls  = tx.originalAmount >= 0 ? 'health-cf-income' : 'health-cf-out';
+        const sign = tx.amount >= 0 ? '+' : '';
+        const cls  = tx.amount >= 0 ? 'health-cf-income' : 'health-cf-out';
         return `<div class="health-surplus-tx-row">
             <span class="health-surplus-tx-name">${escapeHtml(tx.name || '')}</span>
             <span class="health-surplus-tx-date">${escapeHtml(tx.date instanceof Date ? formatShortDate(tx.date) : String(tx.date))}</span>
-            <span class="health-surplus-tx-amt ${cls}">${sign}${escapeHtml(formatCurrency(tx.originalAmount))}</span>
+            <span class="health-surplus-tx-amt ${cls}">${sign}${escapeHtml(formatCurrency(tx.amount))}</span>
         </div>`;
     }
 
@@ -1567,7 +1565,7 @@ function renderHealthDashboardUncached(app) {
                     <span class="health-card-title">Surplus Analysis</span>
                     <span class="health-badge" id="healthSurplusBadge">&mdash;</span>
                 </div>
-                <p class="health-card-desc">Estimates free cash over a rolling window by subtracting projected expenses (plus a cushion) from your current account balance.</p>
+                <p class="health-card-desc">Estimates free cash over a rolling window by subtracting projected expenses (plus a cushion) from your account balance. It starts from your Ledger balance at the start of today and uses the Ledger's amounts, so it always agrees with the Ledger.</p>
                 <div class="health-surplus-controls">
                     <div class="health-surplus-ctrl-group">
                         <label class="health-surplus-label" for="healthSurplusAcct">Account</label>

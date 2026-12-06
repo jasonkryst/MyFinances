@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.18.0 — 2026-12-06',
+        items: [
+            '<strong>Surplus Analysis now matches your Ledger.</strong> Its <em>Current balance</em> is now your Ledger balance at the start of today, and the upcoming items use the Ledger\'s real amounts (including ones you overrode), so the chart and the lowest-balance line agree with the Ledger instead of drifting. The in-app guide explains how it works.'
+        ]
+    },
+    {
         version: '8.17.0 — 2026-12-06',
         items: [
             '<strong>Archive an income when a job ends.</strong> Each income on the Income page now has an <em>Archive</em> button: pick the date of the last paycheck and the income stops there. Your past paychecks stay in your history, the income moves behind <em>Show ended</em>, and a <em>Restore</em> button (or Undo) brings it back.'
