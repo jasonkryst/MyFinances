@@ -8,8 +8,8 @@
     "test:mutation": "stryker run"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.2",
-    "@babel/preset-env": "^8.0.7",
+    "@babel/core": "^8.1.5",
+    "@babel/preset-env": "^8.1.5",
     "@stryker-mutator/core": "^10.0.0",
     "@stryker-mutator/jest-runner": "^10.0.0",
     "babel-jest": "^30.5.0",
