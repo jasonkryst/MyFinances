@@ -4,6 +4,18 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.19.0] — 2026-12-08
+
+### Added
+- **Past Ledger entries no longer change when you edit a bill, income or recurring item (#690, stage 2 of 5, #811).** Marking a Ledger row Cleared now also stores a *posted transaction* for that occurrence: the amount (including an override), the name and category as they were, the day it posted and, for a transfer, which account was on the other side. The Ledger shows that row instead of regenerating the occurrence, so editing a template's amount, due day, weekend rule or account, renaming it, or deleting it changes only what comes next. A day change that would have produced a second row for a month you already posted is matched to the posted one instead. Un-clearing deletes the row and the projected occurrence returns; changing an overridden amount or a posted date on a cleared row updates the row too. Existing Cleared history is converted by a new server job (`posted-backfill`, runs at the first start after the update and re-checks monthly, creating nothing when nothing is missing) and after every import of an older backup; a Cleared entry that matches no occurrence any more (its bill was deleted or its day changed earlier) is reported in the job log and left exactly as it was. A before/after test over a seeded dataset (recurring items, transfers, a 401(k) loan, a bonus, overrides, effective-dated amounts, slip on and off) confirms every account balance, Ledger row and Cash Flow total is identical after the conversion.
+
+### Changed
+- A posted row sits at local noon, like a recurring occurrence, so its date cannot fall on the previous day east of UTC.
+- A cleared row's "original amount" is now the posted amount: an amount you overrode before clearing no longer shows an *edited* marker once cleared (the amount itself is unchanged).
+
+### Known limits
+- *Paid* on the Recurring page is still derived from the Cleared map, so changing a recurring item's day still orphans the paid mark of a month already cleared (the Ledger itself is unaffected). Deriving it from posted rows is tracked in #816 with the "Mark both" transfer action.
+
 ## [8.18.2] — 2026-12-07
 
 ### Added
