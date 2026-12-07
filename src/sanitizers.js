@@ -829,6 +829,73 @@ export function isValidManualTransaction(tx) {
     return _validManualSplits(tx.splits, tx.amount);
 }
 
+// Posted transaction (#690, #810): a stored row for an occurrence that actually
+// happened. `sourceType` is the Ledger row type of the template it came from;
+// `sourceId` is an opaque id (no foreign key: the row outlives its source) and
+// is null only for an imported row whose source could not be mapped.
+// `amount` is signed for this account's leg. Like manual transactions there is
+// no clamp: an invalid amount stays NaN and an unknown type stays '' so
+// isValidPostedTransaction() rejects the record instead of rewriting it.
+export const POSTED_SOURCE_TYPES = ['income', 'bonus', 'debt', 'bill', 'expense', 'transfer', 'recurring', 'savings'];
+
+function _optionalText(value, maxLen) {
+    const text = normalizeText(value, maxLen);
+    return text || null;
+}
+
+// sanitizeDateISO checks the shape only ('2026-02-30' passes, and Postgres
+// would reject it), so a posted date also has to round-trip through the calendar.
+function _realDateISO(value) {
+    const iso = sanitizeDateISO(value);
+    if (!iso) return null;
+    const [y, m, d] = iso.split('-').map(Number);
+    const check = new Date(Date.UTC(y, m - 1, d));
+    return check.getUTCFullYear() === y && check.getUTCMonth() === m - 1 && check.getUTCDate() === d ? iso : null;
+}
+
+export function sanitizePostedTransaction(record, idFallback) {
+    const occurrenceDate = _realDateISO(record?.occurrenceDate);
+    const clearedAt = typeof record?.clearedAt === 'string' && !Number.isNaN(new Date(record.clearedAt).getTime())
+        ? record.clearedAt
+        : new Date().toISOString();
+    const createdAt = typeof record?.createdAt === 'string' && !Number.isNaN(new Date(record.createdAt).getTime())
+        ? record.createdAt
+        : new Date().toISOString();
+    return {
+        id: sanitizeInteger(record?.id, idFallback),
+        accountId: sanitizeInteger(record?.accountId, null),
+        sourceType: POSTED_SOURCE_TYPES.includes(record?.sourceType) ? record.sourceType : '',
+        sourceId: sanitizeInteger(record?.sourceId, null),
+        occurrenceDate,
+        postedDate: _realDateISO(record?.postedDate) || occurrenceDate,
+        amount: sanitizeFiniteNumber(record?.amount, NaN),
+        name: normalizeText(record?.name, 100),
+        category: normalizeText(record?.category, 40) || 'Other',
+        memo: normalizeText(record?.memo, 200),
+        clearedAt,
+        transferGroupId: _optionalText(record?.transferGroupId, 40),
+        autoPosted: record?.autoPosted === true,
+        bankRef: _optionalText(record?.bankRef, 100),
+        createdAt
+    };
+}
+
+// The single validity rule for a posted transaction, shared by import
+// (sanitizeParsedState) and the server route: an account, a known source type,
+// a real occurrence date, a name, and a finite, non-zero amount within the
+// app's 1e9 cap.
+export function isValidPostedTransaction(tx) {
+    return !!tx && tx.accountId !== null && POSTED_SOURCE_TYPES.includes(tx.sourceType)
+        && !!tx.occurrenceDate && !!tx.postedDate && !!tx.name
+        && Number.isFinite(tx.amount) && tx.amount !== 0 && Math.abs(tx.amount) <= 1e9;
+}
+
+// One occurrence's identity: mirrors the legacy Ledger key and the table's
+// unique index.
+export function postedTransactionKey(tx) {
+    return [tx.sourceType, tx.sourceId, tx.accountId, tx.occurrenceDate].join('|');
+}
+
 // The single validity rules for transfers, reconciliations and recurring
 // templates (#568, #569), shared by import (sanitizeParsedState) and the
 // server routes, like isValidManualTransaction.
@@ -966,6 +1033,8 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             'Transfer', (raw, i) => raw?.date ? `Transfer ${raw.date}` : `Transfer #${i + 1}`, warnings),
         manualTransactions: _sanitizeRecordArray(parsed.manualTransactions, sanitizeManualTransaction, now + 8500, isValidManualTransaction,
             'Transaction', (raw, i) => raw?.name ? String(raw.name) : `Transaction #${i + 1}`, warnings),
+        postedTransactions: _sanitizeRecordArray(parsed.postedTransactions, sanitizePostedTransaction, now + 9000, isValidPostedTransaction,
+            'Posted transaction', (raw, i) => raw?.name ? String(raw.name) : `Posted transaction #${i + 1}`, warnings),
         retirementTargetDate: sanitizeDateISO(parsed.retirementTargetDate),
         homePurchasePlan: sanitizeHomePurchasePlan(parsed.homePurchasePlan, warnings),
         budgetCategories: sanitizeBudgetCategories(parsed.budgetCategories, warnings),
@@ -1037,6 +1106,34 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             });
         }
         return keep;
+    });
+    // Posted transactions: an account must survive, and one occurrence is one
+    // row (the first wins) so the table's unique index cannot reject the import.
+    const seenPosted = new Set();
+    state.postedTransactions = state.postedTransactions.filter((tx, idx) => {
+        const label = tx.name || `Posted transaction #${idx + 1}`;
+        if (!accountIds.has(tx.accountId)) {
+            if (warnings) {
+                warnings.push({
+                    recordType: 'Posted transaction', recordName: label, kind: 'rejected',
+                    reason: 'References an account that no longer exists after import — not imported.'
+                });
+            }
+            return false;
+        }
+        if (tx.sourceId === null) return true;
+        const key = postedTransactionKey(tx);
+        if (seenPosted.has(key)) {
+            if (warnings) {
+                warnings.push({
+                    recordType: 'Posted transaction', recordName: label, kind: 'rejected',
+                    reason: 'Duplicate of an earlier posted transaction for the same occurrence — not imported.'
+                });
+            }
+            return false;
+        }
+        seenPosted.add(key);
+        return true;
     });
     return state;
 }
