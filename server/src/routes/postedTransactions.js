@@ -1,5 +1,6 @@
 import { createCrudResource } from '../crudRouter.js';
 import { sanitizePostedTransaction, isValidPostedTransaction } from '../sanitizers/index.js';
+import { validatedSanitizer } from '../validity.js';
 
 // Posted transactions (#690, #810): stored rows for Ledger occurrences that
 // actually happened. The same validity rule as import: a record with no
@@ -7,10 +8,8 @@ import { sanitizePostedTransaction, isValidPostedTransaction } from '../sanitize
 // zero/non-finite amount is a 400, never stored (crudRouter rejects a null
 // sanitize result). sourceId is not a foreign key (it spans several tables), so
 // it is stored as an opaque number and never trusted to reach another table.
-function sanitizeOrReject(body, idFallback) {
-    const clean = sanitizePostedTransaction(body, idFallback);
-    return isValidPostedTransaction(clean) ? clean : null;
-}
+const sanitizeOrReject = validatedSanitizer(sanitizePostedTransaction, isValidPostedTransaction,
+    ['accountId', 'sourceType', 'occurrenceDate', 'postedDate', 'amount', 'name']);
 
 export default createCrudResource({
     table: 'posted_transactions',
