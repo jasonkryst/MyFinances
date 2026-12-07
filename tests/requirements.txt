@@ -1,7 +1,7 @@
 # Test dependencies, pinned to exact versions (#559) so CI is reproducible.
 # Dependabot (pip, /tests) proposes bumps. The Playwright browser cache key in
 # ci.yml hashes this file, so bumping playwright also refreshes the browsers.
-playwright==1.65.2
+playwright==1.65.3
 pytest==9.2.0
 pytest-asyncio==1.5.0
 httpx==0.29.0
