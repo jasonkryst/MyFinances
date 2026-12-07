@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.18.1] — 2026-12-06
+
+### Changed
+- **Liabilities > Debts: the Add New Debt form is now at the top on desktop**, full width above the debt list, like Accounts and Recurring. It was a narrow sticky column beside the list. It is still a collapsible card, and phones were already stacked this way.
+
 ## [8.18.0] — 2026-12-06
 
 ### Changed
