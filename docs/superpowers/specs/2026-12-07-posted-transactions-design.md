@@ -1,6 +1,6 @@
 # Posted transactions: store what happened, project what will (design)
 
-Status: approved 2026-12-07. Issue #690. Implementation is split into stages (#810 to #814); stage 1 (#810, the table, route, sanitizer and import/export foundation) shipped in 8.18.2. The backup carries `APP_VERSION` and no separate format version, so "bump the export format version" was met by adding the `postedTransactions` field, which older backups simply lack.
+Status: approved 2026-12-07. Issue #690. Implementation is split into stages (#810 to #814); stage 1 (#810, the table, route, sanitizer and import/export foundation) shipped in 8.18.2; stage 2 (#811, post on Cleared, projection merge, backfill) shipped in 8.19.0 with two rulings against this text: the slot match applies to any month (not only non-future ones), and it may cross accounts for a non-transfer so an account change cannot duplicate a posted occurrence; deriving `paidMonths` from posted rows and the "Mark both" transfer action moved to a follow-up. The backup carries `APP_VERSION` and no separate format version, so "bump the export format version" was met by adding the `postedTransactions` field, which older backups simply lack.
 
 ## Intent and the why
 

@@ -76,6 +76,8 @@ export function remapFk(record, idMap, personIdMap = {}) {
     let r = { ...record };
     if (r.accountId != null && idMap[r.accountId] != null) r.accountId = idMap[r.accountId];
     if (r.targetAccountId != null && idMap[r.targetAccountId] != null) r.targetAccountId = idMap[r.targetAccountId];
+    // A posted transfer leg's other account (#811).
+    if (r.counterpartAccountId != null && idMap[r.counterpartAccountId] != null) r.counterpartAccountId = idMap[r.counterpartAccountId];
     // Transfers (#248) carry two account FKs instead of one.
     if (r.fromAccountId != null && idMap[r.fromAccountId] != null) r.fromAccountId = idMap[r.fromAccountId];
     if (r.toAccountId != null && idMap[r.toAccountId] != null) r.toAccountId = idMap[r.toAccountId];

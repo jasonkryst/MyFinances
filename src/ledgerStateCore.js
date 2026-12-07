@@ -6,6 +6,7 @@
 // imports keep working; the write paths stay there.
 
 import { parseFiniteOrNull } from './utils.js';
+import { getPostedIndex } from './postedTransactions.js';
 
 export function getOverrideAmount(app, txId) {
     if (!txId) return null;
@@ -15,21 +16,30 @@ export function getOverrideAmount(app, txId) {
     return parseFiniteOrNull(entry.amount);
 }
 
+// A posted row (#811) holds the actual amount, so its override entry (kept in
+// step while both are written) is never applied on top of it.
 export function getEffectiveAmount(app, tx) {
+    if (tx.postedRowId != null) return tx.originalAmount;
     const overrideAmount = getOverrideAmount(app, tx.transactionId);
     return overrideAmount !== null ? overrideAmount : tx.originalAmount;
+}
+
+// The Cleared map is the source while both exist; a posted row (#811) with no
+// Cleared entry (an imported or bank-matched row) still counts as Cleared.
+function postedRowFor(app, txId) {
+    return getPostedIndex(app).byKey.get(txId) || null;
 }
 
 export function isCleared(app, txId) {
     if (!txId) return false;
     const map = app.ledgerClearedTransactions || {};
-    return !!map[txId];
+    return !!map[txId] || postedRowFor(app, txId) !== null;
 }
 
 export function getClearedAt(app, txId) {
     if (!txId) return null;
     const map = app.ledgerClearedTransactions || {};
-    return map[txId]?.clearedAt || null;
+    return map[txId]?.clearedAt || postedRowFor(app, txId)?.clearedAt || null;
 }
 
 // The day the row really posted (YYYY-MM-DD), or null when it posted on its
@@ -37,7 +47,9 @@ export function getClearedAt(app, txId) {
 export function getPostedDate(app, txId) {
     if (!txId) return null;
     const map = app.ledgerClearedTransactions || {};
-    return map[txId]?.postedDate || null;
+    if (map[txId]) return map[txId].postedDate || null;
+    const row = postedRowFor(app, txId);
+    return row && row.postedDate !== row.occurrenceDate ? row.postedDate : null;
 }
 
 // Colour state of a Ledger row's running balance: 'negative' (below zero, wins),

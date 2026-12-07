@@ -58,6 +58,14 @@ test('POST stores a valid row and returns it with camelCase fields and a row ver
     assert.equal(body.rowVersion, 1);
 });
 
+test('counterpartAccountId is stored and returned (#811)', async () => {
+    const res = await post(row({ counterpartAccountId: accountId }));
+    assert.equal(res.status, 201);
+    assert.equal((await res.json()).counterpartAccountId, accountId);
+    const plain = await (await post(row({ occurrenceDate: '2026-04-30' }))).json();
+    assert.equal(plain.counterpartAccountId, null);
+});
+
 test('postedDate defaults to the occurrence date', async () => {
     const res = await post(row({ postedDate: undefined }));
     assert.equal(res.status, 201);

@@ -337,12 +337,14 @@ def test_legacy_paid_month_and_amount_migrate_to_ledger_on_load(app_page_no_sw):
     # anything found afterwards was created by the load-time migration.
     wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
     page.wait_for_load_state('networkidle')  # let boot's own writes land before wiping them
+    # Un-clear through the app's own write path: since #811 a Cleared entry has a posted
+    # row beside it, and deleting only the map entry would leave that row counting as cleared.
     for key in list(_state(page)['cleared']):
         page.evaluate(
-            "async (k) => { const { pgDelete } = await import('/src/postgresSync.js');"
-            " delete window.app.ledgerClearedTransactions[k];"
-            " await pgDelete(window.app, `/api/ledger-cleared/${k}`); }", key)
+            "async (k) => { const { setLedgerCleared } = await import('/src/ledgerCleared.js');"
+            " setLedgerCleared(window.app, k, false); }", key)
     wait_for_api(page, '/api/ledger-cleared', lambda rows: not rows)
+    wait_for_api(page, '/api/posted-transactions', lambda rows: not rows)
 
     def inject_legacy(route):
         resp = route.fetch()

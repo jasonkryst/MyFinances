@@ -14,6 +14,7 @@ import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
 import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt, getPostedDate } from './ledgerStateCore.js';
 import { getCachedProjection } from './projectionCache.js';
+import { getPostedIndex, postedRowToTx } from './postedTransactions.js';
 import { getEffectiveDateISO } from './ledgerEffectiveDate.js';
 import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
 
@@ -107,6 +108,33 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         interestBalances[acct.id] = Number(acct.startingBalance) || 0;
     }
 
+    // Posted rows (#811): an occurrence that already happened is emitted from
+    // its row, so a template edit cannot change it. `postedByMonth` is built
+    // once per build; `consumed` holds the ids already emitted.
+    const postedIndex = getPostedIndex(app);
+    const postedByMonth = new Map();
+    for (const row of postedIndex.byKey.values()) {
+        const month = String(row.occurrenceDate).slice(0, 7);
+        if (!postedByMonth.has(month)) postedByMonth.set(month, []);
+        postedByMonth.get(month).push(row);
+    }
+    const consumed = new Set();
+    // A bill due on the 31st is generated in February but dated Mar 3, so its
+    // row is filed under March. A window that starts in March never runs
+    // February's pass, and the row would be mistaken for an orphan that replaces
+    // the real March 31 bill. When the first month holds rows, one lead pass
+    // over the month before generates occurrences only to mark the rows it
+    // owns as consumed; it adds nothing to the output (so, as without posted
+    // rows, that month's overflow is not part of this window).
+    let leadPass = false;
+    const monthKeyOf = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
+    const needsLeadPass = postedByMonth.has(monthKeyOf(startYear + Math.floor(startMonth / 12), startMonth % 12));
+    function emitPosted(row) {
+        if (consumed.has(row.id) || !accountMap[row.accountId]) return;
+        consumed.add(row.id);
+        accountMap[row.accountId].txs.push(postedRowToTx(row));
+    }
+
     function addTx({ accountId, date, name, amount, type, sourceId, category, isTransferLeg, counterpartAccountId, splits }) {
         const key = accountId && accountMap[accountId] ? accountId : UNLINKED_KEY;
         const txDate = new Date(date);
@@ -127,12 +155,63 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
             type,
             sourceId
         });
+        const postedRow = postedIndex.byKey.get(tx.transactionId);
+        if (postedRow) {
+            // The lead pass only learns which rows an earlier month already owns.
+            if (leadPass) consumed.add(postedRow.id);
+            else emitPosted(postedRow);
+            return;
+        }
+        if (leadPass) return;
         accountMap[key].txs.push(tx);
     }
 
-    for (let m = 0; m < monthsToProject; m++) {
+    // The posted rows of this month whose occurrence the template no longer
+    // generates (its day, weekend rule or account changed, or the source was
+    // deleted). Each replaces the earliest still-generated occurrence of the
+    // same source in the month (the same account first; another account only
+    // for a non-transfer, so an account change cannot duplicate it), then is
+    // emitted. A row with nothing to replace is emitted as is.
+    function settlePostedForMonth(year, month, monthStartTxCounts) {
+        const rows = postedByMonth.get(monthKeyOf(year, month));
+        if (!rows) return;
+        const pending = rows.filter(r => !consumed.has(r.id) && accountMap[r.accountId]);
+        if (pending.length === 0) return;
+        const generated = new Map(); // type|sourceId -> [{ acctId, tx }] in generation order
+        for (const acctId in accountMap) {
+            const slice = accountMap[acctId].txs;
+            for (let i = monthStartTxCounts[acctId]; i < slice.length; i++) {
+                const tx = slice[i];
+                if (tx.postedRowId != null) continue;
+                const k = `${tx.type}|${tx.sourceId}`;
+                if (!generated.has(k)) generated.set(k, []);
+                generated.get(k).push({ acctId, tx });
+            }
+        }
+        const removed = new Set();
+        pending.sort((a, b) => String(a.occurrenceDate).localeCompare(String(b.occurrenceDate)));
+        for (const row of pending) {
+            const crossAccountOk = row.counterpartAccountId == null && row.sourceType !== 'transfer';
+            const list = generated.get(`${row.sourceType}|${row.sourceId}`) || [];
+            const match = list.find(c => !removed.has(c.tx) && String(c.acctId) === String(row.accountId))
+                || (crossAccountOk ? list.find(c => !removed.has(c.tx)) : null);
+            if (match) removed.add(match.tx);
+        }
+        if (removed.size > 0) {
+            for (const acctId in accountMap) {
+                const slice = accountMap[acctId].txs;
+                const start = monthStartTxCounts[acctId];
+                const kept = slice.slice(start).filter(tx => !removed.has(tx));
+                if (kept.length !== slice.length - start) slice.splice(start, slice.length - start, ...kept);
+            }
+        }
+        for (const row of pending) emitPosted(row);
+    }
+
+    for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
+        leadPass = m < 0;
         const year = startYear + Math.floor((startMonth + m) / 12);
-        const month = (startMonth + m) % 12;
+        const month = (((startMonth + m) % 12) + 12) % 12;
 
         // Snapshot per-account tx counts so "this month's transactions" is
         // defined by generation pass, not by date — a bill with dueDay 31
@@ -380,6 +459,10 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
                 });
             }
         }
+
+        if (leadPass) continue; // generation only marked rows consumed; nothing to settle or accrue
+
+        settlePostedForMonth(year, month, monthStartTxCounts);
 
         // Monthly interest deposits (#30): APY/12 on the projected
         // end-of-month balance, posted on the last day of the month.

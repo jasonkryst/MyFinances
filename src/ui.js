@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.19.0 — 2026-12-08',
+        items: [
+            '<strong>Past Ledger entries no longer change when you edit a bill, income or recurring item.</strong> Once you mark a row <em>Cleared</em>, the Ledger remembers it exactly as it was (amount, name, category and the day it posted), so changing the bill\'s amount or due day, renaming it or deleting it only affects what comes next. Un-clearing a row puts the projected entry back. Your existing cleared history is converted automatically the first time the server starts after this update, and balances and reports are unchanged by it.'
+        ]
+    },
+    {
         version: '8.18.0 — 2026-12-06',
         items: [
             '<strong>Surplus Analysis now matches your Ledger.</strong> Its <em>Current balance</em> is now your Ledger balance at the start of today, and the upcoming items use the Ledger\'s real amounts (including ones you overrode), so the chart and the lowest-balance line agree with the Ledger instead of drifting. The in-app guide explains how it works.'

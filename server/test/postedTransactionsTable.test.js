@@ -70,8 +70,35 @@ test('deleting the user cascades their rows', async () => {
     assert.equal(rows[0].n, 0);
 });
 
+test('migration 059: counterpart_account_id has no foreign key, down drops only the column, both are idempotent', async () => {
+    const mig = await import('../migrations/1755600000059_add-posted-counterpart-account.js');
+    const run = async (fn) => {
+        const stmts = [];
+        await fn({ sql: s => stmts.push(s) });
+        for (const s of stmts) await pool.query(s);
+    };
+    const hasCol = async () => (await pool.query(
+        `SELECT 1 FROM information_schema.columns WHERE table_name = 'posted_transactions' AND column_name = 'counterpart_account_id'`)).rowCount === 1;
+    await insert();
+    try {
+        assert.equal(await hasCol(), true);
+        // No foreign key: an account id that does not exist is accepted.
+        await pool.query(`UPDATE posted_transactions SET counterpart_account_id = 999999`);
+        await run(mig.up);
+        await run(mig.down);
+        assert.equal(await hasCol(), false);
+        await run(mig.down);
+        assert.equal((await pool.query('SELECT 1 FROM posted_transactions')).rowCount, 1);
+    } finally {
+        await run(mig.up);
+    }
+    assert.equal(await hasCol(), true);
+});
+
 test('migration: up is idempotent, down drops the table, up restores it', async () => {
     const mig = await import('../migrations/1755600000058_add-posted-transactions.js');
+    // Later migrations that alter the table must be re-applied after it is recreated.
+    const later = await import('../migrations/1755600000059_add-posted-counterpart-account.js');
     const run = async (fn) => {
         const stmts = [];
         await fn({ sql: s => stmts.push(s) });
@@ -86,6 +113,7 @@ test('migration: up is idempotent, down drops the table, up restores it', async 
         await run(mig.down);
     } finally {
         await run(mig.up);
+        await run(later.up);
     }
     assert.equal(await exists(), true);
 });

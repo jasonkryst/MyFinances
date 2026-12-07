@@ -175,6 +175,7 @@ jobs:
             tests/features/test_savings.py \
             tests/features/test_recurring_paid_ledger_sync.py \
             tests/features/test_ledger_posted_date.py \
+            tests/features/test_posted_transactions.py \
             tests/features/test_ledger_balance_colours.py \
             tests/features/test_response_bodies.py \
             tests/features/test_income_end_date.py \
