@@ -10,7 +10,7 @@ export const AUDIT_MAX_LIST_LIMIT = 200;
 export const AUDITED_TABLES = [
     'accounts', 'balance_history', 'bills', 'bonuses', 'debts', 'emergency_funds', 'expenses', 'incomes',
     'ledger_amount_overrides', 'ledger_cleared_transactions', 'manual_transactions', 'net_worth_snapshots',
-    'persons', 'plan_history', 'plan_settings', 'reconciliations', 'recurring_templates',
+    'persons', 'plan_history', 'plan_settings', 'posted_transactions', 'reconciliations', 'recurring_templates',
     'retirement_snapshots', 'settings', 'sinking_funds', 'transfers'
 ];
 

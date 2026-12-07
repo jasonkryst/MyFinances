@@ -94,6 +94,7 @@ export const POSTGRES_RESOURCE_ENDPOINTS = {
     retirementSnapshots: '/api/retirement-snapshots',
     transfers: '/api/transfers',
     manualTransactions: '/api/manual-transactions',
+    postedTransactions: '/api/posted-transactions',
     balanceHistory: '/api/balance-history'
 };
 
@@ -280,6 +281,7 @@ export async function clearAllData(app, options = {}) {
     app.retirementSnapshots = [];
     app.transfers = [];
     app.manualTransactions = [];
+    app.postedTransactions = [];
     app.retirementTargetDate = null;
     app.homePurchasePlan = null;
     app.budgetCategories = {};

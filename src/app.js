@@ -189,6 +189,7 @@ export class DebtTrackerApp {
         this.retirementSnapshots = [];
         this.transfers = [];
         this.manualTransactions = [];
+        this.postedTransactions = [];
         this.retirementTargetDate = null;
         this.homePurchasePlan = null;
         this.budgetCategories = {};

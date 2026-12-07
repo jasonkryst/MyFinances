@@ -163,6 +163,7 @@ export default {
     'history.table.bills': 'Bill',
     'history.table.transfers': 'Transfer',
     'history.table.manual_transactions': 'Manual transaction',
+    'history.table.posted_transactions': 'Posted transaction',
     'history.table.emergency_funds': 'Emergency fund',
     'history.table.sinking_funds': 'Sinking fund',
     'history.table.reconciliations': 'Reconciliation',
