@@ -93,6 +93,16 @@ describe('replace import', () => {
         expect(w[0]).toMatchObject({ kind: 'coerced', field: 'sourceId', from: 999, to: null });
     });
 
+    test('counterpartAccountId follows the account id map (#811)', async () => {
+        const h = makeStore();
+        await runImport({
+            mode: 'replace', store: h.store,
+            data: data([posted({ counterpartAccountId: 2 })])
+        });
+        const [, savings] = rows(h, 'accounts');
+        expect(inputs(h, 'postedTransactions')[0].counterpartAccountId).toBe(savings.id);
+    });
+
     test('a row with no sourceId stays null without a warning', async () => {
         const h = makeStore();
         const { warnings } = await runImport({ mode: 'replace', store: h.store, data: data([posted({ sourceId: null })]) });

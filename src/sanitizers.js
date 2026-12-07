@@ -876,6 +876,7 @@ export function sanitizePostedTransaction(record, idFallback) {
         transferGroupId: _optionalText(record?.transferGroupId, 40),
         autoPosted: record?.autoPosted === true,
         bankRef: _optionalText(record?.bankRef, 100),
+        counterpartAccountId: sanitizeInteger(record?.counterpartAccountId, null),
         createdAt
     };
 }

@@ -12,7 +12,7 @@ const base = {
     id: 1, accountId: 2, sourceType: 'bill', sourceId: 7,
     occurrenceDate: '2026-03-31', postedDate: '2026-04-02', amount: -45.5,
     name: 'Rent', category: 'Housing', memo: '', clearedAt: '2026-04-02T10:00:00.000Z',
-    transferGroupId: null, autoPosted: false, bankRef: null
+    transferGroupId: null, autoPosted: false, bankRef: null, counterpartAccountId: null
 };
 const clean = overrides => sanitizePostedTransaction({ ...base, ...overrides }, 99);
 
@@ -36,6 +36,12 @@ describe('sanitizePostedTransaction', () => {
         expect(clean({ transferGroupId: 'g'.repeat(60) }).transferGroupId).toHaveLength(40);
         expect(clean({ autoPosted: 'yes' }).autoPosted).toBe(false);
         expect(clean({ autoPosted: true }).autoPosted).toBe(true);
+    });
+
+    test('counterpartAccountId round-trips as an integer, junk and absent become null (#811)', () => {
+        expect(clean({ counterpartAccountId: 4 }).counterpartAccountId).toBe(4);
+        expect(clean({ counterpartAccountId: 'abc' }).counterpartAccountId).toBeNull();
+        expect(clean({ counterpartAccountId: undefined }).counterpartAccountId).toBeNull();
     });
 
     test('an empty category falls back to Other and a null sourceId stays null', () => {

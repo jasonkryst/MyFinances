@@ -32,6 +32,7 @@ export default createCrudResource({
         transferGroupId: 'transfer_group_id',
         autoPosted: 'auto_posted',
         bankRef: 'bank_ref',
+        counterpartAccountId: 'counterpart_account_id',
         createdAt: 'created_at'
     }
 });
