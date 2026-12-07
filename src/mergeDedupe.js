@@ -74,6 +74,10 @@ const KEY_FNS = {
     reconciliations: r => join([idPart(r?.accountId), dayPart(r?.statementEndDate) ?? dayPart(r?.date)]),
     planHistory: r => join([instantPart(r?.createdAt)]),
     manualTransactions: r => join([idPart(r?.accountId), dayPart(r?.date), numPart(r?.amount), nameKey(r)]),
+    // One occurrence is one row (#810): the amount, name and posted date are
+    // what the user may have edited, so they are not part of the identity. A row
+    // with no source id has no identity and is never treated as a duplicate.
+    postedTransactions: r => join([idPart(r?.sourceType), idPart(r?.sourceId), idPart(r?.accountId), dayPart(r?.occurrenceDate)]),
 };
 
 export function mergeKeyFor(field, record) {

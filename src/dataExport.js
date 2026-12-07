@@ -39,6 +39,7 @@ export function exportAllJSON(app) {
         retirementSnapshots: app.retirementSnapshots || [],
         transfers: app.transfers || [],
         manualTransactions: app.manualTransactions || [],
+        postedTransactions: app.postedTransactions || [],
         balanceHistory: app.balanceHistory || [],
         retirementTargetDate: app.retirementTargetDate || null,
         homePurchasePlan: app.homePurchasePlan || null,
@@ -387,6 +388,7 @@ export function importAllJSON(app, file, options = {}) {
         const incomingRetirementSnapshots = clean.retirementSnapshots;
         const incomingTransfers = clean.transfers || [];
         const incomingManualTransactions = clean.manualTransactions || [];
+        const incomingPostedTransactions = clean.postedTransactions || [];
         const incomingRetirementTargetDate = clean.retirementTargetDate;
         const incomingHomePurchasePlan = clean.homePurchasePlan;
         const incomingMonthlySnapshots = clean.monthlySnapshots;
@@ -403,7 +405,7 @@ export function importAllJSON(app, file, options = {}) {
             || incomingSinkingFunds.length > 0 || incomingReconciliations.length > 0
             || incomingPlanHistory.length > 0
             || incomingMonthlySnapshots.length > 0 || incomingNetWorthMilestones.length > 0
-            || incomingRetirementSnapshots.length > 0 || incomingTransfers.length > 0 || incomingManualTransactions.length > 0 || !!incomingRetirementTargetDate || !!incomingHomePurchasePlan
+            || incomingRetirementSnapshots.length > 0 || incomingTransfers.length > 0 || incomingManualTransactions.length > 0 || incomingPostedTransactions.length > 0 || !!incomingRetirementTargetDate || !!incomingHomePurchasePlan
             || !!incomingStrategy?.monthlyPayment || !!incomingStrategy?.paymentStrategy;
         if (!hasData) {
             if (typeof onNoData === 'function') onNoData();
@@ -420,6 +422,7 @@ export function importAllJSON(app, file, options = {}) {
         if (incomingRetirementSnapshots.length) parts.push(`${incomingRetirementSnapshots.length} retirement snapshot(s)`);
         if (incomingTransfers.length) parts.push(`${incomingTransfers.length} transfer(s)`);
         if (incomingManualTransactions.length) parts.push(`${incomingManualTransactions.length} transaction(s)`);
+        if (incomingPostedTransactions.length) parts.push(`${incomingPostedTransactions.length} posted transaction(s)`);
         if (incomingStrategy?.monthlyPayment || incomingStrategy?.paymentStrategy) parts.push('strategy settings');
 
         const shouldReplace = typeof requestImportMode === 'function'
