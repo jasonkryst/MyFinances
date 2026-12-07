@@ -161,6 +161,7 @@ export default {
     'history.table.bills': 'Factura',
     'history.table.transfers': 'Transferencia',
     'history.table.manual_transactions': 'Transacción manual',
+    'history.table.posted_transactions': 'Transacción registrada',
     'history.table.emergency_funds': 'Fondo de emergencia',
     'history.table.sinking_funds': 'Fondo de ahorro',
     'history.table.reconciliations': 'Conciliación',

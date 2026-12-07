@@ -20,6 +20,7 @@ import planHistoryRouter from '../routes/planHistory.js';
 import retirementSnapshotsRouter from '../routes/retirementSnapshots.js';
 import transfersRouter from '../routes/transfers.js';
 import manualTransactionsRouter from '../routes/manualTransactions.js';
+import postedTransactionsRouter from '../routes/postedTransactions.js';
 import balanceHistoryRouter from '../routes/balanceHistory.js';
 import netWorthSnapshotsRouter from '../routes/netWorthSnapshots.js';
 import settingsRouter from '../routes/settings.js';
@@ -44,6 +45,7 @@ export const USER_STATE_COLLECTIONS = {
     retirementSnapshots: retirementSnapshotsRouter,
     transfers: transfersRouter,
     manualTransactions: manualTransactionsRouter,
+    postedTransactions: postedTransactionsRouter,
     balanceHistory: balanceHistoryRouter,
 };
 

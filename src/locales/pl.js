@@ -161,6 +161,7 @@ export default {
     'history.table.bills': 'Rachunek',
     'history.table.transfers': 'Przelew',
     'history.table.manual_transactions': 'Transakcja ręczna',
+    'history.table.posted_transactions': 'Transakcja zaksięgowana',
     'history.table.emergency_funds': 'Fundusz awaryjny',
     'history.table.sinking_funds': 'Fundusz celowy',
     'history.table.reconciliations': 'Uzgodnienie',

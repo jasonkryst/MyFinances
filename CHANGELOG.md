@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.18.2] — 2026-12-07
+
+### Added
+- **Foundation for posted Ledger transactions (#690, stage 1 of 5, #810).** A new `posted_transactions` table, `/api/posted-transactions` route and the matching sanitizer, validity rule, audit-log entry, deletion order, backup export and import support. It stores what actually happened for a Ledger occurrence (actual amount, posted date, a name and category snapshot, a transfer group), so a later release can keep past months from changing when a bill's day, amount or weekend rule is edited. **Nothing in the app reads or writes these rows yet, so no balance, report or screen changes.** Backups now carry a `postedTransactions` list (an older backup without it imports as before); an imported row follows its bill, debt or income to the new id, a row whose source is not in the file keeps its history with no link, and re-importing a file skips occurrences that are already posted. A second row for the same occurrence is refused (400) instead of failing with a server error.
+
 ## [8.18.1] — 2026-12-06
 
 ### Changed

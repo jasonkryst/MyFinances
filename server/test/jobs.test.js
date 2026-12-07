@@ -341,7 +341,7 @@ async function browserShapedState() {
         recurringTemplates: '/api/recurring-templates', emergencyFunds: '/api/emergency-funds',
         sinkingFunds: '/api/sinking-funds', reconciliations: '/api/reconciliations', planHistory: '/api/plan-history',
         retirementSnapshots: '/api/retirement-snapshots', transfers: '/api/transfers',
-        manualTransactions: '/api/manual-transactions', balanceHistory: '/api/balance-history',
+        manualTransactions: '/api/manual-transactions', postedTransactions: '/api/posted-transactions', balanceHistory: '/api/balance-history',
     };
     const app = {};
     for (const [field, path] of Object.entries(ENDPOINTS)) app[field] = await api('GET', path);

@@ -23,7 +23,7 @@
 import { sanitizeFiniteNumber, normalizeText, dateToISO } from './utils.js';
 import { remapHistoryOwners, excludeExistingHistory } from './balanceHistoryCore.js';
 import { planMerge } from './mergeDedupe.js';
-import { remapLedgerEntries, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
+import { remapLedgerEntries, remapLedgerKey, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { remapAccountSettings } from './settingsRemap.js';
 import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt, withLoanOwner } from './sanitizers.js';
@@ -48,6 +48,8 @@ export const CRUD_RESOURCES = [
     { field: 'retirementSnapshots', path: '/api/retirement-snapshots' },
     { field: 'transfers',           path: '/api/transfers' },
     { field: 'manualTransactions',  path: '/api/manual-transactions' },
+    // Last: a posted row's sourceId points at a row of any earlier collection (#810).
+    { field: 'postedTransactions',  path: '/api/posted-transactions' },
 ];
 
 // JSON for an import body or for records handed to the per-record sanitizers.
@@ -138,6 +140,33 @@ export function savingsPairs(records, results) {
         const rec = results?.[i];
         if (rec && r?.id != null) out.push({ oldId: r.id, newId: rec.id, oldAccountId: r.accountId ?? null });
     });
+    return out;
+}
+
+// Posted transactions (#810): `sourceId` is an opaque id into the collection
+// that `sourceType` names, so it is remapped with the same per-type id maps as a
+// Ledger key (the row's old account id breaks a savings id tie). A source that
+// is not in the import keeps the row with a null sourceId and a warning: the
+// history is kept, and the old id never survives to point at an unrelated new
+// record. Call this BEFORE remapFk, while accountId is still the old id.
+// `groupIds` (a Map) regenerates each transfer group id once per import so a
+// merge can never join legs of two different transfers.
+export function remapPostedSource(row, idMaps, warnings, groupIds) {
+    let out = row;
+    if (row.sourceId != null) {
+        const mapped = remapLedgerKey(`${row.sourceType}|${row.sourceId}|${row.accountId}|${row.occurrenceDate}`, idMaps);
+        const newId = mapped == null ? null : Number(mapped.split('|')[1]);
+        if (newId == null) {
+            warnings.push({ recordType: 'Posted transaction', recordName: row.name, kind: 'coerced', field: 'sourceId', from: row.sourceId, to: null });
+        }
+        out = { ...row, sourceId: newId };
+    }
+    if (out.transferGroupId != null && groupIds) {
+        if (!groupIds.has(out.transferGroupId)) {
+            groupIds.set(out.transferGroupId, `imp${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}${groupIds.size}`);
+        }
+        out = { ...out, transferGroupId: groupIds.get(out.transferGroupId) };
+    }
     return out;
 }
 
@@ -241,11 +270,18 @@ async function replaceAll(data, store, warnings) {
     let debtIds = new Map();
     let incomeIds = new Map();
     const linkIncomes = [];
+    // Where every incoming id ended up (#520), built as each collection is
+    // created so a later one (posted transactions, #810) can resolve its sources.
+    const ledgerIdMaps = { accounts: new Map(Object.entries(idMap).map(([k, v]) => [String(k), v])), savings: [] };
+    const postedGroupIds = new Map();
     for (const { field } of CRUD_RESOURCES) {
         // #312: Plan History entries name debts by id inside their per-debt list.
         let remap = field === 'planHistory'
             ? record => remapPlanHistoryDebtIds(remapFk(record, idMap, personIdMap), debtIds)
             : record => remapFk(record, idMap, personIdMap);
+        if (field === 'postedTransactions') {
+            remap = record => remapFk(remapPostedSource(record, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
+        }
         if (field === 'incomes') {
             const base = remap;
             remap = record => remapIncomeAccountLink(base(record), idMap, linkAccounts, warnings);
@@ -265,16 +301,14 @@ async function replaceAll(data, store, warnings) {
         resourceResults.push(results);
         if (field === 'incomes') incomeIds = idPairs(data.incomes, results);
         if (field === 'debts') debtIds = idPairs(data.debts, results);
+        ledgerIdMaps[field] = idPairs(data[field], results);
+        if (field === 'emergencyFunds' || field === 'sinkingFunds') {
+            ledgerIdMaps.savings.push(...savingsPairs(data[field], results));
+        }
     }
 
     // Keyed resources: their keys embed record and account ids, so remap them
     // first (#520).
-    const ledgerIdMaps = { accounts: new Map(Object.entries(idMap).map(([k, v]) => [String(k), v])) };
-    CRUD_RESOURCES.forEach(({ field }, i) => { ledgerIdMaps[field] = idPairs(data[field], resourceResults[i]); });
-    ledgerIdMaps.savings = [
-        ...savingsPairs(data.emergencyFunds, resourceResults[CRUD_RESOURCES.findIndex(r => r.field === 'emergencyFunds')]),
-        ...savingsPairs(data.sinkingFunds, resourceResults[CRUD_RESOURCES.findIndex(r => r.field === 'sinkingFunds')]),
-    ];
     const { overrideEntries, clearedEntries } = remapKeyedEntries(data, ledgerIdMaps, warnings);
     const settings = remapSettingsForImport(data.settings, idMap, warnings);
     await putKeyedEntries(store, data, overrideEntries, clearedEntries, idMap, personIdMap, settings);
@@ -369,6 +403,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
     // imported Ledger keys attach to the surviving record.
     const ledgerIdMaps = { accounts: new Map(Object.entries(idMap).map(([k, v]) => [String(k), v])), savings: [] };
     const linkIncomes = (existing.incomes || []).map(i => ({ ...i }));
+    const postedGroupIds = new Map();
     for (const { field } of CRUD_RESOURCES) {
         const fieldMap = new Map();
         // FK parts of the natural keys are remapped first, so they compare
@@ -378,6 +413,9 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
             (clean[field] || []).map(r => {
                 if (field === 'planHistory') {
                     return remapPlanHistoryDebtIds(remapFk(r, idMap, personIdMap), ledgerIdMaps.debts); // #312
+                }
+                if (field === 'postedTransactions') {
+                    return remapFk(remapPostedSource(r, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
                 }
                 const remapped = remapFk(r, idMap, personIdMap);
                 if (field === 'debts') return remapRetirementLoan(remapped, idMap, ledgerIdMaps.incomes, linkAccounts, linkIncomes, warnings);

@@ -19,6 +19,7 @@ export const RESOURCE_TABLES = {
     '/api/retirement-snapshots': 'retirement_snapshots',
     '/api/transfers': 'transfers',
     '/api/manual-transactions': 'manual_transactions',
+    '/api/posted-transactions': 'posted_transactions',
     '/api/ledger-overrides': 'ledger_amount_overrides',
     '/api/ledger-cleared': 'ledger_cleared_transactions',
     '/api/net-worth-snapshots': 'net_worth_snapshots',
@@ -47,6 +48,7 @@ export const RESOURCE_PARENTS = {
     '/api/retirement-snapshots': ['/api/accounts'],
     '/api/transfers': ['/api/accounts'],
     '/api/manual-transactions': ['/api/accounts'],
+    '/api/posted-transactions': ['/api/accounts'],
     '/api/ledger-overrides': ['/api/accounts'],
     '/api/balance-history': ['/api/accounts', '/api/debts'],
 };

@@ -14,7 +14,10 @@ const poolDb = { query };
 // `deleteBlockedBy` ({ constraint, message }, optional) turns the Postgres
 // foreign-key violation of that one constraint on DELETE into a 409 with the
 // message, instead of a 500.
-export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null }) {
+// `conflictMessage` (optional, #810): a unique-index violation (23505) on
+// create or PATCH answers 400 with that message instead of a 500, for a
+// resource where a second row for the same thing is a client mistake.
+export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null, conflictMessage = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);
     const dbColumns = Object.values(columns);
@@ -121,14 +124,19 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
         const insertCols = insertFields.map(f => columns[f]);
         const values = insertFields.map(f => toDb(f, clean[f]));
         const placeholders = insertFields.map((_, i) => `$${i + 2}`);
-        const { rows } = await db.query(
-            `WITH ins AS (
-                INSERT INTO ${table} (user_id, ${insertCols.join(', ')}) VALUES ($1, ${placeholders.join(', ')}) RETURNING ${selectList}
-             ), ${auditCteSql({ table, op: 'create', source: 'ins', rowId: 'ins.id::text', after: json('ins') })}
-             SELECT * FROM ins`,
-            [userId, ...values]
-        );
-        return { row: rowToJson(rows[0]) };
+        try {
+            const { rows } = await db.query(
+                `WITH ins AS (
+                    INSERT INTO ${table} (user_id, ${insertCols.join(', ')}) VALUES ($1, ${placeholders.join(', ')}) RETURNING ${selectList}
+                 ), ${auditCteSql({ table, op: 'create', source: 'ins', rowId: 'ins.id::text', after: json('ins') })}
+                 SELECT * FROM ins`,
+                [userId, ...values]
+            );
+            return { row: rowToJson(rows[0]) };
+        } catch (err) {
+            if (conflictMessage && err.code === '23505') return { error: conflictMessage };
+            throw err;
+        }
     }
 
     // Removes every row of the user's, writing one audit row per record.
@@ -220,6 +228,9 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
             }
             res.json(rowToJson(rows[0]));
         } catch (err) {
+            if (conflictMessage && err.code === '23505') {
+                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: conflictMessage } });
+            }
             next(err);
         }
     });

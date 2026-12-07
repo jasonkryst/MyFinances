@@ -443,7 +443,7 @@ _APP_STATE_KEYS = (
     "accounts", "persons", "debts", "incomes", "bonuses", "bills", "expenses",
     "ledgerAmountOverrides", "ledgerClearedTransactions", "recurringTemplates",
     "emergencyFunds", "sinkingFunds", "reconciliations", "planHistory",
-    "retirementSnapshots", "transfers", "manualTransactions", "balanceHistory", "retirementTargetDate",
+    "retirementSnapshots", "transfers", "manualTransactions", "postedTransactions", "balanceHistory", "retirementTargetDate",
     "homePurchasePlan", "budgetCategories", "monthlySnapshots",
     "netWorthMilestonesAwarded", "perMonthStimulus",
 )

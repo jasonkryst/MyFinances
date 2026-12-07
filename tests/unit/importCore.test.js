@@ -68,6 +68,7 @@ describe('CRUD_RESOURCES', () => {
         expect(CRUD_RESOURCES.map(r => r.field)).toEqual([
             'incomes', 'debts', 'bonuses', 'bills', 'expenses', 'recurringTemplates', 'emergencyFunds',
             'sinkingFunds', 'reconciliations', 'planHistory', 'retirementSnapshots', 'transfers', 'manualTransactions',
+            'postedTransactions',
         ]);
         expect(new Set(CRUD_RESOURCES.map(r => r.path)).size).toBe(CRUD_RESOURCES.length);
     });

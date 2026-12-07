@@ -8,7 +8,7 @@ export const KEYED_AUDIT_TABLES = ['settings', 'ledger_amount_overrides', 'ledge
 // The record types, in the order the filter lists them.
 export const AUDIT_TABLE_ORDER = [
     'accounts', 'debts', 'incomes', 'bonuses', 'recurring_templates', 'expenses', 'bills', 'transfers',
-    'manual_transactions', 'emergency_funds', 'sinking_funds', 'reconciliations', 'balance_history',
+    'manual_transactions', 'posted_transactions', 'emergency_funds', 'sinking_funds', 'reconciliations', 'balance_history',
     'net_worth_snapshots', 'retirement_snapshots', 'plan_history', 'persons', 'ledger_amount_overrides',
     'ledger_cleared_transactions', 'plan_settings', 'settings'
 ];
