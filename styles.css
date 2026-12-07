@@ -2279,17 +2279,13 @@ textarea:focus {
    DEBTS PAGE — merged form + list layout
    ═══════════════════════════════════════════════════════════════════════════ */
 
+/* The Add New Debt form sits above the list at full width, like Accounts and Recurring (it was a
+   380px column beside the list on desktop). It stays a collapsible card. */
 .debts-layout {
     display: grid;
-    grid-template-columns: 380px 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 24px;
     align-items: start;
-}
-
-@media (max-width: 900px) {
-    .debts-layout {
-        grid-template-columns: 1fr;
-    }
 }
 
 /* Form column card */
@@ -2298,8 +2294,6 @@ textarea:focus {
     border: 1px solid var(--border-color, #e5e7eb);
     border-radius: 12px;
     box-shadow: 0 1px 4px rgba(0,0,0,0.07);
-    position: sticky;
-    top: 12px;
     overflow: hidden;
 }
 
