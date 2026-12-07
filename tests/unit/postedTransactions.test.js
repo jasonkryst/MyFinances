@@ -63,6 +63,24 @@ describe('getPostedIndex', () => {
         expect(second.byKey.size).toBe(2);
     });
 
+    test('rebuilds after a row is removed and another pushed (same length, review finding)', () => {
+        const a = row({ id: 1, occurrenceDate: '2026-03-06' });
+        const b = row({ id: 2, occurrenceDate: '2026-04-06' });
+        const c = row({ id: 3, occurrenceDate: '2026-05-06' });
+        const app = { postedTransactions: [a, b] };
+        expect(getPostedIndex(app).byKey.has('bill|7|2|2026-03-06')).toBe(true);
+        app.postedTransactions.splice(0, 1);   // un-clear A (not the last row)
+        app.postedTransactions.push(c);        // B's... C's create lands before any read
+        const index = getPostedIndex(app);
+        expect(index.byKey.has('bill|7|2|2026-03-06')).toBe(false);
+        expect(index.byKey.has('bill|7|2|2026-05-06')).toBe(true);
+        // removing the LAST row and pushing another also rebuilds
+        app.postedTransactions.pop();
+        app.postedTransactions.push(a);
+        expect(getPostedIndex(app).byKey.has('bill|7|2|2026-05-06')).toBe(false);
+        expect(getPostedIndex(app).byKey.has('bill|7|2|2026-03-06')).toBe(true);
+    });
+
     test('rebuilds when the array is replaced, and a row with a null source has no identity', () => {
         const app = { postedTransactions: [row()] };
         const first = getPostedIndex(app);

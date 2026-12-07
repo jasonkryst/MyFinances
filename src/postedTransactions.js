@@ -32,14 +32,20 @@ function slotKey(row) {
 // Index of app.postedTransactions: byKey for an exact occurrence, bySlot (same
 // source, account and month, sorted by occurrence date) for the template-edit
 // match. Memoized per array; rebuilt when the array object or its length
-// changes (rows are only added or removed, never re-keyed in place).
+// or its first or last row changes (rows are only added or removed, never
+// re-keyed in place).
 const indexCache = new WeakMap();
 
 export function getPostedIndex(app) {
     const rows = Array.isArray(app?.postedTransactions) ? app.postedTransactions : null;
     if (!rows) return { byKey: new Map(), bySlot: new Map() };
+    // Length plus the first and last row: a remove followed by a push in the
+    // same tick (an un-clear while another row's create lands) keeps the length
+    // but always changes the last row.
     const cached = indexCache.get(rows);
-    if (cached && cached.length === rows.length) return cached.index;
+    if (cached && cached.length === rows.length && cached.first === rows[0] && cached.last === rows[rows.length - 1]) {
+        return cached.index;
+    }
     const byKey = new Map();
     const bySlot = new Map();
     for (const row of rows) {
@@ -51,7 +57,7 @@ export function getPostedIndex(app) {
     }
     for (const list of bySlot.values()) list.sort((a, b) => String(a.occurrenceDate).localeCompare(String(b.occurrenceDate)));
     const index = { byKey, bySlot };
-    indexCache.set(rows, { length: rows.length, index });
+    indexCache.set(rows, { length: rows.length, first: rows[0], last: rows[rows.length - 1], index });
     return index;
 }
 

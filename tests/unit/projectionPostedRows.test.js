@@ -151,6 +151,35 @@ describe('template edits never change a posted occurrence (acceptance)', () => {
     });
 });
 
+describe('a bill due on the 31st that overflowed into the next month (review finding)', () => {
+    // February's pass dates "Feb 31" as Mar 3, so a row cleared for it carries
+    // the key date 2026-03-03 but belongs to February's generation pass.
+    const overflowApp = () => makeApp({
+        bills: [{ id: 20, name: 'Rent', amount: 1200, dueDay: 31, accountId: 1, category: 'Housing' }],
+        postedTransactions: [posted({ occurrenceDate: '2026-03-03', postedDate: '2026-03-05' })]
+    });
+
+    test('a window that starts in March keeps the real March 31 bill and does not emit the February one', () => {
+        const bills = txs(overflowApp(), 1, 'bill', [2026, 2, 1]);
+        expect(bills).toHaveLength(1);
+        expect(bills[0].postedRowId).toBeUndefined();
+        expect(iso(bills[0].date)).toBe('2026-03-31');
+    });
+
+    test('a window that includes February emits the posted row and still has the March 31 bill', () => {
+        const bills = txs(overflowApp(), 1, 'bill', [2026, 1, 2]);
+        expect(bills.filter(b => b.postedRowId).map(b => iso(b.date))).toEqual(['2026-03-05']);
+        expect(bills.some(b => !b.postedRowId && iso(b.date) === '2026-03-31')).toBe(true);
+        expect(bills).toHaveLength(2);
+    });
+
+    test('the output without posted rows is unchanged for a window starting in March', () => {
+        const withRows = txs(overflowApp(), 1, 'bill', [2026, 2, 3]).filter(b => !b.postedRowId).map(b => iso(b.date));
+        const none = makeApp({ bills: [{ id: 20, name: 'Rent', amount: 1200, dueDay: 31, accountId: 1, category: 'Housing' }] });
+        expect(withRows).toEqual(txs(none, 1, 'bill', [2026, 2, 3]).map(b => iso(b.date)));
+    });
+});
+
 describe('transfers', () => {
     const template = {
         id: 30, name: 'To savings', type: 'transfer', amount: 200, frequency: 'monthly', dayOfMonth: 7,

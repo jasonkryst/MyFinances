@@ -119,6 +119,16 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         postedByMonth.get(month).push(row);
     }
     const consumed = new Set();
+    // A bill due on the 31st is generated in February but dated Mar 3, so its
+    // row is filed under March. A window that starts in March never runs
+    // February's pass, and the row would be mistaken for an orphan that replaces
+    // the real March 31 bill. When the first month holds rows, one lead pass
+    // over the month before generates occurrences only to mark the rows it
+    // owns as consumed; it adds nothing to the output (so, as without posted
+    // rows, that month's overflow is not part of this window).
+    let leadPass = false;
+    const monthKeyOf = (y, m) => `${y}-${String(m + 1).padStart(2, '0')}`;
+    const needsLeadPass = postedByMonth.has(monthKeyOf(startYear + Math.floor(startMonth / 12), startMonth % 12));
     function emitPosted(row) {
         if (consumed.has(row.id) || !accountMap[row.accountId]) return;
         consumed.add(row.id);
@@ -147,9 +157,12 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         });
         const postedRow = postedIndex.byKey.get(tx.transactionId);
         if (postedRow) {
-            emitPosted(postedRow);
+            // The lead pass only learns which rows an earlier month already owns.
+            if (leadPass) consumed.add(postedRow.id);
+            else emitPosted(postedRow);
             return;
         }
+        if (leadPass) return;
         accountMap[key].txs.push(tx);
     }
 
@@ -160,7 +173,7 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
     // for a non-transfer, so an account change cannot duplicate it), then is
     // emitted. A row with nothing to replace is emitted as is.
     function settlePostedForMonth(year, month, monthStartTxCounts) {
-        const rows = postedByMonth.get(`${year}-${String(month + 1).padStart(2, '0')}`);
+        const rows = postedByMonth.get(monthKeyOf(year, month));
         if (!rows) return;
         const pending = rows.filter(r => !consumed.has(r.id) && accountMap[r.accountId]);
         if (pending.length === 0) return;
@@ -195,9 +208,10 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         for (const row of pending) emitPosted(row);
     }
 
-    for (let m = 0; m < monthsToProject; m++) {
+    for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
+        leadPass = m < 0;
         const year = startYear + Math.floor((startMonth + m) / 12);
-        const month = (startMonth + m) % 12;
+        const month = (((startMonth + m) % 12) + 12) % 12;
 
         // Snapshot per-account tx counts so "this month's transactions" is
         // defined by generation pass, not by date — a bill with dueDay 31
@@ -445,6 +459,8 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
                 });
             }
         }
+
+        if (leadPass) continue; // generation only marked rows consumed; nothing to settle or accrue
 
         settlePostedForMonth(year, month, monthStartTxCounts);
 
