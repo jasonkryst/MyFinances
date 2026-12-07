@@ -128,8 +128,9 @@ def test_template_edits_do_not_change_the_posted_occurrence(app_page):
     # must give the same answer for the posted occurrence.
     page.reload()
     wait_for_app_ready(page)
-    old = _ledger_rows(page, NAME)
-    assert old == [{'date': POSTED_ON, 'dueDate': DUE, 'amount': -1200, 'cleared': True}], old
+    # (the in-memory edit is gone, so the bill generates under its original name again)
+    december = [r for r in _ledger_rows(page, NAME) if r['date'].startswith('2026-12')]
+    assert december == [{'date': POSTED_ON, 'dueDate': DUE, 'amount': -1200, 'cleared': True}], december
 
 
 @pytest.mark.feature
