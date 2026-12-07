@@ -2,6 +2,7 @@
 
 import { formatCurrency, parseFiniteOrNull, formatShortDate } from './utils.js';
 import { pgPut, pgDelete } from './postgresSync.js';
+import { syncPostedAmount } from './postedSync.js';
 import { showAlertModal, confirmZeroAmountAllowed } from './ui.js';
 import { t } from './i18n.js';
 
@@ -26,12 +27,17 @@ export function setLedgerAmountOverride(app, transactionId, amount, metadata = {
     };
     app.ledgerAmountOverrides[transactionId] = entry;
     pgPut(app, `/api/ledger-overrides/${encodeURIComponent(transactionId)}`, { ...entry, overrideKey: transactionId });
+    // #811: a posted row holds the actual amount, so it follows the edit.
+    syncPostedAmount(app, transactionId, parsed);
 }
 
 export function clearLedgerAmountOverride(app, transactionId) {
     if (!transactionId || !app.ledgerAmountOverrides) return;
+    const previous = app.ledgerAmountOverrides[transactionId];
     delete app.ledgerAmountOverrides[transactionId];
     pgDelete(app, `/api/ledger-overrides/${encodeURIComponent(transactionId)}`);
+    // Back to the amount the row had before it was edited.
+    if (previous && previous.originalAmount != null) syncPostedAmount(app, transactionId, previous.originalAmount);
 }
 
 export function openLedgerOverrideModal(app, tx, onApplied) {

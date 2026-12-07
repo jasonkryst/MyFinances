@@ -63,31 +63,43 @@ export function buildPostedRowsFromCleared(app) {
 
     for (const { key, entry, parsed } of inWindow) {
         const tx = generated.get(key);
-        const sourceId = Number(parsed.sourceId);
-        const accountId = Number(parsed.accountId);
-        if (!tx || !Number.isInteger(sourceId) || !Number.isInteger(accountId)) {
-            result.unresolved.push(key);
-            continue;
-        }
-        const amount = Number(getEffectiveAmount(legacy, tx));
-        if (!Number.isFinite(amount) || amount === 0) { result.skipped++; continue; }
-        const row = {
-            accountId,
-            sourceType: parsed.type,
-            sourceId,
-            occurrenceDate: parsed.date,
-            postedDate: entry?.postedDate || parsed.date,
-            amount,
-            name: tx.name || '',
-            category: tx.category || 'Other',
-            memo: '',
-            clearedAt: entry?.clearedAt,
-            transferGroupId: transferGroupIdFor(tx),
-            autoPosted: false,
-            counterpartAccountId: tx.counterpartAccountId ?? null
-        };
-        if (postedKey(row) !== key) { result.unresolved.push(key); continue; }
-        result.rows.push(row);
+        if (!tx) { result.unresolved.push(key); continue; }
+        const built = postedRecordFromTx(legacy, tx, parsed, { clearedAt: entry?.clearedAt, postedDate: entry?.postedDate });
+        if (built.status === 'skipped') result.skipped++;
+        else if (built.status === 'unresolved') result.unresolved.push(key);
+        else result.rows.push(built.row);
     }
     return result;
+}
+
+// The API record for one generated occurrence (`tx`, from a projection built
+// WITHOUT posted rows) and its parsed Ledger key. Shared with the client's
+// dual-write (postedSync.js) so both store exactly the same thing. `app`
+// supplies the override-aware amount. Returns { status, row }: 'ok' with the
+// row, 'skipped' for a zero or non-finite amount (the route refuses it), or
+// 'unresolved' for an account or source id that is not a number (an unlinked
+// transaction).
+export function postedRecordFromTx(app, tx, parsed, { clearedAt, postedDate } = {}) {
+    const sourceId = Number(parsed.sourceId);
+    const accountId = Number(parsed.accountId);
+    if (!Number.isInteger(sourceId) || !Number.isInteger(accountId)) return { status: 'unresolved', row: null };
+    const amount = Number(getEffectiveAmount(app, tx));
+    if (!Number.isFinite(amount) || amount === 0) return { status: 'skipped', row: null };
+    const row = {
+        accountId,
+        sourceType: parsed.type,
+        sourceId,
+        occurrenceDate: parsed.date,
+        postedDate: postedDate || parsed.date,
+        amount,
+        name: tx.name || '',
+        category: tx.category || 'Other',
+        memo: '',
+        clearedAt,
+        transferGroupId: transferGroupIdFor(tx),
+        autoPosted: false,
+        counterpartAccountId: tx.counterpartAccountId ?? null
+    };
+    if (postedKey(row) !== `${parsed.type}|${parsed.sourceId}|${parsed.accountId}|${parsed.date}`) return { status: 'unresolved', row: null };
+    return { status: 'ok', row };
 }

@@ -5,6 +5,7 @@
 // removing the key means uncleared -- there is no separate boolean field.
 
 import { pgPut, pgDelete } from './postgresSync.js';
+import { syncPostedForKey } from './postedSync.js';
 
 // Pure read-side lookups live in ledgerStateCore.js (shared with the server,
 // #579); re-exported so existing imports keep working.
@@ -26,4 +27,6 @@ export function setLedgerCleared(app, transactionId, cleared, postedDate = null)
         delete app.ledgerClearedTransactions[transactionId];
         pgDelete(app, `/api/ledger-cleared/${transactionId}`);
     }
+    // #811: the posted row follows the Cleared entry (dual-write).
+    syncPostedForKey(app, transactionId, cleared, postedDate);
 }
