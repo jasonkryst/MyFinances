@@ -1,6 +1,6 @@
 # Posted transactions: store what happened, project what will (design)
 
-Status: draft for approval, 2026-12-07. Issue #690. Spec only; no code ships with this document. Implementation is split into the follow-up issues listed at the end.
+Status: approved 2026-12-07. Issue #690. Implementation is split into stages (#810 to #814); stage 1 (#810, the table, route, sanitizer and import/export foundation) shipped in 8.18.2. The backup carries `APP_VERSION` and no separate format version, so "bump the export format version" was met by adding the `postedTransactions` field, which older backups simply lack.
 
 ## Intent and the why
 
