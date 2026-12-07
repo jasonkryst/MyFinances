@@ -4,6 +4,7 @@ import { pool } from '../db.js';
 import { sanitizeParsedState } from '../sanitizers/index.js';
 import { runImport, toWireJson } from '../../../src/importCore.js';
 import { loadUserState } from '../jobs/loadUserState.js';
+import { safeConvertAfterImport } from '../jobs/postedBackfill.js';
 import { getPlanSettings } from './planSettings.js';
 import { createTransactionStore, serializeQueries, ImportRejection } from '../importStore.js';
 
@@ -80,6 +81,9 @@ router.post('/', importLimiter, express.json({ limit: IMPORT_BODY_LIMIT }), asyn
             store: createTransactionStore(db, req.userId),
         });
         await client.query('COMMIT');
+        // An old backup has Cleared keys and no posted rows (#811): convert them
+        // now, so the client's reload sees them. Never fails the import.
+        await safeConvertAfterImport(req.userId);
         res.json({ warnings: [...warnings, ...result.warnings], skipped: result.skipped });
     } catch (err) {
         try {

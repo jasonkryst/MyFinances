@@ -3,5 +3,6 @@
 import { netWorthSnapshotJob } from './netWorthSnapshot.js';
 import { notificationsJob } from './notifications.js';
 import { pruneSessionsJob } from './pruneSessions.js';
+import { postedBackfillJob } from './postedBackfill.js';
 
-export const JOBS = [pruneSessionsJob, netWorthSnapshotJob, notificationsJob];
+export const JOBS = [pruneSessionsJob, netWorthSnapshotJob, notificationsJob, postedBackfillJob];

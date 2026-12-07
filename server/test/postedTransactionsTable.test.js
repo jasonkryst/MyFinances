@@ -97,6 +97,8 @@ test('migration 059: counterpart_account_id has no foreign key, down drops only 
 
 test('migration: up is idempotent, down drops the table, up restores it', async () => {
     const mig = await import('../migrations/1755600000058_add-posted-transactions.js');
+    // Later migrations that alter the table must be re-applied after it is recreated.
+    const later = await import('../migrations/1755600000059_add-posted-counterpart-account.js');
     const run = async (fn) => {
         const stmts = [];
         await fn({ sql: s => stmts.push(s) });
@@ -111,6 +113,7 @@ test('migration: up is idempotent, down drops the table, up restores it', async 
         await run(mig.down);
     } finally {
         await run(mig.up);
+        await run(later.up);
     }
     assert.equal(await exists(), true);
 });
