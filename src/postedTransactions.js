@@ -55,15 +55,17 @@ export function getPostedIndex(app) {
     return index;
 }
 
-function localMidnight(iso) {
-    return new Date(`${String(iso).slice(0, 10)}T00:00:00`);
+// Local noon, like a recurring occurrence: unlike local midnight, its ISO
+// string stays on the same calendar day east of UTC.
+function localNoon(iso) {
+    return new Date(`${String(iso).slice(0, 10)}T12:00:00`);
 }
 
 // The projection row for a posted occurrence. `date` is the occurrence date;
 // the projection moves it to the posted date.
 export function postedRowToTx(row) {
     const tx = {
-        date: localMidnight(row.occurrenceDate),
+        date: localNoon(row.occurrenceDate),
         name: row.name,
         originalAmount: Number(row.amount), // amount-read-ok: a posted row's actual amount, not an effective-dated template
         type: row.sourceType,
