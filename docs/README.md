@@ -7,6 +7,13 @@ This directory holds design specs, implementation plans, and audit reports gener
 
 ## Directory Index
 
+### Top-level pages
+| Path | Contents |
+|------|----------|
+| `features.md` | The complete feature list by area (the root README has the short overview) |
+| `user-guide.md` | A walkthrough of the main pages and the payoff strategies (`guide.html` is the in-app version) |
+| `architecture/` | Module map and internals: `overview.md` (file structure, technologies, formulas, security implementation), `features.md`, `storage.md`, `testing.md` |
+
 ### `audit/`
 Audit reports generated at key milestones. Subdirectories match the audit type.
 

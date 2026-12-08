@@ -94,3 +94,48 @@ This is a separate, dev-only toolchain from the Python/Playwright suite above â€
 **Scope is by function name, not line number (issue #452).** `MUTATE_SCOPE` in `tools/strykerScope.mjs` lists names per file. `stryker.config.mjs` calls its `buildMutateGlobs()`, which parses each file with Babel at config-load time and emits exact `file:start-end` ranges. Hand-written ranges had drifted until most pointed at unrelated code. To change the scope, edit `MUTATE_SCOPE`, or add a function to `EXCLUDED` with a reason; never write line numbers. `tests/unit/strykerScope.test.js` (runs on PRs, unlike `mutation-testing`) fails when a name doesn't resolve to exactly one declaration, or when a unit test imports a function from a scoped file that is in neither list. `node tools/strykerScope.mjs` prints the resolved globs. See `docs/superpowers/specs/2026-08-02-stryker-js-mutation-testing-design.md`.
 
 **Time-zone Jest tests.** A test that must run east of UTC starts with `/** @jest-environment ./tests/unit/tzWarsawEnvironment.js */` (for example `reconciliationRangeTimezone.test.js`). The custom environment sets the real process `TZ` to Europe/Warsaw before the file creates a `Date` and restores it afterwards; setting `process.env.TZ` inside a test file does not work, because that `process.env` is a copy.
+
+
+## Suites at a glance (moved from the README)
+
+### Test Suites
+Counts were last refreshed in the 2026-11-27 audit (v8.8.6; see [docs/audit/test/TESTING_AUDIT_2026-11-27.md](../audit/test/TESTING_AUDIT_2026-11-27.md)) and will drift; the CI run is the source of truth. The Playwright counts are test functions found with `grep` (parametrized cases run more); the Jest and server counts are what those runners report.
+
+| Suite | Where | Approx. count | What it covers |
+|-------|-------|---------------|----------------|
+| Features | `tests/features/` | 1,675 in 131 files | Per-feature CRUD and business logic: accounts, debts, income, recurring, savings, Ledger, Reports, Forecast, reconciliation, notifications, retirement, people, i18n coverage and render guard, PWA, versioning |
+| UI/UX | `tests/ui/` | 478 in 47 files | Mobile layout and clipping, modals, dark and high-contrast themes, contrast ratios, command palette, keyboard shortcuts, Settings, setup wizard, print |
+| Security | `tests/security/` | 85 in 7 files | XSS, CSP (meta tag and nginx header kept in sync), input validation, static scan, no financial data in browser storage |
+| Accessibility | `tests/a11y/` | 10 in 1 file | Site-wide sweep of every page in both themes: ARIA references, duplicate IDs, names, contrast |
+| Integration | `tests/integration/` | 20 in 4 files | End-to-end workflows, smoke tests, import/export round trips |
+| Postgres | `tests/postgres/` | 89 in 12 files | Sign-in and login gate, import, per-resource mutations, legacy data migration, setup wizard, email through Mailpit |
+| Jest unit | `tests/unit/` | 1,735 tests in 66 suites | Pure modules: calculation engine, sanitizers, formatting, sync and projection cores |
+| Server | `server/test/` | 527 tests in 37 files | `node:test` suite for routes, auth, migrations, jobs, notifications and the calendar feed, against a real PostgreSQL |
+
+### Quick Test Commands
+
+```bash
+pytest tests/ -v                  # All Playwright tests (needs the running stack)
+pytest tests/security/ -v         # Security
+pytest tests/features/ -v         # Features
+pytest tests/ui/ -v               # UI/UX
+pytest tests/a11y/ -v             # Accessibility audit
+pytest tests/integration/ -v      # Integration
+pytest -m "security" -v           # By marker
+pytest -m "not slow" -v           # Skip slow tests
+npm run test:unit                 # Jest unit tests
+cd server && npm test             # Server tests (needs a test PostgreSQL, see server/README.md)
+```
+
+### ðŸ§¬ Mutation Testing (Jest + Stryker)
+A separate, dev-only Node toolchain mutation-tests the pure calculation, formatting, sanitization and core modules (the debt and retirement calculators, sanitizers, the shared projection, merge, notification and net worth cores, and more). It is not part of the Python suite and runs as the `mutation-testing` CI job. Each scoped file has its own score floor (`tools/mutationFloors.json`), checked by `tools/mutationFloors.cjs`; a pull request that touches a scoped file runs the same check against the baseline from `main`. The scope is listed by function name in `tools/strykerScope.mjs`.
+
+```bash
+npm install
+npm run test:unit        # Jest unit tests
+npm run test:mutation     # Stryker mutation run (HTML report at reports/mutation/mutation.html)
+```
+
+### Lighthouse
+CI runs Lighthouse against the signed-in app (not the sign-in screen), and fails if the audit did not load real data.
+
