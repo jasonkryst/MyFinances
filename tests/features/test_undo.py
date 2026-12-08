@@ -324,3 +324,27 @@ def test_deleting_an_income_no_loan_uses_leaves_loans_alone(app_page):
     page.click('#undoToastBtn')
     wait_for_api(page, '/api/incomes', lambda rows: len(rows) == 2)
     assert _get(page, '/api/debts')[0]['incomeId'] == page.evaluate("window.app.incomes.find(i => i.name === 'Salary').id")
+
+
+def test_undo_debt_delete_repoints_its_posted_rows(app_page):
+    """A posted row outlives its debt (source_id is not a foreign key), so undoing
+    the delete must point the row at the restored debt's new id (#812)."""
+    page = app_page
+    state = {**STATE, 'ledgerClearedTransactions': {}, 'ledgerAmountOverrides': {}, 'postedTransactions': [
+        {'accountId': 10, 'sourceType': 'debt', 'sourceId': 1, 'occurrenceDate': '2026-10-15',
+         'postedDate': '2026-10-15', 'amount': -40, 'name': 'Visa', 'category': 'Debt',
+         'clearedAt': '2026-10-15T10:00:00.000Z'},
+    ]}
+    seed_state(page, state)
+    wait_for_app_ready(page)
+    acct = page.evaluate("window.app.accounts[0].id")
+    old_id = _delete_visa(page)
+    page.click('#undoToastBtn')
+    debts = wait_for_api(page, '/api/debts', lambda rows: any(r['name'] == 'Visa' for r in rows))
+    new_id = next(r for r in debts if r['name'] == 'Visa')['id']
+    rows = wait_for_api(page, '/api/posted-transactions', lambda rs: len(rs) == 1 and rs[0]['sourceId'] == new_id)
+    assert rows[0]['sourceId'] != old_id
+    page.reload()
+    wait_for_app_ready(page)
+    key = f'debt|{new_id}|{acct}|2026-10-15'
+    assert page.evaluate("async (k) => (await import('/src/ledgerStateCore.js')).isCleared(window.app, k)", key)

@@ -123,6 +123,25 @@ test('PATCH changes postedDate and bumps the row version; a stale version is a 4
     assert.equal((await list())[0].postedDate, '2026-04-05');
 });
 
+test('PATCH can re-point a row at a restored source (undo of a delete, #812)', async () => {
+    const created = await (await post(row())).json();
+    const url = `${baseUrl}/api/posted-transactions/${created.id}`;
+    const res = await fetch(url, { method: 'PATCH', headers: hdrs(), body: JSON.stringify({ sourceId: 777 }) });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).sourceId, 777);
+    assert.equal((await list())[0].sourceId, 777);
+});
+
+test('PATCH of sourceId onto an occurrence that is already posted is a 400 (negative)', async () => {
+    await post(row({ sourceId: 777 }));
+    const other = await (await post(row())).json();
+    const res = await fetch(`${baseUrl}/api/posted-transactions/${other.id}`, {
+        method: 'PATCH', headers: hdrs(), body: JSON.stringify({ sourceId: 777 })
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await list()).length, 2);
+});
+
 test('PATCH that would collide with another occurrence is a 400', async () => {
     await post(row());
     const second = await (await post(row({ occurrenceDate: '2026-04-30' }))).json();

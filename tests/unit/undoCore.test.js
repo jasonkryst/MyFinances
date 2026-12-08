@@ -1,5 +1,27 @@
 // #577 (Undo) and #546 (Contribute dialog): pure helpers.
-const { ledgerKeysForSource, rekeyLedgerKey, planLedgerRekey, recordForRecreate } = require('../../src/undoCore.js');
+const { ledgerKeysForSource, rekeyLedgerKey, planLedgerRekey, recordForRecreate, postedRowsForSource } = require('../../src/undoCore.js');
+
+describe('postedRowsForSource (#812)', () => {
+    const rows = [
+        { id: 1, sourceType: 'debt', sourceId: 4, accountId: 2, occurrenceDate: '2026-11-15' },
+        { id: 2, sourceType: 'debt', sourceId: 5, accountId: 2, occurrenceDate: '2026-11-15' },
+        { id: 3, sourceType: 'bonus', sourceId: 4, accountId: 2, occurrenceDate: '2026-12-15' },
+        { id: 4, sourceType: 'debt', sourceId: null, accountId: 2, occurrenceDate: '2026-10-15' },
+        null
+    ];
+    test('picks only the rows of that type and source', () => {
+        expect(postedRowsForSource(rows, 'debt', 4).map(r => r.id)).toEqual([1]);
+        expect(postedRowsForSource(rows, 'bonus', 4).map(r => r.id)).toEqual([3]);
+    });
+    test('matches a numeric id given as a string', () => {
+        expect(postedRowsForSource(rows, 'debt', '5').map(r => r.id)).toEqual([2]);
+    });
+    test('a null source never matches, and bad input gives nothing (negative)', () => {
+        expect(postedRowsForSource(rows, 'debt', null)).toEqual([]);
+        expect(postedRowsForSource(undefined, 'debt', 4)).toEqual([]);
+        expect(postedRowsForSource(rows, 'income', 4)).toEqual([]);
+    });
+});
 const { parseContributionAmount } = require('../../src/utils.js');
 
 describe('ledgerKeysForSource', () => {
