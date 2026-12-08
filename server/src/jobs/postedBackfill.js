@@ -21,6 +21,15 @@ import { monthPeriodKey } from './periods.js';
 
 const { insertRecord } = postedTransactionsRouter.crudConfig;
 
+// Keep in step with migration 1755600000060 (the key is type|source|account|date).
+export const COVERED_CLEARED_SQL = `
+    DELETE FROM ledger_cleared_transactions c
+    USING posted_transactions p
+    WHERE c.user_id = $1
+      AND p.user_id = c.user_id
+      AND p.source_id IS NOT NULL
+      AND c.cleared_key = p.source_type || '|' || p.source_id || '|' || p.account_id || '|' || to_char(p.occurrence_date, 'YYYY-MM-DD')`;
+
 // Converts one user's Cleared history. The user row is locked first so a
 // conversion and an import for the same user run one after the other, and the
 // state is read inside the transaction so it matches what is then written.
@@ -50,6 +59,11 @@ export async function convertClearedForUser(userId) {
                 failed++;
             }
         }
+        // Stage 3b (#812): a Cleared key a posted row now covers is redundant
+        // (the row holds its cleared_at and posted date). Same rule as migration
+        // 060, in the same transaction as the rows it relies on; keys with no row
+        // (unresolved, manual, interest) stay.
+        await db.query(COVERED_CLEARED_SQL, [userId]);
         await client.query('COMMIT');
         return { created, failed, unresolved, skipped };
     } catch (err) {

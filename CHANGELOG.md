@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.19.2] — 2026-12-09
+
+### Changed
+- **The older Cleared entries that a posted row already covers are removed (#690, stage 3b of 5, #812).** A database migration deletes a Cleared entry only when a posted transaction of the same user has exactly the same key; the posted row already holds when it was cleared and the day it posted, so nothing the app shows changes. Cleared entries with no posted row (a manual transaction, interest, a bill that was deleted or moved before it was converted) are left exactly as they were, and so is every other user's data. The monthly `posted-backfill` job now removes the entries it just converted in the same step, and cleans up one left beside an existing row. Rolling the migration back rebuilds an entry, with its cleared time and posted day, for every posted row that has a source, so a rollback loses nothing (it may add entries for rows that never had one, which the app ignores when a row exists).
+
+### Known limits
+- "Mark both" for transfer legs (#816) is still to come.
+
 ## [8.19.1] — 2026-12-09
 
 ### Changed

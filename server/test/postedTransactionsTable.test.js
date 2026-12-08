@@ -99,6 +99,7 @@ test('migration: up is idempotent, down drops the table, up restores it', async 
     const mig = await import('../migrations/1755600000058_add-posted-transactions.js');
     // Later migrations that alter the table must be re-applied after it is recreated.
     const later = await import('../migrations/1755600000059_add-posted-counterpart-account.js');
+    const cutover = await import('../migrations/1755600000060_remove-covered-cleared-rows.js');
     const run = async (fn) => {
         const stmts = [];
         await fn({ sql: s => stmts.push(s) });
@@ -114,6 +115,7 @@ test('migration: up is idempotent, down drops the table, up restores it', async 
     } finally {
         await run(mig.up);
         await run(later.up);
+        await run(cutover.up); // a no-op on the recreated empty table, but must not fail
     }
     assert.equal(await exists(), true);
 });
