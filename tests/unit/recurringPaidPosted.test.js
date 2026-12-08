@@ -8,7 +8,8 @@ jest.mock('../../src/postgresSync.js', () => ({
 }));
 jest.mock('../../src/ui.js', () => ({ confirmZeroAmountAllowed: jest.fn(() => true) }));
 
-const { getRecurringMonthPaidStatus, reconcileRecurringPaidState } = require('../../src/recurringPaid.js');
+const { getRecurringMonthPaidStatus, reconcileRecurringPaidState, markRecurringPaid } = require('../../src/recurringPaid.js');
+const { whenPostedSettled } = require('../../src/postedSync.js');
 
 const tmpl = (over = {}) => ({
     id: 7, name: 'Gym', type: 'subscription', amount: 40, frequency: 'monthly', dayOfMonth: 5,
@@ -63,6 +64,37 @@ describe('recurring month paid from posted rows', () => {
         expect(getRecurringMonthPaidStatus(app, weekly, 2026, 11).allPaid).toBe(false);
         app.postedTransactions = Array.from({ length: total }, (_, i) => row({ id: i + 1, occurrenceDate: `2026-12-${String(i + 1).padStart(2, '0')}` }));
         expect(getRecurringMonthPaidStatus(app, weekly, 2026, 11).allPaid).toBe(true);
+    });
+
+    test('after a day edit the posted row pairs with the occurrence and reads paid', () => {
+        const app = makeApp({ postedTransactions: [row()] });
+        app.recurringTemplates[0].dayOfMonth = 10;
+        const status = getRecurringMonthPaidStatus(app, app.recurringTemplates[0], 2026, 11);
+        expect(status.occurrences[0].paid).toBe(true);
+        expect(status.occurrences[0].legs[0].txId).toBe('recurring|7|1|2026-12-05');
+        expect(status.paidCount).toBe(1);
+    });
+
+    test('Unmark paid after a day edit removes the row and the month is unpaid', async () => {
+        const app = makeApp({ postedTransactions: [row()], renderRecurringPage: jest.fn() });
+        app.recurringTemplates[0].paidMonths = ['2026-12'];
+        app.recurringTemplates[0].dayOfMonth = 10;
+        markRecurringPaid(app, 7, '2026-12', true);
+        await whenPostedSettled(app);
+        expect(app.postedTransactions).toEqual([]);
+        expect(getRecurringMonthPaidStatus(app, app.recurringTemplates[0], 2026, 11).allPaid).toBe(false);
+        expect(app.recurringTemplates[0].paidMonths).not.toContain('2026-12');
+        reconcileRecurringPaidState(app);
+        expect(app.recurringTemplates[0].paidMonths).not.toContain('2026-12');
+    });
+
+    test('Mark paid after a day edit does not post the occurrence a second time (negative)', async () => {
+        const app = makeApp({ postedTransactions: [row()], renderRecurringPage: jest.fn() });
+        app.recurringTemplates[0].dayOfMonth = 10;
+        markRecurringPaid(app, 7, '2026-12', false);
+        await whenPostedSettled(app);
+        expect(require('../../src/postgresSync.js').pgCreate).not.toHaveBeenCalled();
+        expect(app.postedTransactions).toHaveLength(1);
     });
 
     test('paidMonths is unchanged for an unedited template (before/after equal)', () => {

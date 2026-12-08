@@ -68,6 +68,7 @@ export function postedKeyIsPostable(app, key) {
 // legacy key instead of being lost.
 async function postOrUpdate(app, key, parsed, postedDate, opts) {
     const pending = app._pendingCleared;
+    let ok = false;
     try {
         const existing = getPostedIndex(app).byKey.get(key);
         if (existing) {
@@ -89,16 +90,21 @@ async function postOrUpdate(app, key, parsed, postedDate, opts) {
                     app.ledgerClearedTransactions[key] = entry;
                     pgPut(app, `/api/ledger-cleared/${key}`, entry);
                 }
+                ok = true; // kept as a legacy key (or superseded by a newer call)
                 return;
             }
-            await pgCreate(app, COLLECTION, BASE_PATH, built.row);
+            if (!(await pgCreate(app, COLLECTION, BASE_PATH, built.row))) return;
         }
+        ok = true;
         if (opts.legacy && getPostedIndex(app).byKey.has(key) && (app.ledgerClearedTransactions || {})[key]) {
             delete app.ledgerClearedTransactions[key];
             await pgDelete(app, `/api/ledger-cleared/${key}`);
         }
     } finally {
         if (pending && opts.pending && pending.get(key) === opts.pending) pending.delete(key);
+        // The create failed (pgCreate already showed the sync banner): the box
+        // the user just ticked must go back to unticked.
+        if (!ok) app.refreshCurrentPageData?.();
     }
 }
 

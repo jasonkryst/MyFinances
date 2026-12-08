@@ -266,12 +266,20 @@ describe('cutover: rows are the only write', () => {
 
     test('a failed create leaves the occurrence uncleared and nothing pending (negative)', async () => {
         sync.pgCreate.mockImplementationOnce(async () => null);
-        const app = makeApp();
+        const app = makeApp({ refreshCurrentPageData: jest.fn() });
         setLedgerCleared(app, KEY, true);
         await whenPostedSettled(app);
         expect(isCleared(app, KEY)).toBe(false);
         expect(app._pendingCleared.size).toBe(0);
         expect(clearedPuts()).toHaveLength(0);
+        expect(app.refreshCurrentPageData).toHaveBeenCalled(); // the ticked box must not stay ticked
+    });
+
+    test('a successful create does not re-render the page', async () => {
+        const app = makeApp({ refreshCurrentPageData: jest.fn() });
+        setLedgerCleared(app, KEY, true);
+        await whenPostedSettled(app);
+        expect(app.refreshCurrentPageData).not.toHaveBeenCalled();
     });
 
     test('a persisted legacy key is replaced by the row and deleted', async () => {

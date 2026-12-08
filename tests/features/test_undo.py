@@ -96,7 +96,10 @@ def test_undo_debt_delete_restores_record_ledger_keys_and_history(app_page):
 
     old_key = f'debt|{old_id}|{acct}|{KEY_DATE}'
     new_key = f'debt|{new["id"]}|{acct}|{KEY_DATE}'
-    cleared = wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key for r in rows))
+    # The converter may also have turned the seeded key into a posted row, so the
+    # row's re-point and the legacy key's move land separately: wait for both.
+    cleared = wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key for r in rows)
+                               and not any(r['clearedKey'] == old_key for r in rows))
     assert not any(r['clearedKey'] == old_key for r in cleared)
     overrides = wait_for_api(page, '/api/ledger-overrides', lambda rows: any(r['overrideKey'] == new_key for r in rows))
     assert next(r for r in overrides if r['overrideKey'] == new_key)['amount'] == -55
