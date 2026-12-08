@@ -4,6 +4,18 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.19.1] — 2026-12-09
+
+### Changed
+- **Posted rows are now the only place a new Cleared mark is stored (#690, stage 3a of 5, #812).** Ticking a Ledger row Cleared saves a posted transaction and no longer also writes the older Cleared entry; the tick still shows at once and is undone if the save fails. An occurrence that cannot be posted (a manual transaction, interest, a row with no matching occurrence) keeps the older entry, so no mark is ever lost. Existing Cleared entries keep working and are removed later by a migration, never silently. Undoing the delete of a debt, income, bonus or recurring item now also points that item's posted rows at the restored item, so they are not left under the old id. Rolling back to 8.19.0 is safe: it already reads a posted row as Cleared.
+
+### Fixed
+- **A recurring item's month stays *Paid* after you edit its day or amount (#816).** *Paid* on the Recurring page now counts the month's posted rows, so a later change to the item no longer orphans the paid mark of a month that was already posted. The calendar feeds read the same derived paid months and are unchanged.
+- A Cleared entry in a backup whose date is not a real date (for example `bill|3|5|not-a-date`) stopped the whole posted-row conversion; it is now skipped and the rest convert.
+
+### Known limits
+- "Mark both" for transfer legs (#816) is still to come. The migration that deletes the older Cleared entries a posted row already covers (#812, 8.19.2) ships separately.
+
 ## [8.19.0] — 2026-12-08
 
 ### Added
