@@ -140,8 +140,9 @@ def test_ledger_transfer_row_excludes_override_but_allows_cleared(app_page):
     page.wait_for_timeout(200)
 
     override_buttons = page.evaluate(
-        "() => document.querySelectorAll('.ledger-override-btn:not([data-ledger-transfer-edit])').length"
+        "() => document.querySelectorAll('.ledger-override-btn:not([data-ledger-transfer-edit]):not([data-ledger-mark-both])').length"
     )
+    # Mark both (#816) shares the button style but clears the pair; it is not an override.
     assert override_buttons == 0, "Transfer rows must not offer an amount-override action"
 
     cleared_checkboxes = page.evaluate(
