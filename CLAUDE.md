@@ -114,7 +114,8 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - The Net Worth trend's live point is computed for display and **never persisted by rendering**; a real snapshot always beats an estimate. [Net Worth trend without snapshots]
 
 **Ledger and recurring paid state**
-- The Ledger's override and Cleared maps (keyed `type|id|accountId|date`) are the source of truth for recurring paid state. **Any code that sets Cleared on a recurring row calls `app.syncRecurringPaidFromLedger(txIds)`**; `getRecurringOccurrenceLegs` mirrors the projection builder, so change both. `paidMonths` is a derived cache. [Recurring paid ↔ Ledger sync]
+- Since 8.19.1 (#812) a new Cleared mark is stored as a **posted row**, not a map key: read Cleared state only through `isCleared`/`getClearedAt`/`getPostedDate` and list it through `getClearedMap`/`getClearedKeys` (`ledgerStateCore.js`), **never `Object.keys(app.ledgerClearedTransactions)`**, which now holds only legacy keys; write it only through `setLedgerCleared`. [Posted transactions]
+- The Ledger's override and Cleared state (keyed `type|id|accountId|date`) are the source of truth for recurring paid state. **Any code that sets Cleared on a recurring row calls `app.syncRecurringPaidFromLedger(txIds)`**; `getRecurringOccurrenceLegs` mirrors the projection builder, so change both. `paidMonths` is a derived cache. [Recurring paid ↔ Ledger sync]
 - A new saved Ledger filter goes in its one field table; the Ledger search term is never persisted. Debt and Recurring list pages are session-only too. [Ledger filters live on the server, Ledger search, List pagination]
 - Every person reference is remapped on import; a new record type that references a person joins `remapFk` (`importCore.js`). [Debt ownership split]
 - A new undoable delete type handles its Ledger key `type` and cascaded children; account deletes are not undoable. [Undo]

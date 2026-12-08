@@ -14,6 +14,14 @@ export function postedKey(row) {
     return `${row.sourceType}|${row.sourceId}|${row.accountId}|${row.occurrenceDate}`;
 }
 
+// YYYY-MM-DD naming a real calendar day (a key's date feeds month arithmetic,
+// so a malformed one must never get through).
+function isRealDate(s) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const d = new Date(`${s}T12:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 // A Ledger key (`type|sourceId|accountId|date`) as parts, or null when it is
 // malformed or its type never produces a posted row (manual, interest, ...).
 export function parseLedgerKey(key) {
@@ -21,7 +29,7 @@ export function parseLedgerKey(key) {
     const parts = key.split('|');
     if (parts.length !== 4) return null;
     const [type, sourceId, accountId, date] = parts;
-    if (!POSTED_ROW_TYPES.has(type) || !sourceId || !accountId || !date) return null;
+    if (!POSTED_ROW_TYPES.has(type) || !sourceId || !accountId || !isRealDate(date)) return null;
     return { type, sourceId, accountId, date };
 }
 

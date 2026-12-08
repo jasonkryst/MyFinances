@@ -9,7 +9,7 @@ removes it and the projected occurrence returns.
 import pytest
 from playwright.sync_api import expect
 
-from tests.conftest import pin_clock, seed_state, wait_for_api, wait_for_app_ready
+from tests.conftest import pin_clock, seed_state, wait_for_api, wait_for_app_ready, wait_for_cleared
 
 TODAY = '2026-12-20'
 DUE = '2026-12-15'
@@ -157,7 +157,7 @@ def test_unclearing_removes_the_row_and_restores_the_projection(app_page):
 
     page.uncheck(f'[data-ledger-cleared="{key}"]')
     wait_for_api(page, '/api/posted-transactions', lambda rs: len(rs) == 0)
-    wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) == 0)
+    wait_for_cleared(page, lambda rs: len(rs) == 0)
     assert page.evaluate("() => window.app.postedTransactions.length") == 0
     december = [r for r in _ledger_rows(page, NAME) if r['date'].startswith('2026-12')]
     assert december == [{'date': DUE, 'dueDate': DUE, 'amount': -1200, 'cleared': False}], december
@@ -173,7 +173,7 @@ def test_quick_clear_then_unclear_leaves_nothing_behind(app_page):
     _open_ledger(page)
     key = _post_the_bill(page)
     page.uncheck(f'[data-ledger-cleared="{key}"]')
-    wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) == 0)
+    wait_for_cleared(page, lambda rs: len(rs) == 0)
     wait_for_api(page, '/api/posted-transactions', lambda rs: len(rs) == 0)
     page.reload()
     wait_for_app_ready(page)

@@ -5,6 +5,7 @@
 import { t, plural, categoryLabel } from './i18n.js';
 import { escapeHtml, formatCurrency, formatMonthYear, formatShortDate, dateToISO } from './utils.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
+import { getClearedMap } from './ledgerStateCore.js';
 import { getNetWorthTrend } from './reportsNetWorth.js';
 import {
     buildPeriod, priorPeriodOf, dataFloorIso, computeYearInsights, NET_WORTH_TREND_MONTHS
@@ -20,7 +21,7 @@ export function buildYearReviewInput(app, year, today = new Date()) {
         manualTransactions: app.manualTransactions,
         reconciliations: app.reconciliations,
         overrides: app.ledgerAmountOverrides,
-        cleared: app.ledgerClearedTransactions,
+        cleared: getClearedMap(app),
         incomes: app.incomes,
         recurringTemplates: app.recurringTemplates,
         bonuses: app.bonuses
@@ -76,7 +77,7 @@ export function renderReportsYearReview(app) {
     const floorIso = dataFloorIso({
         balanceHistory: app.balanceHistory, snapshots: app.monthlySnapshots,
         manualTransactions: app.manualTransactions, reconciliations: app.reconciliations,
-        overrides: app.ledgerAmountOverrides, cleared: app.ledgerClearedTransactions,
+        overrides: app.ledgerAmountOverrides, cleared: getClearedMap(app),
         incomes: app.incomes, recurringTemplates: app.recurringTemplates, bonuses: app.bonuses
     });
     const floorYear = floorIso ? Math.min(Number(floorIso.slice(0, 4)), thisYear) : thisYear;

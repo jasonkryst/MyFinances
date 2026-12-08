@@ -10,8 +10,9 @@
 // runs it while it is showing (KEYBOARD_SHORTCUTS).
 
 import { t } from './i18n.js';
-import { pgCreate, pgPut, pgDelete } from './postgresSync.js';
-import { planLedgerRekey, recordForRecreate } from './undoCore.js';
+import { pgCreate, pgPut, pgPatch, pgDelete } from './postgresSync.js';
+import { mapWithConcurrency } from './concurrency.js';
+import { planLedgerRekey, recordForRecreate, postedRowsForSource } from './undoCore.js';
 
 export const UNDO_WINDOW_MS = 10000;
 
@@ -179,6 +180,15 @@ export async function restoreDeletedRecord(app, { collection, path, record, inde
             pgPut(app, `${base}${encodeURIComponent(newKey)}`, moved);
             pgDelete(app, `${base}${encodeURIComponent(oldKey)}`);
         }
+    }
+
+    // Posted rows keep the old source id; point them at the restored record.
+    // The array is replaced so the memoized posted index is rebuilt.
+    const posted = postedRowsForSource(app.postedTransactions, ledgerType, record.id);
+    if (posted.length > 0) {
+        for (const row of posted) row.sourceId = created.id;
+        app.postedTransactions = [...app.postedTransactions];
+        await mapWithConcurrency(posted, 4, row => pgPatch(app, `/api/posted-transactions/${row.id}`, { sourceId: created.id }));
     }
 
     for (const entry of history) {

@@ -23,6 +23,8 @@ import { getRecurringOccurrencesInMonth } from './recurring.js';
 import { getAmountOn } from './amountSchedule.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
 import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { getClearedKeys } from './ledgerStateCore.js';
+import { getPostedIndex, postedKey } from './postedTransactions.js';
 import { isValidPostedDate, getEffectiveDateISO, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
 import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
 import { getOverrideAmount, setLedgerAmountOverride, clearLedgerAmountOverride } from './ledgerOverrides.js';
@@ -68,10 +70,12 @@ export function getRecurringOccurrenceLegs(app, tmpl, occDate) {
  * override is in effect.
  */
 export function getRecurringMonthPaidStatus(app, tmpl, year, month) {
-    const occurrences = getRecurringOccurrencesInMonth(tmpl, year, month).map(date => {
+    const dates = getRecurringOccurrencesInMonth(tmpl, year, month);
+    const pairedLegs = _pairLegs(app, tmpl, year, month, dates.map(date => getRecurringOccurrenceLegs(app, tmpl, date)));
+    const occurrences = dates.map((date, i) => {
         // #678: the template amount in effect on this occurrence.
         const base = Math.abs(Number(getAmountOn(tmpl, dateToISO(date))) || 0);
-        const legs = getRecurringOccurrenceLegs(app, tmpl, date);
+        const legs = pairedLegs[i];
         const override = getOverrideAmount(app, legs[0].txId);
         return {
             date,
@@ -90,6 +94,36 @@ export function getRecurringMonthPaidStatus(app, tmpl, year, month) {
         total: occurrences.length,
         allPaid: occurrences.length > 0 && paidCount === occurrences.length
     };
+}
+
+// #816: a posted row keeps the occurrence it was posted for, so a later day or
+// amount edit moves the generated keys without touching the row. Mirrors the
+// projection's slot match (`settlePostedForMonth`): a leg whose own key is not
+// Cleared takes the earliest posted row of the same template, account and month
+// that no other leg claimed, and reads and writes that row's key instead. So the
+// month stays paid, Unmark paid removes the row and Mark paid never posts the
+// occurrence twice. Occurrences come in date order, like the projection.
+function _pairLegs(app, tmpl, year, month, legsByOccurrence) {
+    const { bySlot, byKey } = getPostedIndex(app);
+    if (bySlot.size === 0) return legsByOccurrence;
+    const mk = _monthKey(year, month);
+    // Exact matches claim their row first, so an earlier unmatched leg cannot
+    // take the row a later occurrence still owns.
+    const claimed = new Set();
+    for (const legs of legsByOccurrence) {
+        for (const leg of legs) if (byKey.has(leg.txId)) claimed.add(leg.txId);
+    }
+    return legsByOccurrence.map(legs => legs.map(leg => {
+        if (isCleared(app, leg.txId)) return leg;
+        const slot = bySlot.get(`recurring|${tmpl.id}|${_accountKey(app, leg.accountId)}|${mk}`) || [];
+        for (const row of slot) {
+            const key = postedKey(row);
+            if (claimed.has(key)) continue;
+            claimed.add(key);
+            return { ...leg, txId: key };
+        }
+        return leg;
+    }));
 }
 
 // Re-derives whether monthKey belongs in tmpl.paidMonths. Returns true if the
@@ -261,7 +295,7 @@ export function reconcileRecurringPaidState(app) {
     // Template-months with any cleared recurring key, matched by template id
     // and month rather than by the current occurrences' dates, so a start-date
     // or frequency edit that moves every occurrence still counts as owned.
-    const ledgerOwned = _monthsFromTxIds(Object.keys(app.ledgerClearedTransactions || {}));
+    const ledgerOwned = _monthsFromTxIds(getClearedKeys(app));
     for (const tmpl of app.recurringTemplates || []) {
         for (const mk of Array.isArray(tmpl.paidMonths) ? tmpl.paidMonths : []) {
             const [y, m] = mk.split('-').map(Number);
@@ -286,7 +320,7 @@ export function reconcileRecurringPaidState(app) {
         }
     }
     // Months with a cleared leg may now be fully paid, so re-derive them.
-    const months = _monthsFromTxIds(Object.keys(app.ledgerClearedTransactions || {}));
+    const months = _monthsFromTxIds(getClearedKeys(app));
     for (const tmpl of _syncMonths(app, months)) changed.add(tmpl);
     for (const tmpl of changed) _persistTemplate(app, tmpl);
     return changed.size > 0;

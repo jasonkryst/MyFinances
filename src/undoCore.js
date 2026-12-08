@@ -27,6 +27,13 @@ export function planLedgerRekey(map, type, oldId, newId) {
         .filter(m => m.newKey !== null && m.newKey !== m.oldKey);
 }
 
+// The posted rows (#690) of a source. They outlive their source (source_id is
+// not a foreign key), so an undone delete must point them at the new id.
+export function postedRowsForSource(rows, type, sourceId) {
+    if (!Array.isArray(rows) || sourceId == null) return [];
+    return rows.filter(r => r && r.sourceType === type && r.sourceId != null && String(r.sourceId) === String(sourceId));
+}
+
 // A copy of the deleted record for re-creating it: the old id and the
 // server-managed rowVersion are dropped, everything else is kept.
 export function recordForRecreate(record) {

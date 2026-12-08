@@ -502,16 +502,53 @@ def wait_for_api(page, path, check, timeout=10.0):
     predicate runs in Python because the app's CSP forbids eval in the page).
     Returns the matching payload.
     """
+    return _poll_until(
+        lambda: page.evaluate(
+            "async (p) => { const r = await fetch(p); return r.ok ? await r.json() : null; }", path),
+        check, page, timeout, f"{path} never satisfied the expected condition; last response: {{data!r}}")
+
+
+def _poll_until(fetch, check, page, timeout, message):
+    """The one fixed-interval poll behind wait_for_api and wait_for_cleared."""
     import time
     deadline = time.monotonic() + timeout
     data = None
     while time.monotonic() < deadline:
-        data = page.evaluate(
-            "async (p) => { const r = await fetch(p); return r.ok ? await r.json() : null; }", path)
+        data = fetch()
         if data is not None and check(data):
             return data
         page.wait_for_timeout(100)
-    raise AssertionError(f"{path} never satisfied the expected condition; last response: {data!r}")
+    raise AssertionError(message.format(data=data))
+
+
+_CLEARED_ROWS_JS = """async () => {
+    const get = async p => { const r = await fetch(p); return r.ok ? r.json() : null; };
+    const legacy = await get('/api/ledger-cleared');
+    const posted = await get('/api/posted-transactions');
+    if (legacy === null || posted === null) return null;
+    const byKey = new Map(legacy.map(r => [r.clearedKey, r]));
+    for (const p of posted) {
+        const key = `${p.sourceType}|${p.sourceId}|${p.accountId}|${p.occurrenceDate}`;
+        if (!byKey.has(key)) {
+            byKey.set(key, { clearedKey: key, clearedAt: p.clearedAt,
+                postedDate: p.postedDate !== p.occurrenceDate ? p.postedDate : null });
+        }
+    }
+    return [...byKey.values()];
+}"""
+
+
+def cleared_rows(page):
+    """Every Cleared mark the server holds (#812): legacy `/api/ledger-cleared`
+    keys plus posted rows, as `{clearedKey, clearedAt, postedDate}` (postedDate is
+    None when the row posted on its scheduled date). None if either call failed."""
+    return page.evaluate(_CLEARED_ROWS_JS)
+
+
+def wait_for_cleared(page, check, timeout=10.0):
+    """`wait_for_api` for Cleared marks: polls `cleared_rows` until `check(rows)`."""
+    return _poll_until(lambda: cleared_rows(page), check, page, timeout,
+                       "Cleared marks never satisfied the expected condition; last: {data!r}")
 
 
 def confirm_posted_date(page, iso=None, timeout=5000) -> None:

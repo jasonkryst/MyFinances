@@ -6,6 +6,24 @@ Tests pause/resume, skip/unskip, and inline edit flows for recurring templates.
 
 import pytest
 
+from tests.conftest import seed_state
+
+
+def _seed_recurring_template_on_server(page):
+    """The same template as real server data, for a flow whose Cleared mark is
+    saved as a posted row (#812; the server refuses an unknown account).
+    Returns the template's server id."""
+    seed_state(page, {
+        'version': '3.0',
+        'accounts': [{'id': 6101, 'name': 'Recurring Actions', 'type': 'Checking', 'startingBalance': 1000}],
+        'recurringTemplates': [{
+            'id': 90, 'name': 'Streaming', 'type': 'subscription', 'amount': 15, 'frequency': 'monthly',
+            'dayOfMonth': 1, 'category': 'Subscription', 'accountId': 6101, 'startDate': '2026-01-01',
+        }],
+    })
+    page.evaluate("() => window.app.switchPage('recurring')")
+    return page.evaluate("() => window.app.recurringTemplates[0].id")
+
 
 def _seed_recurring_template(page):
     """Create an account and a single recurring subscription template."""
@@ -112,9 +130,9 @@ def test_recurring_inline_edit_and_save(app_page):
 def test_recurring_mark_and_unmark_paid(app_page):
     """Test marking and unmarking the current month as paid for a recurring template."""
     page = app_page
-    _seed_recurring_template(page)
+    tid = _seed_recurring_template_on_server(page)
 
-    mark_btn = page.query_selector('[data-recurring-action="mark-paid"][data-recurring-id="90"]')
+    mark_btn = page.query_selector(f'[data-recurring-action="mark-paid"][data-recurring-id="{tid}"]')
     assert mark_btn, "Expected a Mark as paid button"
     mark_btn.click()
 
@@ -127,11 +145,11 @@ def test_recurring_mark_and_unmark_paid(app_page):
     badge_text = page.evaluate('() => document.querySelector("#recurringList .recurring-badge")?.textContent || ""')
     assert 'Paid this month' in badge_text, "Template should show a Paid this month badge after marking as paid"
 
-    unmark_btn = page.query_selector('[data-recurring-action="unmark-paid"][data-recurring-id="90"]')
+    unmark_btn = page.query_selector(f'[data-recurring-action="unmark-paid"][data-recurring-id="{tid}"]')
     assert unmark_btn, "Expected an Unmark paid button after marking as paid"
     unmark_btn.click()
 
     badge_text = page.evaluate('() => document.querySelector("#recurringList .recurring-badge")?.textContent || ""')
     assert 'Paid this month' not in badge_text, "Template should no longer show a Paid this month badge after unmarking"
-    assert page.query_selector('[data-recurring-action="mark-paid"][data-recurring-id="90"]'), \
+    assert page.query_selector(f'[data-recurring-action="mark-paid"][data-recurring-id="{tid}"]'), \
         "Expected a Mark as paid button again after unmarking"

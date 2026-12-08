@@ -165,6 +165,35 @@ test('importing an old backup (Cleared keys, no posted rows) ends with rows once
     assert.equal(rows[0].sourceId, bill.id);
 });
 
+test('a malformed legacy key in a backup is skipped and the good key still converts (negative, #812)', async () => {
+    const res = await postImport({ mode: 'replace', data: {
+        accounts: [{ id: 5, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
+        bills: [{ id: 3, name: 'Rent', amount: 1200, dueDay: 15, category: 'Housing', accountId: 5 }],
+        ledgerClearedTransactions: {
+            'bill|3|5|2026-11-15': { clearedAt: AT },
+            'garbage': { clearedAt: AT },
+            'bill|3|5|not-a-date': { clearedAt: AT },
+            'bill|3|5': { clearedAt: AT }
+        }
+    } });
+    assert.equal(res.status, 200, await res.clone().text());
+    const rows = await get('/api/posted-transactions');
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].occurrenceDate, '2026-11-15');
+});
+
+test('a backup with posted rows and no Cleared map imports as Cleared rows (positive, #812)', async () => {
+    const res = await postImport({ mode: 'replace', data: {
+        accounts: [{ id: 5, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
+        bills: [{ id: 3, name: 'Rent', amount: 1200, dueDay: 15, category: 'Housing', accountId: 5 }],
+        postedTransactions: [{ accountId: 5, sourceType: 'bill', sourceId: 3, occurrenceDate: '2026-11-15',
+            postedDate: '2026-11-15', amount: -1200, name: 'Rent', category: 'Housing', clearedAt: AT }]
+    } });
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await get('/api/posted-transactions')).length, 1);
+    assert.deepEqual(await get('/api/ledger-cleared'), []);
+});
+
 test('importing a backup that already carries posted rows does not duplicate them', async () => {
     const data = {
         accounts: [{ id: 5, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
