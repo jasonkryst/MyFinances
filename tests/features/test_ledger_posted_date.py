@@ -311,7 +311,8 @@ def test_edit_posted_date_of_cleared_row_resorts(app_page):
     _open_ledger(page)
     _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
     _tick_and_confirm(page, pay['key'])
-    first = wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-05' for r in rs))
+    # A row posted on its scheduled date carries no separate posted date (#812).
+    first = wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) is None for r in rs))
     cleared_at = first[0]['clearedAt']
     bill_i, _ = _row(page, PD_BILL, '2026-12-04')
     pay_i, _ = _row(page, PD_PAYCHECK, '2026-12-05')

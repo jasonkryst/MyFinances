@@ -1,4 +1,3 @@
-/** @jest-environment node */
 // Merged Cleared view (#812): legacy map keys plus posted rows.
 import { getClearedKeys, getClearedMap } from '../../src/ledgerStateCore.js';
 

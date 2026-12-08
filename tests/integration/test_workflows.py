@@ -9,7 +9,7 @@ import json
 import tempfile
 import os
 
-from tests.conftest import assert_no_errors, confirm_posted_date, open_settings, seed_state, switch_settings_tab, wait_for_api, submit_account_form, submit_debt_form, open_debt_form
+from tests.conftest import assert_no_errors, confirm_posted_date, open_settings, seed_state, switch_settings_tab, wait_for_api, wait_for_cleared, submit_account_form, submit_debt_form, open_debt_form
 
 ALL_NAV_PAGES = [
     "health", "accounts", "income", "liabilities", "recurring",
@@ -548,11 +548,15 @@ def test_ledger_export_csv_includes_cleared_columns(app_page):
     column-picker and, once a transaction is cleared, its exported row
     reflects the cleared state."""
     page = app_page
+    # Real server data: a Cleared mark is stored as a posted row (#812), which the
+    # server refuses for an account it does not know.
+    seed_state(page, {
+        'version': '3.0',
+        'accounts': [{'id': 1, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 1000}],
+        'incomes': [{'id': 2, 'name': 'Paycheck', 'amount': 2000, 'accountId': 1, 'frequency': 'monthly', 'firstPayDate': '2026-06-01'}],
+    })
     tx_id = page.evaluate("""() => {
         const app = window.app;
-        app.accounts = [{ id: 1, name: 'Checking', type: 'Checking', startingBalance: 1000 }];
-        app.incomes = [{ id: 2, name: 'Paycheck', amount: 2000, accountId: 1, frequency: 'monthly', firstDate: '2026-06-01' }];
-        app.debts = []; app.bills = []; app.expenses = []; app.bonuses = []; app.recurringTemplates = [];
         app._ledgerDateRange = 'all';
         app.switchPage('ledger');
         const tx = app.getFilteredSortedLedgerTransactions().find(t => t.transactionId);
@@ -562,6 +566,7 @@ def test_ledger_export_csv_includes_cleared_columns(app_page):
 
     page.click(f'[data-ledger-cleared="{tx_id}"]')
     confirm_posted_date(page)
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == tx_id for r in rows))
 
     page.click('#ledgerExportCsvBtn')
     modal = page.query_selector('#ledgerExportModal')

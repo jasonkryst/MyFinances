@@ -426,6 +426,8 @@ def test_moved_occurrences_in_paid_month_are_not_auto_paid(app_page):
     assert _mk() in _state(page)['paidMonths']
     before = set(_state(page)['cleared'])
     assert before, "marking paid should clear at least one leg"
+    # Let every posted row land before editing, as a user's later edit would.
+    page.wait_for_function("(n) => window.app.postedTransactions.length >= n", arg=len(before), timeout=10000)
 
     page.evaluate(f"""() => {{
         const t = window.app.recurringTemplates.find(x => x.id === {TID});
@@ -433,8 +435,8 @@ def test_moved_occurrences_in_paid_month_are_not_auto_paid(app_page):
         window.app.renderRecurringPage();
     }}""")
     s = _state(page)
-    assert set(s['cleared']) == before, "moved occurrences must stay unpaid"
-    assert _mk() not in s['paidMonths']
+    assert set(s['cleared']) == before, "reconcile must not clear anything new"
+    assert _mk() in s['paidMonths'], "a fully posted month stays paid after its dates move (#816)"
 
 
 @pytest.mark.feature

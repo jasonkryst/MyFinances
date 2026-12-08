@@ -104,7 +104,17 @@ async function postOrUpdate(app, key, parsed, postedDate, opts) {
         if (pending && opts.pending && pending.get(key) === opts.pending) pending.delete(key);
         // The create failed (pgCreate already showed the sync banner): the box
         // the user just ticked must go back to unticked.
-        if (!ok) app.refreshCurrentPageData?.();
+        // At most once per key per 30 s: a render can re-clear the same key (the
+        // legacy paid-month migration), and a server that keeps refusing it must
+        // not turn that into a render loop.
+        if (!ok) {
+            const last = app._postedFailRefresh || (app._postedFailRefresh = new Map());
+            const now = Date.now();
+            if (now - (last.get(key) || 0) > 30000) {
+                last.set(key, now);
+                app.refreshCurrentPageData?.();
+            }
+        }
     }
 }
 

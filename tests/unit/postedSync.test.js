@@ -275,6 +275,22 @@ describe('cutover: rows are the only write', () => {
         expect(app.refreshCurrentPageData).toHaveBeenCalled(); // the ticked box must not stay ticked
     });
 
+    test('a key that keeps failing re-renders once, not in a loop (a render can re-clear it)', async () => {
+        sync.pgCreate.mockImplementation(async () => null);
+        const app = makeApp({ refreshCurrentPageData: jest.fn() });
+        for (let i = 0; i < 3; i++) {
+            setLedgerCleared(app, KEY, true);
+            await whenPostedSettled(app);
+        }
+        expect(app.refreshCurrentPageData).toHaveBeenCalledTimes(1);
+        sync.pgCreate.mockReset();
+        sync.pgCreate.mockImplementation(async (a, collection, path, record) => {
+            record.id = mockNextId++;
+            a[collection].push(record);
+            return record;
+        });
+    });
+
     test('a successful create does not re-render the page', async () => {
         const app = makeApp({ refreshCurrentPageData: jest.fn() });
         setLedgerCleared(app, KEY, true);
