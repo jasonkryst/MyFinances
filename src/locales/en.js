@@ -102,6 +102,8 @@ export default {
     'settings.ledgerSlipLate': 'Count overdue items from today',
     'settings.showArchivedRecurring': 'Show archived recurring templates',
     'settings.autoNwSnapshot': 'Auto-capture monthly net worth snapshot',
+    'settings.autoPostClosedMonths': 'Auto-post closed months',
+    'settings.autoPostClosedMonthsHelp': 'When on, 15 days after a month ends, its Ledger items that were never marked Cleared are posted at their scheduled date and amount and marked auto-posted, so you can confirm or remove them. Nothing is posted while "Count overdue items from today" is on, and older months are never changed.',
     'settings.sendTestEmail': 'Send test email',
     'settings.language': 'Language',
     'settings.languageHelp': 'Choose the language used throughout the app.',

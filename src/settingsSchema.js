@@ -18,6 +18,7 @@ export const SURPLUS_ACCOUNT_ID = 'surplusAccountId';
 export const SURPLUS_WINDOW_DAYS = 'surplusWindowDays';
 export const SURPLUS_CUSHION_PCT = 'surplusCushionPct';
 export const AUTO_NW_SNAPSHOT = 'autoNwSnapshot';
+export const AUTO_POST_CLOSED_MONTHS = 'autoPostClosedMonths';
 export const RETIREMENT_WITHDRAWAL_RATE = 'retirementWithdrawalRate';
 export const RETIREMENT_SCENARIO_CONSERVATIVE_DELTA = 'retirementScenarioConservativeDelta';
 export const RETIREMENT_SCENARIO_AGGRESSIVE_DELTA = 'retirementScenarioAggressiveDelta';
@@ -108,6 +109,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [SHOW_ARCHIVED_SINKING_FUNDS]: isBool,
     [SHOW_ENDED_INCOMES]: isBool,
     [AUTO_NW_SNAPSHOT]: isBool,
+    [AUTO_POST_CLOSED_MONTHS]: isBool,
     [SURPLUS_WINDOW_DAYS]: numberIn(7, 365, { integer: true }),
     [SURPLUS_CUSHION_PCT]: numberIn(0, 100, { integer: true }),
     [RETIREMENT_WITHDRAWAL_RATE]: numberIn(2, 8),

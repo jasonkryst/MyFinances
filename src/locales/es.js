@@ -100,6 +100,8 @@ export default {
     'settings.ledgerSlipLate': 'Contar los elementos vencidos desde hoy',
     'settings.showArchivedRecurring': 'Mostrar plantillas recurrentes archivadas',
     'settings.autoNwSnapshot': 'Capturar automáticamente el patrimonio neto mensual',
+    'settings.autoPostClosedMonths': 'Registrar automáticamente los meses cerrados',
+    'settings.autoPostClosedMonthsHelp': 'Si está activado, 15 días después de que termina un mes, sus movimientos del Libro que nunca se marcaron como conciliados se registran en su fecha e importe programados y se marcan como registrados automáticamente, para que puedas confirmarlos o quitarlos. No se registra nada mientras "Contar los elementos vencidos desde hoy" esté activado, y los meses anteriores nunca se modifican.',
     'settings.sendTestEmail': 'Enviar correo de prueba',
     'settings.language': 'Idioma',
     'settings.languageHelp': 'Elige el idioma que se usa en toda la aplicación.',

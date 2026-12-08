@@ -100,6 +100,8 @@ export default {
     'settings.ledgerSlipLate': 'Licz zaległe pozycje od dziś',
     'settings.showArchivedRecurring': 'Pokaż zarchiwizowane szablony cykliczne',
     'settings.autoNwSnapshot': 'Automatycznie zapisuj miesięczną wartość netto',
+    'settings.autoPostClosedMonths': 'Automatycznie księguj zamknięte miesiące',
+    'settings.autoPostClosedMonthsHelp': 'Gdy włączone, 15 dni po zakończeniu miesiąca jego pozycje w Księdze, których nigdy nie oznaczono jako rozliczone, są księgowane w zaplanowanym dniu i na zaplanowaną kwotę oraz oznaczane jako zaksięgowane automatycznie, abyś mógł je potwierdzić lub usunąć. Nic nie jest księgowane, gdy włączona jest opcja „Licz zaległe pozycje od dziś”, a starsze miesiące nigdy się nie zmieniają.',
     'settings.sendTestEmail': 'Wyślij testowy e-mail',
     'settings.language': 'Język',
     'settings.languageHelp': 'Wybierz język używany w całej aplikacji.',

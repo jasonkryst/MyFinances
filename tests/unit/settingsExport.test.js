@@ -36,7 +36,7 @@ describe('schema coverage', () => {
 describe('buildSettingsExport', () => {
     const good = {
         reconciliationAdjustsBalance: true, showArchivedDebts: false, showArchivedRecurring: true,
-        showArchivedAccounts: true, showArchivedSinkingFunds: false, autoNwSnapshot: true,
+        showArchivedAccounts: true, showArchivedSinkingFunds: false, autoNwSnapshot: true, autoPostClosedMonths: true,
         surplusWindowDays: 60, surplusCushionPct: 15, retirementWithdrawalRate: 3.5,
         retirementScenarioConservativeDelta: -3, retirementScenarioAggressiveDelta: 4,
         retirementCoastTarget: 1500000, fireMultiplier: 28, healthHousingCostOverride: 1800,
@@ -134,7 +134,7 @@ describe('parseSettingsImport skipping', () => {
         expect(skippedKeys(r)).toEqual([key]);
     });
     test.each([
-        ['showArchivedDebts', 'true'], ['autoNwSnapshot', 1], ['surplusWindowDays', '30'],
+        ['showArchivedDebts', 'true'], ['autoNwSnapshot', 1], ['autoPostClosedMonths', 'yes'], ['surplusWindowDays', '30'],
         ['zeroAmountPolicy', 5], ['retirementLoanRanking', 'cheapest'], ['bct:food:healthy', '10'],
     ])('wrong type %s=%p skipped', (key, value) => {
         const r = parse({ [key]: value });
