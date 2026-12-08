@@ -33,6 +33,9 @@ describe('types and keys', () => {
         ['three parts', 'bill|7|2'],
         ['five parts', 'bill|7|2|2026-03-31|x'],
         ['empty date', 'bill|7|2|'],
+        ['date that is not a date', 'bill|7|2|not-a-date'],
+        ['date with a time', 'bill|7|2|2026-03-31T10:00'],
+        ['impossible date', 'bill|7|2|2026-02-30'],
         ['empty source', 'bill||2|2026-03-31'],
         ['not a string', 42]
     ])('parseLedgerKey rejects %s', (_label, key) => {
