@@ -154,6 +154,15 @@ describe('postedRowToTx', () => {
     });
 });
 
+describe('postedRowToTx autoPosted (#813)', () => {
+    const base = { id: 3, accountId: 1, sourceType: 'bill', sourceId: 20, occurrenceDate: '2026-11-15', postedDate: '2026-11-15', amount: -1200, name: 'Rent', category: 'Housing' };
+    test('an auto-posted row carries the flag, an ordinary row does not (negative)', () => {
+        expect(postedRowToTx({ ...base, autoPosted: true }).autoPosted).toBe(true);
+        expect(postedRowToTx({ ...base, autoPosted: false }).autoPosted).toBeUndefined();
+        expect(postedRowToTx(base).autoPosted).toBeUndefined();
+    });
+});
+
 describe('transferGroupIdFor', () => {
     test('both legs of one transfer share an id; a bill has none', () => {
         const out = { type: 'transfer', sourceId: 3, date: new Date(2026, 2, 5) };

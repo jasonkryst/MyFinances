@@ -147,6 +147,24 @@ export function syncPostedForKey(app, key, cleared, postedDate = null, opts = {}
     });
 }
 
+// #813: the user confirmed an auto-posted row. The flag clears at once and one
+// PATCH follows; if the save fails the flag goes back and the page re-renders
+// (pgPatch has already shown the sync banner). A row that is not auto-posted,
+// or no row at all, does nothing.
+export function confirmAutoPosted(app, key) {
+    if (!parseLedgerKey(key)) return;
+    const row = getPostedIndex(app).byKey.get(key);
+    if (!row || row.autoPosted !== true) return;
+    row.autoPosted = false;
+    enqueue(app, key, async () => {
+        const saved = await pgPatch(app, `${BASE_PATH}/${row.id}`, { autoPosted: false });
+        if (!saved) {
+            row.autoPosted = true;
+            app.refreshCurrentPageData?.();
+        }
+    });
+}
+
 // Call after an amount override was set (or cleared back to `amount`) for `key`:
 // the posted row holds the actual amount, so it follows.
 export function syncPostedAmount(app, key, amount) {

@@ -19,7 +19,7 @@ jest.mock('../../src/postgresSync.js', () => ({
 }));
 
 const sync = require('../../src/postgresSync.js');
-const { syncPostedForKey, syncPostedAmount, whenPostedSettled } = require('../../src/postedSync.js');
+const { syncPostedForKey, syncPostedAmount, confirmAutoPosted, whenPostedSettled } = require('../../src/postedSync.js');
 const { setLedgerCleared } = require('../../src/ledgerCleared.js');
 const { getPostedIndex } = require('../../src/postedTransactions.js');
 const { isCleared, getPostedDate, getClearedAt, getClearedMap } = require('../../src/ledgerStateCore.js');
@@ -219,6 +219,50 @@ describe('amount edits', () => {
         syncPostedAmount(app, KEY, 'abc');
         await whenPostedSettled(app);
         expect(sync.pgPatch).not.toHaveBeenCalled();
+    });
+});
+
+describe('confirming an auto-posted row (#813)', () => {
+    const autoRow = (over = {}) => ({
+        id: 7, accountId: 1, sourceType: 'bill', sourceId: 20, occurrenceDate: '2026-11-15', postedDate: '2026-11-15',
+        amount: -1200, name: 'Rent', category: 'Housing', clearedAt: '2026-12-20T09:00:00.000Z', autoPosted: true, ...over
+    });
+
+    test('Confirm clears the flag and sends one PATCH; the row stays posted', async () => {
+        sync.pgPatch.mockResolvedValue({ id: 7 });
+        const app = makeApp({ postedTransactions: [autoRow()] });
+        confirmAutoPosted(app, KEY);
+        expect(getPostedIndex(app).byKey.get(KEY).autoPosted).toBe(false); // at once
+        await whenPostedSettled(app);
+        expect(sync.pgPatch).toHaveBeenCalledTimes(1);
+        expect(sync.pgPatch).toHaveBeenCalledWith(app, '/api/posted-transactions/7', { autoPosted: false });
+        expect(isCleared(app, KEY)).toBe(true);
+    });
+
+    test('a failed PATCH puts the flag back and refreshes the page (negative)', async () => {
+        sync.pgPatch.mockResolvedValue(null);
+        const app = makeApp({ postedTransactions: [autoRow()], refreshCurrentPageData: jest.fn() });
+        confirmAutoPosted(app, KEY);
+        await whenPostedSettled(app);
+        expect(getPostedIndex(app).byKey.get(KEY).autoPosted).toBe(true);
+        expect(app.refreshCurrentPageData).toHaveBeenCalledTimes(1);
+    });
+
+    test('a row that is not auto-posted, or no row at all, sends nothing (negative)', async () => {
+        const app = makeApp({ postedTransactions: [autoRow({ autoPosted: false })] });
+        confirmAutoPosted(app, KEY);
+        confirmAutoPosted(app, 'bill|20|1|2026-10-15');
+        confirmAutoPosted(app, 'garbage');
+        await whenPostedSettled(app);
+        expect(sync.pgPatch).not.toHaveBeenCalled();
+    });
+
+    test('un-clearing an auto-posted row deletes it like any other', async () => {
+        const app = makeApp({ postedTransactions: [autoRow()] });
+        setLedgerCleared(app, KEY, false);
+        await whenPostedSettled(app);
+        expect(postedDeletes()).toHaveLength(1);
+        expect(isCleared(app, KEY)).toBe(false);
     });
 });
 

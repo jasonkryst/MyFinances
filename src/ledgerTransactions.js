@@ -209,6 +209,7 @@ export function getLedgerTransactions(app) {
                 scheduledDate: tx.scheduledDate,
                 slipped: tx.slipped,
                 posted: tx.posted,
+                ...(tx.autoPosted === true ? { autoPosted: true } : {}), // #813
                 meta: tx.meta || null,
                 _seq: seq++
             });

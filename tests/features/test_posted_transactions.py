@@ -195,3 +195,68 @@ def test_editing_the_posted_date_updates_the_row(app_page):
     expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
     rows = wait_for_api(page, '/api/posted-transactions', lambda rs: len(rs) == 1 and rs[0]['postedDate'] == '2026-12-18')
     assert rows[0]['occurrenceDate'] == DUE
+
+
+def _auto_state():
+    """A bill posted by the month-close job (autoPosted) and one the user cleared."""
+    state = _state()
+    state['bills'].append({'id': 9703, 'name': 'PT Water', 'amount': 60, 'dueDay': 10, 'category': 'Housing', 'accountId': 9701})
+    row = {'accountId': 9701, 'sourceType': 'bill', 'category': 'Housing', 'clearedAt': '2026-12-20T09:00:00.000Z'}
+    state['postedTransactions'] = [
+        {**row, 'sourceId': 9702, 'occurrenceDate': DUE, 'postedDate': DUE, 'amount': -1200, 'name': NAME, 'autoPosted': True},
+        {**row, 'sourceId': 9703, 'occurrenceDate': '2026-12-10', 'postedDate': '2026-12-10', 'amount': -60, 'name': 'PT Water', 'autoPosted': False},
+    ]
+    return state
+
+
+@pytest.mark.feature
+def test_auto_posted_row_shows_a_marker_and_confirm_clears_the_flag(app_page):
+    """#813: an auto-posted row is marked and has a Confirm button; confirming
+    drops the flag on the server, keeps the row Cleared and announces it. An
+    ordinary posted row has neither (negative)."""
+    page = app_page
+    seed_state(page, _auto_state())
+    pin_clock(page, TODAY)
+    _open_ledger(page)
+    rent_row = page.locator('#ledgerTableContainer tbody tr', has=page.locator('.ledger-autoposted'))
+    assert rent_row.count() == 1
+    assert 'Auto-posted' in rent_row.inner_text()
+    confirm = rent_row.locator('[data-ledger-confirm-auto]')
+    assert confirm.inner_text().strip() == 'Confirm'
+    assert confirm.get_attribute('aria-label') == f'Confirm auto-posted {NAME}'
+    assert page.locator('#ledgerTableContainer [data-ledger-confirm-auto]').count() == 1
+
+    confirm.click()
+    rows = wait_for_api(page, '/api/posted-transactions',
+                        lambda rs: len(rs) == 2 and all(r['autoPosted'] is False for r in rs))
+    assert {r['occurrenceDate'] for r in rows} == {DUE, '2026-12-10'}
+    assert page.locator('#ledgerAnnounce').inner_text().strip() == 'Auto-posted item confirmed.'
+    page.wait_for_function("() => !document.querySelector('[data-ledger-confirm-auto]')")
+    assert page.locator(f'[data-ledger-cleared="{_key(page)}"]').is_checked()
+
+
+@pytest.mark.feature
+def test_unticking_an_auto_posted_row_removes_it(app_page):
+    """#813: the user can reject an auto-posted row by un-ticking Cleared; the
+    row is deleted and the projected occurrence returns."""
+    page = app_page
+    seed_state(page, _auto_state())
+    pin_clock(page, TODAY)
+    _open_ledger(page)
+    key = _key(page)
+    page.click(f'[data-ledger-cleared="{key}"]')
+    wait_for_api(page, '/api/posted-transactions', lambda rs: len(rs) == 1 and rs[0]['occurrenceDate'] == '2026-12-10')
+    page.wait_for_function("() => !document.querySelector('[data-ledger-confirm-auto]')")
+    assert not page.locator(f'[data-ledger-cleared="{key}"]').is_checked()
+
+
+@pytest.mark.feature
+def test_confirm_button_is_a_phone_sized_target(app_page):
+    """#813: Confirm is at least 44px tall on a phone."""
+    page = app_page
+    seed_state(page, _auto_state())
+    pin_clock(page, TODAY)
+    page.set_viewport_size({'width': 390, 'height': 844})
+    _open_ledger(page)
+    box = page.locator('[data-ledger-confirm-auto]').first.bounding_box()
+    assert box and box['height'] >= 43.5 and box['width'] >= 43.5, box
