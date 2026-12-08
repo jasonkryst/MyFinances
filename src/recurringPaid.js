@@ -23,6 +23,8 @@ import { getRecurringOccurrencesInMonth } from './recurring.js';
 import { getAmountOn } from './amountSchedule.js';
 import { makeLedgerTransactionId } from './ledgerTransactions.js';
 import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { getClearedKeys } from './ledgerStateCore.js';
+import { getPostedIndex } from './postedTransactions.js';
 import { isValidPostedDate, getEffectiveDateISO, POSTED_DATE_MAX_DRIFT_DAYS } from './ledgerEffectiveDate.js';
 import { LEDGER_SLIP_LATE_ITEMS } from './settingsSchema.js';
 import { getOverrideAmount, setLedgerAmountOverride, clearLedgerAmountOverride } from './ledgerOverrides.js';
@@ -88,8 +90,20 @@ export function getRecurringMonthPaidStatus(app, tmpl, year, month) {
         occurrences,
         paidCount,
         total: occurrences.length,
-        allPaid: occurrences.length > 0 && paidCount === occurrences.length
+        allPaid: occurrences.length > 0 && (paidCount === occurrences.length || _monthPostedInFull(app, tmpl, year, month, occurrences))
     };
+}
+
+// #816: a month is also paid when posted rows cover it, whatever dates they
+// carry. A row keeps the occurrence it was posted for, so a later day or amount
+// edit moves the generated keys without un-paying the month. Needs a row per
+// occurrence on every account the template posts to.
+function _monthPostedInFull(app, tmpl, year, month, occurrences) {
+    if (occurrences.length === 0) return false;
+    const accounts = occurrences[0].legs.map(l => _accountKey(app, l.accountId));
+    const slots = getPostedIndex(app).bySlot;
+    const mk = _monthKey(year, month);
+    return accounts.every(acct => (slots.get(`recurring|${tmpl.id}|${acct}|${mk}`)?.length || 0) >= occurrences.length);
 }
 
 // Re-derives whether monthKey belongs in tmpl.paidMonths. Returns true if the
@@ -261,7 +275,7 @@ export function reconcileRecurringPaidState(app) {
     // Template-months with any cleared recurring key, matched by template id
     // and month rather than by the current occurrences' dates, so a start-date
     // or frequency edit that moves every occurrence still counts as owned.
-    const ledgerOwned = _monthsFromTxIds(Object.keys(app.ledgerClearedTransactions || {}));
+    const ledgerOwned = _monthsFromTxIds(getClearedKeys(app));
     for (const tmpl of app.recurringTemplates || []) {
         for (const mk of Array.isArray(tmpl.paidMonths) ? tmpl.paidMonths : []) {
             const [y, m] = mk.split('-').map(Number);
@@ -286,7 +300,7 @@ export function reconcileRecurringPaidState(app) {
         }
     }
     // Months with a cleared leg may now be fully paid, so re-derive them.
-    const months = _monthsFromTxIds(Object.keys(app.ledgerClearedTransactions || {}));
+    const months = _monthsFromTxIds(getClearedKeys(app));
     for (const tmpl of _syncMonths(app, months)) changed.add(tmpl);
     for (const tmpl of changed) _persistTemplate(app, tmpl);
     return changed.size > 0;

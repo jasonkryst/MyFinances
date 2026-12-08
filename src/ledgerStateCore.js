@@ -42,6 +42,24 @@ export function getClearedAt(app, txId) {
     return map[txId]?.clearedAt || postedRowFor(app, txId)?.clearedAt || null;
 }
 
+// Merged Cleared view (#812): legacy map keys plus every posted row's key. For
+// code that lists or passes the whole set. Not memoized on purpose: the map is
+// mutated in place, and callers run once per render.
+export function getClearedMap(app) {
+    const out = { ...(app?.ledgerClearedTransactions || {}) };
+    for (const [key, row] of getPostedIndex(app).byKey) {
+        if (out[key]) continue; // the legacy entry wins
+        const entry = { clearedAt: row.clearedAt };
+        if (row.postedDate && row.postedDate !== row.occurrenceDate) entry.postedDate = row.postedDate;
+        out[key] = entry;
+    }
+    return out;
+}
+
+export function getClearedKeys(app) {
+    return Object.keys(getClearedMap(app));
+}
+
 // The day the row really posted (YYYY-MM-DD), or null when it posted on its
 // scheduled date or is not Cleared.
 export function getPostedDate(app, txId) {
