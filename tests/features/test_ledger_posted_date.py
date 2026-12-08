@@ -11,7 +11,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
-from tests.conftest import open_settings_page, pin_clock, seed_state, wait_for_api
+from tests.conftest import open_settings_page, pin_clock, seed_state, wait_for_api, wait_for_cleared, cleared_rows
 
 TODAY = '2026-12-10'
 DUE = '2026-12-08'
@@ -134,7 +134,7 @@ def _t(page, key, params):
 
 
 def _cleared_rows(page):
-    return page.evaluate("async () => { const r = await fetch('/api/ledger-cleared'); return r.ok ? r.json() : null; }")
+    return cleared_rows(page)
 
 
 def _posted(row):
@@ -182,8 +182,7 @@ def test_tick_opens_posted_prompt_and_moves_row(app_page):
     page.click('#ledgerPostedDateConfirmBtn')
     expect(modal).to_have_count(0, timeout=5000)
 
-    rows = wait_for_api(page, '/api/ledger-cleared',
-                        lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
+    rows = wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
     assert len(rows) == 1
 
     pay_i, pay_row = _row(page, PD_PAYCHECK, '2026-12-05')
@@ -228,12 +227,12 @@ def test_untick_posted_row_returns_it_to_due_date(app_page):
     _open_ledger(page)
     _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
     _tick_and_confirm(page, pay['key'], '2026-12-04')
-    wait_for_api(page, '/api/ledger-cleared', lambda rs: any(r['clearedKey'] == pay['key'] for r in rs))
+    wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] for r in rs))
 
     page.click(f'[data-ledger-cleared="{pay["key"]}"]')
     # Unticking never asks.
     expect(page.locator('#ledgerPostedDateModal')).to_have_count(0)
-    wait_for_api(page, '/api/ledger-cleared', lambda rs: rs == [])
+    wait_for_cleared(page, lambda rs: rs == [])
 
     pay_i, pay_row = _row(page, PD_PAYCHECK, '2026-12-05')
     bill_i, bill_row = _row(page, PD_BILL, '2026-12-04')
@@ -291,7 +290,7 @@ def test_bulk_clear_skips_prompt_and_keeps_slipped_row_on_today(app_page):
     for key in (bill['key'], pay['key']):
         page.check(f'[data-ledger-select="{key}"]')
     page.click('#ledgerBulkClearBtn')
-    rows = wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) == 2)
+    rows = wait_for_cleared(page, lambda rs: len(rs) == 2)
     expect(page.locator('#ledgerPostedDateModal')).to_have_count(0)
 
     by_key = {r['clearedKey']: r for r in rows}
@@ -312,8 +311,7 @@ def test_edit_posted_date_of_cleared_row_resorts(app_page):
     _open_ledger(page)
     _, pay = _row(page, PD_PAYCHECK, '2026-12-05')
     _tick_and_confirm(page, pay['key'])
-    first = wait_for_api(page, '/api/ledger-cleared',
-                         lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-05' for r in rs))
+    first = wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-05' for r in rs))
     cleared_at = first[0]['clearedAt']
     bill_i, _ = _row(page, PD_BILL, '2026-12-04')
     pay_i, _ = _row(page, PD_PAYCHECK, '2026-12-05')
@@ -332,8 +330,7 @@ def test_edit_posted_date_of_cleared_row_resorts(app_page):
     page.click('#ledgerPostedDateConfirmBtn')
     expect(page.locator('#ledgerPostedDateModal')).to_have_count(0, timeout=5000)
 
-    rows = wait_for_api(page, '/api/ledger-cleared',
-                        lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
+    rows = wait_for_cleared(page, lambda rs: any(r['clearedKey'] == pay['key'] and _posted(r) == '2026-12-04' for r in rs))
     assert rows[0]['clearedAt'] == cleared_at
     pay_i, _ = _row(page, PD_PAYCHECK, '2026-12-05')
     bill_i, _ = _row(page, PD_BILL, '2026-12-04')
@@ -472,7 +469,7 @@ def test_mark_all_cleared_saves_today_for_the_slipped_row_only(app_page):
 
     page.click('#ledgerMarkAllClearedBtn')
     page.click('#ledgerMarkAllClearedConfirmBtn')
-    rows = wait_for_api(page, '/api/ledger-cleared', lambda rs: len(rs) >= 2)
+    rows = wait_for_cleared(page, lambda rs: len(rs) >= 2)
     by_key = {r['clearedKey']: r for r in rows}
     assert _posted(by_key[bill['key']]) == '2026-12-10'
     assert _posted(by_key[pay['key']]) is None

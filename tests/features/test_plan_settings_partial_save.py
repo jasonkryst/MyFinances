@@ -15,7 +15,7 @@ from datetime import date
 
 import pytest
 
-from tests.conftest import BASE_URL, confirm_posted_date, ensure_session, seed_state, submit_account_form, wait_for_api, wait_for_app_ready
+from tests.conftest import BASE_URL, confirm_posted_date, ensure_session, seed_state, submit_account_form, wait_for_api, wait_for_app_ready, wait_for_cleared
 from tests.features.test_category_budgets import _open_panel, _seed, _set_fixed
 from tests.features.test_strategy import _calculate, _create_two_debts
 
@@ -149,7 +149,7 @@ def test_record_mutations_send_no_plan_settings_patch(app_page):
     tx_id = checkbox.get_attribute('data-ledger-cleared')
     checkbox.click()
     confirm_posted_date(page)
-    wait_for_api(page, '/api/ledger-cleared', lambda d: tx_id in str(d))
+    wait_for_cleared(page, lambda d: tx_id in str(d))
 
     # Edit a debt (the same code path as the inline editor's Save).
     page.evaluate("""async () => {

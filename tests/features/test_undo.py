@@ -6,7 +6,7 @@ new id. Undo of an archive flips it back.
 """
 import pytest
 
-from tests.conftest import BASE_URL, ensure_session, reset_server_state, seed_state, wait_for_api, wait_for_app_ready
+from tests.conftest import BASE_URL, ensure_session, reset_server_state, seed_state, wait_for_api, wait_for_app_ready, wait_for_cleared
 
 pytestmark = pytest.mark.feature
 
@@ -96,7 +96,7 @@ def test_undo_debt_delete_restores_record_ledger_keys_and_history(app_page):
 
     old_key = f'debt|{old_id}|{acct}|{KEY_DATE}'
     new_key = f'debt|{new["id"]}|{acct}|{KEY_DATE}'
-    cleared = wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == new_key for r in rows))
+    cleared = wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key for r in rows))
     assert not any(r['clearedKey'] == old_key for r in cleared)
     overrides = wait_for_api(page, '/api/ledger-overrides', lambda rows: any(r['overrideKey'] == new_key for r in rows))
     assert next(r for r in overrides if r['overrideKey'] == new_key)['amount'] == -55
@@ -154,8 +154,7 @@ def test_undo_recurring_delete_moves_its_cleared_key(app_page):
     rows = wait_for_api(page, '/api/recurring-templates', lambda rows: len(rows) == 1)
     new_id = rows[0]['id']
     assert rows[0]['name'] == 'Netflix' and rows[0]['amount'] == 15
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda r: any(x['clearedKey'] == f'recurring|{new_id}|{acct}|2026-11-05' for x in r)
+    wait_for_cleared(page, lambda r: any(x['clearedKey'] == f'recurring|{new_id}|{acct}|2026-11-05' for x in r)
                  and not any(x['clearedKey'] == f'recurring|{old_id}|{acct}|2026-11-05' for x in r))
 
 

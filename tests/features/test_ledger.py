@@ -6,7 +6,7 @@ Tests transaction history, filtering, and overrides.
 
 import pytest
 
-from tests.conftest import accept_creates_for_local_parents, confirm_posted_date, wait_for_api, submit_account_form
+from tests.conftest import accept_creates_for_local_parents, confirm_posted_date, wait_for_api, submit_account_form, wait_for_cleared
 
 
 @pytest.fixture(autouse=True)
@@ -138,9 +138,7 @@ def _server_overrides(page, *keys):
 
 def _server_cleared(page, *keys):
     """Wait until every cleared key is on the server; return {clearedKey: row}."""
-    rows = wait_for_api(
-        page, '/api/ledger-cleared',
-        lambda rows: all(any(r['clearedKey'] == k for r in rows) for k in keys))
+    rows = wait_for_cleared(page, lambda rows: all(any(r['clearedKey'] == k for r in rows) for k in keys))
     return {r['clearedKey']: r for r in rows}
 
 
@@ -410,9 +408,9 @@ def test_ledger_cleared_unchecking_clears_state_and_timestamp(app_page):
     )
 
     page.click(f'[data-ledger-cleared="{tx_id}"]')
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: all(r['clearedKey'] != tx_id for r in rows))
+    wait_for_cleared(page, lambda rows: all(r['clearedKey'] != tx_id for r in rows))
 
-    stored = {r['clearedKey']: r for r in wait_for_api(page, '/api/ledger-cleared', lambda rows: True)}
+    stored = {r['clearedKey']: r for r in wait_for_cleared(page, lambda rows: True)}
     assert tx_id not in stored, "Unchecking should remove the entry, not just flip a flag"
 
     is_checked = page.evaluate(

@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from tests.conftest import seed_state, wait_for_api
+from tests.conftest import seed_state, wait_for_api, wait_for_cleared
 
 pytestmark = pytest.mark.feature
 
@@ -314,8 +314,7 @@ def test_edit_carries_the_posted_date_to_the_new_key(app_page):
     entry = page.evaluate(f"() => window.app.ledgerClearedTransactions['{new_key}']")
     assert entry and entry.get('postedDate') == '2026-12-11'
     assert page.evaluate(f"() => !window.app.ledgerClearedTransactions['{old_key}']")
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') == '2026-12-11' for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') == '2026-12-11' for r in rows))
 
 
 def _rekey(page, ids, name, posted, new_date):
@@ -346,8 +345,7 @@ def test_rekey_beyond_14_days_drops_the_posted_date(app_page):
     ids = _seed_accounts(page)
     new_key, entry = _rekey(page, ids, 'Far Move', '2026-12-11', '2027-01-20')
     assert entry is not None and 'postedDate' not in entry
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))
 
 
 def test_rekey_onto_the_posted_date_stores_none(app_page):
@@ -357,5 +355,4 @@ def test_rekey_onto_the_posted_date_stores_none(app_page):
     ids = _seed_accounts(page)
     new_key, entry = _rekey(page, ids, 'Onto Posted', '2026-12-12', '2026-12-12')
     assert entry is not None and 'postedDate' not in entry
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == new_key and r.get('postedDate') is None for r in rows))

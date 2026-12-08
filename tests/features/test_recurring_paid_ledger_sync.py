@@ -13,7 +13,7 @@ from datetime import date
 
 import pytest
 
-from tests.conftest import assert_no_errors, confirm_posted_date, pin_clock, seed_state, wait_for_api
+from tests.conftest import assert_no_errors, confirm_posted_date, pin_clock, seed_state, wait_for_api, wait_for_cleared
 
 # Seed ids. The server assigns its own ids when data is seeded, so _seed()
 # rebinds these to the real ids and every helper below reads them at call time.
@@ -117,11 +117,12 @@ def _tmpl(**kw):
 
 
 def _state(page):
-    return page.evaluate(f"""() => {{
+    return page.evaluate(f"""async () => {{
         const app = window.app;
+        const {{ getClearedMap }} = await import('/src/ledgerStateCore.js');
         const t = app.recurringTemplates.find(x => x.id === {TID});
         return {{
-            cleared: app.ledgerClearedTransactions || {{}},
+            cleared: getClearedMap(app),
             overrides: app.ledgerAmountOverrides || {{}},
             paidMonths: t?.paidMonths || [],
             paidAmounts: t?.paidAmounts || {{}},
@@ -205,7 +206,7 @@ def test_paid_state_survives_reload(app_page):
     page.fill('#recurringActualAmountInput', '61.5')
     page.click('#recurringMarkPaidConfirmBtn')
     # Mutations are fire-and-forget: be sure the server has both before reloading.
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
     wait_for_api(page, '/api/ledger-overrides', lambda rows: any(r['overrideKey'] == _tx_id() for r in rows))
     page.reload(wait_until="networkidle")
     page.evaluate("() => window.app.switchPage('recurring')")
@@ -335,7 +336,7 @@ def test_legacy_paid_month_and_amount_migrate_to_ledger_on_load(app_page_no_sw):
     # The first reload's own reconcile cleared the month (paidMonths alone, no amount). Wait
     # for that write, then remove it so the legacy reload below starts from "nothing cleared":
     # anything found afterwards was created by the load-time migration.
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
     page.wait_for_load_state('networkidle')  # let boot's own writes land before wiping them
     # Un-clear through the app's own write path: since #811 a Cleared entry has a posted
     # row beside it, and deleting only the map entry would leave that row counting as cleared.
@@ -343,7 +344,7 @@ def test_legacy_paid_month_and_amount_migrate_to_ledger_on_load(app_page_no_sw):
         page.evaluate(
             "async (k) => { const { setLedgerCleared } = await import('/src/ledgerCleared.js');"
             " setLedgerCleared(window.app, k, false); }", key)
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: not rows)
+    wait_for_cleared(page, lambda rows: not rows)
     wait_for_api(page, '/api/posted-transactions', lambda rows: not rows)
 
     def inject_legacy(route):
@@ -369,7 +370,7 @@ def test_legacy_paid_month_and_amount_migrate_to_ledger_on_load(app_page_no_sw):
     # The migration persisted what it wrote.
     wait_for_api(page, '/api/ledger-overrides',
                  lambda rows: any(r['overrideKey'] == _tx_id() and r['amount'] == -70 for r in rows))
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == _tx_id() for r in rows))
 
 
 @pytest.mark.feature
@@ -543,8 +544,7 @@ def test_mark_paid_with_posted_date_moves_ledger_row_and_keeps_paid_month(app_pa
     assert s['cleared'][_tx_id(day=5)]['postedDate'] == '2026-12-04'
     assert '2026-12' in s['paidMonths']
     assert _pd_ledger_date(page) == '2026-12-04'
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == _tx_id(day=5) and r.get('postedDate') == '2026-12-04' for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == _tx_id(day=5) and r.get('postedDate') == '2026-12-04' for r in rows))
 
 
 @pytest.mark.feature
@@ -571,7 +571,7 @@ def test_unmark_paid_removes_posted_date(app_page):
     page.click(f'[data-recurring-action="unmark-paid"][data-recurring-id="{TID}"]')
     s = _state(page)
     assert _tx_id(day=5) not in s['cleared']
-    wait_for_api(page, '/api/ledger-cleared', lambda rows: not any(r['clearedKey'] == _tx_id(day=5) for r in rows))
+    wait_for_cleared(page, lambda rows: not any(r['clearedKey'] == _tx_id(day=5) for r in rows))
     assert _pd_ledger_date(page) == '2026-12-05'
 
 
@@ -610,8 +610,7 @@ def test_mark_paid_modal_keeps_a_date_set_from_the_ledger(app_page):
             [{{ iso: '2026-12-05', paid: true, amount: 55 }}]);
     }}""")
     assert _state(page)['cleared'][key]['postedDate'] == '2026-12-04'
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-04' for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-04' for r in rows))
     assert _pd_ledger_date(page) == '2026-12-04'
 
 
@@ -688,8 +687,7 @@ def test_slipped_occurrence_marked_paid_keeps_today_when_slip_is_on(app_page):
     page.wait_for_selector('#recurringMarkPaidModal', state='detached', timeout=5000)
     key = _tx_id(day=7)
     assert _state(page)['cleared'][key]['postedDate'] == '2026-12-10'
-    wait_for_api(page, '/api/ledger-cleared',
-                 lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-10' for r in rows))
+    wait_for_cleared(page, lambda rows: any(r['clearedKey'] == key and r.get('postedDate') == '2026-12-10' for r in rows))
     assert _slip_ledger(page) == before, "past running balances do not jump"
 
 
