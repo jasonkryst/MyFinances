@@ -2368,6 +2368,13 @@
                     <p class="modal-helper-text" data-i18n="settings.autoNwSnapshotHelp">When on, a net worth snapshot will be automatically captured once per calendar month on the first app load of that month.</p>
                 </div>
                 <div class="form-group modal-form-group">
+                    <label class="settings-toggle-row" for="settingAutoPostClosedMonths">
+                        <input type="checkbox" role="switch" id="settingAutoPostClosedMonths">
+                        <span data-i18n="settings.autoPostClosedMonths">Auto-post closed months</span>
+                    </label>
+                    <p class="modal-helper-text" data-i18n="settings.autoPostClosedMonthsHelp">When on, 15 days after a month ends, its Ledger items that were never marked Cleared are posted at their scheduled date and amount and marked auto-posted, so you can confirm or remove them. Nothing is posted while "Count overdue items from today" is on, and older months are never changed.</p>
+                </div>
+                <div class="form-group modal-form-group">
                     <label for="settingZeroAmountPolicy" data-i18n="settings.zeroAmountLabel">$0 ledger amounts</label>
                     <select id="settingZeroAmountPolicy">
                         <option value="allow" data-i18n="settings.zeroAmountAllow">Allow</option>

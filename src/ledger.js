@@ -7,6 +7,7 @@ import { getFilteredSortedLedgerTransactions, getLedgerTransactions } from './le
 import { clearLedgerAmountOverride, openLedgerOverrideModal } from './ledgerOverrides.js';
 import { setLedgerCleared, getPostedDate, isCleared } from './ledgerCleared.js';
 import { otherTransferLegKey } from './postedTransactions.js';
+import { confirmAutoPosted } from './postedSync.js';
 import { ledgerBalanceState } from './ledgerStateCore.js';
 import { navigateToRecordCard } from './recordNavigation.js';
 import { openPostedDateModal } from './ledgerPostedDateModal.js';
@@ -546,6 +547,11 @@ export function renderLedgerPage(app) {
             const markBothBtn = otherLegKey && !(isCleared(app, tx.transactionId) && isCleared(app, otherLegKey))
                 ? `<button class="ledger-override-btn" data-ledger-mark-both="${escapeHtml(tx.transactionId)}" data-ledger-mark-both-other="${escapeHtml(otherLegKey)}" aria-label="${escapeHtml(t('ledger.markBothAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.markBoth'))}</button>`
                 : '';
+            // #813: a row the month-close job posted shows a marker and a one-click Confirm
+            // (the row is cleared either way; Confirm only drops the "auto-posted" flag).
+            const autoPostedHtml = tx.autoPosted && tx.transactionId
+                ? `<div class="ledger-autoposted"><span class="ledger-autoposted-note">${escapeHtml(t('ledger.autoPostedNote'))}</span> <button type="button" class="ledger-confirm-btn" data-ledger-confirm-auto="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.confirmAutoPostedAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.confirmAutoPosted'))}</button></div>`
+                : '';
             const transferActions = isTransfer
                 ? `<div class="ledger-override-actions">${markBothBtn}<button class="ledger-override-btn" data-ledger-transfer-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-transfer-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
                 : '';
@@ -597,7 +603,7 @@ export function renderLedgerPage(app) {
                 <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
                 <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
                 <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
-                <td data-col="name"${ch('name')}>${nameCell}</td>
+                <td data-col="name"${ch('name')}>${nameCell}${autoPostedHtml}</td>
                 <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}</td>
                 <td data-col="balance" class="text-right${balanceClass}${hid('balance')}">${balanceFlag}${formatCurrency(tx.balance)}</td>
                 <td data-col="cleared" class="text-center${hid('cleared')}">${clearedCell}</td>
@@ -784,6 +790,18 @@ export function renderLedgerPage(app) {
         };
     });
 
+    container.querySelectorAll('[data-ledger-confirm-auto]').forEach(btn => {
+        btn.onclick = () => {
+            const key = btn.getAttribute('data-ledger-confirm-auto');
+            confirmAutoPosted(app, key);
+            renderLedgerPage(app);
+            const status = document.getElementById('ledgerAnnounce');
+            if (status) status.textContent = t('ledger.confirmedAutoPostedAnnounce');
+            // The Confirm button is gone after the re-render: focus goes to the row's Cleared box.
+            const box = document.querySelector(`[data-ledger-cleared="${CSS.escape(key)}"]`);
+            (box || ledgerHeadingFallback())?.focus();
+        };
+    });
     container.querySelectorAll('[data-ledger-mark-both]').forEach(btn => {
         btn.onclick = () => {
             const keys = [btn.getAttribute('data-ledger-mark-both'), btn.getAttribute('data-ledger-mark-both-other')];

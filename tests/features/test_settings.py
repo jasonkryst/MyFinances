@@ -325,6 +325,7 @@ _EVERY_APP_WRITTEN_SETTING = {
     'showArchivedAccounts': True,
     'showArchivedSinkingFunds': True,
     'autoNwSnapshot': False,
+    'autoPostClosedMonths': True,
     'zeroAmountPolicy': 'warn',
     'healthHousingCostOverride': 1850.5,
     'fireMultiplier': 28,
@@ -361,13 +362,14 @@ def test_settings_modal_toggles_still_save_against_the_stricter_server(app_page)
     open_settings(page)
     switch_settings_tab(page, 'advanced')
     page.select_option('#settingZeroAmountPolicy', 'block')
-    for sel in ('#settingShowArchivedDebts', '#settingShowArchivedRecurring', '#settingAutoNwSnapshot'):
+    for sel in ('#settingShowArchivedDebts', '#settingShowArchivedRecurring', '#settingAutoNwSnapshot', '#settingAutoPostClosedMonths'):
         page.click(sel)
     close_settings(page)
     wait_for_api(page, '/api/settings',
                  lambda rows: any(r['key'] == 'zeroAmountPolicy' and r['value'] == 'block' for r in rows)
                  and any(r['key'] == 'showArchivedDebts' for r in rows)
-                 and any(r['key'] == 'autoNwSnapshot' for r in rows))
+                 and any(r['key'] == 'autoNwSnapshot' for r in rows)
+                 and any(r['key'] == 'autoPostClosedMonths' and r['value'] is True for r in rows))
     assert page.locator('#syncErrorBanner').is_visible() is False
 
 

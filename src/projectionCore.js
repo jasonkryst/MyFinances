@@ -541,7 +541,9 @@ export function effectiveDateFields(app, tx) {
         dueDate: dateToISO(tx.scheduledDate || tx.date),
         slipped: tx.slipped === true,
         posted: tx.posted === true,
-        postedDate: tx.transactionId ? getPostedDate(app, tx.transactionId) : null
+        postedDate: tx.transactionId ? getPostedDate(app, tx.transactionId) : null,
+        // #813: only present on an auto-posted row, so every other row is unchanged.
+        ...(tx.autoPosted === true ? { autoPosted: true } : {})
     };
 }
 

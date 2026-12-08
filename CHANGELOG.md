@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.20.0] — 2026-12-09
+
+### Added
+- **Opt-in auto-post of a closed month (#690, stage 4 of 5, #813).** A new setting, *Auto-post closed months* (Settings > Advanced, **off by default**), lets a server job (`posted-auto-post`) post the items of the latest closed month that were never marked Cleared, at their scheduled date and amount, flagged `autoPosted`. A month counts as closed once it ended more than 14 days ago (the late-item slip lookback), so a bill due on the 31st and paid on the 2nd is not frozen first. The job runs once per closed month, so switching the setting on never rewrites older months and a row you remove is not recreated. Transfers post both legs or neither; manual transactions, interest, zero amounts and anything already cleared or posted are never touched; a user with *Count overdue items from today* on is never posted for. In the Ledger an auto-posted row shows an *Auto-posted* note and a *Confirm* button (one PATCH, undone if the save fails); un-ticking the row deletes it like any other posted row. The Ledger's Confirm and Mark both buttons are 44px targets on phones.
+
+### Known limits
+- Turning the setting on mid-period waits for the next closed month; it never back-fills. Matching an auto-posted row to a bank import is stage 5 (#814).
+
 ## [8.19.4] — 2026-12-09
 
 ### Fixed

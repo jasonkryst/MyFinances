@@ -1395,6 +1395,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.20.0 — 2026-12-09',
+        items: [
+            '<strong>Optional: auto-post closed months.</strong> If you never tick <em>Cleared</em>, turn on <em>Auto-post closed months</em> in Settings &rsaquo; Advanced. Fifteen days after a month ends, every item in it that you never marked Cleared is posted at its scheduled date and amount, marked <em>Auto-posted</em> in the Ledger, so the month stops changing when you edit a bill later. Press <em>Confirm</em> to accept an item, or untick it to remove it. It is off by default, only ever touches the one month that just closed, and does nothing while <em>Count overdue items from today</em> is on.'
+        ]
+    },
+    {
         version: '8.19.0 — 2026-12-08',
         items: [
             '<strong>Past Ledger entries no longer change when you edit a bill, income or recurring item.</strong> Once you mark a row <em>Cleared</em>, the Ledger remembers it exactly as it was (amount, name, category and the day it posted), so changing the bill\'s amount or due day, renaming it or deleting it only affects what comes next. Un-clearing a row puts the projected entry back. Your existing cleared history is converted automatically the first time the server starts after this update, and balances and reports are unchanged by it.'

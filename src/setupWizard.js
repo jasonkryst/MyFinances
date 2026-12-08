@@ -1,7 +1,7 @@
 // First-run setup wizard and the Settings modal that lets users change their
 // choice later. Both are plain static modals following the same
 // show/hide-via-classList pattern as reconcileModal etc. (see reconciliation.js).
-import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, ZERO_AMOUNT_POLICY, getZeroAmountPolicy, RETIREMENT_LOAN_RANKING, getRetirementLoanRanking } from './settings.js';
+import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, AUTO_POST_CLOSED_MONTHS, ZERO_AMOUNT_POLICY, getZeroAmountPolicy, RETIREMENT_LOAN_RANKING, getRetirementLoanRanking } from './settings.js';
 import { t, getCurrentLocale, getCurrencyCode, setCurrencyCode } from './i18n.js';
 import { getCsrfCookie, discardBody } from './storage.js';
 import { requestLogin } from './loginGate.js';
@@ -75,6 +75,7 @@ export function initSettingsModal(app) {
     const showArchivedCheckbox = document.getElementById('settingShowArchivedDebts');
     const showArchivedRecurringCheckbox = document.getElementById('settingShowArchivedRecurring');
     const autoNwSnapshotCheckbox = document.getElementById('settingAutoNwSnapshot');
+    const autoPostCheckbox = document.getElementById('settingAutoPostClosedMonths');
     const zeroPolicySelect = document.getElementById('settingZeroAmountPolicy');
     const loanRankingSelect = document.getElementById('settingRetirementLoanRanking');
     const sendTestEmailBtn = document.getElementById('settingsSendTestEmailBtn');
@@ -130,6 +131,7 @@ export function initSettingsModal(app) {
         if (showArchivedCheckbox) showArchivedCheckbox.checked = Boolean(getSetting(app, SHOW_ARCHIVED_DEBTS, false));
         if (showArchivedRecurringCheckbox) showArchivedRecurringCheckbox.checked = Boolean(getSetting(app, SHOW_ARCHIVED_RECURRING, false));
         if (autoNwSnapshotCheckbox) autoNwSnapshotCheckbox.checked = Boolean(getSetting(app, AUTO_NW_SNAPSHOT, false));
+        if (autoPostCheckbox) autoPostCheckbox.checked = Boolean(getSetting(app, AUTO_POST_CLOSED_MONTHS, false));
         if (zeroPolicySelect) zeroPolicySelect.value = getZeroAmountPolicy(app);
         if (loanRankingSelect) loanRankingSelect.value = getRetirementLoanRanking(app);
         refreshSecuritySettingsPanel(app);
@@ -179,6 +181,7 @@ export function initSettingsModal(app) {
     onSetting(showArchivedCheckbox, SHOW_ARCHIVED_DEBTS, el => el.checked);
     onSetting(showArchivedRecurringCheckbox, SHOW_ARCHIVED_RECURRING, el => el.checked);
     onSetting(autoNwSnapshotCheckbox, AUTO_NW_SNAPSHOT, el => el.checked);
+    onSetting(autoPostCheckbox, AUTO_POST_CLOSED_MONTHS, el => el.checked);
     onSetting(zeroPolicySelect, ZERO_AMOUNT_POLICY, el => el.value);
     // The ranking changes the Plan's avalanche order, so a plan already on
     // screen is recalculated before the open page re-renders.

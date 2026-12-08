@@ -101,6 +101,7 @@ export function postedRowToTx(row) {
         transactionId: postedKey(row),
         postedRowId: row.id
     };
+    if (row.autoPosted === true) tx.autoPosted = true; // #813: shown with a Confirm action
     if (row.counterpartAccountId != null) {
         tx.counterpartAccountId = row.counterpartAccountId;
         if (row.sourceType === 'recurring') tx.isTransferLeg = true;

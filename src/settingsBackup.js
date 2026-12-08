@@ -4,7 +4,7 @@
 
 import {
     getSetting, setSetting, buildSettingsExport, parseSettingsImport, SETTINGS_EXPORT_MAX_BYTES, THEME_PREF_KEY,
-    RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT,
+    RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, AUTO_POST_CLOSED_MONTHS,
     getZeroAmountPolicy, getRetirementLoanRanking
 } from './settings.js';
 import { applyTheme } from './ui.js';
@@ -53,6 +53,7 @@ function syncOpenSettingsControls(app) {
     setChecked('settingShowArchivedDebts', SHOW_ARCHIVED_DEBTS);
     setChecked('settingShowArchivedRecurring', SHOW_ARCHIVED_RECURRING);
     setChecked('settingAutoNwSnapshot', AUTO_NW_SNAPSHOT);
+    setChecked('settingAutoPostClosedMonths', AUTO_POST_CLOSED_MONTHS);
     const zero = document.getElementById('settingZeroAmountPolicy');
     if (zero) zero.value = getZeroAmountPolicy(app);
     const loanRanking = document.getElementById('settingRetirementLoanRanking');
