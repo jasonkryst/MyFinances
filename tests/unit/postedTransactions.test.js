@@ -1,7 +1,7 @@
 // Pure posted-row helpers (#811): keys, the index, the projection row and the
 // transfer group id; plus how the Cleared lookups answer from a posted row.
 import {
-    POSTED_ROW_TYPES, postedKey, parseLedgerKey, getPostedIndex, postedRowToTx, transferGroupIdFor
+    POSTED_ROW_TYPES, postedKey, parseLedgerKey, getPostedIndex, postedRowToTx, transferGroupIdFor, otherTransferLegKey
 } from '../../src/postedTransactions.js';
 import { POSTED_SOURCE_TYPES } from '../../src/sanitizers.js';
 import { isCleared, getClearedAt, getPostedDate, getEffectiveAmount } from '../../src/ledgerStateCore.js';
@@ -40,6 +40,27 @@ describe('types and keys', () => {
         ['not a string', 42]
     ])('parseLedgerKey rejects %s', (_label, key) => {
         expect(parseLedgerKey(key)).toBeNull();
+    });
+});
+
+describe('otherTransferLegKey (#816 Mark both)', () => {
+    test('the other leg swaps the account and keeps source and date', () => {
+        expect(otherTransferLegKey('transfer|7|1|2026-06-10', 2)).toBe('transfer|7|2|2026-06-10');
+    });
+    test('only a one-off transfer key has another leg (negative)', () => {
+        expect(otherTransferLegKey('recurring|7|1|2026-06-10', 2)).toBeNull();
+        expect(otherTransferLegKey('bill|7|1|2026-06-10', 2)).toBeNull();
+        expect(otherTransferLegKey('manual|7|1|2026-06-10', 2)).toBeNull();
+    });
+    test('a missing, equal or non-numeric counterpart gives no key (negative)', () => {
+        expect(otherTransferLegKey('transfer|7|1|2026-06-10', null)).toBeNull();
+        expect(otherTransferLegKey('transfer|7|1|2026-06-10', undefined)).toBeNull();
+        expect(otherTransferLegKey('transfer|7|1|2026-06-10', 1)).toBeNull();
+        expect(otherTransferLegKey('transfer|7|1|2026-06-10', 'x|y')).toBeNull();
+    });
+    test('a malformed key gives no key (negative)', () => {
+        expect(otherTransferLegKey('transfer|7|1|not-a-date', 2)).toBeNull();
+        expect(otherTransferLegKey(null, 2)).toBeNull();
     });
 });
 

@@ -5,7 +5,8 @@ import { t, plural, categoryLabel, accountTypeLabel, getIntlLocale } from './i18
 import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_TABLE_COLUMNS, LEDGER_HIDDEN_COLUMNS, isValidLedgerHiddenColumns } from './settings.js';
 import { getFilteredSortedLedgerTransactions, getLedgerTransactions } from './ledgerTransactions.js';
 import { clearLedgerAmountOverride, openLedgerOverrideModal } from './ledgerOverrides.js';
-import { setLedgerCleared, getPostedDate } from './ledgerCleared.js';
+import { setLedgerCleared, getPostedDate, isCleared } from './ledgerCleared.js';
+import { otherTransferLegKey } from './postedTransactions.js';
 import { ledgerBalanceState } from './ledgerStateCore.js';
 import { navigateToRecordCard } from './recordNavigation.js';
 import { openPostedDateModal } from './ledgerPostedDateModal.js';
@@ -539,8 +540,14 @@ export function renderLedgerPage(app) {
                 : isManual
                     ? `${escapeHtml(tx.name || '')} <span class="ledger-manual-badge">${escapeHtml(t('ledger.manualBadge'))}</span>${splitBadgeHtml(tx)}`
                     : `${isRecurringTransfer ? '⇄ ' : ''}${escapeHtml(tx.name || '')}${txPersonPill ? `<br>${txPersonPill}` : ''}${navIcon}`;
+            // #816 "Mark both": a one-off transfer whose two legs are not both Cleared
+            // yet gets one button that clears the pair (each leg stays its own row).
+            const otherLegKey = isTransfer ? otherTransferLegKey(tx.transactionId, tx.counterpartAccountId) : null;
+            const markBothBtn = otherLegKey && !(isCleared(app, tx.transactionId) && isCleared(app, otherLegKey))
+                ? `<button class="ledger-override-btn" data-ledger-mark-both="${escapeHtml(tx.transactionId)}" data-ledger-mark-both-other="${escapeHtml(otherLegKey)}" aria-label="${escapeHtml(t('ledger.markBothAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.markBoth'))}</button>`
+                : '';
             const transferActions = isTransfer
-                ? `<div class="ledger-override-actions"><button class="ledger-override-btn" data-ledger-transfer-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-transfer-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
+                ? `<div class="ledger-override-actions">${markBothBtn}<button class="ledger-override-btn" data-ledger-transfer-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-transfer-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
                 : '';
             const manualActions = isManual
                 ? `<div class="ledger-override-actions"><button class="ledger-override-btn" data-ledger-manual-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-manual-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
@@ -777,6 +784,23 @@ export function renderLedgerPage(app) {
         };
     });
 
+    container.querySelectorAll('[data-ledger-mark-both]').forEach(btn => {
+        btn.onclick = () => {
+            const keys = [btn.getAttribute('data-ledger-mark-both'), btn.getAttribute('data-ledger-mark-both-other')];
+            const today = todayISO();
+            // Each leg gets the posted date a single tick would give it (the
+            // bulk action's rule); a leg that is already Cleared is left alone.
+            keys.forEach(key => {
+                if (isCleared(app, key)) return;
+                setLedgerCleared(app, key, true, bulkPostedDate(app, transactions.find(item => item.transactionId === key) || { transactionId: key }, today));
+            });
+            renderLedgerPage(app);
+            const status = document.getElementById('ledgerAnnounce');
+            if (status) status.textContent = t('ledger.markedBothAnnounce');
+            const first = document.querySelector(`[data-ledger-cleared="${CSS.escape(keys[0])}"]`);
+            if (first) first.focus();
+        };
+    });
     container.querySelectorAll('[data-ledger-transfer-edit]').forEach(btn => {
         btn.onclick = () => {
             const id = parseInt(btn.getAttribute('data-ledger-transfer-edit'), 10);
