@@ -33,6 +33,19 @@ export function parseLedgerKey(key) {
     return { type, sourceId, accountId, date };
 }
 
+// The Ledger key of the other leg of a one-off transfer (#816 "Mark both"),
+// from one leg's key and the id of the account on its other side. Null for any
+// other type (a recurring transfer's legs are two generated rows of one
+// template), a malformed key, or a counterpart that is missing, equal to this
+// leg's account or not a plain id.
+export function otherTransferLegKey(key, counterpartAccountId) {
+    const parsed = parseLedgerKey(key);
+    if (!parsed || parsed.type !== 'transfer') return null;
+    const other = String(counterpartAccountId ?? '');
+    if (!/^\d+$/.test(other) || other === parsed.accountId) return null;
+    return `transfer|${parsed.sourceId}|${other}|${parsed.date}`;
+}
+
 function slotKey(row) {
     return `${row.sourceType}|${row.sourceId}|${row.accountId}|${String(row.occurrenceDate).slice(0, 7)}`;
 }

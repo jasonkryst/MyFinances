@@ -7,7 +7,7 @@ interaction, storage save/load round-trip, and export/import.
 
 import pytest
 
-from tests.conftest import seed_state, wait_for_api
+from tests.conftest import pin_clock, seed_state, wait_for_api
 
 
 def _seed_two_accounts(page):
@@ -306,3 +306,61 @@ def test_clear_all_data_resets_transfers(app_page):
     }""")
 
     assert result['count'] == 0
+
+
+def _open_transfer_ledger(page, selector):
+    # The Ledger opens around today; pinning the clock puts 2026-06-10 inside it.
+    pin_clock(page, '2026-06-10')
+    page.evaluate("() => window.app.switchPage('ledger')")
+    page.wait_for_selector('#ledgerSection.active', timeout=5000)
+    page.wait_for_selector(selector, timeout=10000)
+
+
+@pytest.mark.feature
+def test_mark_both_clears_both_transfer_legs_as_two_rows_in_one_group(app_page):
+    """#816: 'Mark both' on a one-off transfer clears the pair: two posted rows
+    sharing one transferGroupId, announced, and each leg still un-ticks alone."""
+    from tests.conftest import wait_for_cleared
+    page = app_page
+    _seed_two_accounts(page)
+    page.evaluate("async () => { await window.app.addTransfer(window._tA, window._tB, 250, '2026-06-10', ''); }")
+    _open_transfer_ledger(page, '#ledgerTableContainer [data-ledger-mark-both]')
+
+    buttons = page.locator('#ledgerTableContainer [data-ledger-mark-both]')
+    assert buttons.count() == 2  # one per leg; either clears both
+    assert 'Mark both legs of transfer' in buttons.first.get_attribute('aria-label')
+    assert buttons.first.inner_text().strip() == 'Mark both'
+    buttons.first.click()
+
+    rows = wait_for_api(page, '/api/posted-transactions', lambda d: len(d) == 2)
+    assert {r['sourceType'] for r in rows} == {'transfer'}
+    assert len({r['accountId'] for r in rows}) == 2
+    assert rows[0]['transferGroupId'] and rows[0]['transferGroupId'] == rows[1]['transferGroupId']
+    assert sorted(r['amount'] for r in rows) == [-250, 250]
+    assert page.locator('#ledgerAnnounce').inner_text().strip() == 'Both legs of the transfer marked cleared.'
+    # Both legs are Cleared now, so the button is gone (negative).
+    page.wait_for_function("() => !document.querySelector('[data-ledger-mark-both]')")
+
+    # Each leg is its own row: un-ticking one removes only that row.
+    # click(), not uncheck(): the Ledger re-renders on the change, and uncheck()
+    # would re-resolve `.first` (the other, still ticked leg) and click it too.
+    page.locator('#ledgerTableContainer .ledger-cleared-checkbox').first.click()
+    wait_for_api(page, '/api/posted-transactions', lambda d: len(d) == 1)
+    wait_for_cleared(page, lambda d: len(d) == 1)
+    # The remaining uncleared leg offers Mark both again and it clears only what is left.
+    page.wait_for_selector('#ledgerTableContainer [data-ledger-mark-both]')
+    page.locator('#ledgerTableContainer [data-ledger-mark-both]').first.click()
+    wait_for_api(page, '/api/posted-transactions', lambda d: len(d) == 2)
+
+
+@pytest.mark.feature
+def test_mark_both_is_not_offered_on_an_ordinary_ledger_row(app_page):
+    """#816 negative: a Ledger row that is not a one-off transfer has no Mark both."""
+    page = app_page
+    seed_state(page, {
+        'accounts': [{'id': 1, 'name': 'MB Checking', 'type': 'Checking', 'startingBalance': 1000}],
+        'expenses': [{'id': 2, 'name': 'MB Lunch', 'category': 'Food', 'budgetAmount': 20,
+                      'date': '2026-06-10', 'accountId': 1}],
+    })
+    _open_transfer_ledger(page, '#ledgerTableContainer tbody tr [data-ledger-cleared]')
+    assert page.locator('#ledgerTableContainer [data-ledger-mark-both]').count() == 0
