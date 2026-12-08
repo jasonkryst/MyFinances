@@ -507,7 +507,7 @@ function debtDetailTile(label, valueHtml, extraCls = '') {
     return `<div class="debt-detail${extraCls ? ' ' + extraCls : ''}"><span class="debt-detail-label">${label}</span><span class="debt-detail-value">${valueHtml}</span></div>`;
 }
 
-export function renderDebtsList(app) {
+function renderDebtCategorySummary(app) {
     const categorySummary = document.getElementById('categorySummary');
     if (categorySummary) {
         if (app.debts.length === 0) {
@@ -573,12 +573,9 @@ export function renderDebtsList(app) {
                 </div>`;
         }
     }
+}
 
-    const debtsList = document.getElementById('debtsList');
-    debtsList.innerHTML = '';
-
-    const showArchived = getSetting(app, SHOW_ARCHIVED_DEBTS, false);
-
+function populateDebtFilters(app, showArchived) {
     const categoryFilter = document.getElementById('categoryFilter');
     if (categoryFilter) {
         const visibleForFilter = showArchived ? app.debts : app.debts.filter(d => !d.archived);
@@ -615,7 +612,10 @@ export function renderDebtsList(app) {
         });
         if (linkedAccounts.map(String).includes(prevAcct)) accountFilter.value = prevAcct;
     }
+    return { categoryFilter, accountFilter };
+}
 
+function filterAndSortDebts(app, showArchived, categoryFilter, accountFilter) {
     let filteredDebts = showArchived ? app.debts : app.debts.filter(d => !d.archived);
     if (categoryFilter && categoryFilter.value) {
         filteredDebts = filteredDebts.filter(d => d.category === categoryFilter.value);
@@ -695,7 +695,10 @@ export function renderDebtsList(app) {
             return 0;
         });
     }
+    return filteredDebts;
+}
 
+function groupDebtSections(app, filteredDebts) {
     const groupBy = document.getElementById('debtGroupBy')?.value || '';
     let sections;
     if (groupBy === 'person') {
@@ -705,7 +708,10 @@ export function renderDebtsList(app) {
     } else {
         sections = [{ key: null, name: null, debts: filteredDebts }];
     }
+    return sections;
+}
 
+function appendDebtBulkBar(debtsList, filteredDebts) {
     if (filteredDebts.length > 0) {
         const bulkBar = document.createElement('div');
         bulkBar.id = 'debtBulkBar';
@@ -716,7 +722,9 @@ export function renderDebtsList(app) {
             <button id="debtBulkDeleteBtn" class="btn btn-danger btn-small">🗑️ ${escapeHtml(t('common.delete'))}</button>`;
         debtsList.appendChild(bulkBar);
     }
+}
 
+function paginateDebtSections(app, sections) {
     // #330: paginate the flat sorted+grouped order. A group that spans a page
     // boundary shows its heading on both pages (totals stay the whole group's).
     const flatOrder = [];
@@ -734,268 +742,287 @@ export function renderDebtsList(app) {
         if (last && last.full === entry.section) last.debts.push(entry.debt);
         else pageSections.push({ full: entry.section, name: entry.section.name, debts: [entry.debt] });
     }
+    return { debtPage, pageSections };
+}
 
-    const _cardIdCounts = new Map();
-    for (const section of pageSections) {
-        if (section.name) {
-            const groupTotal = section.full.debts.reduce((s, d) => s + countedBalance(d), 0);
-            const groupMin = totalMinimumPayment(app, section.full.debts);
-            const header = document.createElement('div');
-            header.className = 'debt-group-header';
-            header.innerHTML = `
-                <span class="debt-group-header-name">${escapeHtml(section.name)}</span>
-                <span class="debt-group-header-summary">
-                    ${escapeHtml(t('debts.groupSummary', { count: plural('debts.countLabel', section.full.debts.length), balance: formatCurrency(groupTotal), min: formatCurrency(groupMin) }))}
-                </span>`;
-            debtsList.appendChild(header);
-        }
+function buildDebtGroupHeader(app, section) {
+    const groupTotal = section.full.debts.reduce((s, d) => s + countedBalance(d), 0);
+    const groupMin = totalMinimumPayment(app, section.full.debts);
+    const header = document.createElement('div');
+    header.className = 'debt-group-header';
+    header.innerHTML = `
+        <span class="debt-group-header-name">${escapeHtml(section.name)}</span>
+        <span class="debt-group-header-summary">
+            ${escapeHtml(t('debts.groupSummary', { count: plural('debts.countLabel', section.full.debts.length), balance: formatCurrency(groupTotal), min: formatCurrency(groupMin) }))}
+        </span>`;
+    return header;
+}
 
-        for (const debt of section.debts) {
-        const card = document.createElement('div');
-        card.className = 'debt-card';
-        // A debt shared across multiple people (personIds.length > 1) renders once per
-        // group under Person grouping — keep DOM ids unique so #debt-card-<id> lookups
-        // (ledger/people-page "jump to debt" links) still resolve to a real element.
-        const baseCardId = `debt-card-${debt.id}`;
-        const seenCount = _cardIdCounts.get(baseCardId) || 0;
-        card.id = seenCount === 0 ? baseCardId : `${baseCardId}-dup${seenCount}`;
-        _cardIdCounts.set(baseCardId, seenCount + 1);
+function buildDebtEditCard(app, debt, card) {
+    let editHTML = `
+        <div class="debt-info">
+            <div class="debt-name"><input id="inline-name-${debt.id}" type="text" value="${escapeHtml(debt.name)}"></div>
+            <div class="debt-details">`;
 
-        const summaryRow = app._debtSummaryRows?.find(r => r.name === debt.name);
-        const payoffDetailHTML = (summaryRow && summaryRow.payoffDate)
-            ? debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, escapeHtml(String(summaryRow.payoffDate)), 'debt-payoff-detail')
-            : debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, `<span class="text-muted">${escapeHtml(t('debts.runPlanToSee'))}</span>`, 'debt-payoff-detail debt-payoff-detail--muted');
-
-        if (app.editingDebtId === debt.id) {
-            let editHTML = `
-                <div class="debt-info">
-                    <div class="debt-name"><input id="inline-name-${debt.id}" type="text" value="${escapeHtml(debt.name)}"></div>
-                    <div class="debt-details">`;
-
-            if (debt.debtType === 'retirementLoan') {
-                editHTML += renderLoanInlineFieldsHtml(app, debt);
-            } else if (debt.debtType === 'fixedAmount') {
-                editHTML += `
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editAmount'))}</strong> <input id="inline-fixed-amount-${debt.id}" type="number" step="0.01" value="${debt.fixedAmount}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editStartDate'))}</strong> <input id="inline-start-date-${debt.id}" type="date" value="${debt.fixedStartDate}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editEndDate'))}</strong> <input id="inline-end-date-${debt.id}" type="date" value="${debt.fixedEndDate}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>`;
-            } else {
-                editHTML += `
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editBalance'))}</strong> <input id="inline-balance-${debt.id}" type="number" step="0.01" value="${debt.accountBalance}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editInterest'))}</strong> <input id="inline-interest-${debt.id}" type="number" step="0.01" value="${debt.interestRate}">% </div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editMinPayment'))}</strong> <input id="inline-min-${debt.id}" type="number" step="0.01" value="${debt.minimumPayment}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editDueDate'))}</strong> <input id="inline-due-${debt.id}" type="number" min="1" max="31" value="${debt.dueDate}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('weekend.label'))}</strong> <select id="inline-weekend-${debt.id}">${buildWeekendRuleOptionsHtml(debt.weekendRule)}</select></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editDateOpened'))}</strong> <input id="inline-start-date-cc-${debt.id}" type="date" value="${debt.debtStartDate || ''}"></div>
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editCreditLimit'))}</strong> <input id="inline-credit-limit-${debt.id}" type="number" step="0.01" min="0" placeholder="${escapeHtml(t('debts.creditLimitOptional'))}" value="${debt.creditLimit != null ? debt.creditLimit : ''}"></div>
-                        ${renderInlinePromoFields(debt)}`;
-            }
-
-            editHTML += `
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editCategory'))}</strong> <input id="inline-category-${debt.id}" type="text" value="${escapeHtml(debt.category || '')}"></div>
-                        ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editAccount'))}</strong>
-                            <select id="inline-account-${debt.id}">
-                                <option value="">${escapeHtml(t('accounts.noAccount'))}</option>
-                                ${app.accounts.map(a => `<option value="${a.id}" ${debt.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${escapeHtml(accountTypeLabel(a.type))})</option>`).join('')}
-                            </select>
-                        </div>`}
-                        ${(app.persons || []).length > 0 && debt.debtType !== 'retirementLoan' ? `
-                        <div class="debt-detail"><strong>${escapeHtml(t('debts.editPeople'))}</strong>
-                            <select id="inline-persons-${debt.id}" multiple data-ownership-for="inline-ownership-${debt.id}">
-                                ${(app.persons).map(p => `<option value="${p.id}"${(debt.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
-                            </select>
-                            <div id="inline-ownership-${debt.id}" class="ownership-control hidden"></div>
-                        </div>` : ''}
-                        <div class="debt-detail debt-detail--notes"><strong>${escapeHtml(t('debts.editNotes'))}</strong>
-                            <textarea id="inline-notes-${debt.id}" rows="2" maxlength="500" placeholder="${escapeHtml(t('debts.notesPlaceholder'))}">${escapeHtml(debt.notes || '')}</textarea>
-                        </div>
-                        ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editNextDue'))}</strong> <input id="inline-next-due-${debt.id}" type="date" value="${debt.nextPaymentDue || ''}"></div>`}
-                    </div>
-                </div>
-                <div class="debt-actions">
-                    <button class="btn btn-success btn-save" data-debt-action="save-inline" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.saveAria', { name: debt.name }))}">${escapeHtml(t('common.save'))}</button>
-                    <button class="btn btn-secondary btn-cancel" data-debt-action="cancel-inline" aria-label="${escapeHtml(t('debts.cancelAria', { name: debt.name }))}">${escapeHtml(t('common.cancel'))}</button>
-                </div>
-            `;
-            card.innerHTML = editHTML;
-            renderOwnershipControl(app, card.querySelector(`#inline-ownership-${debt.id}`), card.querySelector(`#inline-persons-${debt.id}`), debt.ownershipSplit || null);
-        } else {
-            let cardHTML = `<label class="debt-select-label"><input type="checkbox" class="debt-row-select" data-debt-select="${debt.id}" aria-label="${escapeHtml(t('debts.selectAria', { name: debt.name }))}"></label>
-                <div class="debt-info">
-                    <div class="debt-name">${escapeHtml(debt.name)}`;
-            if (debt.debtType === 'fixedAmount') {
-                cardHTML += ` <span class="debt-type-badge">${escapeHtml(t('debts.fixedBadge'))}</span>`;
-            } else if (debt.debtType === 'retirementLoan') {
-                cardHTML += ` <span class="debt-type-badge debt-loan-badge">${escapeHtml(t('debts.loanBadge'))}</span>`;
-            }
-            const personPills = buildPersonPillsHtml(debt.personIds, app.persons);
-            const splitHtml = buildOwnershipSplitHtml(debt, app.persons);
-            cardHTML += `</div>
-                    ${personPills ? `<div class="person-pills debt-person-pills">${personPills}</div>` : ''}
-                    ${splitHtml ? `<div class="debt-ownership-split text-muted-secondary" data-ownership-split>${escapeHtml(t('debts.ownershipPrefix'))} ${splitHtml}</div>` : ''}
-                    <div class="debt-details debt-details--tiles">`;
-
-            if (debt.debtType === 'fixedAmount') {
-                const start = new Date(debt.fixedStartDate);
-                const end = new Date(debt.fixedEndDate);
-                const now = new Date();
-                const total = end - start;
-                const elapsed = Math.max(0, Math.min(now - start, total));
-                const fixedPct = total > 0 ? Math.min(100, Math.round(elapsed / total * 100)) : 0;
-
-                cardHTML += `
-                        ${debtDetailTile(escapeHtml(t('debts.tileMonthlyAmount')), formatCurrency(debt.fixedAmount), 'debt-detail--primary')}
-                        ${debtDetailTile(escapeHtml(t('debts.tilePeriod')), `${formatShortDate(debt.fixedStartDate)} – ${formatShortDate(debt.fixedEndDate)}`)}
-                        ${payoffDetailHTML}
-                        ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
-                cardHTML += `</div>
-                    <div class="debt-progress-group">
-                    <div class="debt-progress-wrap">
-                        <div class="debt-progress-label"><span>${escapeHtml(t('debts.timeElapsed'))}</span><span>${fixedPct}%</span></div>
-                        <div class="debt-progress-bar"><div class="debt-progress-fill${fixedPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${fixedPct}"></div></div>
-                    </div>
-                    </div>`;
-            } else if (debt.debtType === 'retirementLoan') {
-                const loanOrig = Number(debt.originalBalance) > 0 ? Number(debt.originalBalance) : debt.accountBalance;
-                const loanPct = loanOrig > 0 ? Math.max(0, Math.min(100, Math.round((loanOrig - debt.accountBalance) / loanOrig * 100))) : 0;
-                cardHTML += `
-                        ${renderLoanTilesHtml(app, debt, debtDetailTile)}
-                        ${payoffDetailHTML}
-                        ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
-                cardHTML += `</div>
-                    ${renderLoanWarningsHtml(app, debt)}
-                    <div class="debt-progress-group">
-                    <div class="debt-progress-wrap">
-                        <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${loanPct}%</span></div>
-                        <div class="debt-progress-bar"><div class="debt-progress-fill${loanPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${loanPct}"></div></div>
-                    </div>
-                    </div>`;
-            } else {
-                // #681: the rate in effect today (a promo rate while one runs).
-                const currentRate = getDebtRateOn(debt, todayISO());
-                const monthlyInterest = dailyCompoundInterest(debt.accountBalance, currentRate, 30);
-                const negAmortRisk = debt.minimumPayment <= monthlyInterest && debt.minimumPayment > 0;
-                const origBal = debt.originalBalance || debt.accountBalance;
-
-                const minPayMonths = (() => {
-                    const P = debt.accountBalance, r = currentRate / 100 / 12, M = debt.minimumPayment;
-                    if (!P || !r || !M || M <= P * r) return null;
-                    return Math.ceil(-Math.log(1 - (r * P) / M) / Math.log(1 + r));
-                })();
-                const minPayTrapMonths = (minPayMonths !== null && minPayMonths > 36) ? minPayMonths : null;
-                const minPayTrapInterest = minPayTrapMonths
-                    ? (() => {
-                        const totalPaid = debt.minimumPayment * minPayTrapMonths;
-                        return Math.max(0, totalPaid - debt.accountBalance);
-                    })()
-                    : null;
-                const rawProgressPct = origBal > 0 ? Math.round((origBal - debt.accountBalance) / origBal * 100) : 0;
-                const progressPct = Math.max(0, Math.min(100, rawProgressPct));
-                const balanceGrowthPct = rawProgressPct < 0 ? -rawProgressPct : 0;
-                const iptd = computeInterestPaidToDate(debt);
-
-                cardHTML += `
-                        ${debtDetailTile(escapeHtml(t('debts.tileBalance')), `${formatCurrency(debt.accountBalance)}
-                            ${origBal > debt.accountBalance ? `<span class="amount-secondary">${escapeHtml(t('debts.was', { amount: formatCurrency(origBal) }))}</span>` : ''}`, 'debt-detail--primary')}
-                        ${debtDetailTile(escapeHtml(t('debts.tileMinPayment')), `${formatCurrency(debt.minimumPayment)}
-                            ${debt.originalMinimumPayment !== undefined && debt.originalMinimumPayment !== debt.minimumPayment
-                                ? `<span class="amount-secondary">${escapeHtml(t('debts.originally', { amount: formatCurrency(debt.originalMinimumPayment) }))}</span>`
-                                : ''}
-                            ${negAmortRisk ? `<span class="neg-amort-badge" title="${escapeHtml(t('debts.negAmortTitle'))}">⚠️ ${escapeHtml(t('debts.negAmortBadge'))}</span>` : ''}`, 'debt-detail--primary')}
-                        ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
-                            <span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`)}
-                        ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
-                        ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
-                        ${debt.nextPaymentDue ? debtDetailTile(escapeHtml(t('debts.tileNextDue')), formatShortDate(debt.nextPaymentDue)) : ''}
-                        ${debt.debtStartDate ? debtDetailTile(escapeHtml(t('debts.tileOpened')), formatShortDate(debt.debtStartDate)) : ''}
-                        ${renderPromoCardHtml(debt)}
-                        ${iptd ? `
-                        <div class="debt-detail iptd-detail">
-                            <strong>${escapeHtml(t('debts.iptdLabel'))}</strong>
-                            <span class="iptd-value">${formatCurrency(iptd.interestPaid)}</span>
-                            <span class="iptd-sub">${escapeHtml(t('debts.iptdSub', { days: iptd.days, date: formatMonthYear(iptd.start) }))}</span>
-                        </div>` : ''}
-                        ${payoffDetailHTML}
-                        ${minPayTrapMonths ? `
-                        <div class="debt-detail debt-min-trap-warn">
-                            <span class="debt-min-trap-badge">⚠️ ${escapeHtml(t('debts.trapBadge'))}</span>
-                            ${escapeHtml(t('debts.trapText', { years: t('debts.trapYears', { years: (minPayTrapMonths / 12).toFixed(1) }) }))}
-                            ${minPayTrapInterest !== null ? escapeHtml(t('debts.trapCost', { amount: formatCurrency(minPayTrapInterest) })) : ''}
-                        </div>` : ''}
-                        ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
-                let utilHTML = '';
-                if (debt.creditLimit != null && debt.creditLimit > 0) {
-                    const rawUtilPct = Math.round((debt.accountBalance / debt.creditLimit) * 100);
-                    const utilPct = Math.min(rawUtilPct, 100);
-                    const utilSt = utilizationStatus(rawUtilPct);
-                    const fillCls = utilSt.cls === 'health-status--green' ? 'util-fill--green'
-                        : utilSt.cls === 'health-status--yellow' ? 'util-fill--yellow'
-                        : utilSt.cls === 'health-status--orange' ? 'util-fill--orange'
-                        : 'util-fill--red';
-                    utilHTML = `
-                    <div class="debt-progress-wrap">
-                        <div class="debt-progress-label">
-                            <span>${escapeHtml(t('debts.creditUtilization'))}</span>
-                            <span class="debt-util-badge health-badge ${utilSt.cls}">${escapeHtml(utilSt.label)} &mdash; ${rawUtilPct}%${rawUtilPct >= 100 ? ' ⚠' : ''}</span>
-                        </div>
-                        <div class="debt-progress-bar"><div class="debt-progress-fill ${fillCls}" data-progress-width="${utilPct}"></div></div>
-                        <div class="debt-util-detail">${escapeHtml(t('debts.utilDetail', { balance: formatCurrency(debt.accountBalance), limit: formatCurrency(debt.creditLimit) }))}</div>
-                    </div>`;
-                }
-
-                cardHTML += `</div>
-                    <div class="debt-progress-group">
-                    <div class="debt-progress-wrap">
-                        <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${progressPct}%</span></div>
-                        <div class="debt-progress-bar"><div class="debt-progress-fill${progressPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${progressPct}"></div></div>
-                        ${balanceGrowthPct > 0 ? `<div class="debt-progress-note">${escapeHtml(t('debts.balanceUp', { pct: balanceGrowthPct, amount: formatCurrency(origBal) }))}</div>` : ''}
-                    </div>${utilHTML}
-                    </div>`;
-            }
-
-            cardHTML += `
-                        ${debt.notes ? `
-                            <div class="debt-detail debt-notes-display">
-                                ${escapeHtml(debt.notes)}
-                            </div>
-                        ` : ''}
-                        ${debt.category || debt.updatedAt ? `
-                        <div class="debt-meta">
-                            ${debt.category ? `<span class="debt-meta-item"><span class="debt-meta-label">${escapeHtml(t('debts.metaCategory'))}</span> ${escapeHtml(debt.category)}</span>` : ''}
-                            ${debt.updatedAt ? `<span class="debt-meta-item"><span class="debt-meta-label">${escapeHtml(t('debts.metaLastUpdated'))}</span> ${formatShortDate(debt.updatedAt)}</span>` : ''}
-                        </div>` : ''}
-                </div>
-                <div class="debt-actions">
-                    ${debt.archived
-                        ? `<span class="debt-archived-badge">${escapeHtml(t('debts.archivedBadge'))}</span>
-                           <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
-                           <button class="btn btn-secondary btn-small" data-debt-action="unarchive" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.unarchiveAria', { name: debt.name }))}">${escapeHtml(t('debts.unarchive'))}</button>`
-                        : `<button class="btn-edit" data-debt-action="edit" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.editAria', { name: debt.name }))}">${escapeHtml(t('common.edit'))}</button>
-                           ${debt.debtType !== 'fixedAmount' ? `<button class="btn btn-secondary btn-small" data-debt-action="update-balance" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.updateBalanceAria', { name: debt.name }))}">${escapeHtml(t('debts.updateBalance'))}</button>` : ''}
-                           <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
-                           ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
-                           ${isDebtPaidOff(debt) ? `<button class="btn btn-primary btn-small debt-paid-off-btn" data-debt-action="celebrate" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.paidOffAria', { name: debt.name }))}">🎉 ${escapeHtml(t('debts.paidOffBtn'))}</button>` : ''}
-                           <button class="btn-delete" data-debt-action="delete" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.deleteAria', { name: debt.name }))}">${escapeHtml(t('common.delete'))}</button>`
-                    }
-                </div>
-            `;
-            card.innerHTML = cardHTML;
-            card.querySelectorAll('[data-progress-width]').forEach(el =>
-                el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));
-        }
-
-        debtsList.appendChild(card);
-        if (app.editingDebtId === debt.id && debt.debtType === 'retirementLoan') updateLoanInlineHint(app, debt.id);
-
-        // Render break-even badge for credit-card debts
-        if (debt.debtType !== 'fixedAmount' && app.editingDebtId !== debt.id) {
-            renderBreakEvenBadge(app, debt, card);
-        }
-        }
+    if (debt.debtType === 'retirementLoan') {
+        editHTML += renderLoanInlineFieldsHtml(app, debt);
+    } else if (debt.debtType === 'fixedAmount') {
+        editHTML += `
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editAmount'))}</strong> <input id="inline-fixed-amount-${debt.id}" type="number" step="0.01" value="${debt.fixedAmount}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editStartDate'))}</strong> <input id="inline-start-date-${debt.id}" type="date" value="${debt.fixedStartDate}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editEndDate'))}</strong> <input id="inline-end-date-${debt.id}" type="date" value="${debt.fixedEndDate}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>`;
+    } else {
+        editHTML += `
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editBalance'))}</strong> <input id="inline-balance-${debt.id}" type="number" step="0.01" value="${debt.accountBalance}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editInterest'))}</strong> <input id="inline-interest-${debt.id}" type="number" step="0.01" value="${debt.interestRate}">% </div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editMinPayment'))}</strong> <input id="inline-min-${debt.id}" type="number" step="0.01" value="${debt.minimumPayment}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editDueDate'))}</strong> <input id="inline-due-${debt.id}" type="number" min="1" max="31" value="${debt.dueDate}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('weekend.label'))}</strong> <select id="inline-weekend-${debt.id}">${buildWeekendRuleOptionsHtml(debt.weekendRule)}</select></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editDateOpened'))}</strong> <input id="inline-start-date-cc-${debt.id}" type="date" value="${debt.debtStartDate || ''}"></div>
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editCreditLimit'))}</strong> <input id="inline-credit-limit-${debt.id}" type="number" step="0.01" min="0" placeholder="${escapeHtml(t('debts.creditLimitOptional'))}" value="${debt.creditLimit != null ? debt.creditLimit : ''}"></div>
+                ${renderInlinePromoFields(debt)}`;
     }
 
+    editHTML += `
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editCategory'))}</strong> <input id="inline-category-${debt.id}" type="text" value="${escapeHtml(debt.category || '')}"></div>
+                ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editAccount'))}</strong>
+                    <select id="inline-account-${debt.id}">
+                        <option value="">${escapeHtml(t('accounts.noAccount'))}</option>
+                        ${app.accounts.map(a => `<option value="${a.id}" ${debt.accountId === a.id ? 'selected' : ''}>${escapeHtml(a.name)} (${escapeHtml(accountTypeLabel(a.type))})</option>`).join('')}
+                    </select>
+                </div>`}
+                ${(app.persons || []).length > 0 && debt.debtType !== 'retirementLoan' ? `
+                <div class="debt-detail"><strong>${escapeHtml(t('debts.editPeople'))}</strong>
+                    <select id="inline-persons-${debt.id}" multiple data-ownership-for="inline-ownership-${debt.id}">
+                        ${(app.persons).map(p => `<option value="${p.id}"${(debt.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                    </select>
+                    <div id="inline-ownership-${debt.id}" class="ownership-control hidden"></div>
+                </div>` : ''}
+                <div class="debt-detail debt-detail--notes"><strong>${escapeHtml(t('debts.editNotes'))}</strong>
+                    <textarea id="inline-notes-${debt.id}" rows="2" maxlength="500" placeholder="${escapeHtml(t('debts.notesPlaceholder'))}">${escapeHtml(debt.notes || '')}</textarea>
+                </div>
+                ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editNextDue'))}</strong> <input id="inline-next-due-${debt.id}" type="date" value="${debt.nextPaymentDue || ''}"></div>`}
+            </div>
+        </div>
+        <div class="debt-actions">
+            <button class="btn btn-success btn-save" data-debt-action="save-inline" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.saveAria', { name: debt.name }))}">${escapeHtml(t('common.save'))}</button>
+            <button class="btn btn-secondary btn-cancel" data-debt-action="cancel-inline" aria-label="${escapeHtml(t('debts.cancelAria', { name: debt.name }))}">${escapeHtml(t('common.cancel'))}</button>
+        </div>
+    `;
+    card.innerHTML = editHTML;
+    renderOwnershipControl(app, card.querySelector(`#inline-ownership-${debt.id}`), card.querySelector(`#inline-persons-${debt.id}`), debt.ownershipSplit || null);
+}
+
+function fixedDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
+    const start = new Date(debt.fixedStartDate);
+    const end = new Date(debt.fixedEndDate);
+    const now = new Date();
+    const total = end - start;
+    const elapsed = Math.max(0, Math.min(now - start, total));
+    const fixedPct = total > 0 ? Math.min(100, Math.round(elapsed / total * 100)) : 0;
+
+    cardHTML += `
+            ${debtDetailTile(escapeHtml(t('debts.tileMonthlyAmount')), formatCurrency(debt.fixedAmount), 'debt-detail--primary')}
+            ${debtDetailTile(escapeHtml(t('debts.tilePeriod')), `${formatShortDate(debt.fixedStartDate)} – ${formatShortDate(debt.fixedEndDate)}`)}
+            ${payoffDetailHTML}
+            ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
+    cardHTML += `</div>
+        <div class="debt-progress-group">
+        <div class="debt-progress-wrap">
+            <div class="debt-progress-label"><span>${escapeHtml(t('debts.timeElapsed'))}</span><span>${fixedPct}%</span></div>
+            <div class="debt-progress-bar"><div class="debt-progress-fill${fixedPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${fixedPct}"></div></div>
+        </div>
+        </div>`;
+    return cardHTML;
+}
+
+function loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML) {
+    const loanOrig = Number(debt.originalBalance) > 0 ? Number(debt.originalBalance) : debt.accountBalance;
+    const loanPct = loanOrig > 0 ? Math.max(0, Math.min(100, Math.round((loanOrig - debt.accountBalance) / loanOrig * 100))) : 0;
+    cardHTML += `
+            ${renderLoanTilesHtml(app, debt, debtDetailTile)}
+            ${payoffDetailHTML}
+            ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
+    cardHTML += `</div>
+        ${renderLoanWarningsHtml(app, debt)}
+        <div class="debt-progress-group">
+        <div class="debt-progress-wrap">
+            <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${loanPct}%</span></div>
+            <div class="debt-progress-bar"><div class="debt-progress-fill${loanPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${loanPct}"></div></div>
+        </div>
+        </div>`;
+    return cardHTML;
+}
+
+function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
+    // #681: the rate in effect today (a promo rate while one runs).
+    const currentRate = getDebtRateOn(debt, todayISO());
+    const monthlyInterest = dailyCompoundInterest(debt.accountBalance, currentRate, 30);
+    const negAmortRisk = debt.minimumPayment <= monthlyInterest && debt.minimumPayment > 0;
+    const origBal = debt.originalBalance || debt.accountBalance;
+
+    const minPayMonths = (() => {
+        const P = debt.accountBalance, r = currentRate / 100 / 12, M = debt.minimumPayment;
+        if (!P || !r || !M || M <= P * r) return null;
+        return Math.ceil(-Math.log(1 - (r * P) / M) / Math.log(1 + r));
+    })();
+    const minPayTrapMonths = (minPayMonths !== null && minPayMonths > 36) ? minPayMonths : null;
+    const minPayTrapInterest = minPayTrapMonths
+        ? (() => {
+            const totalPaid = debt.minimumPayment * minPayTrapMonths;
+            return Math.max(0, totalPaid - debt.accountBalance);
+        })()
+        : null;
+    const rawProgressPct = origBal > 0 ? Math.round((origBal - debt.accountBalance) / origBal * 100) : 0;
+    const progressPct = Math.max(0, Math.min(100, rawProgressPct));
+    const balanceGrowthPct = rawProgressPct < 0 ? -rawProgressPct : 0;
+    const iptd = computeInterestPaidToDate(debt);
+
+    cardHTML += `
+            ${debtDetailTile(escapeHtml(t('debts.tileBalance')), `${formatCurrency(debt.accountBalance)}
+                ${origBal > debt.accountBalance ? `<span class="amount-secondary">${escapeHtml(t('debts.was', { amount: formatCurrency(origBal) }))}</span>` : ''}`, 'debt-detail--primary')}
+            ${debtDetailTile(escapeHtml(t('debts.tileMinPayment')), `${formatCurrency(debt.minimumPayment)}
+                ${debt.originalMinimumPayment !== undefined && debt.originalMinimumPayment !== debt.minimumPayment
+                    ? `<span class="amount-secondary">${escapeHtml(t('debts.originally', { amount: formatCurrency(debt.originalMinimumPayment) }))}</span>`
+                    : ''}
+                ${negAmortRisk ? `<span class="neg-amort-badge" title="${escapeHtml(t('debts.negAmortTitle'))}">⚠️ ${escapeHtml(t('debts.negAmortBadge'))}</span>` : ''}`, 'debt-detail--primary')}
+            ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
+                <span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`)}
+            ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
+            ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
+            ${debt.nextPaymentDue ? debtDetailTile(escapeHtml(t('debts.tileNextDue')), formatShortDate(debt.nextPaymentDue)) : ''}
+            ${debt.debtStartDate ? debtDetailTile(escapeHtml(t('debts.tileOpened')), formatShortDate(debt.debtStartDate)) : ''}
+            ${renderPromoCardHtml(debt)}
+            ${iptd ? `
+            <div class="debt-detail iptd-detail">
+                <strong>${escapeHtml(t('debts.iptdLabel'))}</strong>
+                <span class="iptd-value">${formatCurrency(iptd.interestPaid)}</span>
+                <span class="iptd-sub">${escapeHtml(t('debts.iptdSub', { days: iptd.days, date: formatMonthYear(iptd.start) }))}</span>
+            </div>` : ''}
+            ${payoffDetailHTML}
+            ${minPayTrapMonths ? `
+            <div class="debt-detail debt-min-trap-warn">
+                <span class="debt-min-trap-badge">⚠️ ${escapeHtml(t('debts.trapBadge'))}</span>
+                ${escapeHtml(t('debts.trapText', { years: t('debts.trapYears', { years: (minPayTrapMonths / 12).toFixed(1) }) }))}
+                ${minPayTrapInterest !== null ? escapeHtml(t('debts.trapCost', { amount: formatCurrency(minPayTrapInterest) })) : ''}
+            </div>` : ''}
+            ${debt.priority ? debtDetailTile(escapeHtml(t('debts.tilePriority')), `${debt.priority}/100`) : ''}`;
+    let utilHTML = '';
+    if (debt.creditLimit != null && debt.creditLimit > 0) {
+        const rawUtilPct = Math.round((debt.accountBalance / debt.creditLimit) * 100);
+        const utilPct = Math.min(rawUtilPct, 100);
+        const utilSt = utilizationStatus(rawUtilPct);
+        const fillCls = utilSt.cls === 'health-status--green' ? 'util-fill--green'
+            : utilSt.cls === 'health-status--yellow' ? 'util-fill--yellow'
+            : utilSt.cls === 'health-status--orange' ? 'util-fill--orange'
+            : 'util-fill--red';
+        utilHTML = `
+        <div class="debt-progress-wrap">
+            <div class="debt-progress-label">
+                <span>${escapeHtml(t('debts.creditUtilization'))}</span>
+                <span class="debt-util-badge health-badge ${utilSt.cls}">${escapeHtml(utilSt.label)} &mdash; ${rawUtilPct}%${rawUtilPct >= 100 ? ' ⚠' : ''}</span>
+            </div>
+            <div class="debt-progress-bar"><div class="debt-progress-fill ${fillCls}" data-progress-width="${utilPct}"></div></div>
+            <div class="debt-util-detail">${escapeHtml(t('debts.utilDetail', { balance: formatCurrency(debt.accountBalance), limit: formatCurrency(debt.creditLimit) }))}</div>
+        </div>`;
+    }
+
+    cardHTML += `</div>
+        <div class="debt-progress-group">
+        <div class="debt-progress-wrap">
+            <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${progressPct}%</span></div>
+            <div class="debt-progress-bar"><div class="debt-progress-fill${progressPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${progressPct}"></div></div>
+            ${balanceGrowthPct > 0 ? `<div class="debt-progress-note">${escapeHtml(t('debts.balanceUp', { pct: balanceGrowthPct, amount: formatCurrency(origBal) }))}</div>` : ''}
+        </div>${utilHTML}
+        </div>`;
+    return cardHTML;
+}
+
+function debtViewFooterHtml(debt) {
+    return `
+                ${debt.notes ? `
+                    <div class="debt-detail debt-notes-display">
+                        ${escapeHtml(debt.notes)}
+                    </div>
+                ` : ''}
+                ${debt.category || debt.updatedAt ? `
+                <div class="debt-meta">
+                    ${debt.category ? `<span class="debt-meta-item"><span class="debt-meta-label">${escapeHtml(t('debts.metaCategory'))}</span> ${escapeHtml(debt.category)}</span>` : ''}
+                    ${debt.updatedAt ? `<span class="debt-meta-item"><span class="debt-meta-label">${escapeHtml(t('debts.metaLastUpdated'))}</span> ${formatShortDate(debt.updatedAt)}</span>` : ''}
+                </div>` : ''}
+        </div>
+        <div class="debt-actions">
+            ${debt.archived
+                ? `<span class="debt-archived-badge">${escapeHtml(t('debts.archivedBadge'))}</span>
+                   <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
+                   <button class="btn btn-secondary btn-small" data-debt-action="unarchive" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.unarchiveAria', { name: debt.name }))}">${escapeHtml(t('debts.unarchive'))}</button>`
+                : `<button class="btn-edit" data-debt-action="edit" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.editAria', { name: debt.name }))}">${escapeHtml(t('common.edit'))}</button>
+                   ${debt.debtType !== 'fixedAmount' ? `<button class="btn btn-secondary btn-small" data-debt-action="update-balance" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.updateBalanceAria', { name: debt.name }))}">${escapeHtml(t('debts.updateBalance'))}</button>` : ''}
+                   <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
+                   ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
+                   ${isDebtPaidOff(debt) ? `<button class="btn btn-primary btn-small debt-paid-off-btn" data-debt-action="celebrate" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.paidOffAria', { name: debt.name }))}">🎉 ${escapeHtml(t('debts.paidOffBtn'))}</button>` : ''}
+                   <button class="btn-delete" data-debt-action="delete" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.deleteAria', { name: debt.name }))}">${escapeHtml(t('common.delete'))}</button>`
+            }
+        </div>
+    `;
+}
+
+function buildDebtViewCard(app, debt, card, payoffDetailHTML) {
+    let cardHTML = `<label class="debt-select-label"><input type="checkbox" class="debt-row-select" data-debt-select="${debt.id}" aria-label="${escapeHtml(t('debts.selectAria', { name: debt.name }))}"></label>
+        <div class="debt-info">
+            <div class="debt-name">${escapeHtml(debt.name)}`;
+    if (debt.debtType === 'fixedAmount') {
+        cardHTML += ` <span class="debt-type-badge">${escapeHtml(t('debts.fixedBadge'))}</span>`;
+    } else if (debt.debtType === 'retirementLoan') {
+        cardHTML += ` <span class="debt-type-badge debt-loan-badge">${escapeHtml(t('debts.loanBadge'))}</span>`;
+    }
+    const personPills = buildPersonPillsHtml(debt.personIds, app.persons);
+    const splitHtml = buildOwnershipSplitHtml(debt, app.persons);
+    cardHTML += `</div>
+            ${personPills ? `<div class="person-pills debt-person-pills">${personPills}</div>` : ''}
+            ${splitHtml ? `<div class="debt-ownership-split text-muted-secondary" data-ownership-split>${escapeHtml(t('debts.ownershipPrefix'))} ${splitHtml}</div>` : ''}
+            <div class="debt-details debt-details--tiles">`;
+    if (debt.debtType === 'fixedAmount') cardHTML = fixedDebtViewHtml(debt, cardHTML, payoffDetailHTML);
+    else if (debt.debtType === 'retirementLoan') cardHTML = loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML);
+    else cardHTML = standardDebtViewHtml(debt, cardHTML, payoffDetailHTML);
+
+    cardHTML += debtViewFooterHtml(debt);
+    card.innerHTML = cardHTML;
+    card.querySelectorAll('[data-progress-width]').forEach(el =>
+        el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));
+}
+
+function renderDebtCard(app, debt, debtsList, _cardIdCounts) {
+    const card = document.createElement('div');
+    card.className = 'debt-card';
+    // A debt shared across multiple people (personIds.length > 1) renders once per
+    // group under Person grouping — keep DOM ids unique so #debt-card-<id> lookups
+    // (ledger/people-page "jump to debt" links) still resolve to a real element.
+    const baseCardId = `debt-card-${debt.id}`;
+    const seenCount = _cardIdCounts.get(baseCardId) || 0;
+    card.id = seenCount === 0 ? baseCardId : `${baseCardId}-dup${seenCount}`;
+    _cardIdCounts.set(baseCardId, seenCount + 1);
+
+    const summaryRow = app._debtSummaryRows?.find(r => r.name === debt.name);
+    const payoffDetailHTML = (summaryRow && summaryRow.payoffDate)
+        ? debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, escapeHtml(String(summaryRow.payoffDate)), 'debt-payoff-detail')
+        : debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, `<span class="text-muted">${escapeHtml(t('debts.runPlanToSee'))}</span>`, 'debt-payoff-detail debt-payoff-detail--muted');
+
+    if (app.editingDebtId === debt.id) buildDebtEditCard(app, debt, card);
+    else buildDebtViewCard(app, debt, card, payoffDetailHTML);
+
+    debtsList.appendChild(card);
+    if (app.editingDebtId === debt.id && debt.debtType === 'retirementLoan') updateLoanInlineHint(app, debt.id);
+
+    // Render break-even badge for credit-card debts
+    if (debt.debtType !== 'fixedAmount' && app.editingDebtId !== debt.id) {
+        renderBreakEvenBadge(app, debt, card);
+    }
+}
+
+function renderDebtPager(app, debtsList, debtPage) {
     if (debtPage.totalPages > 1) {
         debtsList.insertAdjacentHTML('beforeend', renderPagerHtml('debts', debtPage, 'pager.debts'));
         if (app._debtPagerFocusDir) {
@@ -1003,7 +1030,9 @@ export function renderDebtsList(app) {
         }
     }
     app._debtPagerFocusDir = null;
+}
 
+function appendDebtEmptyState(app, debtsList, filteredDebts) {
     if (filteredDebts.length === 0) {
         const emptyDiv = document.createElement('div');
         emptyDiv.className = 'empty-state';
@@ -1023,7 +1052,9 @@ export function renderDebtsList(app) {
             if (toggle) toggle.click();
         });
     }
+}
 
+function wireDebtBulkActions(app, debtsList) {
     function _updateDebtBulkBar() {
         const checked = debtsList.querySelectorAll('.debt-row-select:checked');
         const n = checked.length;
@@ -1076,7 +1107,9 @@ export function renderDebtsList(app) {
         renderDebtsList(app);
         app.refreshCurrentPageData?.();
     });
+}
 
+function wireDebtListEvents(app, debtsList) {
     debtsList.onclick = (event) => {
         const pagerDir = pagerDirectionFromEvent(event, 'debts');
         if (pagerDir) {
@@ -1165,6 +1198,32 @@ export function renderDebtsList(app) {
         const debt = app.debts.find(d => d.id === debtId);
         if (debt) renderBreakEvenBadge(app, debt, card);
     };
+}
+
+export function renderDebtsList(app) {
+    renderDebtCategorySummary(app);
+
+    const debtsList = document.getElementById('debtsList');
+    debtsList.innerHTML = '';
+
+    const showArchived = getSetting(app, SHOW_ARCHIVED_DEBTS, false);
+    const { categoryFilter, accountFilter } = populateDebtFilters(app, showArchived);
+    const filteredDebts = filterAndSortDebts(app, showArchived, categoryFilter, accountFilter);
+    const sections = groupDebtSections(app, filteredDebts);
+
+    appendDebtBulkBar(debtsList, filteredDebts);
+    const { debtPage, pageSections } = paginateDebtSections(app, sections);
+
+    const _cardIdCounts = new Map();
+    for (const section of pageSections) {
+        if (section.name) debtsList.appendChild(buildDebtGroupHeader(app, section));
+        for (const debt of section.debts) renderDebtCard(app, debt, debtsList, _cardIdCounts);
+    }
+
+    renderDebtPager(app, debtsList, debtPage);
+    appendDebtEmptyState(app, debtsList, filteredDebts);
+    wireDebtBulkActions(app, debtsList);
+    wireDebtListEvents(app, debtsList);
 }
 
 export function startEdit(app, debtId) {
