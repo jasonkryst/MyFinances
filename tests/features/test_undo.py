@@ -111,7 +111,10 @@ def test_undo_debt_delete_restores_record_ledger_keys_and_history(app_page):
 
     # Survives a reload with the Ledger state attached to the new id.
     page.reload()
-    assert page.evaluate(f"!!window.app.ledgerClearedTransactions['{new_key}']")
+    assert page.evaluate("""async key => {
+        const { isCleared } = await import('/src/ledgerStateCore.js');
+        return isCleared(window.app, key);
+    }""", new_key)
     assert page.evaluate(f"window.app.ledgerAmountOverrides['{new_key}'].amount") == -55
 
 

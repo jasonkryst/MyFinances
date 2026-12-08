@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from tests.conftest import seed_state, wait_for_api
+from tests.conftest import seed_state, wait_for_api, wait_for_cleared
 
 pytestmark = pytest.mark.feature
 
@@ -220,7 +220,10 @@ def test_ledger_keys_attach_to_the_existing_record_after_dedupe(app_page):
     assert result['kind'] == 'skipped'
     assert result['skipped'] == {'accounts': 1, 'expenses': 1}, result
     assert _counts(page) == before
-    wait_for_api(page, '/api/ledger-cleared', lambda d: any(r.get('clearedKey') == key for r in d))
-    keys = page.evaluate("() => Object.keys(window.app.ledgerClearedTransactions)")
+    wait_for_cleared(page, lambda d: any(r.get('clearedKey') == key for r in d))
+    keys = page.evaluate("""async () => {
+        const { getClearedKeys } = await import('/src/ledgerStateCore.js');
+        return getClearedKeys(window.app);
+    }""")
     assert key in keys
     assert not any('901' in k or '900' in k for k in keys), keys

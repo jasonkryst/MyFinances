@@ -545,6 +545,11 @@ def cleared_rows(page):
     return page.evaluate(_CLEARED_ROWS_JS)
 
 
+async def cleared_rows_async(page):
+    """`cleared_rows` for async Playwright tests (the Postgres suites)."""
+    return await page.evaluate(_CLEARED_ROWS_JS)
+
+
 def wait_for_cleared(page, check, timeout=10.0):
     """`wait_for_api` for Cleared marks: polls `cleared_rows` until `check(rows)`."""
     return _poll_until(lambda: cleared_rows(page), check, page, timeout,

@@ -18,7 +18,7 @@ import re
 
 import pytest
 
-from tests.conftest import reset_server_state_async, seed_state_async
+from tests.conftest import cleared_rows_async, reset_server_state_async, seed_state_async
 from tests.postgres.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
@@ -304,7 +304,7 @@ async def test_legacy_import_remaps_ledger_keys(pg_page, base_url):
                    if t["name"] == "Legacy Rent")
     expected = f"recurring|{tmpl_id}|{acct_id}|{day}"
     overrides = [o["overrideKey"] for o in await (await pg_page.request.get(f"{base_url}/api/ledger-overrides")).json()]
-    cleared = [c["clearedKey"] for c in await (await pg_page.request.get(f"{base_url}/api/ledger-cleared")).json()]
+    cleared = [c["clearedKey"] for c in await cleared_rows_async(pg_page)]
     assert overrides == [expected], overrides
     assert cleared == [expected], cleared
 
