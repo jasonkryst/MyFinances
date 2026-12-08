@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.19.4] — 2026-12-09
+
+### Fixed
+- **Desktop layout on wide windows.** On a large monitor the Income and People pages show three or four cards across, and each card was too narrow for its details *and* its buttons side by side. The People KPI strip (annual income, total debt, monthly net, credit utilization, account balances) printed its figures over each other, and Income cards squeezed their text into a sliver beside Edit / Archive / Delete. The buttons now drop below the details when a card is narrow, and the KPI tiles wrap onto a second row instead of overlapping. In Settings the left menu is a little wider and its labels keep whole words ("Appearance" no longer splits into "Appeara / nce", and "English · USD" wraps at its spaces). Phone layouts are unchanged.
+
 ## [8.19.3] — 2026-12-09
 
 ### Added
