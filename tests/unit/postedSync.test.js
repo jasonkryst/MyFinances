@@ -22,6 +22,7 @@ const sync = require('../../src/postgresSync.js');
 const { syncPostedForKey, syncPostedAmount, whenPostedSettled } = require('../../src/postedSync.js');
 const { setLedgerCleared } = require('../../src/ledgerCleared.js');
 const { getPostedIndex } = require('../../src/postedTransactions.js');
+const { isCleared, getPostedDate, getClearedAt, getClearedMap } = require('../../src/ledgerStateCore.js');
 
 beforeEach(() => {
     jest.useRealTimers();
@@ -60,7 +61,7 @@ describe('clearing', () => {
             accountId: 1, sourceType: 'bill', sourceId: 20, occurrenceDate: '2026-11-15', postedDate: '2026-11-17',
             amount: -1200, name: 'Rent', category: 'Housing', transferGroupId: null, counterpartAccountId: null, autoPosted: false
         });
-        expect(record.clearedAt).toBe(app.ledgerClearedTransactions[KEY].clearedAt);
+        expect(typeof record.clearedAt).toBe('string');
         expect(app.postedTransactions).toHaveLength(1);
     });
 
@@ -227,5 +228,108 @@ describe('direct API', () => {
         delete app.postedTransactions;
         expect(syncPostedForKey(app, 'nonsense', true)).toBeUndefined();
         await whenPostedSettled(app);
+    });
+});
+
+// ─── #812: a Cleared write that can be posted goes to the row only ────────────
+const clearedPuts = () => sync.pgPut.mock.calls.filter(c => c[1].startsWith('/api/ledger-cleared'));
+const clearedDeletes = () => sync.pgDelete.mock.calls.filter(c => c[1].startsWith('/api/ledger-cleared'));
+
+describe('cutover: rows are the only write', () => {
+    test('a postable clear writes the row and never the legacy key, and reads Cleared at once', async () => {
+        let release;
+        mockPostDelay = new Promise(r => { release = r; });
+        const app = makeApp();
+        setLedgerCleared(app, KEY, true, '2026-11-17');
+        expect(isCleared(app, KEY)).toBe(true); // before the POST returns
+        expect(getPostedDate(app, KEY)).toBe('2026-11-17');
+        expect(app.ledgerClearedTransactions[KEY]).toBeUndefined();
+        release();
+        await whenPostedSettled(app);
+        expect(clearedPuts()).toHaveLength(0);
+        expect(app.ledgerClearedTransactions).toEqual({});
+        expect(app._pendingCleared.size).toBe(0);
+        expect(isCleared(app, KEY)).toBe(true); // now from the row
+        expect(getPostedDate(app, KEY)).toBe('2026-11-17');
+    });
+
+    test('a key that cannot be posted still persists as a legacy Cleared key', async () => {
+        const app = makeApp();
+        setLedgerCleared(app, 'manual|1|1|2026-11-03', true);
+        setLedgerCleared(app, 'bill|20|1|2026-11-20', true); // no occurrence that day
+        await whenPostedSettled(app);
+        expect(clearedPuts().map(c => c[1])).toEqual([
+            '/api/ledger-cleared/manual|1|1|2026-11-03', '/api/ledger-cleared/bill|20|1|2026-11-20'
+        ]);
+        expect(isCleared(app, 'manual|1|1|2026-11-03')).toBe(true);
+    });
+
+    test('a failed create leaves the occurrence uncleared and nothing pending (negative)', async () => {
+        sync.pgCreate.mockImplementationOnce(async () => null);
+        const app = makeApp();
+        setLedgerCleared(app, KEY, true);
+        await whenPostedSettled(app);
+        expect(isCleared(app, KEY)).toBe(false);
+        expect(app._pendingCleared.size).toBe(0);
+        expect(clearedPuts()).toHaveLength(0);
+    });
+
+    test('a persisted legacy key is replaced by the row and deleted', async () => {
+        const app = makeApp({ ledgerClearedTransactions: { [KEY]: { clearedAt: '2026-11-16T00:00:00.000Z' } } });
+        setLedgerCleared(app, KEY, true, '2026-11-17');
+        expect(getPostedDate(app, KEY)).toBe('2026-11-17'); // pending beats the stale legacy entry
+        expect(getClearedAt(app, KEY)).toBe('2026-11-16T00:00:00.000Z');
+        await whenPostedSettled(app);
+        expect(app.postedTransactions).toHaveLength(1);
+        expect(app.postedTransactions[0].clearedAt).toBe('2026-11-16T00:00:00.000Z');
+        expect(app.ledgerClearedTransactions[KEY]).toBeUndefined();
+        expect(clearedDeletes().map(c => c[1])).toEqual([`/api/ledger-cleared/${KEY}`]);
+    });
+
+    test('re-posting on another day patches the row and keeps its clearedAt', async () => {
+        const app = makeApp();
+        setLedgerCleared(app, KEY, true);
+        await whenPostedSettled(app);
+        const clearedAt = app.postedTransactions[0].clearedAt;
+        setLedgerCleared(app, KEY, true, '2026-11-20');
+        expect(getPostedDate(app, KEY)).toBe('2026-11-20');
+        await whenPostedSettled(app);
+        expect(app.postedTransactions).toHaveLength(1);
+        expect(app.postedTransactions[0].postedDate).toBe('2026-11-20');
+        expect(getClearedAt(app, KEY)).toBe(clearedAt);
+        expect(clearedPuts()).toHaveLength(0);
+    });
+
+    test('un-clearing a row sends no legacy delete; un-clearing a legacy key does', async () => {
+        const app = makeApp();
+        setLedgerCleared(app, KEY, true);
+        await whenPostedSettled(app);
+        setLedgerCleared(app, KEY, false);
+        await whenPostedSettled(app);
+        expect(clearedDeletes()).toHaveLength(0);
+        expect(postedDeletes()).toHaveLength(1);
+        const legacy = makeApp({ ledgerClearedTransactions: { 'manual|1|1|2026-11-03': { clearedAt: 'x' } } });
+        setLedgerCleared(legacy, 'manual|1|1|2026-11-03', false);
+        expect(clearedDeletes().map(c => c[1])).toEqual(['/api/ledger-cleared/manual|1|1|2026-11-03']);
+    });
+
+    test('clear then un-clear before the POST returns leaves nothing, not even a pending mark', async () => {
+        let release;
+        mockPostDelay = new Promise(r => { release = r; });
+        const app = makeApp();
+        setLedgerCleared(app, KEY, true);
+        setLedgerCleared(app, KEY, false);
+        expect(isCleared(app, KEY)).toBe(false);
+        release();
+        await whenPostedSettled(app);
+        expect(isCleared(app, KEY)).toBe(false);
+        expect(app.postedTransactions).toEqual([]);
+        expect(app._pendingCleared.size).toBe(0);
+    });
+
+    test('the merged map includes a pending mark', () => {
+        const app = makeApp();
+        app._pendingCleared = new Map([[KEY, { clearedAt: 'z', postedDate: null }]]);
+        expect(getClearedMap(app)[KEY]).toEqual({ clearedAt: 'z' });
     });
 });

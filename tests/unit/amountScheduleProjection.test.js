@@ -111,7 +111,7 @@ describe('recurring paid sync', () => {
         const app = makeApp({ recurringTemplates: [netflix()] });
         markRecurringPaid(app, 7, '2027-01', false, 18);
         expect(Object.keys(app.ledgerAmountOverrides)).toEqual([]);
-        expect(Object.keys(app.ledgerClearedTransactions)).toHaveLength(1);
+        expect(require('../../src/ledgerStateCore.js').getClearedKeys(app)).toHaveLength(1);
     });
 
     test('marking paid with the old base amount after the change stores an override', () => {

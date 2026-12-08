@@ -24,34 +24,49 @@ export function getEffectiveAmount(app, tx) {
     return overrideAmount !== null ? overrideAmount : tx.originalAmount;
 }
 
-// The Cleared map is the source while both exist; a posted row (#811) with no
-// Cleared entry (an imported or bank-matched row) still counts as Cleared.
+// Cleared state (#690, #812) lives in three places, read in this order:
+//   1. `app._pendingCleared` (key -> { clearedAt, postedDate }): a mark whose
+//      posted row is still being saved; in memory only, never persisted;
+//   2. `app.ledgerClearedTransactions`: legacy keys with no row (an occurrence
+//      that cannot be posted, an orphaned key, a user not yet converted);
+//   3. the posted row, the only place a new Cleared mark is stored.
 function postedRowFor(app, txId) {
     return getPostedIndex(app).byKey.get(txId) || null;
+}
+
+function pendingFor(app, txId) {
+    return app?._pendingCleared instanceof Map ? app._pendingCleared.get(txId) || null : null;
 }
 
 export function isCleared(app, txId) {
     if (!txId) return false;
     const map = app.ledgerClearedTransactions || {};
-    return !!map[txId] || postedRowFor(app, txId) !== null;
+    return !!map[txId] || pendingFor(app, txId) !== null || postedRowFor(app, txId) !== null;
 }
 
 export function getClearedAt(app, txId) {
     if (!txId) return null;
     const map = app.ledgerClearedTransactions || {};
-    return map[txId]?.clearedAt || postedRowFor(app, txId)?.clearedAt || null;
+    return pendingFor(app, txId)?.clearedAt || map[txId]?.clearedAt || postedRowFor(app, txId)?.clearedAt || null;
 }
 
-// Merged Cleared view (#812): legacy map keys plus every posted row's key. For
-// code that lists or passes the whole set. Not memoized on purpose: the map is
-// mutated in place, and callers run once per render.
+// Merged Cleared view (#812): the three sources above as one map, for code that
+// lists or passes the whole set. Not memoized on purpose: the map is mutated in
+// place, and callers run once per render.
 export function getClearedMap(app) {
     const out = { ...(app?.ledgerClearedTransactions || {}) };
     for (const [key, row] of getPostedIndex(app).byKey) {
-        if (out[key]) continue; // the legacy entry wins
+        if (out[key]) continue; // the legacy entry wins over its row
         const entry = { clearedAt: row.clearedAt };
         if (row.postedDate && row.postedDate !== row.occurrenceDate) entry.postedDate = row.postedDate;
         out[key] = entry;
+    }
+    if (app?._pendingCleared instanceof Map) {
+        for (const [key, p] of app._pendingCleared) {
+            const entry = { clearedAt: p.clearedAt };
+            if (p.postedDate) entry.postedDate = p.postedDate;
+            out[key] = entry;
+        }
     }
     return out;
 }
@@ -64,6 +79,8 @@ export function getClearedKeys(app) {
 // scheduled date or is not Cleared.
 export function getPostedDate(app, txId) {
     if (!txId) return null;
+    const pending = pendingFor(app, txId);
+    if (pending) return pending.postedDate || null;
     const map = app.ledgerClearedTransactions || {};
     if (map[txId]) return map[txId].postedDate || null;
     const row = postedRowFor(app, txId);

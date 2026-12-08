@@ -9,7 +9,7 @@
 // (pgCreate). A delete removes the row from the app first so the Ledger never
 // shows an un-cleared row as Cleared while the DELETE is in flight.
 
-import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
+import { pgCreate, pgPatch, pgPut, pgDelete } from './postgresSync.js';
 import { parseLedgerKey, getPostedIndex } from './postedTransactions.js';
 import { postedRecordFromTx } from './postedBackfill.js';
 import { buildProjectedAccountTransactions } from './projectionCore.js';
@@ -53,36 +53,64 @@ function findGenerated(app, parsed, key) {
     return null;
 }
 
-async function postOrUpdate(app, key, parsed, postedDate) {
-    const existing = getPostedIndex(app).byKey.get(key);
-    if (existing) {
-        const next = postedDate || parsed.date;
-        if (existing.postedDate !== next) {
-            existing.postedDate = next;
-            await pgPatch(app, `${BASE_PATH}/${existing.id}`, { postedDate: next });
-        }
-        return;
-    }
-    // Still cleared by the time this runs? (A later un-clear is queued behind
-    // this task and removes the row it creates.)
+// Whether a Cleared mark for `key` can be stored as a posted row right now.
+export function postedKeyIsPostable(app, key) {
+    const parsed = parseLedgerKey(key);
+    if (!parsed) return false;
+    if (getPostedIndex(app).byKey.has(key)) return true;
     const found = findGenerated(app, parsed, key);
-    if (!found) return;
-    const entry = (app.ledgerClearedTransactions || {})[key];
-    const built = postedRecordFromTx(found.legacy, found.tx, parsed, {
-        clearedAt: entry?.clearedAt || new Date().toISOString(),
-        postedDate: postedDate || entry?.postedDate || null
-    });
-    if (built.status !== 'ok') return;
-    await pgCreate(app, COLLECTION, BASE_PATH, built.row);
+    return !!found && postedRecordFromTx(found.legacy, found.tx, parsed, { clearedAt: '', postedDate: null }).status === 'ok';
 }
 
-// Call after the Cleared map changed for `key`. `postedDate` (YYYY-MM-DD) is
-// the day the row really posted, or null for its scheduled date.
-export function syncPostedForKey(app, key, cleared, postedDate = null) {
+// Saves the posted row for a Cleared mark, then drops the legacy key it
+// replaces. The in-memory pending mark is released either way; if the
+// occurrence turned out not to be postable after all, the mark is kept as a
+// legacy key instead of being lost.
+async function postOrUpdate(app, key, parsed, postedDate, opts) {
+    const pending = app._pendingCleared;
+    try {
+        const existing = getPostedIndex(app).byKey.get(key);
+        if (existing) {
+            const next = postedDate || parsed.date;
+            if (existing.postedDate !== next) {
+                existing.postedDate = next;
+                await pgPatch(app, `${BASE_PATH}/${existing.id}`, { postedDate: next });
+            }
+        } else {
+            const found = findGenerated(app, parsed, key);
+            const built = found && postedRecordFromTx(found.legacy, found.tx, parsed, {
+                clearedAt: opts.pending?.clearedAt || new Date().toISOString(),
+                postedDate: postedDate || null
+            });
+            if (!built || built.status !== 'ok') {
+                if (pending?.get(key) === opts.pending) {
+                    const entry = { clearedAt: opts.pending.clearedAt };
+                    if (postedDate) entry.postedDate = postedDate;
+                    app.ledgerClearedTransactions[key] = entry;
+                    pgPut(app, `/api/ledger-cleared/${key}`, entry);
+                }
+                return;
+            }
+            await pgCreate(app, COLLECTION, BASE_PATH, built.row);
+        }
+        if (opts.legacy && getPostedIndex(app).byKey.has(key) && (app.ledgerClearedTransactions || {})[key]) {
+            delete app.ledgerClearedTransactions[key];
+            await pgDelete(app, `/api/ledger-cleared/${key}`);
+        }
+    } finally {
+        if (pending && opts.pending && pending.get(key) === opts.pending) pending.delete(key);
+    }
+}
+
+// Call after a Cleared mark changed for `key`. `postedDate` (YYYY-MM-DD) is
+// the day the row really posted, or null for its scheduled date. `opts` (a
+// clear only): `pending` is the in-memory mark to release once the row is
+// saved, `legacy` says a persisted legacy key exists to drop.
+export function syncPostedForKey(app, key, cleared, postedDate = null, opts = {}) {
     const parsed = parseLedgerKey(key);
     if (!parsed) return;
     if (cleared) {
-        enqueue(app, key, () => postOrUpdate(app, key, parsed, postedDate));
+        enqueue(app, key, () => postOrUpdate(app, key, parsed, postedDate, opts));
         return;
     }
     const row = getPostedIndex(app).byKey.get(key);
@@ -95,7 +123,8 @@ export function syncPostedForKey(app, key, cleared, postedDate = null) {
         // The create was still in flight when the row was un-cleared: it has
         // landed by now, so remove it unless the key was cleared again meanwhile.
         const late = getPostedIndex(app).byKey.get(key);
-        if (late && !(app.ledgerClearedTransactions || {})[key]) {
+        const again = (app._pendingCleared instanceof Map && app._pendingCleared.has(key)) || (app.ledgerClearedTransactions || {})[key];
+        if (late && !again) {
             removeFromApp(app, late);
             await pgDelete(app, `${BASE_PATH}/${late.id}`);
         }
