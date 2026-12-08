@@ -5,6 +5,7 @@ Run: pytest tests/postgres/test_postgres_import.py -v
 import json
 import pytest
 
+from tests.conftest import cleared_rows_async
 from tests.postgres.conftest import sign_in
 
 pytestmark = pytest.mark.asyncio
@@ -681,13 +682,16 @@ async def _seed_keyed_ledger(page, base_url):
 
 async def _server_keys(page, base_url):
     overrides = await (await _api_get(page, base_url, '/api/ledger-overrides')).json()
-    cleared = await (await _api_get(page, base_url, '/api/ledger-cleared')).json()
+    # Legacy keys plus posted rows: an import converts resolvable keys to rows (#812).
+    cleared = await cleared_rows_async(page)
     return ([o['overrideKey'] for o in overrides], [c['clearedKey'] for c in cleared])
 
 
 async def _app_keys(page):
-    return await page.evaluate(
-        "[Object.keys(window.app.ledgerAmountOverrides), Object.keys(window.app.ledgerClearedTransactions)]")
+    return await page.evaluate("""async () => {
+        const { getClearedKeys } = await import('/src/ledgerStateCore.js');
+        return [Object.keys(window.app.ledgerAmountOverrides), getClearedKeys(window.app)];
+    }""")
 
 
 def _assert_keys_apply(rows, override_keys, cleared_keys, logs):

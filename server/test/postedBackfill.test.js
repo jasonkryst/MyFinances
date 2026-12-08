@@ -91,10 +91,30 @@ test('a second conversion creates nothing, and each created row has an audit ent
     assert.equal((await convertClearedForUser(userId)).created, 1);
     const again = await convertClearedForUser(userId);
     assert.equal(again.created, 0);
-    assert.equal(again.skipped, 1);
+    assert.equal(again.skipped, 0); // the covered legacy key was removed (#812 stage 3b)
     assert.equal((await get('/api/posted-transactions')).length, 1);
     const { rows } = await pool.query(`SELECT count(*)::int AS n FROM audit_log WHERE table_name = 'posted_transactions' AND op = 'create'`);
     assert.equal(rows[0].n, 1);
+});
+
+test('a converted key is removed from the legacy map and its row keeps the Cleared facts (#812 stage 3b)', async () => {
+    const { checking, bill } = await seed();
+    const billKey = `bill|${bill.id}|${checking.id}|2026-11-15`;
+    await putKeyed('/api/ledger-cleared', billKey, { clearedAt: AT, postedDate: '2026-11-17' });
+    await putKeyed('/api/ledger-cleared', `bill|999|${checking.id}|2026-11-15`, { clearedAt: AT }); // unresolved: stays
+    await putKeyed('/api/ledger-cleared', `manual|1|${checking.id}|2026-11-03`, { clearedAt: AT }); // unpostable: stays
+    await convertClearedForUser(userId);
+    const left = (await pool.query('SELECT cleared_key FROM ledger_cleared_transactions')).rows.map(r => r.cleared_key);
+    assert.equal(left.length, 2);
+    assert.ok(!left.includes(billKey));
+    const [row] = await get('/api/posted-transactions');
+    assert.equal(row.postedDate, '2026-11-17');
+    assert.equal(new Date(row.clearedAt).toISOString(), new Date(AT).toISOString());
+    // A stale legacy key beside an existing row (left by a failed client delete) is cleaned on the next run.
+    await putKeyed('/api/ledger-cleared', billKey, { clearedAt: AT });
+    await convertClearedForUser(userId);
+    assert.equal((await pool.query('SELECT 1 FROM ledger_cleared_transactions')).rowCount, 2);
+    assert.equal((await get('/api/posted-transactions')).length, 1);
 });
 
 test('orphans are reported and left alone, manual keys are skipped, Cleared keys are never deleted', async () => {
