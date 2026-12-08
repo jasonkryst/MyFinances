@@ -940,14 +940,7 @@ export function renderHealthDashboard(app) {
     return withProjectionCache(app, () => renderHealthDashboardUncached(app));
 }
 
-function renderHealthDashboardUncached(app) {
-    const section = document.getElementById('healthSection');
-    if (!section) return;
-
-    if (app._healthDtiChart)        { app._healthDtiChart.destroy();        app._healthDtiChart = null; }
-    if (app._healthSavingsChart)    { app._healthSavingsChart.destroy();    app._healthSavingsChart = null; }
-    if (app._healthSurplusSparkline){ app._healthSurplusSparkline.destroy(); app._healthSurplusSparkline = null; }
-
+function computeHealthCore(app) {
     const hasAnyData = (app.incomes?.length || app.debts?.length || app.accounts?.length || app.emergencyFunds?.length);
     const staleness = hasAnyData ? getDataStaleness(app) : null;
 
@@ -1004,7 +997,11 @@ function renderHealthDashboardUncached(app) {
     const prevNet         = prevInflow > 0
         ? prevInflow - (totalOutflow - totalRecurringOut + prevRecurringCf.outflow)
         : null;
+    return { hasAnyData, staleness, now, year, month, monthlyIncome, activeDebts, totalBills, totalExpenses, totalDebtMin, recurringCf, totalRecurringOut, cashFlowIncome, totalOutflow, net, dtiRatio, dtiPct, dtiSt, dtiUsesNetIncome, dtiIncomeBasisText, housingDebtMin, totalSavingsContrib, savingsRatio, savingsPct, savingsSt, prevYear, prevMonth, prevMonthlyIncome, prevDtiPct, prevSavingsPct, prevRecurringCf, prevInflow, prevNet };
+}
 
+function computeHealthDebtAndBudget(app, m) {
+    const { monthlyIncome, activeDebts, totalDebtMin, totalRecurringOut, cashFlowIncome, net } = m;
     // ── Emergency Fund Coverage ────────────────────────────────────────────────
     const emergencyFunds = app.emergencyFunds || [];
 
@@ -1075,7 +1072,11 @@ function renderHealthDashboardUncached(app) {
             isDebt: true
         });
     }
+    return { emergencyFunds, hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, totalDebtOriginal, debtProgress, cashFlowSt, otherLabel, billCatMap, expCatMap, allCats, budgetCategories };
+}
 
+function computeHealthCredit(app, m) {
+    const { activeDebts } = m;
     // ── Credit Utilization ─────────────────────────────────────────────────────
     const ccDebtsWithLimit = activeDebts.filter(
         d => d.debtType === 'creditCard' && d.creditLimit != null && d.creditLimit > 0
@@ -1115,7 +1116,11 @@ function renderHealthDashboardUncached(app) {
         const pDtiRaw = pMonthlyIncome > 0 ? Math.round((pMinPayment / pMonthlyIncome) * 100) : null;
         return { p, pUtilRaw, pUtilDisp, pUtilSt, pLimit, pBalance, pDtiRaw };
     });
+    return { ccDebtsWithLimit, totalCreditBalance, totalCreditLimit, rawUtilPct, utilDisplayPct, utilSt, hasUtilData, allCcDebts, cardRows, personRows };
+}
 
+function computeHealthWealthAndAdvice(app, m) {
+    const { now, year, month, monthlyIncome, activeDebts, totalBills, totalExpenses, totalOutflow, net, dtiPct, dtiSt, savingsPct, savingsSt, emergencyFunds, hasDebts, debtTimeline, timelineMonths, timelineSt, cashFlowSt, rawUtilPct, utilSt, hasUtilData } = m;
     // ── Interest Burden Rate ───────────────────────────────────────────────────
     const monthlyInterest = activeDebts.reduce((s, d) => {
         const bal = d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
@@ -1193,9 +1198,20 @@ function renderHealthDashboardUncached(app) {
     const gaugeGray = document.body.classList.contains('dark-mode') ? '#334155' : '#e2e8f0';
 
     const monthYearLong = now.toLocaleDateString(getIntlLocale(), { month: 'long', year: 'numeric' });
+    return { monthlyInterest, ibRatio, ibPct, ibSt, dtaAssets, dtaLiabilities, dtaRatio, dtaSt, annualExpenses, fireMultiplier, fireNumber, fmtNum, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus, todayIso, highestAprDebt, efWorst, recommendations, accounts, surplusAcctId, surplusWindow, surplusCushion, gaugeGray, monthYearLong };
+}
 
-    // ── HTML ───────────────────────────────────────────────────────────────────
-    section.innerHTML = `
+function computeHealthMetrics(app) {
+    const m = computeHealthCore(app);
+    Object.assign(m, computeHealthDebtAndBudget(app, m));
+    Object.assign(m, computeHealthCredit(app, m));
+    Object.assign(m, computeHealthWealthAndAdvice(app, m));
+    return m;
+}
+
+function healthHeaderHtml(m) {
+    const { hasAnyData, staleness, month, accounts, monthYearLong } = m;
+    return `
         ${!hasAnyData ? `<div class="health-setup-banner empty-state health-empty-setup">
             <div class="empty-state__icon">❤️</div>
             <h3 class="empty-state__heading">Your financial health dashboard is empty</h3>
@@ -1213,8 +1229,12 @@ function renderHealthDashboardUncached(app) {
             </div>
             <p class="health-subtitle">${t('health.subtitle', { month: monthYearLong })}</p>
         </div>
-        <div class="health-metrics-grid">
+    `;
+}
 
+function healthDtiCardHtml(app, m) {
+    const { monthlyIncome, totalDebtMin, dtiPct, dtiSt, dtiIncomeBasisText, prevDtiPct } = m;
+    return `
             <!-- Debt-to-Income Ratio -->
             <div class="health-metric-card" data-card-nav="liabilities">
                 <div class="health-card-header">
@@ -1238,7 +1258,12 @@ function renderHealthDashboardUncached(app) {
                 <div class="health-mortgage-dti-panel" id="healthMortgageDtiPanel"></div>
                 <a href="#" class="health-link" data-health-nav="liabilities">${t('health.manageDebts')} &rarr;</a>
             </div>
+    `;
+}
 
+function healthSavingsCardHtml(app, m) {
+    const { monthlyIncome, totalSavingsContrib, savingsPct, savingsSt, prevSavingsPct } = m;
+    return `
             <!-- Savings Rate -->
             <div class="health-metric-card" data-card-nav="savings">
                 <div class="health-card-header">
@@ -1260,7 +1285,12 @@ function renderHealthDashboardUncached(app) {
                 </div>
                 <a href="#" class="health-link" data-health-nav="savings">${t('health.manageSavings')} &rarr;</a>
             </div>
+    `;
+}
 
+function healthEmergencyFundCardHtml(app, m) {
+    const { totalOutflow, emergencyFunds, accounts } = m;
+    return `
             <!-- Emergency Fund Coverage -->
             <div class="health-metric-card" data-card-nav="savings">
                 <div class="health-card-header">
@@ -1292,7 +1322,12 @@ function renderHealthDashboardUncached(app) {
                 }).join('')}
                 ${emergencyFunds.length > 0 ? `<a href="#" class="health-link" data-health-nav="savings">${t('health.efManage')} &rarr;</a>` : ''}
             </div>
+    `;
+}
 
+function healthTimelineCardHtml(app, m) {
+    const { hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, debtProgress } = m;
+    return `
             <!-- Debt Payoff Timeline -->
             <div class="health-metric-card" data-card-nav="strategy">
                 <div class="health-card-header">
@@ -1328,7 +1363,12 @@ function renderHealthDashboardUncached(app) {
                 `}
                 <a href="#" class="health-link" data-health-nav="strategy">${t('health.goToPlan')} &rarr;</a>
             </div>
+    `;
+}
 
+function healthCashFlowCardHtml(app, m) {
+    const { monthlyIncome, totalBills, totalExpenses, totalDebtMin, recurringCf, totalRecurringOut, net, prevNet, cashFlowSt } = m;
+    return `
             <!-- Monthly Cash Flow -->
             <div class="health-metric-card" data-card-nav="income">
                 <div class="health-card-header">
@@ -1373,7 +1413,12 @@ function renderHealthDashboardUncached(app) {
                 </div>
                 <a href="#" class="health-link" data-health-nav="liabilities">${t('health.viewBudget')} &rarr;</a>
             </div>
+    `;
+}
 
+function healthBudgetCardHtml(app, m) {
+    const { cashFlowIncome, budgetCategories } = m;
+    return `
             <!-- Budget Allocation -->
             <div class="health-metric-card" data-card-nav="liabilities">
                 <div class="health-card-header">
@@ -1407,7 +1452,12 @@ function renderHealthDashboardUncached(app) {
                 }).join('')}
                 ${budgetCategories.length > 0 ? `<a href="#" class="health-link" data-health-nav="liabilities">${t('health.editBudget')} &rarr;</a>` : ''}
             </div>
+    `;
+}
 
+function healthCreditUtilCardHtml(app, m) {
+    const { activeDebts, totalCreditBalance, totalCreditLimit, rawUtilPct, utilDisplayPct, utilSt, hasUtilData, cardRows, personRows } = m;
+    return `
             <!-- Credit Utilization -->
             <div class="health-metric-card" id="healthCreditUtilCard" data-card-nav="liabilities">
                 <div class="health-card-header">
@@ -1459,7 +1509,12 @@ function renderHealthDashboardUncached(app) {
                     ${renderCreditFactorsHtml({ hasUtilData, rawUtilPct, debts: activeDebts })}
                 `}
             </div>
+    `;
+}
 
+function healthInterestBurdenCardHtml(app, m) {
+    const { monthlyIncome, hasDebts, monthlyInterest, ibPct, ibSt } = m;
+    return `
             <!-- Interest Burden Rate -->
             <div class="health-metric-card" id="healthInterestBurdenCard" data-card-nav="liabilities">
                 <div class="health-card-header">
@@ -1483,7 +1538,12 @@ function renderHealthDashboardUncached(app) {
                 `}
                 <a href="#" class="health-link" data-health-nav="liabilities">Manage debts &rarr;</a>
             </div>
+    `;
+}
 
+function healthDebtToAssetCardHtml(app, m) {
+    const { dtaAssets, dtaLiabilities, dtaRatio, dtaSt, accounts } = m;
+    return `
             <!-- Debt-to-Asset Ratio -->
             <div class="health-metric-card" id="healthDebtToAssetCard" data-card-nav="accounts">
                 <div class="health-card-header">
@@ -1507,7 +1567,12 @@ function renderHealthDashboardUncached(app) {
                     <a href="#" class="health-link" data-health-nav="accounts">${t('health.dtaViewAccounts')} &rarr;</a>
                 `}
             </div>
+    `;
+}
 
+function healthFireCardHtml(app, m) {
+    const { net, annualExpenses, fireNumber, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus } = m;
+    return `
             <!-- FIRE Number -->
             <div class="health-metric-card" id="healthFireCard" data-card-nav="savings">
                 <div class="health-card-header">
@@ -1558,7 +1623,12 @@ function renderHealthDashboardUncached(app) {
                     <a href="#" class="health-link" data-health-nav="income">${t('health.fireViewSavings')} &rarr;</a>
                 `}
             </div>
+    `;
+}
 
+function healthSurplusCardHtml(app, m) {
+    const { accounts, surplusAcctId, surplusWindow, surplusCushion } = m;
+    return `
             <!-- Surplus Analysis -->
             <div class="health-metric-card health-surplus-card" data-card-nav="accounts">
                 <div class="health-card-header">
@@ -1593,18 +1663,44 @@ function renderHealthDashboardUncached(app) {
                 <div id="healthSurplusResult"></div>
                 <a href="#" class="health-link" data-health-nav="accounts">View Accounts &rarr;</a>
             </div>
-
-        </div>
-        ${hasAnyData ? renderRecommendationsPanel(recommendations) : ''}
     `;
+}
 
+function healthDashboardHtml(app, m) {
+    const cards = [
+        healthDtiCardHtml,
+        healthSavingsCardHtml,
+        healthEmergencyFundCardHtml,
+        healthTimelineCardHtml,
+        healthCashFlowCardHtml,
+        healthBudgetCardHtml,
+        healthCreditUtilCardHtml,
+        healthInterestBurdenCardHtml,
+        healthDebtToAssetCardHtml,
+        healthFireCardHtml,
+        healthSurplusCardHtml
+    ].map(card => card(app, m)).join('\n');
+    return `
+        ${healthHeaderHtml(m)}
+        <div class="health-metrics-grid">
+${cards}
+        </div>
+        ${m.hasAnyData ? renderRecommendationsPanel(m.recommendations) : ''}
+    `;
+}
+
+function wireHealthShell(app, section, m) {
+    const { accounts } = m;
     document.getElementById('healthEmptyStateCta')?.addEventListener('click', () => {
         app.switchPage('accounts');
     });
 
     section.querySelectorAll('[data-progress-width]').forEach(el =>
         el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));
+}
 
+function renderHealthGauges(app, section, m) {
+    const { monthlyIncome, totalDebtMin, cashFlowIncome, dtiPct, dtiSt, housingDebtMin, totalSavingsContrib, savingsPct, savingsSt, gaugeGray } = m;
     renderGauge(app, '_healthDtiChart',     'healthDtiGauge',     dtiPct,     dtiSt.cls,     gaugeGray);
     renderGauge(app, '_healthSavingsChart', 'healthSavingsGauge', savingsPct, savingsSt.cls, gaugeGray);
     renderMortgageDtiPanel(app, monthlyIncome, totalDebtMin, housingDebtMin);
@@ -1627,7 +1723,9 @@ function renderHealthDashboardUncached(app) {
             [t('health.plannedIncome'), formatCurrency(cashFlowIncome)]
         ]
     });
+}
 
+function wireHealthNav(app, section, m) {
     section.querySelectorAll('[data-health-nav]').forEach(link => {
         link.addEventListener('click', e => {
             e.preventDefault();
@@ -1641,7 +1739,10 @@ function renderHealthDashboardUncached(app) {
             app.switchPage(card.dataset.cardNav);
         });
     });
+}
 
+function wireHealthFireControls(app, section, m) {
+    const { fireMultiplier, fmtNum } = m;
     // ── FIRE target multiplier / withdrawal rate (#361) ──────────────────────
     const fireMultInput = document.getElementById('healthFireMultiplier');
     const fireRateInput = document.getElementById('healthFireRate');
@@ -1680,7 +1781,10 @@ function renderHealthDashboardUncached(app) {
             });
         });
     }
+}
 
+function wireHealthCardActions(app, section, m) {
+    const { budgetCategories, cardRows } = m;
     const healthPrintBtn = document.getElementById('healthPrintBtn');
     if (healthPrintBtn) {
         healthPrintBtn.addEventListener('click', () => window.print());
@@ -1707,7 +1811,9 @@ function renderHealthDashboardUncached(app) {
                 : `▲ Hide per-card breakdown`;
         });
     }
+}
 
+function wireHealthSurplusControls(app, section, m) {
     // ── Surplus Analysis wiring ────────────────────────────────────────────────
     renderSurplusSection(app);
 
@@ -1737,6 +1843,25 @@ function renderHealthDashboardUncached(app) {
             renderSurplusSection(app);
         });
     }
+}
+
+function renderHealthDashboardUncached(app) {
+    const section = document.getElementById('healthSection');
+    if (!section) return;
+
+    if (app._healthDtiChart)        { app._healthDtiChart.destroy();        app._healthDtiChart = null; }
+    if (app._healthSavingsChart)    { app._healthSavingsChart.destroy();    app._healthSavingsChart = null; }
+    if (app._healthSurplusSparkline){ app._healthSurplusSparkline.destroy(); app._healthSurplusSparkline = null; }
+
+    const m = computeHealthMetrics(app);
+    section.innerHTML = healthDashboardHtml(app, m);
+
+    wireHealthShell(app, section, m);
+    renderHealthGauges(app, section, m);
+    wireHealthNav(app, section, m);
+    wireHealthFireControls(app, section, m);
+    wireHealthCardActions(app, section, m);
+    wireHealthSurplusControls(app, section, m);
 }
 
 function renderGauge(app, chartKey, canvasId, pct, statusCls, bgColor) {
