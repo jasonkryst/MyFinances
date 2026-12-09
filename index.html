@@ -1803,6 +1803,80 @@
         </div>
     </div>
 
+    <div id="bankImportModal" class="modal modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="bankImportTitle" tabindex="-1">
+        <div class="modal-content modal-content--bank-import">
+            <button id="bankImportCloseBtn" aria-label="Close" class="modal-close" data-i18n-attr="aria-label:common.close">&times;</button>
+            <h3 id="bankImportTitle" data-i18n="bankImport.title">Import bank CSV</h3>
+            <p class="modal-helper-text" data-i18n="bankImport.privacy">Your file is read in this browser and never uploaded.</p>
+
+            <section id="bankImportStepFile" class="bank-import-step">
+                <div class="form-group modal-form-group">
+                    <label for="bankImportAccount" data-i18n="bankImport.accountLabel">Account</label>
+                    <select id="bankImportAccount"></select>
+                </div>
+                <div id="bankImportDrop" class="bank-import-drop" role="button" tabindex="0" data-i18n-attr="aria-label:bankImport.dropHint">
+                    <span data-i18n="bankImport.dropHint">Drop a CSV file here, or choose one</span>
+                </div>
+                <input type="file" id="bankImportFile" class="sr-only" accept=".csv,.txt,text/csv" tabindex="-1" aria-hidden="true">
+            </section>
+
+            <section id="bankImportStepMap" class="bank-import-step hidden">
+                <p class="modal-helper-text" data-i18n="bankImport.mapIntro">Tell the app which column is which. Nothing is imported yet.</p>
+                <div class="bank-import-fields">
+                    <div class="bank-import-field"><label><input type="checkbox" id="bankImportHasHeader" checked> <span data-i18n="bankImport.hasHeader">The first line is a header</span></label></div>
+                    <div class="bank-import-field"><label for="bankImportSkip" data-i18n="bankImport.skipLines">Lines to skip before the header</label>
+                        <input type="number" id="bankImportSkip" min="0" max="50" step="1" value="0" inputmode="numeric"></div>
+                    <div class="bank-import-field"><label for="bankImportDateCol" data-i18n="bankImport.dateCol">Date column</label>
+                        <select id="bankImportDateCol"></select></div>
+                    <div class="bank-import-field"><label for="bankImportDateFormat" data-i18n="bankImport.dateFormat">Date format</label>
+                        <select id="bankImportDateFormat">
+                            <option value="" data-i18n="bankImport.chooseFormat">Choose…</option>
+                            <option value="iso" data-i18n="bankImport.formatIso">Year first (2026-12-31)</option>
+                            <option value="mdy" data-i18n="bankImport.formatMdy">Month first (12/31/2026)</option>
+                            <option value="dmy" data-i18n="bankImport.formatDmy">Day first (31/12/2026)</option>
+                        </select></div>
+                    <p id="bankImportFormatHint" class="modal-helper-text hidden" role="status"></p>
+                    <div class="bank-import-field"><label for="bankImportDescCol" data-i18n="bankImport.descCol">Description column</label>
+                        <select id="bankImportDescCol"></select></div>
+                    <fieldset class="bank-import-field bank-import-modes">
+                        <legend data-i18n="bankImport.amountMode">Amounts are in</legend>
+                        <label><input type="radio" name="bankImportMode" id="bankImportModeSingle" checked> <span data-i18n="bankImport.modeSingle">One signed Amount column</span></label>
+                        <label><input type="radio" name="bankImportMode" id="bankImportModeSplit"> <span data-i18n="bankImport.modeSplit">Separate Debit and Credit columns</span></label>
+                    </fieldset>
+                    <div class="bank-import-field"><label for="bankImportAmountCol" data-i18n="bankImport.amountCol">Amount column</label>
+                        <select id="bankImportAmountCol"></select></div>
+                    <div class="bank-import-field hidden"><label for="bankImportDebitCol" data-i18n="bankImport.debitCol">Debit (money out) column</label>
+                        <select id="bankImportDebitCol"></select></div>
+                    <div class="bank-import-field hidden"><label for="bankImportCreditCol" data-i18n="bankImport.creditCol">Credit (money in) column</label>
+                        <select id="bankImportCreditCol"></select></div>
+                    <div class="bank-import-field"><label><input type="checkbox" id="bankImportInvert"> <span data-i18n="bankImport.invert">Charges are positive (some credit card exports)</span></label></div>
+                    <div class="bank-import-field"><label><input type="checkbox" id="bankImportRemember" checked> <span data-i18n="bankImport.remember">Remember these settings for this account</span></label></div>
+                </div>
+                <h4 data-i18n="bankImport.sampleTitle">First rows as read</h4>
+                <div id="bankImportSample" class="table-wrapper"></div>
+                <details id="bankImportUnreadable" class="bank-import-unreadable hidden"></details>
+            </section>
+
+            <section id="bankImportStepPreview" class="bank-import-step hidden">
+                <ul id="bankImportSummary" class="bank-import-summary" role="status"></ul>
+                <div id="bankImportRows" class="table-wrapper bank-import-rows"></div>
+            </section>
+
+            <section id="bankImportStepDone" class="bank-import-step hidden">
+                <h4 data-i18n="bankImport.doneTitle">Import finished</h4>
+                <ul id="bankImportDoneText" class="bank-import-summary" role="status"></ul>
+            </section>
+
+            <p id="bankImportError" class="recon-range-error hidden" role="alert"></p>
+            <div class="modal-actions">
+                <button id="bankImportBackBtn" class="btn btn-secondary hidden" data-i18n="bankImport.backBtn">Back</button>
+                <button id="bankImportNextBtn" class="btn btn-success hidden" data-i18n="bankImport.nextBtn">Preview</button>
+                <button id="bankImportImportBtn" class="btn btn-success hidden" data-i18n="bankImport.importBtn">Import</button>
+                <button id="bankImportDoneBtn" class="btn btn-success hidden" data-i18n="bankImport.doneBtn">Done</button>
+            </div>
+        </div>
+    </div>
+
     <div id="transferModal" class="modal modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="transferModalTitle" tabindex="-1">
         <div class="modal-content">
             <button id="transferModalCloseBtn" aria-label="Close" class="modal-close" data-i18n-attr="aria-label:common.close">&times;</button>

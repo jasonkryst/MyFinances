@@ -52,6 +52,8 @@ runs:
         # #759: one user runs a whole Playwright shard in a few minutes, far above
         # the default per-user /api budget (600 requests a minute).
         API_RATE_LIMIT_PER_MINUTE: "1000000"
+        # #269: the bank CSV import is off without a key; the tests need it on.
+        BANK_IMPORT_KEY: "ci-bank-import-key-0123456789abcdef0123456789"
       run: |
         # Not `-e`: every failure below must reach the diagnostics before exiting.
         set +e

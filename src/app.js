@@ -16,6 +16,7 @@ import {
     loadReconciliationModule,
     loadTransfersModule,
     loadManualTransactionsModule,
+    loadBankImportModule,
     loadStrategyCalendarModule,
     loadNotificationsPageModule,
     loadReportsSubModules,
@@ -1278,6 +1279,26 @@ export class DebtTrackerApp {
         } catch (err) {
             console.error('Failed to load manual transactions module', err);
             showAlertModal(t('manualTx.loadFailed'));
+        }
+    }
+
+    async confirmRemoveBankMatch(key, row) {
+        try {
+            const mod = await loadBankImportModule();
+            await mod.confirmRemoveBankMatch(this, key, row);
+        } catch (err) {
+            console.error('Failed to load the bank import module', err);
+            showAlertModal(t('bankImport.loadFailed'));
+            this.refreshCurrentPageData();
+        }
+    }
+    async openBankImportModal(options) {
+        try {
+            const mod = await loadBankImportModule();
+            return mod.openBankImportModal(this, options);
+        } catch (err) {
+            console.error('Failed to load the bank import module', err);
+            showAlertModal(t('bankImport.loadFailed'));
         }
     }
 

@@ -1,6 +1,6 @@
 // Bank CSV import (#269, #814): matching and fingerprint inputs.
 import {
-    normalizeDescription, withOccurrenceNumbers, fingerprintInput, matchBankRows, MATCH_TOLERANCE_DAYS, DIGEST_PATTERN
+    normalizeDescription, withOccurrenceNumbers, fingerprintInput, matchBankRows, MATCH_TOLERANCE_DAYS, DIGEST_PATTERN, descriptionDigest
 } from '../../src/bankMatchCore.js';
 
 describe('normalizeDescription', () => {
@@ -145,5 +145,31 @@ describe('matchBankRows', () => {
         expect(matchBankRows([{ id: 'r', date: null, cents: 1 }], [occ('a', '2026-12-10', 1)])[0].status).toBe('none');
         expect(matchBankRows(null, null)).toEqual([]);
         expect(matchBankRows([{ id: 'r', date: '2026-12-10', cents: 1 }], null)[0].status).toBe('none');
+    });
+});
+
+describe('descriptionDigest', () => {
+    const { webcrypto } = require('crypto');
+    const subtle = webcrypto.subtle;
+
+    test('is 32 lower-case hex characters, the first half of the SHA-256 of the normalised text', async () => {
+        const out = await descriptionDigest('  ACME   Corp ', subtle);
+        expect(out).toMatch(DIGEST_PATTERN);
+        const full = Buffer.from(await subtle.digest('SHA-256', new TextEncoder().encode('acme corp'))).toString('hex');
+        expect(out).toBe(full.slice(0, 32));
+    });
+    test('the same words in any case or spacing give the same digest, different words do not', async () => {
+        expect(await descriptionDigest('Coffee  Shop', subtle)).toBe(await descriptionDigest('coffee shop', subtle));
+        expect(await descriptionDigest('Coffee Shop', subtle)).not.toBe(await descriptionDigest('Tea Shop', subtle));
+    });
+    test('an empty or missing description still has a digest', async () => {
+        expect(await descriptionDigest('', subtle)).toMatch(DIGEST_PATTERN);
+        expect(await descriptionDigest(null, subtle)).toBe(await descriptionDigest('', subtle));
+    });
+    test('without a SubtleCrypto it rejects instead of sending the text', async () => {
+        await expect(descriptionDigest('x', null)).rejects.toThrow('crypto-unavailable');
+    });
+    test('uses the global crypto.subtle by default', async () => {
+        expect(await descriptionDigest('x')).toMatch(DIGEST_PATTERN);
     });
 });

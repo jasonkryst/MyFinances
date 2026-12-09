@@ -241,3 +241,21 @@ test('parseBankImportBody rebuilds rows and keeps only the known fields', () => 
     assert.ok(!JSON.stringify(out).includes('SECRET'));
     assert.equal(parseBankImportBody({ accountId: 1, rows: new Array(5001).fill(bankRow('2026-03-01', 1)) }).error, 'at most 5000 rows per import');
 });
+
+test('an account stores a saved column mapping, cleaned, and drops anything else (#269)', async () => {
+    const profile = { dateHeader: 'Date', descHeader: 'Description', amountHeader: 'Amount', dateFormat: 'mdy', invertSign: true, skipLines: 1, secret: 'x' };
+    const res = await api('PATCH', `/accounts/${accountId}`, { bankImportProfile: profile });
+    assert.equal(res.status, 200);
+    const saved = (await get('/accounts')).find(a => a.id === accountId).bankImportProfile;
+    assert.deepEqual(saved, {
+        dateHeader: 'Date', descHeader: 'Description', amountHeader: 'Amount', debitHeader: '', creditHeader: '',
+        dateFormat: 'mdy', invertSign: true, skipLines: 1
+    });
+    // A profile that cannot map a date and an amount is stored as nothing.
+    await api('PATCH', `/accounts/${accountId}`, { bankImportProfile: { dateHeader: 'Date' } });
+    assert.equal((await get('/accounts')).find(a => a.id === accountId).bankImportProfile, null);
+});
+
+test('an account created without a mapping has none', async () => {
+    assert.equal((await get('/accounts')).find(a => a.id === accountId).bankImportProfile, null);
+});

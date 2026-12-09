@@ -45,7 +45,7 @@ export const MUTATE_SCOPE = {
         'escapeHtml', 'getReportRangeMonths', 'reportRangeMonthsList', 'getPriorEquivalentRangeEnd',
     ],
     'src/sanitizers.js': [
-        'sanitizePerson', 'sanitizeAccount', 'sanitizeDebt', 'sanitizeOwnershipSplit', 'remapDebtPersonRefs', 'remapAccountPersonRefs',
+        'sanitizePerson', 'sanitizeAccount', 'sanitizeBankImportProfile', 'sanitizeDebt', 'sanitizeOwnershipSplit', 'remapDebtPersonRefs', 'remapAccountPersonRefs',
         'remapIncomePersonRef', 'sanitizeIncome', 'sanitizeBonus', 'sanitizeBill', 'sanitizeExpense',
         'sanitizeRecurringTemplate', 'sanitizeLedgerOverrides', 'sanitizeHomePurchasePlan',
         'sanitizeLedgerClearedTransactions', 'sanitizeEmergencyFund', 'sanitizeSinkingFund',

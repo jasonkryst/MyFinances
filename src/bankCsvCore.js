@@ -1,7 +1,14 @@
-// Bank CSV import (#269): pure parsing and normalisation. No imports and no
-// DOM, so Jest and Stryker can exercise every branch and the server can reuse
-// it. The file is parsed in the browser and never uploaded; nothing here
+// Bank CSV import (#269): pure parsing and normalisation. It imports only the
+// pure sanitizers and has no DOM, so Jest and Stryker can exercise every branch
+// and the server can reuse it. The file is parsed in the browser and never uploaded; nothing here
 // guesses: an ambiguous date or amount is reported, not interpreted.
+
+import { sanitizeBankImportProfile, BANK_DATE_FORMATS, MAX_SKIP_LINES } from './sanitizers.js';
+
+// The profile sanitizer lives with the other sanitizers (it is part of an account
+// record, and sanitizers.js is already on the first-paint path); it is re-exported
+// here for the import code.
+export { sanitizeBankImportProfile, MAX_SKIP_LINES };
 
 export const BANK_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
 export const BANK_IMPORT_MAX_ROWS = 5000;
@@ -72,7 +79,7 @@ export function parseCsv(text, delimiter = ',') {
     return { rows };
 }
 
-export const DATE_FORMATS = ['iso', 'mdy', 'dmy'];
+export const DATE_FORMATS = BANK_DATE_FORMATS;
 
 function pad(n) { return String(n).padStart(2, '0'); }
 
@@ -109,14 +116,17 @@ export function parseBankDate(text, format) {
 
 // The date format a column's sample values support: 'iso', 'mdy' or 'dmy' when
 // the samples settle it, 'ambiguous' when day-first and month-first both fit
-// every sample, null when they fit none. The mapping step makes the owner
-// choose on 'ambiguous'; it is never decided silently.
+// every readable sample, null when they fit none. A few unreadable values (a
+// stray footer line) are ignored; when more than half of the values are
+// unreadable the column is not a date column. The mapping step makes the owner choose on 'ambiguous'; it
+// is never decided silently.
 export function guessDateFormat(samples) {
     const values = (Array.isArray(samples) ? samples : []).map(v => String(v ?? '').trim()).filter(Boolean);
-    if (values.length === 0) return null;
-    if (values.every(v => parseBankDate(v, 'iso'))) return 'iso';
-    const mdy = values.every(v => parseBankDate(v, 'mdy'));
-    const dmy = values.every(v => parseBankDate(v, 'dmy'));
+    const readable = values.filter(v => DATE_FORMATS.some(f => parseBankDate(v, f)));
+    if (readable.length === 0 || values.length - readable.length > values.length / 2) return null;
+    if (readable.every(v => parseBankDate(v, 'iso'))) return 'iso';
+    const mdy = readable.every(v => parseBankDate(v, 'mdy'));
+    const dmy = readable.every(v => parseBankDate(v, 'dmy'));
     if (mdy && dmy) return 'ambiguous';
     if (mdy) return 'mdy';
     if (dmy) return 'dmy';
@@ -216,5 +226,77 @@ export function mapBankRows(allRows, mapping) {
         const description = Number.isInteger(m.descCol) ? String(cells[m.descCol] ?? '').trim() : '';
         out.rows.push({ line, date, cents, description });
     });
+    return out;
+}
+
+// --- Saved column mapping (a bank's layout, never its data) ----------------
+
+function headerKey(text) {
+    return String(text ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+// A mapping (column indexes) plus the file's header row -> the profile to save,
+// or null when a column has no header text to remember it by.
+export function mappingToProfile(mapping, headerRow) {
+    const m = mapping || {};
+    const name = col => (Number.isInteger(col) && Array.isArray(headerRow) ? headerRow[col] : '');
+    const split = Number.isInteger(m.debitCol) && Number.isInteger(m.creditCol);
+    return sanitizeBankImportProfile({
+        dateHeader: name(m.dateCol),
+        descHeader: name(m.descCol),
+        amountHeader: split ? '' : name(m.amountCol),
+        debitHeader: split ? name(m.debitCol) : '',
+        creditHeader: split ? name(m.creditCol) : '',
+        dateFormat: m.dateFormat,
+        invertSign: m.invertSign === true,
+        skipLines: m.skipLines
+    });
+}
+
+// A saved profile plus the file's header row -> a mapping, or null when the
+// file does not have the columns the profile names (the owner maps by hand).
+export function profileToMapping(profile, headerRow) {
+    const p = sanitizeBankImportProfile(profile);
+    if (!p || !Array.isArray(headerRow)) return null;
+    const find = header => {
+        if (!header) return -1;
+        const want = headerKey(header);
+        return headerRow.findIndex(h => headerKey(h) === want);
+    };
+    const dateCol = find(p.dateHeader);
+    if (dateCol < 0) return null;
+    const mapping = { dateCol, dateFormat: p.dateFormat, invertSign: p.invertSign, hasHeader: true, skipLines: p.skipLines };
+    const descCol = find(p.descHeader);
+    if (descCol >= 0) mapping.descCol = descCol;
+    if (p.amountHeader) {
+        const amountCol = find(p.amountHeader);
+        if (amountCol < 0) return null;
+        mapping.amountCol = amountCol;
+    } else {
+        const debitCol = find(p.debitHeader);
+        const creditCol = find(p.creditHeader);
+        if (debitCol < 0 || creditCol < 0) return null;
+        mapping.debitCol = debitCol;
+        mapping.creditCol = creditCol;
+    }
+    return mapping;
+}
+
+// Which columns a header row most likely holds, by common bank wording. Only
+// the columns it finds are present; the owner confirms or corrects every one
+// in the mapping step, so a wrong guess costs a click, not a wrong import.
+export function guessColumns(headerRow) {
+    const out = {};
+    const names = (Array.isArray(headerRow) ? headerRow : []).map(h => String(h ?? '').toLowerCase());
+    const find = (re, skip = () => false) => names.findIndex((n, i) => re.test(n) && !skip(i));
+    const dateCol = find(/date/);
+    if (dateCol >= 0) out.dateCol = dateCol;
+    const debitCol = find(/debit|withdraw|money out|paid out/);
+    const creditCol = find(/credit|deposit|money in|paid in/);
+    const amountCol = find(/amount|amt|^value$/, i => i === debitCol || i === creditCol);
+    if (amountCol >= 0) out.amountCol = amountCol;
+    else if (debitCol >= 0 && creditCol >= 0) { out.debitCol = debitCol; out.creditCol = creditCol; }
+    const descCol = find(/desc|memo|payee|merchant|narrat|detail|name|reference/, i => i === out.dateCol || i === amountCol);
+    if (descCol >= 0) out.descCol = descCol;
     return out;
 }

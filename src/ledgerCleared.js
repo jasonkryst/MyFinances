@@ -22,6 +22,16 @@ export { isCleared, getClearedAt, getPostedDate } from './ledgerStateCore.js';
 // legacy key, so no mark is ever lost.
 export function setLedgerCleared(app, transactionId, cleared, postedDate = null) {
     if (!transactionId) return;
+    if (!cleared) {
+        // #814: a row a bank import matched is un-posted only once the match is
+        // removed (the server refuses the delete otherwise). Ask first; the
+        // prompt re-runs this un-clear when the owner agrees.
+        const matched = getPostedIndex(app).byKey.get(transactionId);
+        if (matched && matched.bankRef) {
+            if (typeof app.confirmRemoveBankMatch === 'function') app.confirmRemoveBankMatch(transactionId, matched);
+            return;
+        }
+    }
     if (!app.ledgerClearedTransactions) app.ledgerClearedTransactions = {};
     const pending = app._pendingCleared || (app._pendingCleared = new Map());
     const existing = app.ledgerClearedTransactions[transactionId];
