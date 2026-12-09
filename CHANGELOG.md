@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.23.0] — 2026-12-09
+
+### Added
+- **Decide what happens to a bank row the app could not match for you (#269).** In the Import bank CSV preview, a row that could fit more than one scheduled item, or that fits one side of a transfer, now has a choice list instead of only Skip / Add as new: **Match Rent (due Nov 15)** posts that scheduled item at the bank's date (marked as matched to the bank), **Dismiss for good** remembers the row so no later import offers it again, and Skip leaves it for next time. Dismissed rows show as "Dismissed earlier" when the same statement comes round again. A transfer is never linked from one side (that would unbalance the pair), and a row can only be matched to one of the items it could actually fit; the server rechecks every choice.
+
+### Known limits
+- CSV only: OFX/QFX statements are a separate follow-up. Restoring a backup forgets which bank rows were imported or dismissed, because those fingerprints stay on the server.
+
 ## [8.22.1] — 2026-12-09
 
 ### Fixed

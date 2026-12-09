@@ -11,8 +11,11 @@
 //              bank's date with bankRef set
 //   review     needs the owner: more than one fit, another row wants the same
 //              occurrence, or the occurrence is one leg of a transfer (posting
-//              one leg alone would unbalance the pair). Imported as a new
-//              transaction only when decisions[index] is 'new'
+//              one leg alone would unbalance the pair). What happens is the
+//              owner's decision for that row: 'new' (a new transaction),
+//              'dismiss' (never offered again), { link: key } (post that
+//              scheduled item, which must be one of the row's own candidates and
+//              not a transfer leg), or nothing / 'skip' (left for later)
 //   new        fits nothing: a manual transaction with a generic name
 
 import { buildProjectedAccountTransactions } from './projectionCore.js';
@@ -33,11 +36,13 @@ function monthIndex(iso) {
 }
 
 // rows: [{ date, cents, description?, n? }]; fingerprints[i] belongs to rows[i];
-// known: a Set of fingerprints already stored for this account.
-// options: { accountId, excluded: [index], decisions: { [index]: 'new' | 'skip' },
+// known: a Set (or a Map of fingerprint -> outcome) of fingerprints already stored
+// for this account.
+// options: { accountId, excluded: [index], decisions: { [index]: 'new' | 'skip' | 'dismiss' | { link: key } },
 //   todayISO, nowISO }. Returns { error } for an unusable request, else
-//   { results: [{ index, status, reason?, key?, occurrence?, candidates? }], posted: [row],
-//     manual: [{ index, date, cents }], counts }.
+//   { results: [{ index, status, reason?, key?, occurrence?, candidates?, linked?, outcome? }],
+//     posted: [row], manual: [{ index, date, cents }], dismiss: [index], counts }.
+//   { error: 'link', index } when a chosen link is not one the row could take.
 export function planBankImport(app, rows, fingerprints, known, options = {}) {
     const { accountId, excluded = [], decisions = {}, todayISO, nowISO = new Date().toISOString() } = options;
     const list = Array.isArray(rows) ? rows : [];
@@ -52,13 +57,19 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
     const live = [];
     list.forEach((row, index) => {
         if (skipSet.has(index)) { results[index].status = 'excluded'; return; }
-        if (known.has(fingerprints[index]) || seenInRequest.has(fingerprints[index])) { results[index].status = 'duplicate'; return; }
+        if (known.has(fingerprints[index]) || seenInRequest.has(fingerprints[index])) {
+            results[index].status = 'duplicate';
+            const outcome = typeof known.get === 'function' ? known.get(fingerprints[index]) : undefined;
+            if (outcome) results[index].outcome = outcome;
+            return;
+        }
         seenInRequest.add(fingerprints[index]);
         live.push(index);
     });
 
     const posted = [];
     const manual = [];
+    const dismiss = [];
     if (live.length > 0) {
         const months = live.map(i => monthIndex(list[i].date));
         const first = Math.min(...months) - 1;
@@ -78,7 +89,7 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
             if (m.status === 'matched') {
                 const occ = byKey.get(m.key);
                 if (occ.row.transferGroupId) {
-                    markReview(result, 'transfer', [m.key], byKey, decisions, manual, row, i);
+                    markReview(result, 'transfer', [m.key], byKey);
                 } else {
                     result.status = 'matched';
                     result.key = m.key;
@@ -86,17 +97,42 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
                     posted.push({ ...occ.row, postedDate: row.date, bankRef: fingerprints[i], autoPosted: false });
                 }
             } else if (m.status === 'ambiguous') {
-                markReview(result, 'ambiguous', m.candidates, byKey, decisions, manual, row, i);
+                markReview(result, 'ambiguous', m.candidates, byKey);
             } else {
                 result.status = 'new';
                 manual.push({ index: i, date: row.date, cents: row.cents });
             }
         }
+
+        // The owner's decisions on the held rows. Automatic matches are settled first,
+        // so a link can never take an occurrence another row already matched.
+        const used = new Set(results.filter(r => r.status === 'matched').map(r => r.key));
+        for (const result of results) {
+            if (result.status !== 'review') continue;
+            const row = list[result.index];
+            const decision = decisions[result.index];
+            if (decision === 'new') {
+                manual.push({ index: result.index, date: row.date, cents: row.cents });
+            } else if (decision === 'dismiss') {
+                result.status = 'dismissed';
+                dismiss.push(result.index);
+            } else if (decision && typeof decision === 'object') {
+                const chosen = result.candidates.find(c => c.key === decision.link);
+                const occ = chosen && byKey.get(chosen.key);
+                if (!occ || occ.row.transferGroupId || used.has(chosen.key)) return { error: 'link', index: result.index };
+                used.add(chosen.key);
+                result.status = 'matched';
+                result.key = chosen.key;
+                result.occurrence = chosen;
+                result.linked = true;
+                posted.push({ ...occ.row, postedDate: row.date, bankRef: fingerprints[result.index], autoPosted: false });
+            }
+        }
     }
 
-    const counts = { duplicate: 0, excluded: 0, matched: 0, review: 0, new: 0 };
+    const counts = { duplicate: 0, excluded: 0, matched: 0, review: 0, new: 0, dismissed: 0 };
     for (const r of results) counts[r.status]++;
-    return { results, posted, manual, counts };
+    return { results, posted, manual, dismiss, counts };
 }
 
 // What the preview shows for an occurrence: the app's own name for it, never bank text.
@@ -104,12 +140,11 @@ function describe(occ) {
     return { key: occ.key, name: occ.row.name, date: occ.date, amount: occ.row.amount }; // amount-read-ok: a posted row, resolved by postedRecordFromTx
 }
 
-// A review row stays out of the import unless the owner chose 'new' for it.
-function markReview(result, reason, candidates, byKey, decisions, manual, row, index) {
+// A held row waits for the owner's decision (settled after every automatic match).
+function markReview(result, reason, candidates, byKey) {
     result.status = 'review';
     result.reason = reason;
     result.candidates = candidates.map(key => describe(byKey.get(key)));
-    if (decisions[index] === 'new') manual.push({ index, date: row.date, cents: row.cents });
 }
 
 // The account's projected occurrences that could still be posted: not already a

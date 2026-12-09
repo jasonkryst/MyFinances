@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.23.0 — 2026-12-09',
+        items: [
+            '<strong>Bank import: choose what happens to a row the app can\'t match by itself.</strong> When a bank row could be more than one of your scheduled items, the preview now lets you match it to the right one (it posts that item at the bank\'s date), add it as a new transaction, skip it for now, or <em>Dismiss for good</em> so it is never offered again. A transfer is never matched from one side only.'
+        ]
+    },
+    {
         version: '8.22.0 — 2026-12-09',
         items: [
             '<strong>Import your bank statement.</strong> On the Ledger, <em>Import bank CSV</em> reads a CSV from your bank in your browser (the file is never uploaded). Rows that match one of your scheduled bills or income post it at the bank\'s date, and everything else is added as a new transaction. You see a preview first, can untick any row, and importing the same statement twice skips what it already has. Your column choices are remembered per account. New servers get the needed <code>BANK_IMPORT_KEY</code> from the setup script; existing ones add it once (see DEPLOYMENT.md).'
