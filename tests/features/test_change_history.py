@@ -31,9 +31,13 @@ def clear_log(page):
 
 def open_history(page):
     open_settings_page(page, 'history')
+    # Done loading means either the list is showing or the status says why it is empty; the
+    # status is blank for a moment before the first fetch starts.
     page.wait_for_function(
         "() => { const s = document.getElementById('changeHistoryStatus');"
-        " return s && !/Loading/.test(s.textContent); }", timeout=5000)
+        " const l = document.getElementById('changeHistoryList');"
+        " return s && l && !/Loading/.test(s.textContent)"
+        " && (s.textContent.trim() !== '' || !l.classList.contains('hidden')); }", timeout=10000)
 
 
 def items(page):
@@ -228,3 +232,206 @@ def test_keyed_rows_show_readable_text_not_keys(app_page):
     assert rows.nth(2).locator('.change-history-name, code').first.inner_text()
     # Only bookkeeping fields changed, so no field list is shown.
     assert rows.nth(3).locator('.change-history-fields').count() == 0
+
+
+# --- Restore from an audit entry (#685) ---------------------------------------
+
+ACCOUNT = {'id': 1, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 5000}
+
+
+def _debt(**fields):
+    debt = {'id': 1, 'name': 'Store Card', 'debtType': 'creditCard', 'accountBalance': 1200, 'originalBalance': 1200,
+            'minimumPayment': 40, 'interestRate': 20, 'dueDate': 15, 'category': 'Credit Card'}
+    debt.update(fields)
+    return debt
+
+
+def _debt_id(page):
+    return api(page, 'GET', '/api/debts')['body'][0]['id']
+
+
+def _rate(page, debt_id):
+    return next(d for d in api(page, 'GET', '/api/debts')['body'] if d['id'] == debt_id)['interestRate']
+
+
+def _row(page, op, name):
+    return items(page).filter(has=page.locator('.change-history-op', has_text=op)).filter(
+        has=page.locator('.change-history-name', has_text=name))
+
+
+def _restore_btn(row):
+    return row.locator('button.change-history-restore')
+
+
+def _reload_to_history(page):
+    page.reload()
+    open_history(page)
+
+
+def test_restore_update_puts_old_values_back_and_is_audited(app_page):
+    page = app_page
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    assert api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 25})['status'] == 200
+    _reload_to_history(page)
+
+    row = _row(page, 'Changed', 'Store Card')
+    btn = _restore_btn(row)
+    assert btn.inner_text() == 'Restore previous values'
+    assert btn.get_attribute('aria-label') == 'Restore previous values: Store Card'
+    btn.click()
+    page.wait_for_function(
+        "() => /Restored the previous values/.test(document.getElementById('changeHistoryStatus').textContent)",
+        timeout=10000)
+
+    assert _rate(page, debt_id) == 20
+    assert page.evaluate("() => window.app.debts[0].interestRate") == 20
+    # The restore is itself a Changed row (25 → 20), newest first.
+    assert items(page).count() == 2
+    newest = items(page).first.locator('.change-history-field').first.inner_text().replace('\n', '')
+    assert newest == 'Interest rate: 25 → 20'
+    # The record already has the old values, so the older row no longer offers a restore.
+    assert _restore_btn(items(page).nth(1)).count() == 0
+
+
+def test_restore_over_a_later_edit_asks_first(app_page):
+    page = app_page
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 25})
+    api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 30})
+    _reload_to_history(page)
+
+    # Rows are newest first: 25 → 30, then 20 → 25. Restoring the older one overwrites the 30.
+    older = items(page).nth(1)
+    _restore_btn(older).click()
+    page.wait_for_selector('#deleteConfirmModal.flex-visible', timeout=5000)
+    assert 'has changed since this edit' in page.inner_text('#deleteConfirmMessage')
+    assert page.inner_text('#deleteConfirmBtn') == 'Restore anyway'
+
+    # Cancelling changes nothing.
+    page.click('#deleteConfirmCancelBtn')
+    page.wait_for_selector('#deleteConfirmModal', state='hidden', timeout=5000)
+    assert _rate(page, debt_id) == 30
+    assert items(page).count() == 2
+
+    # Confirming restores the values from before that edit.
+    _restore_btn(older).click()
+    page.wait_for_selector('#deleteConfirmModal.flex-visible', timeout=5000)
+    page.click('#deleteConfirmBtn')
+    page.wait_for_function(
+        "() => /Restored the previous values/.test(document.getElementById('changeHistoryStatus').textContent)",
+        timeout=10000)
+    assert _rate(page, debt_id) == 20
+
+
+def test_restore_of_the_latest_edit_needs_no_confirmation(app_page):
+    page = app_page
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 25})
+    _reload_to_history(page)
+    _restore_btn(items(page).first).click()
+    page.wait_for_function(
+        "() => /Restored the previous values/.test(document.getElementById('changeHistoryStatus').textContent)",
+        timeout=10000)
+    assert page.is_hidden('#deleteConfirmModal')
+
+
+def test_recreate_deleted_income_moves_ledger_keys_to_the_new_id(app_page):
+    page = app_page
+    income = {'id': 1, 'name': 'Audit Salary', 'amount': 3000, 'frequency': 'monthly', 'firstPayDate': '2026-01-01',
+              'accountId': 1}
+    seed_state(page, {'accounts': [ACCOUNT], 'incomes': [income]})
+    old_id = api(page, 'GET', '/api/incomes')['body'][0]['id']
+    acct_id = api(page, 'GET', '/api/accounts')['body'][0]['id']
+    key = f'income|{old_id}|{acct_id}|2026-02-01'
+    put = api(page, 'PUT', f'/api/ledger-overrides/{key}',
+              {'overrideKey': key, 'amount': 3100, 'accountId': acct_id, 'date': '2026-02-01'})
+    assert put['status'] == 200, put
+    clear_log(page)
+    assert api(page, 'DELETE', f'/api/incomes/{old_id}')['status'] == 204
+    _reload_to_history(page)
+
+    btn = _restore_btn(_row(page, 'Deleted', 'Audit Salary'))
+    assert btn.inner_text() == 'Re-create'
+    btn.click()
+    page.wait_for_function(
+        "() => /Re-created Audit Salary/.test(document.getElementById('changeHistoryStatus').textContent)",
+        timeout=10000)
+
+    incomes = api(page, 'GET', '/api/incomes')['body']
+    assert [i['name'] for i in incomes] == ['Audit Salary']
+    new_id = incomes[0]['id']
+    assert new_id != old_id
+    new_key = f'income|{new_id}|{acct_id}|2026-02-01'
+    overrides = api(page, 'GET', '/api/ledger-overrides')['body']
+    assert [o['overrideKey'] for o in overrides] == [new_key]
+    assert overrides[0]['amount'] == 3100
+    # The delete row stays in the log, but offers no second re-create.
+    assert _restore_btn(_row(page, 'Deleted', 'Audit Salary')).count() == 0
+
+
+def test_recreate_asks_when_a_record_with_that_name_exists(app_page):
+    page = app_page
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    assert api(page, 'DELETE', f'/api/debts/{debt_id}')['status'] == 204
+    fresh = _debt()
+    del fresh['id']
+    assert api(page, 'POST', '/api/debts', fresh)['status'] == 201
+    _reload_to_history(page)
+
+    _restore_btn(_row(page, 'Deleted', 'Store Card')).click()
+    page.wait_for_selector('#deleteConfirmModal.flex-visible', timeout=5000)
+    assert 'already exists' in page.inner_text('#deleteConfirmMessage')
+    page.click('#deleteConfirmCancelBtn')
+    page.wait_for_selector('#deleteConfirmModal', state='hidden', timeout=5000)
+    assert len(api(page, 'GET', '/api/debts')['body']) == 1
+
+
+def test_no_restore_for_creates_account_deletes_or_vanished_records(app_page):
+    page = app_page
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    acct = api(page, 'POST', '/api/accounts', {'name': 'Scratch Savings', 'type': 'Savings', 'startingBalance': 10})
+    assert acct['status'] == 201
+    api(page, 'DELETE', f"/api/accounts/{acct['body']['id']}")
+    api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 25})
+    api(page, 'DELETE', f'/api/debts/{debt_id}')
+    _reload_to_history(page)
+
+    # Account create + delete, debt update and the debt's delete: only the delete offers a Re-create.
+    assert items(page).count() == 4
+    buttons = page.locator('#changeHistoryList button.change-history-restore')
+    assert buttons.count() == 1
+    assert buttons.first.inner_text() == 'Re-create'
+    # The debt's update row has none: its record is gone.
+    assert _restore_btn(_row(page, 'Changed', 'Store Card')).count() == 0
+    assert _restore_btn(_row(page, 'Deleted', 'Scratch Savings')).count() == 0
+    assert _restore_btn(_row(page, 'Created', 'Scratch Savings')).count() == 0
+
+
+def test_failed_restore_says_so_and_leaves_the_record_alone(app_page_no_sw):
+    page = app_page_no_sw
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})
+    debt_id = _debt_id(page)
+    clear_log(page)
+    api(page, 'PATCH', f'/api/debts/{debt_id}', {'interestRate': 25})
+    _reload_to_history(page)
+
+    page.route('**/api/debts/*', lambda route: route.fulfill(status=500, body='{"error":{"message":"boom"}}',
+                                                             content_type='application/json')
+               if route.request.method == 'PATCH' else route.continue_())
+    _restore_btn(items(page).first).click()
+    page.wait_for_function(
+        "() => /Could not restore/.test(document.getElementById('changeHistoryStatus').textContent)", timeout=15000)
+    page.unroute('**/api/debts/*')
+    assert _rate(page, debt_id) == 25
+    assert page.evaluate("() => window.app.debts[0].interestRate") == 25
+    assert _restore_btn(items(page).first).count() == 1

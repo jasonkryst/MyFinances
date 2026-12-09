@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.21.0] — 2026-12-09
+
+### Added
+- **Restore from the change history (#685).** Settings > Change history now has a **Restore previous values** button on each *Changed* row and a **Re-create** button on each *Deleted* row, for accounts, people, debts, incomes, bonuses, recurring items, bills, expenses, transfers, one-off transactions, emergency funds and sinking funds. A restore writes the old values of just the fields that edit changed back through the normal save (so a conflict with another device goes through the usual prompt) and is itself recorded as a new *Changed* row. If the record was edited again after that change, you are asked to confirm before the later edit is overwritten; a record that was deleted since, or already has the old values, offers no button. Re-create adds the deleted record again from the stored row and moves its Ledger amount overrides, Cleared marks and posted rows to the new record; if a record with the same name exists you are asked first, and a delete row only offers one re-create per visit.
+
+### Known limits
+- A re-created debt does not get its balance history back (the change log keeps the debt, not its history rows), and an account delete is not offered a re-create because deleting an account also changes the records linked to it. Posted rows, snapshots, plan history and settings have no restore button.
+
 ## [8.20.0] — 2026-12-09
 
 ### Added
