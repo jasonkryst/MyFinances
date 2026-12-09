@@ -73,10 +73,10 @@ test('a dry run answers with the plan and writes nothing', async () => {
     assert.equal(res.status, 200);
     const body = await res.json();
     assert.equal(body.dryRun, true);
-    assert.deepEqual(body.counts, { duplicate: 0, excluded: 0, matched: 1, review: 0, new: 1 });
+    assert.deepEqual(body.counts, { duplicate: 0, excluded: 0, matched: 1, review: 0, new: 1, dismissed: 0 });
     assert.equal(body.results[0].status, 'matched');
     assert.equal(body.results[0].occurrence.name, 'Rent');
-    assert.deepEqual(body.created, { posted: 0, manual: 0 });
+    assert.deepEqual(body.created, { posted: 0, manual: 0, dismissed: 0 });
     assert.equal((await get('/posted-transactions')).length, 0);
     assert.equal((await get('/manual-transactions')).length, 0);
     assert.equal((await fingerprintRows()).length, 0);
@@ -87,7 +87,7 @@ test('an import posts the matched occurrence with bankRef and records the rest a
     const res = await importRows(rows);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.deepEqual(body.created, { posted: 1, manual: 1 });
+    assert.deepEqual(body.created, { posted: 1, manual: 1, dismissed: 0 });
 
     const posted = await get('/posted-transactions');
     assert.equal(posted.length, 1);
@@ -113,8 +113,8 @@ test('importing the same file again skips every row and changes nothing', async 
     const rows = [bankRow(lastMonth(16), -120000, 'a'), bankRow(lastMonth(10), -450, 'b')];
     await importRows(rows);
     const again = await (await importRows(rows)).json();
-    assert.deepEqual(again.counts, { duplicate: 2, excluded: 0, matched: 0, review: 0, new: 0 });
-    assert.deepEqual(again.created, { posted: 0, manual: 0 });
+    assert.deepEqual(again.counts, { duplicate: 2, excluded: 0, matched: 0, review: 0, new: 0, dismissed: 0 });
+    assert.deepEqual(again.created, { posted: 0, manual: 0, dismissed: 0 });
     assert.equal((await get('/posted-transactions')).length, 1);
     assert.equal((await get('/manual-transactions')).length, 1);
     assert.equal((await fingerprintRows()).length, 2);
@@ -144,11 +144,11 @@ test('the database, the audit log and the response never hold description text',
 test('an unticked row and an undecided ambiguous row are not imported (negative)', async () => {
     const rows = [bankRow(lastMonth(16), -120000, 'a'), bankRow(lastMonth(17), -120000, 'b'), bankRow(lastMonth(10), -450, 'c')];
     const res = await (await importRows(rows, { excluded: [2] })).json();
-    assert.deepEqual(res.counts, { duplicate: 0, excluded: 1, matched: 0, review: 2, new: 0 });
-    assert.deepEqual(res.created, { posted: 0, manual: 0 });
+    assert.deepEqual(res.counts, { duplicate: 0, excluded: 1, matched: 0, review: 2, new: 0, dismissed: 0 });
+    assert.deepEqual(res.created, { posted: 0, manual: 0, dismissed: 0 });
     assert.equal((await fingerprintRows()).length, 0);
     const decided = await (await importRows(rows, { excluded: [2], decisions: { 0: 'new', 1: 'skip' } })).json();
-    assert.deepEqual(decided.created, { posted: 0, manual: 1 });
+    assert.deepEqual(decided.created, { posted: 0, manual: 1, dismissed: 0 });
 });
 
 test('a bank-matched posted row cannot be un-posted until the match is removed', async () => {
@@ -216,6 +216,9 @@ test('an unusable request is a 400 and nothing is written (negative)', async () 
         { accountId, rows: [{ ...bankRow('2026-02-30', -1) }] },
         { accountId, rows: [bankRow(lastMonth(10), -1)], excluded: [5] },
         { accountId, rows: [bankRow(lastMonth(10), -1)], decisions: { 0: 'maybe' } },
+        { accountId, rows: [bankRow(lastMonth(10), -1)], decisions: { 0: { link: 5 } } },
+        { accountId, rows: [bankRow(lastMonth(10), -1)], decisions: { 0: { link: '' } } },
+        { accountId, rows: [bankRow(lastMonth(10), -1)], decisions: { 0: { link: 'x'.repeat(201) } } },
         { accountId, rows: [bankRow(lastMonth(10), -1)], dryRun: 'yes' }
     ];
     for (const body of bad) {
@@ -258,4 +261,60 @@ test('an account stores a saved column mapping, cleaned, and drops anything else
 
 test('an account created without a mapping has none', async () => {
     assert.equal((await get('/accounts')).find(a => a.id === accountId).bankImportProfile, null);
+});
+
+async function addParking() {
+    const res = await api('POST', '/bills', { name: 'Parking', amount: 1200, dueDay: 16, accountId, category: 'Housing' });
+    assert.equal(res.status, 201);
+}
+
+const heldRows = () => [bankRow(lastMonth(15), -120000, 'a')];
+
+test('a held row can be linked to one of its candidates, which posts it with bankRef (#269)', async () => {
+    await addParking();
+    const preview = await (await importRows(heldRows(), { dryRun: true })).json();
+    assert.equal(preview.results[0].status, 'review');
+    const parking = preview.results[0].candidates.find(c => c.name === 'Parking');
+    assert.ok(parking);
+    const res = await importRows(heldRows(), { decisions: { 0: { link: parking.key } } });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).created, { posted: 1, manual: 0, dismissed: 0 });
+    const posted = await get('/posted-transactions');
+    assert.equal(posted.length, 1);
+    assert.equal(posted[0].name, 'Parking');
+    assert.equal(posted[0].postedDate, lastMonth(15));
+    assert.match(posted[0].bankRef, /^[0-9a-f]{64}$/);
+    assert.equal((await fingerprintRows())[0].outcome, 'posted');
+});
+
+test('a link to something that is not a candidate is a 400 and nothing is written (negative)', async () => {
+    await addParking();
+    const res = await importRows(heldRows(), { decisions: { 0: { link: 'bill|999999|1|2026-01-01' } } });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).error.code, 'LINK_INVALID');
+    assert.equal((await get('/posted-transactions')).length, 0);
+    assert.equal((await fingerprintRows()).length, 0);
+});
+
+test('a dismissed row is stored as dismissed and never offered again (#269)', async () => {
+    await addParking();
+    const res = await importRows(heldRows(), { decisions: { 0: 'dismiss' } });
+    assert.deepEqual((await res.json()).created, { posted: 0, manual: 0, dismissed: 1 });
+    const stored = await fingerprintRows();
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0].outcome, 'dismissed');
+    assert.equal(stored[0].target_id, null);
+    assert.equal((await get('/posted-transactions')).length, 0);
+    assert.equal((await get('/manual-transactions')).length, 0);
+
+    const again = await (await importRows(heldRows(), { dryRun: true })).json();
+    assert.equal(again.results[0].status, 'duplicate');
+    assert.equal(again.results[0].outcome, 'dismissed');
+    assert.equal(again.counts.duplicate, 1);
+});
+
+test('a dry run never stores a dismissal or a link (negative)', async () => {
+    await addParking();
+    await importRows(heldRows(), { dryRun: true, decisions: { 0: 'dismiss' } });
+    assert.equal((await fingerprintRows()).length, 0);
 });

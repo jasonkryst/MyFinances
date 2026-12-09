@@ -364,3 +364,77 @@ def test_the_window_works_in_a_phone_viewport(app_page):
     assert page.evaluate("() => document.documentElement.scrollWidth <= window.innerWidth + 1")
     box = page.locator('#bankImportImportBtn').bounding_box()
     assert box['height'] >= 40
+
+
+# --- Review of held rows (#269 stage 4) ---------------------------------------
+
+PARKING = {'id': 2, 'name': 'Parking', 'amount': 1200, 'dueDay': 16, 'accountId': 1, 'category': 'Housing'}
+
+
+def seed_two_fit(page):
+    seed_state(page, {'accounts': [ACCOUNT], 'bills': [RENT, PARKING]})
+    page.evaluate("() => { const a = window.app; a._ledgerDateRange = 'all'; a.switchPage('ledger'); }")
+    page.wait_for_selector('#ledgerBankImportBtn', timeout=10000)
+
+
+def held_csv():
+    return statement([f'{last_month(15)},BIG PAYMENT,-1200.00'])
+
+
+def test_a_held_row_can_be_linked_to_the_item_the_owner_picks(app_page):
+    page = app_page
+    seed_two_fit(page)
+    run_import(page, held_csv())
+    options = [o.inner_text() for o in page.locator('#bankImportRows select option').all()]
+    assert options[:3] == ['Skip', 'Add as new', 'Dismiss for good']
+    assert any(o.startswith('Match Rent (due') for o in options)
+    assert any(o.startswith('Match Parking (due') for o in options)
+    page.select_option('#bankImportRows select', label=next(o for o in options if o.startswith('Match Parking')))
+    finish(page)
+    assert 'Scheduled items posted: 1' in page.inner_text('#bankImportDoneText')
+    posted = api(page, 'GET', '/api/posted-transactions')['body']
+    assert [(p['name'], p['postedDate'], p['amount']) for p in posted] == [('Parking', last_month(15), -1200)]
+    assert len(posted[0]['bankRef']) == 64
+    assert api(page, 'GET', '/api/manual-transactions')['body'] == []
+
+
+def test_a_dismissed_row_is_never_offered_again(app_page):
+    page = app_page
+    seed_two_fit(page)
+    run_import(page, held_csv())
+    page.select_option('#bankImportRows select', 'dismiss')
+    finish(page)
+    assert 'Rows dismissed for good: 1' in page.inner_text('#bankImportDoneText')
+    assert api(page, 'GET', '/api/posted-transactions')['body'] == []
+    assert api(page, 'GET', '/api/manual-transactions')['body'] == []
+    page.click('#bankImportDoneBtn')
+
+    run_import(page, held_csv())
+    assert 'Dismissed earlier' in page.inner_text('#bankImportRows')
+    assert page.locator('#bankImportRows select').count() == 0
+    assert 'Already imported, skipped: 1' in summary(page)
+
+
+def test_a_skipped_held_row_stays_for_next_time(app_page):
+    page = app_page
+    seed_two_fit(page)
+    run_import(page, held_csv())
+    assert page.input_value('#bankImportRows select') == 'skip'
+    finish(page)
+    assert 'Nothing was imported.' in page.inner_text('#bankImportDoneText')
+    page.click('#bankImportDoneBtn')
+    run_import(page, held_csv())
+    assert page.locator('#bankImportRows select').count() == 1
+
+
+def test_one_side_of_a_transfer_cannot_be_linked(app_page):
+    page = app_page
+    seed_state(page, {
+        'accounts': [ACCOUNT, {'id': 2, 'name': 'Savings', 'type': 'Savings', 'startingBalance': 100}],
+        'transfers': [{'id': 1, 'fromAccountId': 1, 'toAccountId': 2, 'amount': 250, 'date': last_month(10)}]})
+    page.evaluate("() => { const a = window.app; a._ledgerDateRange = 'all'; a.switchPage('ledger'); }")
+    page.wait_for_selector('#ledgerBankImportBtn')
+    run_import(page, statement([f'{last_month(10)},TRANSFER OUT,-250.00']))
+    assert 'Matches one side of a transfer' in page.inner_text('#bankImportRows')
+    options = [o.get_attribute('value') for o in page.locator('#bankImportRows select option').all()]
+    assert options == ['skip', 'new', 'dismiss']

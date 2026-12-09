@@ -83,8 +83,12 @@ export function parseBankImportBody(body) {
         for (const [k, v] of Object.entries(body.decisions)) {
             const index = Number(k);
             if (!/^\d+$/.test(k) || index >= rows.length) return { error: 'decisions holds a row number that does not exist' };
-            if (v !== 'new' && v !== 'skip') return { error: "a decision must be 'new' or 'skip'" };
-            decisions[index] = v;
+            if (v === 'new' || v === 'skip' || v === 'dismiss') { decisions[index] = v; continue; }
+            if (isPlainObject(v) && typeof v.link === 'string' && v.link.length > 0 && v.link.length <= 200) {
+                decisions[index] = { link: v.link };
+                continue;
+            }
+            return { error: "a decision must be 'new', 'skip', 'dismiss' or { link: <item key> }" };
         }
     }
     if (body.dryRun !== undefined && typeof body.dryRun !== 'boolean') return { error: 'dryRun must be true or false' };
@@ -122,15 +126,22 @@ router.post('/', importLimiter, async (req, res, next) => {
 
         const fingerprints = rows.map(r => fingerprintFor(key, fingerprintInput(accountId, r)));
         const { rows: stored } = await db.query(
-            'SELECT fingerprint FROM bank_import_fingerprints WHERE user_id = $1 AND account_id = $2 AND fingerprint = ANY($3::text[])',
+            'SELECT fingerprint, outcome FROM bank_import_fingerprints WHERE user_id = $1 AND account_id = $2 AND fingerprint = ANY($3::text[])',
             [req.userId, accountId, fingerprints]
         );
-        const known = new Set(stored.map(r => r.fingerprint));
+        const known = new Map(stored.map(r => [r.fingerprint, r.outcome]));
 
         const now = new Date();
         const plan = planBankImport(app, rows, fingerprints, known, {
             accountId, excluded, decisions, todayISO: localISO(now), nowISO: now.toISOString()
         });
+        if (plan.error === 'link') {
+            await client.query('ROLLBACK');
+            return res.status(400).json({ error: {
+                code: 'LINK_INVALID',
+                message: 'That row cannot be linked to the scheduled item chosen for it'
+            } });
+        }
         if (plan.error) {
             await client.query('ROLLBACK');
             const messages = {
@@ -145,7 +156,7 @@ router.post('/', importLimiter, async (req, res, next) => {
                 : badRequest(res, messages[plan.error] || 'The import could not be prepared');
         }
 
-        let created = { posted: 0, manual: 0 };
+        let created = { posted: 0, manual: 0, dismissed: 0 };
         if (!dryRun) {
             const account = app.accounts.find(a => Number(a.id) === accountId);
             const fail = (collection, index, error) => new ImportRejection(`${collection}: ${error}`, { collection, index });
@@ -164,6 +175,10 @@ router.post('/', importLimiter, async (req, res, next) => {
                 if (error) throw fail('manualTransactions', m.index, error);
                 await storeFingerprint(db, req.userId, accountId, fingerprints[m.index], 'manual', saved.id);
                 created.manual++;
+            }
+            for (const index of plan.dismiss) {
+                await storeFingerprint(db, req.userId, accountId, fingerprints[index], 'dismissed', null);
+                created.dismissed++;
             }
             await client.query('COMMIT');
         } else {
