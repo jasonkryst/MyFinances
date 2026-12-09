@@ -310,35 +310,23 @@ export function renderAccountsList(app) {
     return withProjectionCache(app, () => renderAccountsListUncached(app));
 }
 
-function renderAccountsListUncached(app) {
-    const container = document.getElementById('accountList');
-    if (!container) return;
+function renderAccountsEmptyState(container) {
+    container.innerHTML = `<div class="empty-state">
+        <div class="empty-state__icon">🏦</div>
+        <h3 class="empty-state__heading">${t('accounts.emptyHeading')}</h3>
+        <p class="empty-state__body">${t('accounts.emptyBody')}</p>
+        <button class="btn btn-primary empty-state__cta" id="acctEmptyStateCta">${t('accounts.emptyCta')}</button>
+    </div>`;
+    document.getElementById('acctEmptyStateCta')?.addEventListener('click', () => {
+        setCollapsibleOpen('accountFormBody', true);
+        document.getElementById('accountForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        setTimeout(() => document.getElementById('accountName')?.focus(), 300);
+    });
+}
 
-    if (!app.accounts || app.accounts.length === 0) {
-        container.innerHTML = `<div class="empty-state">
-            <div class="empty-state__icon">🏦</div>
-            <h3 class="empty-state__heading">${t('accounts.emptyHeading')}</h3>
-            <p class="empty-state__body">${t('accounts.emptyBody')}</p>
-            <button class="btn btn-primary empty-state__cta" id="acctEmptyStateCta">${t('accounts.emptyCta')}</button>
-        </div>`;
-        document.getElementById('acctEmptyStateCta')?.addEventListener('click', () => {
-            setCollapsibleOpen('accountFormBody', true);
-            document.getElementById('accountForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            setTimeout(() => document.getElementById('accountName')?.focus(), 300);
-        });
-        return;
-    }
-
-    const ACCT_TYPES = ['Checking','Savings','Cash','Investment','Retirement','Credit Card','Loan','Other'];
-    const typeIcon = ACCOUNT_TYPE_ICONS;
-
-    const now = new Date();
-    const monthLabel = monthYearLabel(now);
-
-    const showArchived = getSetting(app, SHOW_ARCHIVED_ACCOUNTS, false);
+function filterAndSortAccounts(app, showArchived) {
     const activeAccounts = showArchived ? app.accounts : app.accounts.filter(a => !a.archived);
     const archivedCount = app.accounts.filter(a => a.archived).length;
-
     // Apply type filter
     const typeFilter = document.getElementById('accountTypeFilter')?.value || '';
     let displayAccounts = typeFilter
@@ -367,217 +355,210 @@ function renderAccountsListUncached(app) {
             return 0;
         });
     }
+    return { displayAccounts, typeFilter, archivedCount };
+}
 
-    const cards = displayAccounts.map(a => {
-        if (app.editingAccountId === a.id) {
-            return `<div class="acct-card acct-card--editing" id="account-card-${a.id}">
-                <div class="acct-edit-grid">
-                    <div class="form-group form-no-margin">
-                        <label class="label-compact">${t('accounts.editName')}</label>
-                        <input type="text" id="ac-name-${a.id}" value="${escapeHtml(a.name)}" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin">
-                        <label class="label-compact">${t('accounts.editType')}</label>
-                        <select id="ac-type-${a.id}" class="form-full-width">
-                            ${ACCT_TYPES.map(ty => `<option value="${ty}" ${a.type===ty?'selected':''}>${escapeHtml(accountTypeLabel(ty))}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="form-group form-no-margin${a.type === 'Retirement' ? ' hidden' : ''}" id="ac-ownergroup-multi-${a.id}">
-                        <label class="label-compact" for="ac-persons-${a.id}">${escapeHtml(t('accounts.ownersLabel'))}</label>
-                        <select id="ac-persons-${a.id}" multiple class="form-full-width" data-ownership-for="ac-ownership-${a.id}">
-                            ${(app.persons || []).map(p => `<option value="${p.id}"${(a.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
-                        </select>
-                        <div id="ac-ownership-${a.id}" class="ownership-control hidden"></div>
-                    </div>
-                    <div class="form-group form-no-margin${a.type === 'Retirement' ? '' : ' hidden'}" id="ac-ownergroup-single-${a.id}">
-                        <label class="label-compact" for="ac-owner-${a.id}">${escapeHtml(t('accounts.ownerLabel'))}</label>
-                        <select id="ac-owner-${a.id}" class="form-full-width">
-                            ${buildPersonOptionsHtml(app.persons, (a.personIds || [])[0] ?? null, { emptyLabel: escapeHtml(t('accounts.ownerNone')) })}
-                        </select>
-                    </div>
-                    <div class="form-group form-no-margin${a.type === 'Retirement' && a.retirementSubtype === '401k' ? '' : ' hidden'}" id="ac-plangroup-${a.id}">
-                        <label class="label-compact" for="ac-planincome-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeLabel'))}</label>
-                        <select id="ac-planincome-${a.id}" class="form-full-width" aria-describedby="ac-plhelp-${a.id}">
-                            ${planIncomeOptionsHtml(app, a.id, (a.personIds || [])[0] ?? null)}
-                        </select>
-                        <p class="modal-helper-text" id="ac-plhelp-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeHelp'))}</p>
-                        <p class="acct-owner-error" id="ac-planincome-error-${a.id}" role="alert"></p>
-                    </div>
-                    <div class="form-group form-no-margin">
-                        <label class="label-compact">${t('accounts.editStartingBalance')}</label>
-                        <input type="number" id="ac-bal-${a.id}" value="${a.startingBalance}" step="0.01" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin">
-                        <label class="label-compact">${t('accounts.interestRateLabel')}</label>
-                        <input type="number" id="ac-rate-${a.id}" value="${Number(a.interestRate) || 0}" step="0.01" min="0" max="100" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${MINIMUM_PAYMENT_ACCOUNT_TYPES.includes(a.type) ? '' : 'hidden'}" id="ac-minpay-group-${a.id}">
-                        <label class="label-compact">${t('accounts.minPaymentLabel')}</label>
-                        <input type="number" id="ac-minpay-${a.id}" value="${Number(a.minimumPayment) || 0}" step="0.01" min="0" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.subtypeLabel')}</label>
-                        <select id="ac-retiresub-${a.id}" class="form-full-width">
-                            ${['401k','Traditional IRA','Roth IRA','HSA','Pension','Other'].map(s => `<option value="${s}" ${a.retirementSubtype===s?'selected':''}>${escapeHtml(retirementSubtypeLabel(s))}</option>`).join('')}
-                        </select>
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype === 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.editRateOfReturn')}</label>
-                        <input type="number" id="ac-ror-${a.id}" value="${Number(a.rateOfReturn) || 0}" step="0.01" min="0" max="100" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype === 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.employerMatchLabel')}</label>
-                        <input type="number" id="ac-match-${a.id}" value="${Number(a.employerMatchPercent) || 0}" step="0.01" min="0" max="100" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.pensionSalaryLabel')}</label>
-                        <input type="number" id="ac-pension-salary-${a.id}" value="${Number(a.pensionAnnualSalary) || 0}" step="0.01" min="0" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.pensionContributionRateLabel')}</label>
-                        <input type="number" id="ac-pension-rate-${a.id}" value="${Number(a.pensionContributionRatePct) || 0}" step="0.01" min="0" max="100" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.vestingYearsLabel')}</label>
-                        <input type="number" id="ac-pension-vesting-${a.id}" value="${Number(a.pensionVestingYears) || 0}" step="1" min="0" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.monthlyBenefitLabel')}</label>
-                        <input type="number" id="ac-pension-benefit-${a.id}" value="${Number(a.pensionEstimatedMonthlyBenefit) || 0}" step="0.01" min="0" class="form-full-width">
-                    </div>
-                    <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
-                        <label class="label-compact">${t('accounts.yearsOfServiceLabel')}</label>
-                        <input type="number" id="ac-pension-service-${a.id}" value="${Number(a.pensionYearsOfService) || 0}" step="1" min="0" class="form-full-width">
-                    </div>
-                </div>
-                <div class="form-group form-no-margin acct-edit-notes">
-                    <label class="label-compact" for="ac-notes-${a.id}">${t('accounts.notesLabel')}</label>
-                    <textarea id="ac-notes-${a.id}" rows="3" maxlength="500" class="form-full-width" placeholder="${escapeHtml(t('accounts.notesPlaceholder'))}">${escapeHtml(a.notes || '')}</textarea>
-                </div>
-                <div class="form-group form-no-margin">
-                    <label class="label-compact" for="ac-lowbal-${a.id}">${t('accounts.lowBalanceLabel')}</label>
-                    <input type="number" id="ac-lowbal-${a.id}" value="${a.lowBalanceThreshold ?? ''}" step="0.01" min="0" class="form-full-width" aria-describedby="ac-lowbal-help-${a.id}">
-                    <p class="modal-helper-text" id="ac-lowbal-help-${a.id}">${escapeHtml(t('accounts.lowBalanceHelp'))}</p>
-                </div>
-                <div class="form-group form-no-margin">
-                    <label class="income-variable-label" for="ac-mute-${a.id}">
-                        <input type="checkbox" id="ac-mute-${a.id}"${a.muteBalanceAlerts ? ' checked' : ''} aria-describedby="ac-mute-help-${a.id}">
-                        <span>${escapeHtml(t('accounts.muteAlertsLabel'))}</span>
-                    </label>
-                    <p class="modal-helper-text" id="ac-mute-help-${a.id}">${escapeHtml(t('accounts.muteAlertsHelp'))}</p>
-                </div>
-                <div class="acct-edit-actions">
-                    <button class="btn btn-primary btn-small" data-account-action="save" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: a.name }))}">${t('common.save')}</button>
-                    <button class="btn btn-secondary btn-small" data-account-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: a.name }))}">${t('common.cancel')}</button>
-                </div>
-            </div>`;
-        }
+function accountEditCardHtml(app, a) {
+    const ACCT_TYPES = ['Checking','Savings','Cash','Investment','Retirement','Credit Card','Loan','Other'];
+    return `<div class="acct-card acct-card--editing" id="account-card-${a.id}">
+        <div class="acct-edit-grid">
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('accounts.editName')}</label>
+                <input type="text" id="ac-name-${a.id}" value="${escapeHtml(a.name)}" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('accounts.editType')}</label>
+                <select id="ac-type-${a.id}" class="form-full-width">
+                    ${ACCT_TYPES.map(ty => `<option value="${ty}" ${a.type===ty?'selected':''}>${escapeHtml(accountTypeLabel(ty))}</option>`).join('')}
+                </select>
+            </div>
+            <div class="form-group form-no-margin${a.type === 'Retirement' ? ' hidden' : ''}" id="ac-ownergroup-multi-${a.id}">
+                <label class="label-compact" for="ac-persons-${a.id}">${escapeHtml(t('accounts.ownersLabel'))}</label>
+                <select id="ac-persons-${a.id}" multiple class="form-full-width" data-ownership-for="ac-ownership-${a.id}">
+                    ${(app.persons || []).map(p => `<option value="${p.id}"${(a.personIds || []).includes(p.id) ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}
+                </select>
+                <div id="ac-ownership-${a.id}" class="ownership-control hidden"></div>
+            </div>
+            <div class="form-group form-no-margin${a.type === 'Retirement' ? '' : ' hidden'}" id="ac-ownergroup-single-${a.id}">
+                <label class="label-compact" for="ac-owner-${a.id}">${escapeHtml(t('accounts.ownerLabel'))}</label>
+                <select id="ac-owner-${a.id}" class="form-full-width">
+                    ${buildPersonOptionsHtml(app.persons, (a.personIds || [])[0] ?? null, { emptyLabel: escapeHtml(t('accounts.ownerNone')) })}
+                </select>
+            </div>
+            <div class="form-group form-no-margin${a.type === 'Retirement' && a.retirementSubtype === '401k' ? '' : ' hidden'}" id="ac-plangroup-${a.id}">
+                <label class="label-compact" for="ac-planincome-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeLabel'))}</label>
+                <select id="ac-planincome-${a.id}" class="form-full-width" aria-describedby="ac-plhelp-${a.id}">
+                    ${planIncomeOptionsHtml(app, a.id, (a.personIds || [])[0] ?? null)}
+                </select>
+                <p class="modal-helper-text" id="ac-plhelp-${a.id}">${escapeHtml(t('accounts.employerPlanIncomeHelp'))}</p>
+                <p class="acct-owner-error" id="ac-planincome-error-${a.id}" role="alert"></p>
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('accounts.editStartingBalance')}</label>
+                <input type="number" id="ac-bal-${a.id}" value="${a.startingBalance}" step="0.01" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('accounts.interestRateLabel')}</label>
+                <input type="number" id="ac-rate-${a.id}" value="${Number(a.interestRate) || 0}" step="0.01" min="0" max="100" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${MINIMUM_PAYMENT_ACCOUNT_TYPES.includes(a.type) ? '' : 'hidden'}" id="ac-minpay-group-${a.id}">
+                <label class="label-compact">${t('accounts.minPaymentLabel')}</label>
+                <input type="number" id="ac-minpay-${a.id}" value="${Number(a.minimumPayment) || 0}" step="0.01" min="0" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.subtypeLabel')}</label>
+                <select id="ac-retiresub-${a.id}" class="form-full-width">
+                    ${['401k','Traditional IRA','Roth IRA','HSA','Pension','Other'].map(s => `<option value="${s}" ${a.retirementSubtype===s?'selected':''}>${escapeHtml(retirementSubtypeLabel(s))}</option>`).join('')}
+                </select>
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype === 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.editRateOfReturn')}</label>
+                <input type="number" id="ac-ror-${a.id}" value="${Number(a.rateOfReturn) || 0}" step="0.01" min="0" max="100" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype === 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.employerMatchLabel')}</label>
+                <input type="number" id="ac-match-${a.id}" value="${Number(a.employerMatchPercent) || 0}" step="0.01" min="0" max="100" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.pensionSalaryLabel')}</label>
+                <input type="number" id="ac-pension-salary-${a.id}" value="${Number(a.pensionAnnualSalary) || 0}" step="0.01" min="0" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.pensionContributionRateLabel')}</label>
+                <input type="number" id="ac-pension-rate-${a.id}" value="${Number(a.pensionContributionRatePct) || 0}" step="0.01" min="0" max="100" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.vestingYearsLabel')}</label>
+                <input type="number" id="ac-pension-vesting-${a.id}" value="${Number(a.pensionVestingYears) || 0}" step="1" min="0" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.monthlyBenefitLabel')}</label>
+                <input type="number" id="ac-pension-benefit-${a.id}" value="${Number(a.pensionEstimatedMonthlyBenefit) || 0}" step="0.01" min="0" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin ${a.type !== 'Retirement' || a.retirementSubtype !== 'Pension' ? 'hidden' : ''}">
+                <label class="label-compact">${t('accounts.yearsOfServiceLabel')}</label>
+                <input type="number" id="ac-pension-service-${a.id}" value="${Number(a.pensionYearsOfService) || 0}" step="1" min="0" class="form-full-width">
+            </div>
+        </div>
+        <div class="form-group form-no-margin acct-edit-notes">
+            <label class="label-compact" for="ac-notes-${a.id}">${t('accounts.notesLabel')}</label>
+            <textarea id="ac-notes-${a.id}" rows="3" maxlength="500" class="form-full-width" placeholder="${escapeHtml(t('accounts.notesPlaceholder'))}">${escapeHtml(a.notes || '')}</textarea>
+        </div>
+        <div class="form-group form-no-margin">
+            <label class="label-compact" for="ac-lowbal-${a.id}">${t('accounts.lowBalanceLabel')}</label>
+            <input type="number" id="ac-lowbal-${a.id}" value="${a.lowBalanceThreshold ?? ''}" step="0.01" min="0" class="form-full-width" aria-describedby="ac-lowbal-help-${a.id}">
+            <p class="modal-helper-text" id="ac-lowbal-help-${a.id}">${escapeHtml(t('accounts.lowBalanceHelp'))}</p>
+        </div>
+        <div class="form-group form-no-margin">
+            <label class="income-variable-label" for="ac-mute-${a.id}">
+                <input type="checkbox" id="ac-mute-${a.id}"${a.muteBalanceAlerts ? ' checked' : ''} aria-describedby="ac-mute-help-${a.id}">
+                <span>${escapeHtml(t('accounts.muteAlertsLabel'))}</span>
+            </label>
+            <p class="modal-helper-text" id="ac-mute-help-${a.id}">${escapeHtml(t('accounts.muteAlertsHelp'))}</p>
+        </div>
+        <div class="acct-edit-actions">
+            <button class="btn btn-primary btn-small" data-account-action="save" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: a.name }))}">${t('common.save')}</button>
+            <button class="btn btn-secondary btn-small" data-account-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: a.name }))}">${t('common.cancel')}</button>
+        </div>
+    </div>`;
+}
 
-        const projBalance = app.computeAccountBalance(a.id);
-        const balClass = projBalance >= 0 ? 'acct-balance--pos' : 'acct-balance--neg';
+function accountViewCardHtml(app, a, monthLabel) {
+    const typeIcon = ACCOUNT_TYPE_ICONS;
+    const projBalance = app.computeAccountBalance(a.id);
+    const balClass = projBalance >= 0 ? 'acct-balance--pos' : 'acct-balance--neg';
 
-        // Items linked to this account — shown as grouped count chips, not per-item pills
-        const linkedIncomeCount   = app.incomes.filter(i => i.accountId === a.id).length
-                                  + app.bonuses.filter(b => b.accountId === a.id).length;
-        const linkedDebtCount     = app.debts.filter(d => d.accountId === a.id).length;
-        const linkedBillCount     = app.bills.filter(b => b.accountId === a.id).length;
-        const linkedExpCount      = app.expenses.filter(e => e.accountId === a.id).length;
-        const linkedRecurringCount = (app.recurringTemplates || []).filter(r => r.accountId === a.id || r.targetAccountId === a.id).length;
-        const typeGroups = [
-            { label: t('nav.income'),         count: linkedIncomeCount,    page: 'income',      cls: 'acct-link--income'    },
-            { label: t('accounts.linkDebts'), count: linkedDebtCount,      page: 'liabilities', cls: 'acct-link--debt'      },
-            { label: t('accounts.linkBudget'), count: linkedBillCount + linkedExpCount, page: 'liabilities', cls: 'acct-link--bill' },
-            { label: t('nav.recurring'),      count: linkedRecurringCount, page: 'recurring',   cls: 'acct-link--recurring' },
-        ].filter(g => g.count > 0);
+    // Items linked to this account — shown as grouped count chips, not per-item pills
+    const linkedIncomeCount   = app.incomes.filter(i => i.accountId === a.id).length
+                              + app.bonuses.filter(b => b.accountId === a.id).length;
+    const linkedDebtCount     = app.debts.filter(d => d.accountId === a.id).length;
+    const linkedBillCount     = app.bills.filter(b => b.accountId === a.id).length;
+    const linkedExpCount      = app.expenses.filter(e => e.accountId === a.id).length;
+    const linkedRecurringCount = (app.recurringTemplates || []).filter(r => r.accountId === a.id || r.targetAccountId === a.id).length;
+    const typeGroups = [
+        { label: t('nav.income'),         count: linkedIncomeCount,    page: 'income',      cls: 'acct-link--income'    },
+        { label: t('accounts.linkDebts'), count: linkedDebtCount,      page: 'liabilities', cls: 'acct-link--debt'      },
+        { label: t('accounts.linkBudget'), count: linkedBillCount + linkedExpCount, page: 'liabilities', cls: 'acct-link--bill' },
+        { label: t('nav.recurring'),      count: linkedRecurringCount, page: 'recurring',   cls: 'acct-link--recurring' },
+    ].filter(g => g.count > 0);
 
-        const linkRows = typeGroups.length === 0 ? '' : `
-            <div class="acct-links">
-                ${typeGroups.map(g => `<button class="acct-link ${escapeHtml(g.cls)} acct-link--nav" data-account-nav-page="${escapeHtml(g.page)}" title="${escapeHtml(t('accounts.goTo', { label: g.label }))}" aria-label="${escapeHtml(t('accounts.goToLinkedAria', { label: g.label, count: g.count, name: a.name }))}">${escapeHtml(g.label)} (${g.count})</button>`).join('')}
-            </div>`;
+    const linkRows = typeGroups.length === 0 ? '' : `
+        <div class="acct-links">
+            ${typeGroups.map(g => `<button class="acct-link ${escapeHtml(g.cls)} acct-link--nav" data-account-nav-page="${escapeHtml(g.page)}" title="${escapeHtml(t('accounts.goTo', { label: g.label }))}" aria-label="${escapeHtml(t('accounts.goToLinkedAria', { label: g.label, count: g.count, name: a.name }))}">${escapeHtml(g.label)} (${g.count})</button>`).join('')}
+        </div>`;
 
-        const noteText = typeof a.notes === 'string' ? a.notes : '';
-        const noteFirstLine = noteText.split('\n')[0];
-        const noteIsMultiline = noteText.includes('\n');
-        const noteIsTruncated = noteFirstLine.length > 80 || noteIsMultiline;
-        const notePreview = noteFirstLine.length > 80 ? `${noteFirstLine.slice(0, 80).trimEnd()}…` : (noteIsMultiline ? `${noteFirstLine}…` : noteFirstLine);
-        const noteHtml = !noteText ? '' : (noteIsTruncated
-            ? `<details class="acct-note"><summary class="acct-note-summary" aria-label="${escapeHtml(t('accounts.noteShowAria', { name: a.name }))}"><span class="acct-note-preview">${escapeHtml(notePreview)}</span></summary><div class="acct-note-full">${escapeHtml(noteText)}</div></details>`
-            : `<div class="acct-note"><span class="acct-note-preview">${escapeHtml(noteText)}</span></div>`);
+    const noteText = typeof a.notes === 'string' ? a.notes : '';
+    const noteFirstLine = noteText.split('\n')[0];
+    const noteIsMultiline = noteText.includes('\n');
+    const noteIsTruncated = noteFirstLine.length > 80 || noteIsMultiline;
+    const notePreview = noteFirstLine.length > 80 ? `${noteFirstLine.slice(0, 80).trimEnd()}…` : (noteIsMultiline ? `${noteFirstLine}…` : noteFirstLine);
+    const noteHtml = !noteText ? '' : (noteIsTruncated
+        ? `<details class="acct-note"><summary class="acct-note-summary" aria-label="${escapeHtml(t('accounts.noteShowAria', { name: a.name }))}"><span class="acct-note-preview">${escapeHtml(notePreview)}</span></summary><div class="acct-note-full">${escapeHtml(noteText)}</div></details>`
+        : `<div class="acct-note"><span class="acct-note-preview">${escapeHtml(noteText)}</span></div>`);
 
-        return `<div class="acct-card${a.archived ? ' acct-card--archived' : ''}" id="account-card-${a.id}">
-            <div class="acct-card-header">
-                <span class="acct-type-icon">${typeIcon[a.type] || '🗂️'}</span>
-                <div class="acct-card-info">
-                    <span class="acct-card-name">${escapeHtml(a.name)} (${escapeHtml(accountTypeLabel(a.type))})</span>
-                    ${a.archived ? `<span class="acct-archived-badge">${t('accounts.archivedBadge')}</span>` : ''}
-                    ${a.muteBalanceAlerts ? `<span class="acct-rate-badge acct-mute-badge">🔕 ${escapeHtml(t('accounts.muteAlertsBadge'))}</span>` : (a.lowBalanceThreshold ? `<span class="acct-rate-badge acct-lowbal-badge">🔔 ${escapeHtml(t('accounts.lowBalanceBadge', { amount: formatCurrency(Number(a.lowBalanceThreshold)) }))}</span>` : '')}
-                    ${Number(a.interestRate) >= 0.01 ? `<span class="acct-rate-badge">📈 ${escapeHtml(t('accounts.apyBadge', { rate: Number(a.interestRate).toFixed(2) }))}</span>` : ''}
-                    ${a.type === 'Retirement' && a.retirementSubtype === 'Pension' ? `<span class="acct-rate-badge">🏛️ ${escapeHtml(t('accounts.pensionBadge', { salary: formatCurrency(Number(a.pensionAnnualSalary)), rate: Number(a.pensionContributionRatePct).toFixed(1) }))}</span>` : ''}
-                    ${a.type === 'Retirement' && a.retirementSubtype !== 'Pension' ? `<span class="acct-rate-badge">🏛️ ${escapeHtml(t('accounts.retirementBadge', { subtype: retirementSubtypeLabel(a.retirementSubtype), rate: Number(a.rateOfReturn).toFixed(1) }))}</span>` : ''}
+    return `<div class="acct-card${a.archived ? ' acct-card--archived' : ''}" id="account-card-${a.id}">
+        <div class="acct-card-header">
+            <span class="acct-type-icon">${typeIcon[a.type] || '🗂️'}</span>
+            <div class="acct-card-info">
+                <span class="acct-card-name">${escapeHtml(a.name)} (${escapeHtml(accountTypeLabel(a.type))})</span>
+                ${a.archived ? `<span class="acct-archived-badge">${t('accounts.archivedBadge')}</span>` : ''}
+                ${a.muteBalanceAlerts ? `<span class="acct-rate-badge acct-mute-badge">🔕 ${escapeHtml(t('accounts.muteAlertsBadge'))}</span>` : (a.lowBalanceThreshold ? `<span class="acct-rate-badge acct-lowbal-badge">🔔 ${escapeHtml(t('accounts.lowBalanceBadge', { amount: formatCurrency(Number(a.lowBalanceThreshold)) }))}</span>` : '')}
+                ${Number(a.interestRate) >= 0.01 ? `<span class="acct-rate-badge">📈 ${escapeHtml(t('accounts.apyBadge', { rate: Number(a.interestRate).toFixed(2) }))}</span>` : ''}
+                ${a.type === 'Retirement' && a.retirementSubtype === 'Pension' ? `<span class="acct-rate-badge">🏛️ ${escapeHtml(t('accounts.pensionBadge', { salary: formatCurrency(Number(a.pensionAnnualSalary)), rate: Number(a.pensionContributionRatePct).toFixed(1) }))}</span>` : ''}
+                ${a.type === 'Retirement' && a.retirementSubtype !== 'Pension' ? `<span class="acct-rate-badge">🏛️ ${escapeHtml(t('accounts.retirementBadge', { subtype: retirementSubtypeLabel(a.retirementSubtype), rate: Number(a.rateOfReturn).toFixed(1) }))}</span>` : ''}
+            </div>
+            <div class="acct-balances">
+                <div class="acct-balance-item">
+                    <span class="acct-balance-label">${t('accounts.balanceStarting')}</span>
+                    <span class="acct-balance-value">${formatCurrency(a.startingBalance)}</span>
                 </div>
-                <div class="acct-balances">
-                    <div class="acct-balance-item">
-                        <span class="acct-balance-label">${t('accounts.balanceStarting')}</span>
-                        <span class="acct-balance-value">${formatCurrency(a.startingBalance)}</span>
-                    </div>
-                    <div class="acct-balance-item">
-                        <span class="acct-balance-label">${escapeHtml(t('accounts.balanceProjected', { month: monthLabel }))}</span>
-                        <span class="acct-balance-value ${balClass}">${formatCurrency(projBalance)}</span>
-                        <button type="button" class="acct-balance-breakdown-btn" data-account-action="breakdown" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.seeBreakdownAria', { name: a.name }))}">${t('accounts.seeBreakdown')}</button>
-                    </div>
-                </div>
-                ${noteHtml}
-                ${a.type === 'Retirement' && !(a.personIds || []).length ? `<p class="acct-owner-prompt" role="note">${escapeHtml(t('accounts.chooseOwnerPrompt'))}</p>` : ''}
-                <div class="debt-actions acct-card-actions">
-                    ${isHistoryTrackedAccount(a) ? `<button class="btn btn-secondary btn-small" data-account-action="history" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.historyAria', { name: a.name }))}">${t('accounts.historyBtn')}</button>` : ''}
-                    ${a.type === 'Retirement' ? '' : `<button class="btn btn-secondary btn-small" data-account-action="transfer" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.transferAria', { name: a.name }))}">⇄ ${t('accounts.transferBtn')}</button>`}
-                    <button class="btn btn-secondary btn-small" data-account-action="edit" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.editAria', { name: a.name }))}">${t('common.edit')}</button>
-                    <button class="btn btn-secondary btn-small" data-account-action="${a.archived ? 'unarchive' : 'archive'}" data-account-id="${a.id}" title="${a.archived ? t('accounts.unarchiveTitle') : t('accounts.archiveTitle')}" aria-label="${escapeHtml(t(a.archived ? 'accounts.unarchiveAria' : 'accounts.archiveAria', { name: a.name }))}">${a.archived ? t('accounts.unarchive') : t('accounts.archive')}</button>
-                    <button class="btn btn-danger btn-small" data-account-action="delete" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: a.name }))}">${t('common.delete')}</button>
+                <div class="acct-balance-item">
+                    <span class="acct-balance-label">${escapeHtml(t('accounts.balanceProjected', { month: monthLabel }))}</span>
+                    <span class="acct-balance-value ${balClass}">${formatCurrency(projBalance)}</span>
+                    <button type="button" class="acct-balance-breakdown-btn" data-account-action="breakdown" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.seeBreakdownAria', { name: a.name }))}">${t('accounts.seeBreakdown')}</button>
                 </div>
             </div>
-            ${linkRows}
-        </div>`;
-    }).join('');
+            ${noteHtml}
+            ${a.type === 'Retirement' && !(a.personIds || []).length ? `<p class="acct-owner-prompt" role="note">${escapeHtml(t('accounts.chooseOwnerPrompt'))}</p>` : ''}
+            <div class="debt-actions acct-card-actions">
+                ${isHistoryTrackedAccount(a) ? `<button class="btn btn-secondary btn-small" data-account-action="history" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.historyAria', { name: a.name }))}">${t('accounts.historyBtn')}</button>` : ''}
+                ${a.type === 'Retirement' ? '' : `<button class="btn btn-secondary btn-small" data-account-action="transfer" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.transferAria', { name: a.name }))}">⇄ ${t('accounts.transferBtn')}</button>`}
+                <button class="btn btn-secondary btn-small" data-account-action="edit" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.editAria', { name: a.name }))}">${t('common.edit')}</button>
+                <button class="btn btn-secondary btn-small" data-account-action="${a.archived ? 'unarchive' : 'archive'}" data-account-id="${a.id}" title="${a.archived ? t('accounts.unarchiveTitle') : t('accounts.archiveTitle')}" aria-label="${escapeHtml(t(a.archived ? 'accounts.unarchiveAria' : 'accounts.archiveAria', { name: a.name }))}">${a.archived ? t('accounts.unarchive') : t('accounts.archive')}</button>
+                <button class="btn btn-danger btn-small" data-account-action="delete" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: a.name }))}">${t('common.delete')}</button>
+            </div>
+        </div>
+        ${linkRows}
+    </div>`;
+}
 
-    const archivedToggle = archivedCount > 0
+function accountsArchivedToggleHtml(showArchived, archivedCount) {
+    return archivedCount > 0
         ? `<div class="acct-archived-toggle">
                <button class="btn btn-secondary btn-small" id="acctToggleArchived" aria-pressed="${showArchived ? 'true' : 'false'}">
                    ${showArchived ? t('accounts.hideArchived') : t('accounts.showArchived', { count: archivedCount })}
                </button>
            </div>`
         : '';
-    if (displayAccounts.length === 0) {
-        const filterMsg = typeFilter
-            ? t('accounts.noneOfType', { type: escapeHtml(accountTypeLabel(typeFilter)) })
-            : `${t('accounts.noActive')} ${archivedCount > 0 ? t('accounts.toggleArchivedHint') : ''}`;
-        container.innerHTML = `<div class="empty-state">
-            <div class="empty-state__icon">🔍</div>
-            <h3 class="empty-state__heading">${t('accounts.noMatchHeading')}</h3>
-            <p class="empty-state__body">${filterMsg}</p>
-        </div>${archivedToggle}`;
-        document.getElementById('acctToggleArchived')?.addEventListener('click', () => {
-            setSetting(app, SHOW_ARCHIVED_ACCOUNTS, !showArchived);
-            app.renderAccountsList();
-        });
-        container.onclick = null;
-        return;
-    }
+}
 
-    container.innerHTML = cards + archivedToggle;
-
-    const editing = app.accounts.find(a => a.id === app.editingAccountId);
-    if (editing && displayAccounts.includes(editing)) {
-        const o = editOwnerIds(editing.id);
-        renderOwnershipControl(app, document.getElementById(o.root), document.getElementById(o.multi), editing.ownershipSplit || null);
-        refreshPlanIncome(app, editing.id);
-    }
-
+function renderAccountsNoMatchState(app, container, showArchived, typeFilter, archivedCount, archivedToggle) {
+    const filterMsg = typeFilter
+        ? t('accounts.noneOfType', { type: escapeHtml(accountTypeLabel(typeFilter)) })
+        : `${t('accounts.noActive')} ${archivedCount > 0 ? t('accounts.toggleArchivedHint') : ''}`;
+    container.innerHTML = `<div class="empty-state">
+        <div class="empty-state__icon">🔍</div>
+        <h3 class="empty-state__heading">${t('accounts.noMatchHeading')}</h3>
+        <p class="empty-state__body">${filterMsg}</p>
+    </div>${archivedToggle}`;
     document.getElementById('acctToggleArchived')?.addEventListener('click', () => {
         setSetting(app, SHOW_ARCHIVED_ACCOUNTS, !showArchived);
         app.renderAccountsList();
     });
+    container.onclick = null;
+}
 
+function wireAccountListEvents(app, container) {
     container.onclick = (event) => {
         const navChip = event.target.closest('[data-account-nav-page]');
         if (navChip) {
@@ -616,6 +597,48 @@ function renderAccountsListUncached(app) {
         syncAccountOwnerControls(app, editOwnerIds(id), typeSelect.value === 'Retirement');
         togglePlanIncomeGroup(app, parseInt(id, 10));
     };
+}
+
+function renderAccountsListUncached(app) {
+    const container = document.getElementById('accountList');
+    if (!container) return;
+
+    if (!app.accounts || app.accounts.length === 0) {
+        renderAccountsEmptyState(container);
+        return;
+    }
+
+    const now = new Date();
+    const monthLabel = monthYearLabel(now);
+
+    const showArchived = getSetting(app, SHOW_ARCHIVED_ACCOUNTS, false);
+    const { displayAccounts, typeFilter, archivedCount } = filterAndSortAccounts(app, showArchived);
+
+    const cards = displayAccounts.map(a => (app.editingAccountId === a.id
+        ? accountEditCardHtml(app, a)
+        : accountViewCardHtml(app, a, monthLabel))).join('');
+
+    const archivedToggle = accountsArchivedToggleHtml(showArchived, archivedCount);
+    if (displayAccounts.length === 0) {
+        renderAccountsNoMatchState(app, container, showArchived, typeFilter, archivedCount, archivedToggle);
+        return;
+    }
+
+    container.innerHTML = cards + archivedToggle;
+
+    const editing = app.accounts.find(a => a.id === app.editingAccountId);
+    if (editing && displayAccounts.includes(editing)) {
+        const o = editOwnerIds(editing.id);
+        renderOwnershipControl(app, document.getElementById(o.root), document.getElementById(o.multi), editing.ownershipSplit || null);
+        refreshPlanIncome(app, editing.id);
+    }
+
+    document.getElementById('acctToggleArchived')?.addEventListener('click', () => {
+        setSetting(app, SHOW_ARCHIVED_ACCOUNTS, !showArchived);
+        app.renderAccountsList();
+    });
+
+    wireAccountListEvents(app, container);
 }
 
 export async function addAccount(app) {
