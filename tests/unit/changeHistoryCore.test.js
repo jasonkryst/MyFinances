@@ -234,7 +234,66 @@ describe('planRestore (#685)', () => {
     });
 });
 
+describe('RESTORABLE_TABLES and the exact none results (#685)', () => {
+    test('each table maps to its collection, path, re-create flag and Ledger type', () => {
+        expect(RESTORABLE_TABLES).toEqual({
+            accounts: { collection: 'accounts', path: '/api/accounts', recreate: false },
+            persons: { collection: 'persons', path: '/api/persons', recreate: false },
+            debts: { collection: 'debts', path: '/api/debts', recreate: true, ledgerType: 'debt' },
+            incomes: { collection: 'incomes', path: '/api/incomes', recreate: true, ledgerType: 'income' },
+            bonuses: { collection: 'bonuses', path: '/api/bonuses', recreate: true, ledgerType: 'bonus' },
+            recurring_templates: { collection: 'recurringTemplates', path: '/api/recurring-templates', recreate: true, ledgerType: 'recurring' },
+            bills: { collection: 'bills', path: '/api/bills', recreate: true, ledgerType: 'bill' },
+            expenses: { collection: 'expenses', path: '/api/expenses', recreate: true, ledgerType: 'expense' },
+            transfers: { collection: 'transfers', path: '/api/transfers', recreate: true, ledgerType: 'transfer' },
+            manual_transactions: { collection: 'manualTransactions', path: '/api/manual-transactions', recreate: true, ledgerType: 'manual' },
+            emergency_funds: { collection: 'emergencyFunds', path: '/api/emergency-funds', recreate: true, ledgerType: null },
+            sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null }
+        });
+    });
+    test('the none results are exact', () => {
+        expect(planRestore({ table: 'nope', op: 'update' }, {})).toEqual({ kind: 'none', reason: 'unsupported' });
+        expect(planRestore({ table: 'debts', op: 'create', after: { id: 1 } }, {})).toEqual({ kind: 'none', reason: 'unsupported' });
+        expect(planRestore({ table: 'debts', op: 'update', before: null, after: { a: 1 } }, {})).toEqual({ kind: 'none', reason: 'no-data' });
+        expect(planRestore({ table: 'debts', op: 'update', before: { a: 1 }, after: null }, {})).toEqual({ kind: 'none', reason: 'no-data' });
+    });
+    test('a restore with several changed fields is judged field by field', () => {
+        const entry = {
+            table: 'debts', op: 'update', rowId: '1',
+            before: { name: 'A', minimumPayment: 10, interestRate: 5 },
+            after: { name: 'A', minimumPayment: 20, interestRate: 6 }
+        };
+        // Exactly as the edit left it: restorable, nothing changed since.
+        const fresh = planRestore(entry, { minimumPayment: 20, interestRate: 6 });
+        expect(fresh.changedSince).toBe(false);
+        expect(fresh.patch).toEqual({ minimumPayment: 10, interestRate: 5 });
+        // One field already back to the old value, the other as the edit left it: it moved since.
+        const half = planRestore(entry, { minimumPayment: 10, interestRate: 6 });
+        expect(half.kind).toBe('update');
+        expect(half.changedSince).toBe(true);
+        // One field edited again, the other untouched since the edit: still changed since.
+        expect(planRestore(entry, { minimumPayment: 20, interestRate: 7 }).changedSince).toBe(true);
+        expect(planRestore(entry, { minimumPayment: 99, interestRate: 6 }).changedSince).toBe(true);
+        // Both back to the old values: nothing to restore.
+        expect(planRestore(entry, { minimumPayment: 10, interestRate: 5 }).reason).toBe('unchanged');
+        // A single field still differs from the old value: restorable.
+        expect(planRestore(entry, { minimumPayment: 10, interestRate: 6 }).kind).toBe('update');
+    });
+});
+
 describe('sameAuditValue', () => {
+    test('two nulls match and null never matches a value', () => {
+        expect(sameAuditValue(null, null)).toBe(true);
+        expect(sameAuditValue(null, 'x')).toBe(false);
+        expect(sameAuditValue('x', null)).toBe(false);
+        expect(sameAuditValue(undefined, 'x')).toBe(false);
+    });
+    test('objects that differ do not match, and an object never matches a primitive', () => {
+        expect(sameAuditValue({ a: 1 }, { a: 2 })).toBe(false);
+        expect(sameAuditValue({ a: 1 }, 5)).toBe(false);
+        expect(sameAuditValue(5, { a: 1 })).toBe(false);
+        expect(sameAuditValue([], '')).toBe(false);
+    });
     test('null and undefined match each other only', () => {
         expect(sameAuditValue(null, undefined)).toBe(true);
         expect(sameAuditValue(undefined, undefined)).toBe(true);
