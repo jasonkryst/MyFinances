@@ -25,6 +25,18 @@ if (Test-EnvKey "POSTGRES_PASSWORD") {
 
 Write-Host ""
 
+# -- 1b. Generate the bank-import key -------------------------------------------
+if (Test-EnvKey "BANK_IMPORT_KEY") {
+    Write-Host "-> BANK_IMPORT_KEY already in .env -- skipping generation"
+} else {
+    $bytes = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+    $bankKey = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    Add-Content -Path ".env" -Value "BANK_IMPORT_KEY=$bankKey"
+    Write-Host "-> Generated BANK_IMPORT_KEY in .env (keys the bank CSV import; back it up with the database)"
+}
+
+Write-Host ""
+
 # -- 2. Configure SMTP (optional) -----------------------------------------------
 
 # Compose reads a single-quoted .env value literally, so the password can hold

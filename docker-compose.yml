@@ -105,6 +105,9 @@ services:
       # stack variable or the shell); secrets/smtp_password.txt is no longer read.
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Bank CSV import (#269): a secret of at least 32 characters keys the row
+      # fingerprints. Empty switches the import off; nothing else needs it.
+      BANK_IMPORT_KEY: ${BANK_IMPORT_KEY:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       # Set ALLOW_SETUP=true in the environment ONLY during initial account creation.
       # Remove it (or restart the server without it) after setup is complete.

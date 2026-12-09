@@ -40,6 +40,11 @@ async function created(path, body) {
     return res.body;
 }
 
+// Tables that are not resources but hang off one with ON DELETE CASCADE only
+// (bank_import_fingerprints, #269): deleting the parent removes their rows, so
+// they need no place in the deletion order and nothing can deadlock on them.
+const CASCADE_ONLY_CHILDREN = new Set(['bank_import_fingerprints']);
+
 const pathOfTable = Object.fromEntries(Object.entries(RESOURCE_TABLES).map(([path, table]) => [table, path]));
 
 // ─── The map matches the schema and the routes ───────────────────────────────
@@ -53,6 +58,7 @@ test('every foreign key between app tables is declared in RESOURCE_PARENTS', asy
     assert.ok(rows.length >= 15, `expected the known foreign keys, found ${rows.length}`);
     const missing = [];
     for (const { child, parent } of rows) {
+        if (CASCADE_ONLY_CHILDREN.has(child)) continue;
         const childPath = pathOfTable[child];
         const parentPath = pathOfTable[parent];
         if (!childPath || !parentPath) {

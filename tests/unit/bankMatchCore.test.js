@@ -1,6 +1,6 @@
 // Bank CSV import (#269, #814): matching and fingerprint inputs.
 import {
-    normalizeDescription, withOccurrenceNumbers, fingerprintInput, matchBankRows, MATCH_TOLERANCE_DAYS
+    normalizeDescription, withOccurrenceNumbers, fingerprintInput, matchBankRows, MATCH_TOLERANCE_DAYS, DIGEST_PATTERN
 } from '../../src/bankMatchCore.js';
 
 describe('normalizeDescription', () => {
@@ -38,21 +38,34 @@ describe('withOccurrenceNumbers', () => {
 });
 
 describe('fingerprintInput', () => {
-    test('joins account, date, cents, normalised description and number', () => {
-        expect(fingerprintInput(7, { date: '2026-12-01', cents: -450, description: ' Coffee  Shop ', n: 1 }))
-            .toBe('7|2026-12-01|-450|coffee shop|1');
+    const digest = 'a'.repeat(32);
+    test('joins account, date, cents, digest and number', () => {
+        expect(fingerprintInput(7, { date: '2026-12-01', cents: -450, digest, n: 1 }))
+            .toBe(`7|2026-12-01|-450|${digest}|1`);
     });
-    test('a missing occurrence number is 0, so the separator in a description cannot forge a field', () => {
-        expect(fingerprintInput(7, { date: 'd', cents: 5, description: 'a|b' })).toBe('7|d|5|a b|0');
+    test('a missing occurrence number is 0', () => {
+        expect(fingerprintInput(7, { date: 'd', cents: 5, digest })).toBe(`7|d|5|${digest}|0`);
     });
-    test('differs by account, date, amount, description and number', () => {
-        const row = { date: '2026-12-01', cents: 1, description: 'x', n: 0 };
+    test('differs by account, date, amount, digest and number', () => {
+        const row = { date: '2026-12-01', cents: 1, digest, n: 0 };
         const base = fingerprintInput(1, row);
         expect(fingerprintInput(2, row)).not.toBe(base);
         expect(fingerprintInput(1, { ...row, date: '2026-12-02' })).not.toBe(base);
         expect(fingerprintInput(1, { ...row, cents: 2 })).not.toBe(base);
-        expect(fingerprintInput(1, { ...row, description: 'y' })).not.toBe(base);
+        expect(fingerprintInput(1, { ...row, digest: 'b'.repeat(32) })).not.toBe(base);
         expect(fingerprintInput(1, { ...row, n: 1 })).not.toBe(base);
+    });
+});
+
+describe('DIGEST_PATTERN', () => {
+    test('accepts exactly 32 lower-case hex characters', () => {
+        expect(DIGEST_PATTERN.test('0123456789abcdef0123456789abcdef')).toBe(true);
+        expect(DIGEST_PATTERN.test('0123456789abcdef0123456789abcde')).toBe(false);
+        expect(DIGEST_PATTERN.test('0123456789abcdef0123456789abcdef0')).toBe(false);
+        expect(DIGEST_PATTERN.test('0123456789ABCDEF0123456789ABCDEF')).toBe(false);
+        expect(DIGEST_PATTERN.test('0123456789abcdef0123456789abcdeg')).toBe(false);
+        expect(DIGEST_PATTERN.test('x0123456789abcdef0123456789abcdef')).toBe(false);
+        expect(DIGEST_PATTERN.test('')).toBe(false);
     });
 });
 
