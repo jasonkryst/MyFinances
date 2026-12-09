@@ -103,6 +103,11 @@ export function loadManualTransactionsModule() {
     return loadOnce('manualTransactions', () => import('./manualTransactions.js'));
 }
 
+// Bank CSV import (#269): the import window, loaded on first use.
+export function loadBankImportModule() {
+    return loadOnce('bankImport', () => import('./bankImport.js'));
+}
+
 // Notifications page (#643): reached only from the bell's "View all" and the
 // command palette, so it loads on first visit.
 export function loadNotificationsPageModule() {

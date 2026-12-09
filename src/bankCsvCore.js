@@ -116,14 +116,17 @@ export function parseBankDate(text, format) {
 
 // The date format a column's sample values support: 'iso', 'mdy' or 'dmy' when
 // the samples settle it, 'ambiguous' when day-first and month-first both fit
-// every sample, null when they fit none. The mapping step makes the owner
-// choose on 'ambiguous'; it is never decided silently.
+// every readable sample, null when they fit none. A few unreadable values (a
+// stray footer line) are ignored; when more than half of the values are
+// unreadable the column is not a date column. The mapping step makes the owner choose on 'ambiguous'; it
+// is never decided silently.
 export function guessDateFormat(samples) {
     const values = (Array.isArray(samples) ? samples : []).map(v => String(v ?? '').trim()).filter(Boolean);
-    if (values.length === 0) return null;
-    if (values.every(v => parseBankDate(v, 'iso'))) return 'iso';
-    const mdy = values.every(v => parseBankDate(v, 'mdy'));
-    const dmy = values.every(v => parseBankDate(v, 'dmy'));
+    const readable = values.filter(v => DATE_FORMATS.some(f => parseBankDate(v, f)));
+    if (readable.length === 0 || values.length - readable.length > values.length / 2) return null;
+    if (readable.every(v => parseBankDate(v, 'iso'))) return 'iso';
+    const mdy = readable.every(v => parseBankDate(v, 'mdy'));
+    const dmy = readable.every(v => parseBankDate(v, 'dmy'));
     if (mdy && dmy) return 'ambiguous';
     if (mdy) return 'mdy';
     if (dmy) return 'dmy';
@@ -277,4 +280,23 @@ export function profileToMapping(profile, headerRow) {
         mapping.creditCol = creditCol;
     }
     return mapping;
+}
+
+// Which columns a header row most likely holds, by common bank wording. Only
+// the columns it finds are present; the owner confirms or corrects every one
+// in the mapping step, so a wrong guess costs a click, not a wrong import.
+export function guessColumns(headerRow) {
+    const out = {};
+    const names = (Array.isArray(headerRow) ? headerRow : []).map(h => String(h ?? '').toLowerCase());
+    const find = (re, skip = () => false) => names.findIndex((n, i) => re.test(n) && !skip(i));
+    const dateCol = find(/date/);
+    if (dateCol >= 0) out.dateCol = dateCol;
+    const debitCol = find(/debit|withdraw|money out|paid out/);
+    const creditCol = find(/credit|deposit|money in|paid in/);
+    const amountCol = find(/amount|amt|^value$/, i => i === debitCol || i === creditCol);
+    if (amountCol >= 0) out.amountCol = amountCol;
+    else if (debitCol >= 0 && creditCol >= 0) { out.debitCol = debitCol; out.creditCol = creditCol; }
+    const descCol = find(/desc|memo|payee|merchant|narrat|detail|name|reference/, i => i === out.dateCol || i === amountCol);
+    if (descCol >= 0) out.descCol = descCol;
+    return out;
 }

@@ -2,7 +2,7 @@
 import {
     detectDelimiter, parseCsv, parseBankDate, guessDateFormat, parseBankAmount, mapBankRows,
     BANK_IMPORT_MAX_ROWS, BANK_IMPORT_MAX_BYTES, DATE_FORMATS,
-    sanitizeBankImportProfile, mappingToProfile, profileToMapping, MAX_SKIP_LINES
+    sanitizeBankImportProfile, mappingToProfile, profileToMapping, MAX_SKIP_LINES, guessColumns
 } from '../../src/bankCsvCore.js';
 
 describe('limits', () => {
@@ -114,6 +114,13 @@ describe('guessDateFormat', () => {
     test('conflicting samples fit neither', () => {
         expect(guessDateFormat(['13/01/2026', '01/13/2026'])).toBeNull();
         expect(guessDateFormat(['nope'])).toBeNull();
+    });
+    test('a few unreadable values are ignored, many are not', () => {
+        expect(guessDateFormat(['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', 'Total'])).toBe('iso');
+        expect(guessDateFormat(['2026-12-09', 'Total', 'Balance', 'Footer'])).toBeNull();
+        expect(guessDateFormat(['2026-12-09', 'Total', '2026-12-10'])).toBe('iso');
+        expect(guessDateFormat(['13/12/2026', 'x', '01/02/2026', '14/03/2026', '15/03/2026', '16/03/2026'])).toBe('dmy');
+        expect(guessDateFormat(['words', 'more words'])).toBeNull();
     });
     test('blank and missing samples are ignored', () => {
         expect(guessDateFormat(['', null, '2026-12-09'])).toBe('iso');
@@ -343,5 +350,37 @@ describe('mappingToProfile and profileToMapping', () => {
         expect(mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'ambiguous' }, header)).toBeNull();
         expect(mappingToProfile({ dateCol: 9, amountCol: 2, dateFormat: 'iso' }, header)).toBeNull();
         expect(mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'iso' }, null)).toBeNull();
+    });
+});
+
+describe('guessColumns', () => {
+    test('finds date, description and a single amount by common wording', () => {
+        expect(guessColumns(['Posting Date', 'Description', 'Amount', 'Balance'])).toEqual({ dateCol: 0, amountCol: 2, descCol: 1 });
+        expect(guessColumns(['Transaction Date', 'Payee', 'Amt'])).toEqual({ dateCol: 0, amountCol: 2, descCol: 1 });
+        expect(guessColumns(['value', 'memo', 'DATE'])).toEqual({ dateCol: 2, amountCol: 0, descCol: 1 });
+    });
+    test('finds separate debit and credit columns when there is no single amount', () => {
+        expect(guessColumns(['Date', 'Details', 'Withdrawals', 'Deposits'])).toEqual({ dateCol: 0, descCol: 1, debitCol: 2, creditCol: 3 });
+        expect(guessColumns(['Date', 'Narrative', 'Money out', 'Money in'])).toEqual({ dateCol: 0, descCol: 1, debitCol: 2, creditCol: 3 });
+        expect(guessColumns(['Date', 'Name', 'Paid out', 'Paid in'])).toEqual({ dateCol: 0, descCol: 1, debitCol: 2, creditCol: 3 });
+    });
+    test('a single amount wins over debit and credit columns, which are never taken as the amount', () => {
+        const out = guessColumns(['Date', 'Debit', 'Credit', 'Amount']);
+        expect(out.amountCol).toBe(3);
+        expect(out.debitCol).toBeUndefined();
+        expect(guessColumns(['Date', 'Debit Amount', 'Credit Amount'])).toEqual({ dateCol: 0, debitCol: 1, creditCol: 2 });
+    });
+    test('one lone debit or credit column is not enough to map an amount', () => {
+        expect(guessColumns(['Date', 'Debit'])).toEqual({ dateCol: 0 });
+    });
+    test('the description is never the date or amount column', () => {
+        expect(guessColumns(['Date', 'Amount'])).toEqual({ dateCol: 0, amountCol: 1 });
+        expect(guessColumns(['Transaction date and details', 'Amount name'])).toEqual({ dateCol: 0, amountCol: 1 });
+    });
+    test('nothing found and bad input give no columns', () => {
+        expect(guessColumns(['a', 'b'])).toEqual({});
+        expect(guessColumns([])).toEqual({});
+        expect(guessColumns(null)).toEqual({});
+        expect(guessColumns([null, undefined, 'Date'])).toEqual({ dateCol: 2 });
     });
 });

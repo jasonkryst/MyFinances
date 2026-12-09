@@ -2,7 +2,7 @@
     "src/amountSchedule.js": 76,
     "src/balanceHistoryCore.js": 84,
     "src/bankCsvCore.js": 80,
-    "src/bankImportPlan.js": 70,
+    "src/bankImportPlan.js": 81,
     "src/bankMatchCore.js": 88,
     "src/budgetRollover.js": 94,
     "src/categoryBudgets.js": 94,

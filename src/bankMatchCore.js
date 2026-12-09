@@ -30,6 +30,17 @@ export function withOccurrenceNumbers(rows) {
 // The server never sees merchant names, and cannot store what it never got.
 export const DIGEST_PATTERN = /^[0-9a-f]{32}$/;
 
+// The digest a description is sent as (see DIGEST_PATTERN): the first 16 bytes
+// of the SHA-256 of its normalised text, as 32 hex characters. `subtle` is a
+// SubtleCrypto (the browser's crypto.subtle); it is a parameter so the logic can
+// run anywhere. Rejects when none is available (an insecure page).
+export async function descriptionDigest(description, subtle = globalThis.crypto && globalThis.crypto.subtle) {
+    if (!subtle) throw new Error('crypto-unavailable');
+    const bytes = new TextEncoder().encode(normalizeDescription(description));
+    const hash = new Uint8Array(await subtle.digest('SHA-256', bytes));
+    return Array.from(hash.slice(0, 16), b => b.toString(16).padStart(2, '0')).join('');
+}
+
 // The text the server keys its HMAC over: account, date, signed cents, the
 // description digest and the occurrence number. Nothing in it is free text.
 export function fingerprintInput(accountId, row) {
