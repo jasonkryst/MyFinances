@@ -509,46 +509,7 @@ function buildSurplusRecommendations(app, surplus) {
     return recs.filter(r => r.amount > 0);
 }
 
-function renderSurplusSection(app) {
-    const sel        = document.getElementById('healthSurplusAcct');
-    const winInput   = document.getElementById('healthSurplusWindow');
-    const cushInput  = document.getElementById('healthSurplusCushion');
-    const resultDiv  = document.getElementById('healthSurplusResult');
-    const badgeEl    = document.getElementById('healthSurplusBadge');
-    if (!resultDiv) return;
-
-    const accountId  = parseInt(sel?.value, 10) || null;
-    const windowDays = Math.max(7, Math.min(365, parseInt(winInput?.value, 10) || 90));
-    const cushionPct = Math.max(0, Math.min(100, parseInt(cushInput?.value, 10) || 20));
-
-    if (!accountId) {
-        resultDiv.innerHTML = '<div class="health-empty-state"><span class="health-empty-sub">Select an account to analyze.</span></div>';
-        return;
-    }
-
-    const analysis = computeSurplusAnalysis(app, accountId, windowDays, cushionPct);
-    if (!analysis) {
-        resultDiv.innerHTML = '<div class="health-empty-state"><span class="health-empty-sub">Account not found.</span></div>';
-        return;
-    }
-
-    const { currentBalance, windowIncome, windowOutflow, cushionAmount, minimumReserve, surplus,
-            windowTxs, sparkPoints, minBalance, minDate } = analysis;
-    const st = surplusStatus(surplus);
-
-    if (badgeEl) {
-        badgeEl.className   = `health-badge ${st.cls}`;
-        badgeEl.textContent = st.label;
-    }
-
-    // Destroy any previous sparkline before overwriting the DOM
-    if (app._healthSurplusSparkline) { app._healthSurplusSparkline.destroy(); app._healthSurplusSparkline = null; }
-
-    const recs = buildSurplusRecommendations(app, surplus);
-    const hasDebtRecs    = recs.some(r => r.category === 'debt');
-    const hasSavingsRecs = recs.some(r => r.category === 'savings');
-    const showAllocSlider = hasDebtRecs && hasSavingsRecs;
-
+function surplusLowestBalanceHtml(minBalance, minimumReserve, minDate) {
     // ── Lowest projected balance ──────────────────────────────────────────────
     // Always shown under the chart, with whether that low is fine (above the
     // minimum reserve), below the reserve, or below zero: words and an icon as
@@ -565,7 +526,10 @@ function renderSurplusSection(app) {
             ? t('health.surplusLowBelow', { reserve: formatCurrency(minimumReserve) })
             : t('health.surplusLowOk');
     const lowLineHtml = `<p class="health-surplus-low health-surplus-low--${lowState}" id="healthSurplusLow">${escapeHtml(t('health.surplusLowLine', { amount: formatCurrency(minBalance), date: lowDateText }))} ${escapeHtml(lowStatusText)}</p>`;
+    return { lowState, lowLineHtml };
+}
 
+function surplusTxDetailHtml(windowTxs) {
     // ── Transaction detail toggle ─────────────────────────────────────────────
     const incomeTxs  = (windowTxs || []).filter(tx => tx.amount > 0);
     const expenseTxs = (windowTxs || []).filter(tx => tx.amount < 0);
@@ -595,9 +559,12 @@ function renderSurplusSection(app) {
                 ${expenseTxs.map(txRow).join('')}
             ` : ''}
         </div>`;
+    return { txDetailHtml, txCount };
+}
 
+function surplusAllocSliderHtml(showAllocSlider) {
     // ── Allocation slider (only when both categories present) ─────────────────
-    const allocSliderHtml = showAllocSlider ? `
+    return showAllocSlider ? `
         <div class="health-surplus-alloc-row">
             <span class="health-surplus-alloc-label">
                 Allocation &mdash; Debt: <strong id="healthSurplusAllocDebt">${_surplusDebtPct}%</strong>
@@ -607,22 +574,25 @@ function renderSurplusSection(app) {
                    min="0" max="100" step="5" value="${_surplusDebtPct}"
                    aria-label="Allocate surplus between debt and savings">
         </div>` : '';
+}
 
-    // ── Recommendations ───────────────────────────────────────────────────────
-    function recHtml(r) {
-        const monthsTag = r.monthsSaved > 0
-            ? `<span class="health-surplus-rec-accel">${r.monthsSaved} mo sooner</span>` : '';
-        return `<div class="health-surplus-rec health-surplus-rec--${r.category}"
-                     data-raw-amount="${r.amount}" data-category="${r.category}">
-            <div class="health-surplus-rec-info">
-                <div class="health-surplus-rec-strategy">${escapeHtml(r.label)}</div>
-                <div class="health-surplus-rec-name">${escapeHtml(r.name)}${r.extra ? ` &mdash; <span class="health-surplus-rec-extra">${escapeHtml(r.extra)}</span>` : ''}${monthsTag}</div>
-            </div>
-            <div class="health-surplus-rec-amount">+${escapeHtml(formatCurrency(r.amount))}</div>
-        </div>`;
-    }
+function surplusRecHtml(r) {
+    const monthsTag = r.monthsSaved > 0
+        ? `<span class="health-surplus-rec-accel">${r.monthsSaved} mo sooner</span>` : '';
+    return `<div class="health-surplus-rec health-surplus-rec--${r.category}"
+                 data-raw-amount="${r.amount}" data-category="${r.category}">
+        <div class="health-surplus-rec-info">
+            <div class="health-surplus-rec-strategy">${escapeHtml(r.label)}</div>
+            <div class="health-surplus-rec-name">${escapeHtml(r.name)}${r.extra ? ` &mdash; <span class="health-surplus-rec-extra">${escapeHtml(r.extra)}</span>` : ''}${monthsTag}</div>
+        </div>
+        <div class="health-surplus-rec-amount">+${escapeHtml(formatCurrency(r.amount))}</div>
+    </div>`;
+}
 
-    resultDiv.innerHTML = `
+function surplusResultHtml(c) {
+    const { surplus, currentBalance, windowIncome, windowOutflow, windowDays, cushionPct, cushionAmount,
+            minimumReserve, lowLineHtml, txDetailHtml, recs, allocSliderHtml } = c;
+    return `
         <div class="health-cashflow-hero ${surplus >= 0 ? 'health-cashflow-hero--positive' : 'health-cashflow-hero--negative'} health-surplus-hero">
             ${surplus >= 0 ? '+' : ''}${escapeHtml(formatCurrency(surplus))}
         </div>
@@ -642,7 +612,7 @@ function renderSurplusSection(app) {
             ${allocSliderHtml}
             <div class="health-surplus-recs-label">Ways to put your surplus to work:</div>
             <div class="health-surplus-recs" id="healthSurplusRecs">
-                ${recs.map(recHtml).join('')}
+                ${recs.map(surplusRecHtml).join('')}
             </div>
         ` : surplus > 0 ? `
             <div class="health-empty-state"><span class="health-empty-sub">No active debts or open savings goals to recommend.</span></div>
@@ -651,13 +621,10 @@ function renderSurplusSection(app) {
         `}
         ${surplus > 0 ? `<div class="health-bonus-cta"><a href="#" id="healthBonusAdvisorLink" class="health-bonus-cta-link">Got a bonus or windfall? Use the Bonus Advisor →</a></div>` : ''}
     `;
+}
 
-    document.getElementById('healthBonusAdvisorLink')?.addEventListener('click', e => {
-        e.preventDefault();
-        app.switchPage('income');
-        app.showBonusAdvice();
-    });
-
+function renderSurplusSparkline(app, c) {
+    const { sparkPoints, surplus, lowState, minBalance, minimumReserve, windowDays } = c;
     // ── Sparkline chart ───────────────────────────────────────────────────────
     const sparkCanvas = document.getElementById('healthSurplusSparkline');
     if (sparkCanvas && sparkPoints && sparkPoints.length > 1) {
@@ -741,7 +708,10 @@ function renderSurplusSection(app) {
             ]),
         });
     }
+}
 
+function wireSurplusInteractions(c) {
+    const { txCount, showAllocSlider, surplus } = c;
     // ── Toggle & slider event wiring ──────────────────────────────────────────
     const txToggle = document.getElementById('healthSurplusTxToggle');
     const txDetail = document.getElementById('healthSurplusTxDetail');
@@ -777,6 +747,65 @@ function renderSurplusSection(app) {
             });
         });
     }
+}
+
+function renderSurplusSection(app) {
+    const sel        = document.getElementById('healthSurplusAcct');
+    const winInput   = document.getElementById('healthSurplusWindow');
+    const cushInput  = document.getElementById('healthSurplusCushion');
+    const resultDiv  = document.getElementById('healthSurplusResult');
+    const badgeEl    = document.getElementById('healthSurplusBadge');
+    if (!resultDiv) return;
+
+    const accountId  = parseInt(sel?.value, 10) || null;
+    const windowDays = Math.max(7, Math.min(365, parseInt(winInput?.value, 10) || 90));
+    const cushionPct = Math.max(0, Math.min(100, parseInt(cushInput?.value, 10) || 20));
+
+    if (!accountId) {
+        resultDiv.innerHTML = '<div class="health-empty-state"><span class="health-empty-sub">Select an account to analyze.</span></div>';
+        return;
+    }
+
+    const analysis = computeSurplusAnalysis(app, accountId, windowDays, cushionPct);
+    if (!analysis) {
+        resultDiv.innerHTML = '<div class="health-empty-state"><span class="health-empty-sub">Account not found.</span></div>';
+        return;
+    }
+
+    const { currentBalance, windowIncome, windowOutflow, cushionAmount, minimumReserve, surplus,
+            windowTxs, sparkPoints, minBalance, minDate } = analysis;
+    const st = surplusStatus(surplus);
+
+    if (badgeEl) {
+        badgeEl.className   = `health-badge ${st.cls}`;
+        badgeEl.textContent = st.label;
+    }
+
+    // Destroy any previous sparkline before overwriting the DOM
+    if (app._healthSurplusSparkline) { app._healthSurplusSparkline.destroy(); app._healthSurplusSparkline = null; }
+
+    const recs = buildSurplusRecommendations(app, surplus);
+    const hasDebtRecs    = recs.some(r => r.category === 'debt');
+    const hasSavingsRecs = recs.some(r => r.category === 'savings');
+    const showAllocSlider = hasDebtRecs && hasSavingsRecs;
+
+    const { lowState, lowLineHtml } = surplusLowestBalanceHtml(minBalance, minimumReserve, minDate);
+    const { txDetailHtml, txCount } = surplusTxDetailHtml(windowTxs);
+    const allocSliderHtml = surplusAllocSliderHtml(showAllocSlider);
+
+    resultDiv.innerHTML = surplusResultHtml({
+        surplus, currentBalance, windowIncome, windowOutflow, windowDays, cushionPct, cushionAmount,
+        minimumReserve, lowLineHtml, txDetailHtml, recs, allocSliderHtml
+    });
+
+    document.getElementById('healthBonusAdvisorLink')?.addEventListener('click', e => {
+        e.preventDefault();
+        app.switchPage('income');
+        app.showBonusAdvice();
+    });
+
+    renderSurplusSparkline(app, { sparkPoints, surplus, lowState, minBalance, minimumReserve, windowDays });
+    wireSurplusInteractions({ txCount, showAllocSlider, surplus });
 }
 
 // #253: mortgage Front-End/Back-End DTI sub-panel inside the existing DTI
