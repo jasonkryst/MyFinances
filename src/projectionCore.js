@@ -92,8 +92,7 @@ export function buildProjectedAccountTransactions(app, startYear, startMonth, mo
         () => buildProjectionUncached(app, startYear, startMonth, monthsToProject, now));
 }
 
-function buildProjectionUncached(app, startYear, startMonth, monthsToProject, now) {
-    projectionBuildCount++;
+function createProjectionState(app, startYear, startMonth) {
     const accountMap = {};
     for (const acct of app.accounts || []) {
         accountMap[acct.id] = { ...acct, txs: [] };
@@ -208,293 +207,293 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         for (const row of pending) emitPosted(row);
     }
 
-    for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
-        leadPass = m < 0;
-        const year = startYear + Math.floor((startMonth + m) / 12);
-        const month = (((startMonth + m) % 12) + 12) % 12;
+    return {
+        accountMap, interestBalances, needsLeadPass, addTx, settlePostedForMonth,
+        setLeadPass(value) { leadPass = value; }
+    };
+}
 
-        // Snapshot per-account tx counts so "this month's transactions" is
-        // defined by generation pass, not by date — a bill with dueDay 31
-        // generated for February date-overflows into March but still belongs
-        // to February's balance.
-        const monthStartTxCounts = {};
-        for (const acctId in accountMap) {
-            monthStartTxCounts[acctId] = accountMap[acctId].txs.length;
+function addIncomeAndBonusTxs(app, addTx, year, month) {
+    for (const inc of app.incomes || []) {
+        const paydays = getIncomePaydaysInMonth(inc, year, month);
+        for (const payDate of paydays) {
+            // #678: the gross amount in effect on this payday.
+            if (!getAmountOn(inc, dateToISO(payDate))) continue;
+            addTx({
+                accountId: inc.accountId,
+                date: payDate,
+                name: inc.name || t('ledger.txIncome'),
+                // #251: posted/projected amount is net of withholding —
+                // a 0% (or unset) withholdingPercent leaves this equal
+                // to the raw gross amount, same as before.
+                amount: computeNetIncomeAmount(inc, payDate),
+                type: 'income',
+                sourceId: inc.id,
+                category: inc.category || 'Income'
+            });
         }
+    }
 
-        for (const inc of app.incomes || []) {
-            const paydays = getIncomePaydaysInMonth(inc, year, month);
-            for (const payDate of paydays) {
-                // #678: the gross amount in effect on this payday.
-                if (!getAmountOn(inc, dateToISO(payDate))) continue;
-                addTx({
-                    accountId: inc.accountId,
-                    date: payDate,
-                    name: inc.name || t('ledger.txIncome'),
-                    // #251: posted/projected amount is net of withholding —
-                    // a 0% (or unset) withholdingPercent leaves this equal
-                    // to the raw gross amount, same as before.
-                    amount: computeNetIncomeAmount(inc, payDate),
-                    type: 'income',
-                    sourceId: inc.id,
-                    category: inc.category || 'Income'
-                });
-            }
+    for (const bonus of app.bonuses || []) {
+        if (!bonus.date || !bonus.amount) continue;
+        // One leg per occurrence (#290); each year's key embeds its own date.
+        for (const bonusDate of getBonusDatesInMonth(bonus, year, month)) {
+            addTx({
+                accountId: bonus.accountId,
+                date: bonusDate,
+                name: bonus.name || t('ledger.txBonus'),
+                amount: Number(bonus.amount),
+                type: 'bonus',
+                sourceId: bonus.id,
+                category: bonus.category || 'Bonus'
+            });
         }
+    }
+}
 
-        for (const bonus of app.bonuses || []) {
-            if (!bonus.date || !bonus.amount) continue;
-            // One leg per occurrence (#290); each year's key embeds its own date.
-            for (const bonusDate of getBonusDatesInMonth(bonus, year, month)) {
+function addDebtBillAndExpenseTxs(app, addTx, year, month) {
+    for (const debt of (app.debts || []).filter(d => !d.archived)) {
+        if (debt.debtType === 'retirementLoan') {
+            // A 401(k) loan is a payroll deduction on each payday of its
+            // income: one `debt` leg per payday from the income's account.
+            for (const ded of getLoanDeductionsInMonth(debt, app.incomes, year, month)) {
                 addTx({
-                    accountId: bonus.accountId,
-                    date: bonusDate,
-                    name: bonus.name || t('ledger.txBonus'),
-                    amount: Number(bonus.amount),
-                    type: 'bonus',
-                    sourceId: bonus.id,
-                    category: bonus.category || 'Bonus'
-                });
-            }
-        }
-
-        for (const debt of (app.debts || []).filter(d => !d.archived)) {
-            if (debt.debtType === 'retirementLoan') {
-                // A 401(k) loan is a payroll deduction on each payday of its
-                // income: one `debt` leg per payday from the income's account.
-                for (const ded of getLoanDeductionsInMonth(debt, app.incomes, year, month)) {
-                    addTx({
-                        accountId: ded.accountId,
-                        date: ded.date,
-                        name: debt.name || t('ledger.txDebtPayment'),
-                        amount: -ded.amount,
-                        type: 'debt',
-                        sourceId: debt.id,
-                        category: debt.name || 'Debt'
-                    });
-                }
-            } else if (debt.dueDate && debt.minimumPayment) {
-                const due = getDebtDueDateInMonth(debt, year, month);
-                addTx({
-                    accountId: debt.accountId,
-                    date: due,
+                    accountId: ded.accountId,
+                    date: ded.date,
                     name: debt.name || t('ledger.txDebtPayment'),
-                    amount: -Math.abs(Number(debt.minimumPayment)),
+                    amount: -ded.amount,
                     type: 'debt',
                     sourceId: debt.id,
                     category: debt.name || 'Debt'
                 });
             }
-        }
-
-        for (const bill of app.bills || []) {
-            if (bill.dueDay && bill.amount) {
-                const due = new Date(year, month, bill.dueDay);
-                addTx({
-                    accountId: bill.accountId,
-                    date: due,
-                    name: bill.name || t('ledger.txBill'),
-                    amount: -Math.abs(Number(bill.amount)),
-                    type: 'bill',
-                    sourceId: bill.id,
-                    category: bill.category || 'Other'
-                });
-            }
-        }
-
-        for (const exp of app.expenses || []) {
-            if (exp.budgetAmount && exp.date) {
-                const expDate = new Date(String(exp.date).includes('T') ? exp.date : exp.date + 'T00:00:00');
-                if (expDate.getFullYear() === year && expDate.getMonth() === month) {
-                    addTx({
-                        accountId: exp.accountId,
-                        date: expDate,
-                        name: exp.name || t('ledger.txExpense'),
-                        amount: -Math.abs(Number(exp.budgetAmount)),
-                        type: 'expense',
-                        sourceId: exp.id,
-                        category: exp.category || 'Other'
-                    });
-                }
-            }
-        }
-
-        // One-off transfers (issue #248) -- a dated pair of opposite-signed
-        // legs, same shape as the recurring-template transfer type below but
-        // for a single exact date rather than a recurring schedule. Reusing
-        // addTx() for both legs is what makes computeAccountBalance() and
-        // every Reports/Forecast consumer correct for transfers automatically:
-        // they already just sum whatever this generator produces per account.
-        for (const xfer of app.transfers || []) {
-            if (!xfer.date) continue;
-            const tDate = new Date(String(xfer.date).includes('T') ? xfer.date : xfer.date + 'T00:00:00');
-            if (tDate.getFullYear() !== year || tDate.getMonth() !== month) continue;
-            const toAcct = (app.accounts || []).find(a => a.id === xfer.toAccountId);
-            const fromAcct = (app.accounts || []).find(a => a.id === xfer.fromAccountId);
+        } else if (debt.dueDate && debt.minimumPayment) {
+            const due = getDebtDueDateInMonth(debt, year, month);
             addTx({
-                accountId: xfer.fromAccountId,
-                date: tDate,
-                name: t('ledger.txTransferTo', { name: toAcct?.name || t('ledger.txAccountFallback') }),
-                amount: -Math.abs(Number(xfer.amount)),
-                type: 'transfer',
-                sourceId: xfer.id,
-                category: 'Transfer',
-                counterpartAccountId: xfer.toAccountId
+                accountId: debt.accountId,
+                date: due,
+                name: debt.name || t('ledger.txDebtPayment'),
+                amount: -Math.abs(Number(debt.minimumPayment)),
+                type: 'debt',
+                sourceId: debt.id,
+                category: debt.name || 'Debt'
             });
-            addTx({
-                accountId: xfer.toAccountId,
-                date: tDate,
-                name: t('ledger.txTransferFrom', { name: fromAcct?.name || t('ledger.txAccountFallback') }),
-                amount: Math.abs(Number(xfer.amount)),
-                type: 'transfer',
-                sourceId: xfer.id,
-                category: 'Transfer',
-                counterpartAccountId: xfer.fromAccountId
-            });
-        }
-
-        // Manual one-off transactions (#584): actuals entered in the Ledger.
-        // One signed leg on the record's own date, so balances, Reports and
-        // Forecast include them like any other source.
-        for (const mt of app.manualTransactions || []) {
-            if (!mt.date) continue;
-            const mDate = new Date(`${String(mt.date).slice(0, 10)}T00:00:00`);
-            if (mDate.getFullYear() !== year || mDate.getMonth() !== month) continue;
-            addTx({
-                accountId: mt.accountId,
-                date: mDate,
-                name: mt.name || t('ledger.txManual'),
-                amount: Number(mt.amount),
-                type: 'manual',
-                sourceId: mt.id,
-                category: mt.category || 'Other',
-                splits: mt.splits
-            });
-        }
-
-        for (const tmpl of (app.recurringTemplates || []).filter(r => !r.archived)) {
-            const occurrences = getRecurringOccurrencesInMonth(tmpl, year, month);
-            for (const occDate of occurrences) {
-                // #678: the amount in effect on this occurrence's date.
-                const occAmount = Math.abs(Number(getAmountOn(tmpl, dateToISO(occDate))));
-                if (isRecurringInflow(tmpl)) {
-                    addTx({
-                        accountId: tmpl.accountId,
-                        date: occDate,
-                        name: tmpl.name || t('ledger.txRecurring'),
-                        amount: occAmount,
-                        type: 'recurring',
-                        sourceId: tmpl.id,
-                        category: tmpl.category || (tmpl.type === 'income' ? 'Income' : 'Reimbursement')
-                    });
-                } else if (tmpl.type === 'transfer' && tmpl.targetAccountId) {
-                    addTx({
-                        accountId: tmpl.accountId,
-                        date: occDate,
-                        name: tmpl.name || t('ledger.txTransferOut'),
-                        amount: -occAmount,
-                        type: 'recurring',
-                        sourceId: tmpl.id,
-                        category: tmpl.category || 'Transfer',
-                        isTransferLeg: true,
-                        counterpartAccountId: tmpl.targetAccountId
-                    });
-                    addTx({
-                        accountId: tmpl.targetAccountId,
-                        date: occDate,
-                        name: tmpl.name || t('ledger.txTransferIn'),
-                        amount: occAmount,
-                        type: 'recurring',
-                        sourceId: tmpl.id,
-                        category: tmpl.category || 'Transfer',
-                        isTransferLeg: true,
-                        counterpartAccountId: tmpl.accountId
-                    });
-                } else {
-                    addTx({
-                        accountId: tmpl.accountId,
-                        date: occDate,
-                        name: tmpl.name || t('ledger.txRecurring'),
-                        amount: -occAmount,
-                        type: 'recurring',
-                        sourceId: tmpl.id,
-                        category: tmpl.category || 'Subscription'
-                    });
-                }
-            }
-        }
-
-        // Add auto-contributing savings to ledger
-        for (const fund of app.emergencyFunds || []) {
-            if (fund.autoContribute && fund.monthlyContribution > 0 && fund.currentAmount < fund.targetAmount) {
-                const savingDate = new Date(year, month, 1); // First day of month
-                addTx({
-                    accountId: fund.accountId,
-                    date: savingDate,
-                    name: t('ledger.txEmergencyFund'),
-                    amount: -Math.abs(Number(fund.monthlyContribution)),
-                    type: 'savings',
-                    sourceId: fund.id,
-                    category: 'Savings'
-                });
-            }
-        }
-
-        // #680: a target_date fund contributes its live required amount (from
-        // today's remaining and months left, the same figure for every
-        // projected month) and nothing after its target month.
-        const todayISO = dateToISO(new Date());
-        for (const fund of app.sinkingFunds || []) {
-            const sinkingAmount = getEffectiveMonthlyAllocation(fund, todayISO);
-            if (fund.autoContribute && sinkingAmount > 0 && fund.currentAmount < fund.targetAmount && !isAfterTargetMonth(fund, year, month)) {
-                const savingDate = new Date(year, month, 1); // First day of month
-                addTx({
-                    accountId: fund.accountId,
-                    date: savingDate,
-                    name: fund.name || t('ledger.txSinkingFund'),
-                    amount: -Math.abs(sinkingAmount),
-                    type: 'savings',
-                    sourceId: fund.id,
-                    category: 'Savings'
-                });
-            }
-        }
-
-        if (leadPass) continue; // generation only marked rows consumed; nothing to settle or accrue
-
-        settlePostedForMonth(year, month, monthStartTxCounts);
-
-        // Monthly interest deposits (#30): APY/12 on the projected
-        // end-of-month balance, posted on the last day of the month.
-        // Override-aware in both directions — the base balance uses effective
-        // amounts, and an overridden interest amount feeds later months.
-        for (const acct of app.accounts || []) {
-            const monthTxs = accountMap[acct.id].txs.slice(monthStartTxCounts[acct.id]);
-            let balance = interestBalances[acct.id];
-            for (const tx of monthTxs) {
-                balance += getEffectiveAmount(app, tx);
-            }
-            const rate = Number(acct.interestRate) || 0;
-            if (rate > 0 && balance > 0) {
-                const interest = Math.round(balance * (rate / 100 / 12) * 100) / 100;
-                if (interest > 0) {
-                    addTx({
-                        accountId: acct.id,
-                        date: new Date(year, month + 1, 0),
-                        name: t('ledger.txInterest'),
-                        amount: interest,
-                        type: 'interest',
-                        sourceId: acct.id,
-                        category: 'Interest'
-                    });
-                    const txList = accountMap[acct.id].txs;
-                    balance += getEffectiveAmount(app, txList[txList.length - 1]);
-                }
-            }
-            interestBalances[acct.id] = balance;
         }
     }
 
+    for (const bill of app.bills || []) {
+        if (bill.dueDay && bill.amount) {
+            const due = new Date(year, month, bill.dueDay);
+            addTx({
+                accountId: bill.accountId,
+                date: due,
+                name: bill.name || t('ledger.txBill'),
+                amount: -Math.abs(Number(bill.amount)),
+                type: 'bill',
+                sourceId: bill.id,
+                category: bill.category || 'Other'
+            });
+        }
+    }
+
+    for (const exp of app.expenses || []) {
+        if (exp.budgetAmount && exp.date) {
+            const expDate = new Date(String(exp.date).includes('T') ? exp.date : exp.date + 'T00:00:00');
+            if (expDate.getFullYear() === year && expDate.getMonth() === month) {
+                addTx({
+                    accountId: exp.accountId,
+                    date: expDate,
+                    name: exp.name || t('ledger.txExpense'),
+                    amount: -Math.abs(Number(exp.budgetAmount)),
+                    type: 'expense',
+                    sourceId: exp.id,
+                    category: exp.category || 'Other'
+                });
+            }
+        }
+    }
+}
+
+function addTransferAndManualTxs(app, addTx, year, month) {
+    // One-off transfers (issue #248) -- a dated pair of opposite-signed
+    // legs, same shape as the recurring-template transfer type below but
+    // for a single exact date rather than a recurring schedule. Reusing
+    // addTx() for both legs is what makes computeAccountBalance() and
+    // every Reports/Forecast consumer correct for transfers automatically:
+    // they already just sum whatever this generator produces per account.
+    for (const xfer of app.transfers || []) {
+        if (!xfer.date) continue;
+        const tDate = new Date(String(xfer.date).includes('T') ? xfer.date : xfer.date + 'T00:00:00');
+        if (tDate.getFullYear() !== year || tDate.getMonth() !== month) continue;
+        const toAcct = (app.accounts || []).find(a => a.id === xfer.toAccountId);
+        const fromAcct = (app.accounts || []).find(a => a.id === xfer.fromAccountId);
+        addTx({
+            accountId: xfer.fromAccountId,
+            date: tDate,
+            name: t('ledger.txTransferTo', { name: toAcct?.name || t('ledger.txAccountFallback') }),
+            amount: -Math.abs(Number(xfer.amount)),
+            type: 'transfer',
+            sourceId: xfer.id,
+            category: 'Transfer',
+            counterpartAccountId: xfer.toAccountId
+        });
+        addTx({
+            accountId: xfer.toAccountId,
+            date: tDate,
+            name: t('ledger.txTransferFrom', { name: fromAcct?.name || t('ledger.txAccountFallback') }),
+            amount: Math.abs(Number(xfer.amount)),
+            type: 'transfer',
+            sourceId: xfer.id,
+            category: 'Transfer',
+            counterpartAccountId: xfer.fromAccountId
+        });
+    }
+
+    // Manual one-off transactions (#584): actuals entered in the Ledger.
+    // One signed leg on the record's own date, so balances, Reports and
+    // Forecast include them like any other source.
+    for (const mt of app.manualTransactions || []) {
+        if (!mt.date) continue;
+        const mDate = new Date(`${String(mt.date).slice(0, 10)}T00:00:00`);
+        if (mDate.getFullYear() !== year || mDate.getMonth() !== month) continue;
+        addTx({
+            accountId: mt.accountId,
+            date: mDate,
+            name: mt.name || t('ledger.txManual'),
+            amount: Number(mt.amount),
+            type: 'manual',
+            sourceId: mt.id,
+            category: mt.category || 'Other',
+            splits: mt.splits
+        });
+    }
+}
+
+function addRecurringTemplateTxs(app, addTx, year, month) {
+    for (const tmpl of (app.recurringTemplates || []).filter(r => !r.archived)) {
+        const occurrences = getRecurringOccurrencesInMonth(tmpl, year, month);
+        for (const occDate of occurrences) {
+            // #678: the amount in effect on this occurrence's date.
+            const occAmount = Math.abs(Number(getAmountOn(tmpl, dateToISO(occDate))));
+            if (isRecurringInflow(tmpl)) {
+                addTx({
+                    accountId: tmpl.accountId,
+                    date: occDate,
+                    name: tmpl.name || t('ledger.txRecurring'),
+                    amount: occAmount,
+                    type: 'recurring',
+                    sourceId: tmpl.id,
+                    category: tmpl.category || (tmpl.type === 'income' ? 'Income' : 'Reimbursement')
+                });
+            } else if (tmpl.type === 'transfer' && tmpl.targetAccountId) {
+                addTx({
+                    accountId: tmpl.accountId,
+                    date: occDate,
+                    name: tmpl.name || t('ledger.txTransferOut'),
+                    amount: -occAmount,
+                    type: 'recurring',
+                    sourceId: tmpl.id,
+                    category: tmpl.category || 'Transfer',
+                    isTransferLeg: true,
+                    counterpartAccountId: tmpl.targetAccountId
+                });
+                addTx({
+                    accountId: tmpl.targetAccountId,
+                    date: occDate,
+                    name: tmpl.name || t('ledger.txTransferIn'),
+                    amount: occAmount,
+                    type: 'recurring',
+                    sourceId: tmpl.id,
+                    category: tmpl.category || 'Transfer',
+                    isTransferLeg: true,
+                    counterpartAccountId: tmpl.accountId
+                });
+            } else {
+                addTx({
+                    accountId: tmpl.accountId,
+                    date: occDate,
+                    name: tmpl.name || t('ledger.txRecurring'),
+                    amount: -occAmount,
+                    type: 'recurring',
+                    sourceId: tmpl.id,
+                    category: tmpl.category || 'Subscription'
+                });
+            }
+        }
+    }
+}
+
+function addSavingsTxs(app, addTx, year, month) {
+    // Add auto-contributing savings to ledger
+    for (const fund of app.emergencyFunds || []) {
+        if (fund.autoContribute && fund.monthlyContribution > 0 && fund.currentAmount < fund.targetAmount) {
+            const savingDate = new Date(year, month, 1); // First day of month
+            addTx({
+                accountId: fund.accountId,
+                date: savingDate,
+                name: t('ledger.txEmergencyFund'),
+                amount: -Math.abs(Number(fund.monthlyContribution)),
+                type: 'savings',
+                sourceId: fund.id,
+                category: 'Savings'
+            });
+        }
+    }
+
+    // #680: a target_date fund contributes its live required amount (from
+    // today's remaining and months left, the same figure for every
+    // projected month) and nothing after its target month.
+    const todayISO = dateToISO(new Date());
+    for (const fund of app.sinkingFunds || []) {
+        const sinkingAmount = getEffectiveMonthlyAllocation(fund, todayISO);
+        if (fund.autoContribute && sinkingAmount > 0 && fund.currentAmount < fund.targetAmount && !isAfterTargetMonth(fund, year, month)) {
+            const savingDate = new Date(year, month, 1); // First day of month
+            addTx({
+                accountId: fund.accountId,
+                date: savingDate,
+                name: fund.name || t('ledger.txSinkingFund'),
+                amount: -Math.abs(sinkingAmount),
+                type: 'savings',
+                sourceId: fund.id,
+                category: 'Savings'
+            });
+        }
+    }
+}
+
+function accrueAccountInterest(app, accountMap, interestBalances, addTx, monthStartTxCounts, year, month) {
+    // Monthly interest deposits (#30): APY/12 on the projected
+    // end-of-month balance, posted on the last day of the month.
+    // Override-aware in both directions — the base balance uses effective
+    // amounts, and an overridden interest amount feeds later months.
+    for (const acct of app.accounts || []) {
+        const monthTxs = accountMap[acct.id].txs.slice(monthStartTxCounts[acct.id]);
+        let balance = interestBalances[acct.id];
+        for (const tx of monthTxs) {
+            balance += getEffectiveAmount(app, tx);
+        }
+        const rate = Number(acct.interestRate) || 0;
+        if (rate > 0 && balance > 0) {
+            const interest = Math.round(balance * (rate / 100 / 12) * 100) / 100;
+            if (interest > 0) {
+                addTx({
+                    accountId: acct.id,
+                    date: new Date(year, month + 1, 0),
+                    name: t('ledger.txInterest'),
+                    amount: interest,
+                    type: 'interest',
+                    sourceId: acct.id,
+                    category: 'Interest'
+                });
+                const txList = accountMap[acct.id].txs;
+                balance += getEffectiveAmount(app, txList[txList.length - 1]);
+            }
+        }
+        interestBalances[acct.id] = balance;
+    }
+}
+
+function addReconciliationTxs(app, accountMap, startYear, startMonth, monthsToProject) {
     // Reconciliation entries are recorded against real calendar dates rather
     // than generated per projected month, so they're folded in separately
     // here and only kept if their date falls inside the projected window.
@@ -524,6 +523,42 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
             }
         });
     }
+}
+
+function buildProjectionUncached(app, startYear, startMonth, monthsToProject, now) {
+    projectionBuildCount++;
+    const { accountMap, interestBalances, needsLeadPass, addTx, settlePostedForMonth, setLeadPass } =
+        createProjectionState(app, startYear, startMonth);
+
+    for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
+        const leadPass = m < 0;
+        setLeadPass(leadPass);
+        const year = startYear + Math.floor((startMonth + m) / 12);
+        const month = (((startMonth + m) % 12) + 12) % 12;
+
+        // Snapshot per-account tx counts so "this month's transactions" is
+        // defined by generation pass, not by date — a bill with dueDay 31
+        // generated for February date-overflows into March but still belongs
+        // to February's balance.
+        const monthStartTxCounts = {};
+        for (const acctId in accountMap) {
+            monthStartTxCounts[acctId] = accountMap[acctId].txs.length;
+        }
+
+        addIncomeAndBonusTxs(app, addTx, year, month);
+        addDebtBillAndExpenseTxs(app, addTx, year, month);
+        addTransferAndManualTxs(app, addTx, year, month);
+        addRecurringTemplateTxs(app, addTx, year, month);
+        addSavingsTxs(app, addTx, year, month);
+
+        if (leadPass) continue; // generation only marked rows consumed; nothing to settle or accrue
+
+        settlePostedForMonth(year, month, monthStartTxCounts);
+
+        accrueAccountInterest(app, accountMap, interestBalances, addTx, monthStartTxCounts, year, month);
+    }
+
+    addReconciliationTxs(app, accountMap, startYear, startMonth, monthsToProject);
 
     applyEffectiveDates(app, accountMap, now);
     for (const acctId in accountMap) {
