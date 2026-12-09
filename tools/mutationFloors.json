@@ -1,4 +1,7 @@
 {
+    "server/src/auth/recoveryCodes.js": 70,
+    "server/src/auth/totp.js": 70,
+    "server/src/auth/totpCrypto.js": 70,
     "src/amountSchedule.js": 76,
     "src/balanceHistoryCore.js": 84,
     "src/bankCsvCore.js": 80,
