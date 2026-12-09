@@ -1,0 +1,136 @@
+// Bank CSV import (#269, #814): matching and fingerprint inputs.
+import {
+    normalizeDescription, withOccurrenceNumbers, fingerprintInput, matchBankRows, MATCH_TOLERANCE_DAYS
+} from '../../src/bankMatchCore.js';
+
+describe('normalizeDescription', () => {
+    test('folds case, spaces and the field separator', () => {
+        expect(normalizeDescription('  ACME   Corp | Pay ')).toBe('acme corp pay');
+        expect(normalizeDescription('ＡＢＣ')).toBe('abc');
+        expect(normalizeDescription(null)).toBe('');
+        expect(normalizeDescription(undefined)).toBe('');
+        expect(normalizeDescription(42)).toBe('42');
+    });
+});
+
+describe('withOccurrenceNumbers', () => {
+    test('numbers identical rows in file order and leaves others at 0', () => {
+        const rows = [
+            { date: '2026-12-01', cents: -450, description: 'Coffee' },
+            { date: '2026-12-01', cents: -450, description: 'coffee ' },
+            { date: '2026-12-01', cents: -450, description: 'Coffee' },
+            { date: '2026-12-02', cents: -450, description: 'Coffee' },
+            { date: '2026-12-01', cents: -451, description: 'Coffee' },
+            { date: '2026-12-01', cents: -450, description: 'Tea' }
+        ];
+        expect(withOccurrenceNumbers(rows).map(r => r.n)).toEqual([0, 1, 2, 0, 0, 0]);
+    });
+    test('keeps the other fields and tolerates bad input', () => {
+        expect(withOccurrenceNumbers([{ date: 'd', cents: 1, description: 'x', line: 4 }])).toEqual([
+            { date: 'd', cents: 1, description: 'x', line: 4, n: 0 }
+        ]);
+        expect(withOccurrenceNumbers(null)).toEqual([]);
+    });
+    test('the same file gives the same numbers each time', () => {
+        const rows = [{ date: 'd', cents: 1, description: 'x' }, { date: 'd', cents: 1, description: 'x' }];
+        expect(withOccurrenceNumbers(rows)).toEqual(withOccurrenceNumbers(rows));
+    });
+});
+
+describe('fingerprintInput', () => {
+    test('joins account, date, cents, normalised description and number', () => {
+        expect(fingerprintInput(7, { date: '2026-12-01', cents: -450, description: ' Coffee  Shop ', n: 1 }))
+            .toBe('7|2026-12-01|-450|coffee shop|1');
+    });
+    test('a missing occurrence number is 0, so the separator in a description cannot forge a field', () => {
+        expect(fingerprintInput(7, { date: 'd', cents: 5, description: 'a|b' })).toBe('7|d|5|a b|0');
+    });
+    test('differs by account, date, amount, description and number', () => {
+        const row = { date: '2026-12-01', cents: 1, description: 'x', n: 0 };
+        const base = fingerprintInput(1, row);
+        expect(fingerprintInput(2, row)).not.toBe(base);
+        expect(fingerprintInput(1, { ...row, date: '2026-12-02' })).not.toBe(base);
+        expect(fingerprintInput(1, { ...row, cents: 2 })).not.toBe(base);
+        expect(fingerprintInput(1, { ...row, description: 'y' })).not.toBe(base);
+        expect(fingerprintInput(1, { ...row, n: 1 })).not.toBe(base);
+    });
+});
+
+describe('matchBankRows', () => {
+    const occ = (key, date, cents) => ({ key, date, cents });
+
+    test('the tolerance is three days', () => {
+        expect(MATCH_TOLERANCE_DAYS).toBe(3);
+    });
+    test('an exact date and amount matches', () => {
+        expect(matchBankRows([{ id: 'r1', date: '2026-12-10', cents: -5000 }], [occ('a', '2026-12-10', -5000)]))
+            .toEqual([{ id: 'r1', status: 'matched', key: 'a' }]);
+    });
+    test('three days either side matches, four does not', () => {
+        const o = [occ('a', '2026-12-10', -5000)];
+        const at = date => matchBankRows([{ id: 'r', date, cents: -5000 }], o)[0].status;
+        expect(at('2026-12-07')).toBe('matched');
+        expect(at('2026-12-13')).toBe('matched');
+        expect(at('2026-12-06')).toBe('none');
+        expect(at('2026-12-14')).toBe('none');
+    });
+    test('the amount must be exact, to the cent and in sign', () => {
+        const o = [occ('a', '2026-12-10', -5000)];
+        const at = cents => matchBankRows([{ id: 'r', date: '2026-12-10', cents }], o)[0].status;
+        expect(at(-5001)).toBe('none');
+        expect(at(-4999)).toBe('none');
+        expect(at(5000)).toBe('none');
+        expect(at(-5000)).toBe('matched');
+    });
+    test('two occurrences that fit one row make it ambiguous and list both', () => {
+        const out = matchBankRows([{ id: 'r', date: '2026-12-10', cents: -5000 }],
+            [occ('a', '2026-12-09', -5000), occ('b', '2026-12-11', -5000)]);
+        expect(out).toEqual([{ id: 'r', status: 'ambiguous', candidates: ['a', 'b'] }]);
+    });
+    test('two rows wanting one occurrence are both ambiguous', () => {
+        const out = matchBankRows([
+            { id: 'r1', date: '2026-12-10', cents: -5000 },
+            { id: 'r2', date: '2026-12-11', cents: -5000 }
+        ], [occ('a', '2026-12-10', -5000)]);
+        expect(out).toEqual([
+            { id: 'r1', status: 'ambiguous', candidates: ['a'] },
+            { id: 'r2', status: 'ambiguous', candidates: ['a'] }
+        ]);
+    });
+    test('two rows with their own occurrence each match', () => {
+        const out = matchBankRows([
+            { id: 'r1', date: '2026-12-10', cents: -5000 },
+            { id: 'r2', date: '2026-12-10', cents: -7000 }
+        ], [occ('a', '2026-12-10', -5000), occ('b', '2026-12-10', -7000)]);
+        expect(out.map(r => r.status)).toEqual(['matched', 'matched']);
+        expect(out.map(r => r.key)).toEqual(['a', 'b']);
+    });
+    test('a row that fits nothing is none, whatever its neighbours do', () => {
+        const out = matchBankRows([
+            { id: 'r1', date: '2026-12-10', cents: -1 },
+            { id: 'r2', date: '2026-12-10', cents: -5000 }
+        ], [occ('a', '2026-12-10', -5000)]);
+        expect(out).toEqual([{ id: 'r1', status: 'none' }, { id: 'r2', status: 'matched', key: 'a' }]);
+    });
+    test('an occurrence already posted is simply not offered, so its row is none', () => {
+        expect(matchBankRows([{ id: 'r', date: '2026-12-10', cents: -5000 }], [])).toEqual([{ id: 'r', status: 'none' }]);
+    });
+    test('a custom tolerance is honoured, including zero', () => {
+        const o = [occ('a', '2026-12-10', -5000)];
+        const row = [{ id: 'r', date: '2026-12-11', cents: -5000 }];
+        expect(matchBankRows(row, o, 0)[0].status).toBe('none');
+        expect(matchBankRows(row, o, 1)[0].status).toBe('matched');
+    });
+    test('month and year boundaries count calendar days', () => {
+        expect(matchBankRows([{ id: 'r', date: '2027-01-02', cents: 1 }], [occ('a', '2026-12-30', 1)])[0].status).toBe('matched');
+        expect(matchBankRows([{ id: 'r', date: '2027-01-03', cents: 1 }], [occ('a', '2026-12-30', 1)])[0].status).toBe('none');
+        expect(matchBankRows([{ id: 'r', date: '2028-03-01', cents: 1 }], [occ('a', '2028-02-27', 1)])[0].status).toBe('matched');
+    });
+    test('malformed dates never match and bad input gives no results', () => {
+        expect(matchBankRows([{ id: 'r', date: 'nope', cents: 1 }], [occ('a', '2026-12-10', 1)])[0].status).toBe('none');
+        expect(matchBankRows([{ id: 'r', date: '2026-12-10', cents: 1 }], [occ('a', 'bad', 1)])[0].status).toBe('none');
+        expect(matchBankRows([{ id: 'r', date: null, cents: 1 }], [occ('a', '2026-12-10', 1)])[0].status).toBe('none');
+        expect(matchBankRows(null, null)).toEqual([]);
+        expect(matchBankRows([{ id: 'r', date: '2026-12-10', cents: 1 }], null)[0].status).toBe('none');
+    });
+});

@@ -122,6 +122,9 @@ export const MUTATE_SCOPE = {
     'src/ledgerSearch.js': true,
     // #643: Notifications page filter/group/selection core.
     'src/notificationsFilter.js': true,
+    // #269: bank CSV import parsing and matching (stage 1 of the bank-import design).
+    'src/bankCsvCore.js': true,
+    'src/bankMatchCore.js': true,
     // #580: Change history page helpers (changed fields, names, values, query).
     'src/changeHistoryCore.js': true,
     // #576: Saving/Saved chip state reducer.
