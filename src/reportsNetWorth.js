@@ -221,18 +221,7 @@ export function renderReportsNetWorth(app) {
     return withProjectionCache(app, () => renderReportsNetWorthUncached(app));
 }
 
-function renderReportsNetWorthUncached(app) {
-    const container = document.getElementById('reportsNetWorth');
-    if (!container) return;
-
-    const horizon = [3, 6, 12].includes(app._netWorthRangeMonths) ? app._netWorthRangeMonths : 6;
-    app._netWorthRangeMonths = horizon;
-    const series = getNetWorthTrend(app, horizon);
-
-    const projectionYears = [1, 3, 5].includes(app._netWorthProjectionYears) ? app._netWorthProjectionYears : 3;
-    app._netWorthProjectionYears = projectionYears;
-
-    if (series.length === 0) {
+function renderNetWorthEmptyState(container) {
         container.innerHTML = `
             <div class="nw-report-header">
                 <h3>${escapeHtml(t('reports.nwTitle'))}</h3>
@@ -240,23 +229,19 @@ function renderReportsNetWorthUncached(app) {
             </div>
             <p class="rpt-empty-msg">${escapeHtml(t('reports.nwEmpty'))}</p>`;
         return;
-    }
+}
 
-    const latest = series[series.length - 1];
-    const first = series[0];
-    const hasEstimates = series.some(s => s.kind === 'estimated');
-    const debtDrop = Math.max(0, first.totalLiabilities - latest.totalLiabilities);
-    const assetGrowth = latest.totalAssets - first.totalAssets;
-    const netChange = latest.netWorth - first.netWorth;
-
-    const projection = computeNetWorthProjection(app, projectionYears * 12);
+function netWorthMilestonesHtml(projection) {
     const yearEndMilestones = projection.filter(p => p.isYearEnd);
     const milestonesHtml = yearEndMilestones.length > 0
         ? `<div class="nw-projection-milestones-list">${yearEndMilestones.map((m, i) =>
             `<div class="nw-projection-milestone-item"><span class="nw-projection-milestone-label">${escapeHtml(t('reports.nwYearMilestone', { n: i + 1, label: m.label }))}</span><span class="nw-projection-milestone-value">${formatCurrency(m.netWorth)}</span></div>`
           ).join('')}</div>`
         : '';
+    return milestonesHtml;
+}
 
+function netWorthHistoryRowsHtml(series) {
     const historyRows = [...series]
         .reverse()
         .map(snapshot => {
@@ -279,8 +264,12 @@ function renderReportsNetWorthUncached(app) {
                 </tr>`;
         })
         .join('');
+    return historyRows;
+}
 
-    container.innerHTML = `
+function netWorthReportHtml(c) {
+    const { horizon, projectionYears, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection, milestonesHtml, historyRows } = c;
+    return `
         <div class="nw-report-header">
             <h3>${escapeHtml(t('reports.nwTitle'))}</h3>
             <div class="nw-report-actions">
@@ -336,7 +325,9 @@ function renderReportsNetWorthUncached(app) {
                 </table>
             </div>
         </div>`;
+}
 
+function buildNetWorthChartData(series, projection) {
     const labels = series.map(s => new Date(`${s.date}T12:00:00`).toLocaleDateString(getIntlLocale(), { month: 'short', year: '2-digit' }));
     // #585: estimated months are drawn as their own dashed dataset; they also
     // include the neighbouring real points so the segments connect.
@@ -368,11 +359,18 @@ function renderReportsNetWorthUncached(app) {
         growthData.push(parseFloat((series[idx].totalAssets - series[idx - 1].totalAssets).toFixed(2)));
         reductionData.push(parseFloat((series[idx - 1].totalLiabilities - series[idx].totalLiabilities).toFixed(2)));
     }
+    return { labels, isEst, netWorthData, netWorthRealData, netWorthEstData, debtData, projectedLabels, allLabels, netWorthHistorical, netWorthProjected, compLabels, growthData, reductionData };
+}
 
+function netWorthChartColors() {
     const isDark = document.body.classList.contains('dark-mode');
     const gridColor = isDark ? '#374151' : '#e5e7eb';
     const labelColor = isDark ? '#d1d5db' : '#374151';
+    return { gridColor, labelColor };
+}
 
+function renderNetWorthTrendChart(app, c) {
+    const { projectionYears, hasEstimates, projection, labels, isEst, netWorthData, netWorthEstData, debtData, allLabels, netWorthHistorical, netWorthProjected, gridColor, labelColor } = c;
     const trendCanvas = document.getElementById('rptNetWorthTrendChart');
     if (trendCanvas) {
         if (app._rptNetWorthTrendChart) { app._rptNetWorthTrendChart.destroy(); app._rptNetWorthTrendChart = null; }
@@ -452,7 +450,10 @@ function renderReportsNetWorthUncached(app) {
             ]
         });
     }
+}
 
+function renderNetWorthCompositionChart(app, c) {
+    const { labels, compLabels, growthData, reductionData, gridColor, labelColor } = c;
     const compCanvas = document.getElementById('rptNetWorthCompositionChart');
     if (compCanvas) {
         if (app._rptNetWorthCompositionChart) { app._rptNetWorthCompositionChart.destroy(); app._rptNetWorthCompositionChart = null; }
@@ -484,4 +485,38 @@ function renderReportsNetWorthUncached(app) {
             rows: compLabels.map((label, i) => [label, formatCurrency(growthData[i]), formatCurrency(reductionData[i])])
         });
     }
+}
+
+function renderReportsNetWorthUncached(app) {
+    const container = document.getElementById('reportsNetWorth');
+    if (!container) return;
+
+    const horizon = [3, 6, 12].includes(app._netWorthRangeMonths) ? app._netWorthRangeMonths : 6;
+    app._netWorthRangeMonths = horizon;
+    const series = getNetWorthTrend(app, horizon);
+
+    const projectionYears = [1, 3, 5].includes(app._netWorthProjectionYears) ? app._netWorthProjectionYears : 3;
+    app._netWorthProjectionYears = projectionYears;
+    if (series.length === 0) {
+        renderNetWorthEmptyState(container);
+        return;
+    }
+
+    const latest = series[series.length - 1];
+    const first = series[0];
+    const hasEstimates = series.some(s => s.kind === 'estimated');
+    const debtDrop = Math.max(0, first.totalLiabilities - latest.totalLiabilities);
+    const assetGrowth = latest.totalAssets - first.totalAssets;
+    const netChange = latest.netWorth - first.netWorth;
+
+    const projection = computeNetWorthProjection(app, projectionYears * 12);
+    const c = { horizon, projectionYears, series, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection };
+    c.milestonesHtml = netWorthMilestonesHtml(projection);
+    c.historyRows = netWorthHistoryRowsHtml(series);
+
+    container.innerHTML = netWorthReportHtml(c);
+
+    Object.assign(c, buildNetWorthChartData(series, projection), netWorthChartColors());
+    renderNetWorthTrendChart(app, c);
+    renderNetWorthCompositionChart(app, c);
 }
