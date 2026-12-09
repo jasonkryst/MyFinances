@@ -730,7 +730,9 @@ jobs:
 
   mutation-testing:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90: a full run is ~3,600 mutants and takes about 45 minutes; with a stale or
+    # missing incremental baseline both jobs hit the old 45-minute limit at 97%.
+    timeout-minutes: 90
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -765,7 +767,9 @@ jobs:
   # changed are re-run. Other PRs finish in seconds.
   mutation-testing-pr:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 90: a full run is ~3,600 mutants and takes about 45 minutes; with a stale or
+    # missing incremental baseline both jobs hit the old 45-minute limit at 97%.
+    timeout-minutes: 90
     if: github.event_name == 'pull_request'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
