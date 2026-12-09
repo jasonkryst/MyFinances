@@ -11027,3 +11027,22 @@ body.dark-mode #phoneMoreSheet .page-button[aria-current="page"] {
         box-shadow: inset 0 3px 0 #ffd60a;
     }
 }
+
+/* Bank CSV import (#269) */
+.modal-content--bank-import { max-width: 860px; width: 96%; max-height: 92vh; overflow-y: auto; }
+.bank-import-drop { border: 2px dashed var(--border-color); border-radius: 8px; padding: 28px 16px; text-align: center; cursor: pointer; color: var(--text-color); }
+.bank-import-drop:hover, .bank-import-drop:focus-visible, .bank-import-drop--over { border-color: var(--primary-color); background: var(--card-bg-hover, rgba(0,0,0,0.04)); }
+.bank-import-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px 16px; margin-bottom: 12px; }
+.bank-import-field { min-width: 0; }
+.bank-import-field select, .bank-import-field input[type="number"] { width: 100%; box-sizing: border-box; }
+.bank-import-modes { border: 0; padding: 0; margin: 0; }
+.bank-import-modes label { display: block; }
+.bank-import-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.bank-import-table th, .bank-import-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.bank-import-amount { text-align: right; white-space: nowrap; }
+.bank-import-table th:last-child, .bank-import-table td:last-child { overflow-wrap: anywhere; }
+.bank-import-desc { overflow-wrap: anywhere; min-width: 0; }
+.bank-import-row--duplicate td { color: var(--text-muted); }
+.bank-import-rows { max-height: 46vh; overflow-y: auto; }
+.bank-import-summary { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.bank-import-unreadable { margin-top: 8px; }

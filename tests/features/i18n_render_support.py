@@ -502,6 +502,24 @@ TRANSLATED_PAGES = {
             if (mt) await app.openManualTransactionModal({ editId: mt.id });
         }""",
     ),
+    'ledger-bank-import-map': (
+        _LEDGER_ROOTS + ['#bankImportModal'],
+        "async () => {" + _LEDGER_SEED + """
+            await app.openBankImportModal({ accountId: (app.accounts[0] || {}).id,
+                csvText: 'Date,Description,Amount\\n2026-01-05,⟦Coffee⟧,-4.50\\nnot a date,⟦Bad⟧,1' });
+            await new Promise(r => setTimeout(r, 300));
+        }""",
+    ),
+    'ledger-bank-import-preview': (
+        _LEDGER_ROOTS + ['#bankImportModal'],
+        "async () => {" + _LEDGER_SEED + """
+            await app.openBankImportModal({ accountId: (app.accounts[0] || {}).id,
+                csvText: 'Date,Description,Amount\\n2026-01-05,⟦Coffee⟧,-4.50' });
+            await new Promise(r => setTimeout(r, 300));
+            document.getElementById('bankImportNextBtn').click();
+            await new Promise(r => setTimeout(r, 1500));
+        }""",
+    ),
     'ledger-export-modal': (
         _LEDGER_ROOTS + _LEDGER_MODAL_ROOTS,
         "async () => {" + _LEDGER_SEED + """

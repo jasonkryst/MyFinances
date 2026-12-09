@@ -4,6 +4,16 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.22.0] — 2026-12-09
+
+### Added
+- **Import a bank statement (#269, #814).** The Ledger toolbar has an **Import bank CSV** button. Choose the account, drop in the CSV your bank exports, tell the app which columns are the date, description and amount (or separate debit and credit columns; day-first or month-first dates are never guessed when both fit), and check the preview. Rows that match exactly one scheduled bill, income or other item (same account, same amount to the cent, within three days) **post that item** at the bank's date, marked as matched to the bank; everything else is added as a new transaction named after the account. Rows that could match more than one item, or one side of a transfer, are held for you (skip them, or add them as new). Nothing is written until you press **Import**, a row you untick is left out, and importing the same statement again skips every row it already brought in and says how many. The mapping is saved on the account, so the next import from that bank is one click.
+- **Privacy.** The file is read in your browser and never uploaded. The server receives only each row's date and amount and a one-way hash of its description, and stores only a keyed fingerprint of each row, so no merchant names or statement data are kept. Un-posting a bank-matched row asks you to remove the match first.
+- **Server setting `BANK_IMPORT_KEY`.** The fingerprints are keyed with this secret (32 characters or more). `setup.sh` and `setup.ps1` generate it for new installs; on an existing install add it to `.env` or your stack variables and restart (see DEPLOYMENT.md). Without it the import button explains how to turn it on and nothing else changes. **Back the key up with the database:** if it changes, importing a statement again brings in rows it already imported.
+
+### Known limits
+- CSV only for now (OFX/QFX is a later issue). A statement can span at most 24 months and 5,000 rows. Restoring a backup forgets which bank rows were imported, because the fingerprints stay on the server. Rows held for review can be skipped or added as new but not yet linked by hand to a scheduled item; that is the next stage of #269.
+
 ## [8.21.0] — 2026-12-09
 
 ### Added

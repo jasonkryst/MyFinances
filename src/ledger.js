@@ -367,6 +367,7 @@ function buildLedgerFilterHtml(app, s) {
     filterHtml += `</div>`;
     filterHtml += `<button id="ledgerExportCsvBtn" class="btn btn-secondary btn-small" type="button">⬇️ ${escapeHtml(t('ledger.exportCsv'))}</button>`;
     filterHtml += `<button id="ledgerAddTransactionBtn" class="btn btn-secondary btn-small" type="button">＋ ${escapeHtml(t('ledger.addTransactionBtn'))}</button>`;
+    filterHtml += `<button id="ledgerBankImportBtn" class="btn btn-secondary btn-small" type="button">⬆ ${escapeHtml(t('ledger.bankImportBtn'))}</button>`;
     filterHtml += `<button id="ledgerTransferBtn" class="btn btn-secondary btn-small" type="button">⇄ ${escapeHtml(t('ledger.transferBtn'))}</button>`;
     if (selectedAccount !== 'all') {
         filterHtml += `<button id="reconcileFromLedgerBtn" class="btn btn-secondary btn-small" data-ledger-reconcile="${escapeHtml(String(selectedAccount))}">🔄 ${escapeHtml(t('ledger.reconcileAccount'))}</button>`;
@@ -1027,6 +1028,13 @@ function wireLedgerToolbar(app, container, s) {
     if (addTransactionBtn) {
         addTransactionBtn.onclick = () => {
             app.openManualTransactionModal(selectedAccount !== 'all' ? { accountId: parseInt(selectedAccount, 10) } : {});
+        };
+    }
+
+    const bankImportBtn = container.querySelector('#ledgerBankImportBtn');
+    if (bankImportBtn) {
+        bankImportBtn.onclick = () => {
+            app.openBankImportModal(selectedAccount !== 'all' ? { accountId: parseInt(selectedAccount, 10) } : {});
         };
     }
 

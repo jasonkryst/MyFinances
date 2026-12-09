@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.22.0 — 2026-12-09',
+        items: [
+            '<strong>Import your bank statement.</strong> On the Ledger, <em>Import bank CSV</em> reads a CSV from your bank in your browser (the file is never uploaded). Rows that match one of your scheduled bills or income post it at the bank\'s date, and everything else is added as a new transaction. You see a preview first, can untick any row, and importing the same statement twice skips what it already has. Your column choices are remembered per account. New servers get the needed <code>BANK_IMPORT_KEY</code> from the setup script; existing ones add it once (see DEPLOYMENT.md).'
+        ]
+    },
+    {
         version: '8.21.0 — 2026-12-09',
         items: [
             '<strong>Undo a past change from Settings &rsaquo; Change history.</strong> A <em>Changed</em> row now has <em>Restore previous values</em>, and a <em>Deleted</em> row has <em>Re-create</em>. Restoring puts back just what that edit changed and shows up in the history as a new change; if you edited the record again since, you are asked before it is overwritten. A re-created record keeps its Ledger amounts and Cleared marks.'
