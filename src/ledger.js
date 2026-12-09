@@ -267,10 +267,7 @@ const LEDGER_SEARCH_DEBOUNCE_MS = 200;
 let ledgerSearchTimer = null;
 
 // Render the Ledger page
-export function renderLedgerPage(app) {
-    // --- Begin: renderLedgerPage logic from app.js ---
-    const container = document.getElementById('ledgerTableContainer');
-    if (!container) return;
+function readLedgerViewState(app) {
     const accounts = app.accounts || [];
     let selectedAccount = app._ledgerAccountFilter || 'all';
     let selectedDateRange = app._ledgerDateRange || 'around7';
@@ -310,6 +307,11 @@ export function renderLedgerPage(app) {
     // its own dropdown.
     const allCategories = [...new Set(getLedgerTransactions(app).flatMap(tx => transactionCategories(tx)))].sort();
 
+    return { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedPageSize, currentPage, transactions, clearableUncleared, activeFilterCount, searchTerm, allCategories };
+}
+
+function buildLedgerFilterHtml(app, s) {
+    const { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedPageSize, clearableUncleared, activeFilterCount, searchTerm, allCategories } = s;
     let filterHtml = '';
     const filtersOpen = isCollapsibleOpen('ledgerFiltersBody');
     filterHtml += `<div class="filter-controls">`;
@@ -377,7 +379,12 @@ export function renderLedgerPage(app) {
         filterHtml += `<span class="filter-active-badge">${escapeHtml(plural('ledger.filtersActive', activeFilterCount))}</span>`;
     }
     filterHtml += `</div>`;
+    return filterHtml;
+}
 
+function paginateLedgerRows(app, s) {
+    const { selectedPageSize, transactions } = s;
+    let currentPage = s.currentPage;
     const totalRows = transactions.length;
     const totalPages = Math.max(1, Math.ceil(totalRows / selectedPageSize));
     if (currentPage > totalPages) {
@@ -391,7 +398,10 @@ export function renderLedgerPage(app) {
     const pagedTransactions = transactions.slice(startIndex, endIndex);
     const startItem = totalRows === 0 ? 0 : startIndex + 1;
     const endItem = Math.min(endIndex, totalRows);
+    return { totalRows, totalPages, startIndex, endIndex, pagedTransactions, startItem, endItem, currentPage };
+}
 
+function buildLedgerTableContext(app) {
     // Sort header names come from ledgerColLabel().
     const sortThAttrs = key => {
         const active = app._ledgerSortKey === key;
@@ -416,16 +426,21 @@ export function renderLedgerPage(app) {
     // Accounts by id, looked up once per render for the running-balance
     // colouring (each row uses its own account's type and threshold).
     const accountById = new Map((app.accounts || []).map(a => [String(a.id), a]));
+    return { sortThAttrs, sortIcon, reconAdjusts, hiddenCols, ch, hid, accountById };
+}
 
-    // #315: cross-nav breadcrumb when arriving here via the Spending
-    // drill-down modal's "View in Ledger →" link.
+function buildLedgerCrossNavBanner(app) {
     const crossNavBanner = app._ledgerCrossNavLabel ? `
         <div class="ledger-crossnav-banner">
             <span>${escapeHtml(t('ledger.viewing', { label: app._ledgerCrossNavLabel }))}</span>
             <button id="ledgerCrossNavBackBtn" class="btn btn-secondary btn-small" type="button">&larr; ${escapeHtml(t('ledger.backToSpending'))}</button>
         </div>` : '';
+    return crossNavBanner;
+}
 
-    let html = crossNavBanner + filterHtml;
+function buildLedgerTableHeadHtml(s) {
+    const { sortThAttrs, sortIcon, hiddenCols, ch } = s;
+    let html = '';
     html += `<div id="ledgerBulkBar" class="ledger-bulk-bar">
         <span id="ledgerBulkCount" class="ledger-bulk-count" aria-live="polite"></span>
         <button id="ledgerBulkClearBtn" class="btn btn-secondary btn-small" type="button">✓ ${escapeHtml(t('ledger.bulkMarkCleared'))}</button>
@@ -442,176 +457,226 @@ export function renderLedgerPage(app) {
             <th data-col="cleared"${ch('cleared')}>${escapeHtml(ledgerColLabel('cleared'))}</th>
         </tr></thead>
         <tbody>`;
+    return html;
+}
+
+function buildLedgerEmptyRowHtml(app, s) {
+    const { accounts, activeFilterCount, hiddenCols } = s;
+    let html = '';
     const visibleColCount = LEDGER_ALL_COLS.length - hiddenCols.size + (hiddenCols.has('cleared') ? 0 : 1);
-    if (pagedTransactions.length === 0) {
-        let emptyIcon, emptyHeading, emptyBody;
-        if (activeFilterCount > 0) {
-            emptyIcon = '🔍'; emptyHeading = t('ledger.emptyFilteredHeading');
-            emptyBody = t('ledger.emptyFilteredBody');
-        } else if ((app.accounts || []).length === 0) {
-            emptyIcon = '🏦'; emptyHeading = t('ledger.emptyNoAccountsHeading');
-            emptyBody = t('ledger.emptyNoAccountsBody');
-        } else {
-            emptyIcon = '📋'; emptyHeading = t('ledger.emptyNoTxHeading');
-            emptyBody = t('ledger.emptyNoTxBody');
-        }
-        html += `<tr><td colspan="${visibleColCount}" class="ledger-empty-cell">
-            <div class="empty-state empty-state--compact">
-                <div class="empty-state__icon">${emptyIcon}</div>
-                <h3 class="empty-state__heading">${escapeHtml(emptyHeading)}</h3>
-                <p class="empty-state__body">${escapeHtml(emptyBody)}</p>
-            </div>
-        </td></tr>`;
+    let emptyIcon, emptyHeading, emptyBody;
+    if (activeFilterCount > 0) {
+        emptyIcon = '🔍'; emptyHeading = t('ledger.emptyFilteredHeading');
+        emptyBody = t('ledger.emptyFilteredBody');
+    } else if ((app.accounts || []).length === 0) {
+        emptyIcon = '🏦'; emptyHeading = t('ledger.emptyNoAccountsHeading');
+        emptyBody = t('ledger.emptyNoAccountsBody');
     } else {
-        for (const tx of pagedTransactions) {
-            const isReconciliation = tx.type === 'reconciliation';
-            // Transfers (#248) can be marked cleared per leg (informational,
-            // like any other row) but never overridden -- overriding one leg's
-            // amount independently of the other would break the record's
-            // zero-sum guarantee, since both legs always come from the one
-            // `amount` field on the underlying transfer record.
-            const isTransfer = tx.type === 'transfer';
-            // Manual transactions (#584) are actuals: edit the record itself
-            // rather than overriding it, so there is one way to change it.
-            const isManual = tx.type === 'manual';
-            const canClear = !tx.isRollover && !isReconciliation && !!tx.transactionId;
-            const canOverride = canClear && !isTransfer && !isManual;
-            const amountColorClass = isReconciliation ? '' : (tx.amount < 0 ? 'text-expense' : 'text-income');
-            const reconDiffClass = isReconciliation && tx.meta
-                ? (tx.meta.difference > 0 ? 'recon-diff--pos' : tx.meta.difference < 0 ? 'recon-diff--neg' : 'recon-diff--zero')
-                : '';
-            const isVariableIncome = tx.type === 'income' && (() => {
-                const inc = (app.incomes || []).find(i => i.id === tx.sourceId);
-                return inc?.isVariable === true;
-            })();
-            const amountCell = isReconciliation
-                ? `<span class="ledger-recon-diff ${reconDiffClass}">${tx.meta ? formatCurrency(tx.meta.difference) : formatCurrency(tx.amount)}</span>`
-                : tx.hasOverride
-                    ? (() => {
-                        const overrideMemo = (app.ledgerAmountOverrides || {})[tx.transactionId]?.memo;
-                        const original = formatCurrency(tx.originalAmount);
-                        const overrideTitle = overrideMemo
-                            ? t('ledger.overriddenTitleMemo', { original, memo: overrideMemo })
-                            : t('ledger.overriddenTitle', { original });
-                        const overrideAriaLabel = overrideMemo
-                            ? t('ledger.overriddenAriaMemo', { original, memo: overrideMemo })
-                            : t('ledger.overriddenAria', { original });
-                        return `<div class="ledger-amount-stack"><span class="ledger-amount-effective">${formatCurrency(tx.amount)}</span><span class="ledger-override-icon" data-ledger-edit-icon="${escapeHtml(tx.transactionId)}" title="${escapeHtml(overrideTitle)}" aria-label="${escapeHtml(overrideAriaLabel)}" role="button" tabindex="0">✎</span><span class="ledger-amount-original">${escapeHtml(t('ledger.originalAmount', { amount: formatCurrency(tx.originalAmount) }))}</span></div>`;
-                    })()
-                    : isVariableIncome
-                        ? `<span>${formatCurrency(tx.amount)}</span><span class="ledger-est-badge" title="${escapeHtml(t('ledger.estTitle'))}">${escapeHtml(t('income.estBadge'))}</span>`
-                        : `<span>${formatCurrency(tx.amount)}</span>`;
+        emptyIcon = '📋'; emptyHeading = t('ledger.emptyNoTxHeading');
+        emptyBody = t('ledger.emptyNoTxBody');
+    }
+    html += `<tr><td colspan="${visibleColCount}" class="ledger-empty-cell">
+        <div class="empty-state empty-state--compact">
+            <div class="empty-state__icon">${emptyIcon}</div>
+            <h3 class="empty-state__heading">${escapeHtml(emptyHeading)}</h3>
+            <p class="empty-state__body">${escapeHtml(emptyBody)}</p>
+        </div>
+    </td></tr>`;
+    return html;
+}
 
-            let reconInfoIcon = '';
-            if (isReconciliation && tx.meta) {
-                const tipText = reconAdjusts
-                    ? t('ledger.reconTipOn', { balance: formatCurrency(tx.meta.statementBalance) })
-                    : t('ledger.reconTipOff');
-                reconInfoIcon = `<span class="ledger-recon-info${reconAdjusts ? ' ledger-recon-info--active' : ''}" title="${escapeHtml(tipText)}" aria-label="${escapeHtml(t('ledger.reconInfoAria'))}" tabindex="0">ℹ</span>`;
-            }
+function ledgerRowFlags(app, tx, s) {
+    const { transactions } = s;
+    const isReconciliation = tx.type === 'reconciliation';
+    // Transfers (#248) can be marked cleared per leg (informational,
+    // like any other row) but never overridden -- overriding one leg's
+    // amount independently of the other would break the record's
+    // zero-sum guarantee, since both legs always come from the one
+    // `amount` field on the underlying transfer record.
+    const isTransfer = tx.type === 'transfer';
+    // Manual transactions (#584) are actuals: edit the record itself
+    // rather than overriding it, so there is one way to change it.
+    const isManual = tx.type === 'manual';
+    const canClear = !tx.isRollover && !isReconciliation && !!tx.transactionId;
+    const canOverride = canClear && !isTransfer && !isManual;
+    const amountColorClass = isReconciliation ? '' : (tx.amount < 0 ? 'text-expense' : 'text-income');
+    const reconDiffClass = isReconciliation && tx.meta
+        ? (tx.meta.difference > 0 ? 'recon-diff--pos' : tx.meta.difference < 0 ? 'recon-diff--neg' : 'recon-diff--zero')
+        : '';
+    const isVariableIncome = tx.type === 'income' && (() => {
+        const inc = (app.incomes || []).find(i => i.id === tx.sourceId);
+        return inc?.isVariable === true;
+    })();
+    return { isReconciliation, isTransfer, isManual, canClear, canOverride, amountColorClass, reconDiffClass, isVariableIncome };
+}
 
-            let txPersonPill = '';
-            if (!isReconciliation && tx.sourceId) {
-                if (tx.type === 'income') {
-                    const inc = (app.incomes || []).find(i => i.id === tx.sourceId);
-                    const person = inc?.personId ? (app.persons || []).find(p => p.id === inc.personId) : null;
-                    if (person) txPersonPill = `<span class="person-pill">${escapeHtml(person.name)}</span>`;
-                } else if (tx.type === 'debt') {
-                    const debt = (app.debts || []).find(d => d.id === tx.sourceId);
-                    const pills = debt ? buildPersonPillsHtml(debt.personIds, app.persons) : '';
-                    if (pills) txPersonPill = `<span class="person-pills">${pills}</span>`;
-                }
-            }
-            const navableTypes = ['debt', 'income', 'recurring'];
-            const NAV_TITLE_KEYS = { debt: 'ledger.navDebtTitle', income: 'ledger.navIncomeTitle', recurring: 'ledger.navRecurringTitle' };
-            const NAV_ARIA_KEYS = { debt: 'ledger.navDebtAria', income: 'ledger.navIncomeAria', recurring: 'ledger.navRecurringAria' };
-            const navIcon = (!isReconciliation && navableTypes.includes(tx.type) && tx.sourceId)
-                ? `<button class="ledger-nav-btn" data-ledger-nav-type="${tx.type}" data-ledger-nav-id="${tx.sourceId}" title="${escapeHtml(t(NAV_TITLE_KEYS[tx.type]))}" aria-label="${escapeHtml(t(NAV_ARIA_KEYS[tx.type], { name: tx.name || '' }))}">↗</button>`
-                : '';
-            // Recurring-template transfer legs (#399) get the same ⇄ prefix as
-            // one-off transfers, but stay `type: 'recurring'` rows -- they keep
-            // the override/cleared controls (#434's paid sync writes per-leg
-            // overrides) and the ↗ link back to the Recurring page.
-            const isRecurringTransfer = tx.type === 'recurring' && tx.sourceId
-                && (app.recurringTemplates || []).some(r => r.id === tx.sourceId && r.type === 'transfer' && r.targetAccountId);
-            const nameCell = isReconciliation && tx.meta
-                ? `🔄 ${escapeHtml(tx.name || '')} <span class="text-muted-secondary">(${formatCurrency(tx.meta.previousBalance)} → ${formatCurrency(tx.meta.statementBalance)})</span>${reconInfoIcon}`
-                : isTransfer
-                    ? `⇄ ${escapeHtml(tx.name || '')}`
-                : isManual
-                    ? `${escapeHtml(tx.name || '')} <span class="ledger-manual-badge">${escapeHtml(t('ledger.manualBadge'))}</span>${splitBadgeHtml(tx)}`
-                    : `${isRecurringTransfer ? '⇄ ' : ''}${escapeHtml(tx.name || '')}${txPersonPill ? `<br>${txPersonPill}` : ''}${navIcon}`;
-            // #816 "Mark both": a one-off transfer whose two legs are not both Cleared
-            // yet gets one button that clears the pair (each leg stays its own row).
-            const otherLegKey = isTransfer ? otherTransferLegKey(tx.transactionId, tx.counterpartAccountId) : null;
-            const markBothBtn = otherLegKey && !(isCleared(app, tx.transactionId) && isCleared(app, otherLegKey))
-                ? `<button class="ledger-override-btn" data-ledger-mark-both="${escapeHtml(tx.transactionId)}" data-ledger-mark-both-other="${escapeHtml(otherLegKey)}" aria-label="${escapeHtml(t('ledger.markBothAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.markBoth'))}</button>`
-                : '';
-            // #813: a row the month-close job posted shows a marker and a one-click Confirm
-            // (the row is cleared either way; Confirm only drops the "auto-posted" flag).
-            const autoPostedHtml = tx.autoPosted && tx.transactionId
-                ? `<div class="ledger-autoposted"><span class="ledger-autoposted-note">${escapeHtml(t('ledger.autoPostedNote'))}</span> <button type="button" class="ledger-confirm-btn" data-ledger-confirm-auto="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.confirmAutoPostedAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.confirmAutoPosted'))}</button></div>`
-                : '';
-            const transferActions = isTransfer
-                ? `<div class="ledger-override-actions">${markBothBtn}<button class="ledger-override-btn" data-ledger-transfer-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-transfer-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
-                : '';
-            const manualActions = isManual
-                ? `<div class="ledger-override-actions"><button class="ledger-override-btn" data-ledger-manual-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-manual-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
-                : '';
-            const overrideKeys = isVariableIncome && !tx.hasOverride ? null
-                : isVariableIncome && tx.hasOverride ? { text: 'ledger.editActual', aria: 'ledger.editActualAria' }
-                : tx.hasOverride ? { text: 'ledger.editOverride', aria: 'ledger.editOverrideAria' }
-                : { text: 'ledger.override', aria: 'ledger.overrideAria' };
-            const txName = tx.name || '';
-            const overrideActions = canOverride
-                ? `<div class="ledger-override-actions">${overrideKeys === null ? `<button class="ledger-override-btn ledger-enter-actual-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.enterActualAria', { name: txName }))}">${escapeHtml(t('ledger.enterActual'))}</button>` : `<button class="ledger-override-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t(overrideKeys.aria, { name: txName }))}">${escapeHtml(t(overrideKeys.text))}</button>`}${tx.hasOverride ? `<button class="ledger-override-clear-btn" data-ledger-clear-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.resetAria', { name: txName }))}">${escapeHtml(t('ledger.reset'))}</button>` : ''}</div>`
-                : '';
-            const rowName = tx.name || t('ledger.transactionFallback');
-            const editPostedBtn = canClear && tx.cleared
-                ? `<button type="button" class="ledger-edit-posted-btn" data-ledger-edit-posted="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.editPostedAria', { name: rowName }))}">${escapeHtml(t('ledger.editPosted'))}</button>`
-                : '';
-            // Visible text, not colour alone: an overdue row shown on today
-            // says so with its due date; a row posted on another day than it
-            // was due says both.
-            const dateNote = tx.slipped && tx.dueDate
-                ? ` <span class="ledger-overdue-badge">${escapeHtml(t('ledger.overdueBadge', { date: formatShortDate(tx.dueDate) }))}</span>`
-                : (tx.cleared && tx.posted && tx.postedDate && tx.dueDate && tx.postedDate !== tx.dueDate)
-                    ? ` <span class="ledger-posted-note">${escapeHtml(t('ledger.postedNote', { posted: formatShortDate(tx.postedDate), due: formatShortDate(tx.dueDate) }))}</span>`
-                    : '';
-            const clearedCell = canClear
-                ? `<input type="checkbox" class="ledger-cleared-checkbox" data-ledger-cleared="${escapeHtml(tx.transactionId)}"${tx.cleared ? ' checked' : ''}${tx.clearedAt ? ` title="${escapeHtml(t('ledger.clearedTitle', { date: new Date(tx.clearedAt).toLocaleString(getIntlLocale()) }))}"` : ''} aria-label="${escapeHtml(t('ledger.markClearedAria', { name: rowName }))}">${editPostedBtn}`
-                : '';
-            const selectCell = canClear
-                ? `<input type="checkbox" class="ledger-row-select" data-ledger-select="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.selectRowAria', { name: tx.name || t('ledger.transactionFallback') }))}">`
-                : '';
-            // Balance colour: red below zero, orange below the account's low
-            // balance threshold (none set = never orange; credit cards and loans
-            // are never flagged). The flag is plain text (the emoji is hidden from
-            // assistive tech, the word is read), with the detail in a title, so
-            // colour is not the only signal.
-            const balanceAccount = accountById.get(String(tx.accountId));
-            const balanceState = ledgerBalanceState(tx.balance, balanceAccount?.lowBalanceThreshold, balanceAccount?.type);
-            const balanceClass = balanceState === 'ok' ? '' : ` ledger-balance--${balanceState}`;
-            const balanceFlag = balanceState === 'ok' ? '' : (() => {
-                const isNegative = balanceState === 'negative';
-                const title = isNegative
-                    ? t('ledger.balanceNegativeAria')
-                    : t('ledger.balanceLowAria', { threshold: formatCurrency(Number(balanceAccount.lowBalanceThreshold)) });
-                return `<span class="ledger-balance-flag" title="${escapeHtml(title)}"><span aria-hidden="true">${isNegative ? '⛔' : '⚠'}</span> <span class="ledger-balance-flag-word">${escapeHtml(t(isNegative ? 'ledger.balanceNegative' : 'ledger.balanceLow'))}</span></span>`;
-            })();
-            html += `<tr${isReconciliation ? ' class="ledger-row--reconciliation"' : ''}>
-                <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
-                <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
-                <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
-                <td data-col="name"${ch('name')}>${nameCell}${autoPostedHtml}</td>
-                <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}</td>
-                <td data-col="balance" class="text-right${balanceClass}${hid('balance')}">${balanceFlag}${formatCurrency(tx.balance)}</td>
-                <td data-col="cleared" class="text-center${hid('cleared')}">${clearedCell}</td>
-            </tr>`;
+function ledgerRowAmountCell(app, tx, r, s) {
+    const { isReconciliation, reconDiffClass, isVariableIncome } = r;
+    const amountCell = isReconciliation
+        ? `<span class="ledger-recon-diff ${reconDiffClass}">${tx.meta ? formatCurrency(tx.meta.difference) : formatCurrency(tx.amount)}</span>`
+        : tx.hasOverride
+            ? (() => {
+                const overrideMemo = (app.ledgerAmountOverrides || {})[tx.transactionId]?.memo;
+                const original = formatCurrency(tx.originalAmount);
+                const overrideTitle = overrideMemo
+                    ? t('ledger.overriddenTitleMemo', { original, memo: overrideMemo })
+                    : t('ledger.overriddenTitle', { original });
+                const overrideAriaLabel = overrideMemo
+                    ? t('ledger.overriddenAriaMemo', { original, memo: overrideMemo })
+                    : t('ledger.overriddenAria', { original });
+                return `<div class="ledger-amount-stack"><span class="ledger-amount-effective">${formatCurrency(tx.amount)}</span><span class="ledger-override-icon" data-ledger-edit-icon="${escapeHtml(tx.transactionId)}" title="${escapeHtml(overrideTitle)}" aria-label="${escapeHtml(overrideAriaLabel)}" role="button" tabindex="0">✎</span><span class="ledger-amount-original">${escapeHtml(t('ledger.originalAmount', { amount: formatCurrency(tx.originalAmount) }))}</span></div>`;
+            })()
+            : isVariableIncome
+                ? `<span>${formatCurrency(tx.amount)}</span><span class="ledger-est-badge" title="${escapeHtml(t('ledger.estTitle'))}">${escapeHtml(t('income.estBadge'))}</span>`
+                : `<span>${formatCurrency(tx.amount)}</span>`;
+    return { amountCell };
+}
+
+function ledgerRowNameCell(app, tx, r, s) {
+    const { isReconciliation, isTransfer, isManual } = r;
+    const { reconAdjusts } = s;
+    let reconInfoIcon = '';
+    if (isReconciliation && tx.meta) {
+        const tipText = reconAdjusts
+            ? t('ledger.reconTipOn', { balance: formatCurrency(tx.meta.statementBalance) })
+            : t('ledger.reconTipOff');
+        reconInfoIcon = `<span class="ledger-recon-info${reconAdjusts ? ' ledger-recon-info--active' : ''}" title="${escapeHtml(tipText)}" aria-label="${escapeHtml(t('ledger.reconInfoAria'))}" tabindex="0">ℹ</span>`;
+    }
+
+    let txPersonPill = '';
+    if (!isReconciliation && tx.sourceId) {
+        if (tx.type === 'income') {
+            const inc = (app.incomes || []).find(i => i.id === tx.sourceId);
+            const person = inc?.personId ? (app.persons || []).find(p => p.id === inc.personId) : null;
+            if (person) txPersonPill = `<span class="person-pill">${escapeHtml(person.name)}</span>`;
+        } else if (tx.type === 'debt') {
+            const debt = (app.debts || []).find(d => d.id === tx.sourceId);
+            const pills = debt ? buildPersonPillsHtml(debt.personIds, app.persons) : '';
+            if (pills) txPersonPill = `<span class="person-pills">${pills}</span>`;
         }
     }
-    html += `</tbody></table></div>`;
-    html += `<div class="ledger-pagination">
+    const navableTypes = ['debt', 'income', 'recurring'];
+    const NAV_TITLE_KEYS = { debt: 'ledger.navDebtTitle', income: 'ledger.navIncomeTitle', recurring: 'ledger.navRecurringTitle' };
+    const NAV_ARIA_KEYS = { debt: 'ledger.navDebtAria', income: 'ledger.navIncomeAria', recurring: 'ledger.navRecurringAria' };
+    const navIcon = (!isReconciliation && navableTypes.includes(tx.type) && tx.sourceId)
+        ? `<button class="ledger-nav-btn" data-ledger-nav-type="${tx.type}" data-ledger-nav-id="${tx.sourceId}" title="${escapeHtml(t(NAV_TITLE_KEYS[tx.type]))}" aria-label="${escapeHtml(t(NAV_ARIA_KEYS[tx.type], { name: tx.name || '' }))}">↗</button>`
+        : '';
+    // Recurring-template transfer legs (#399) get the same ⇄ prefix as
+    // one-off transfers, but stay `type: 'recurring'` rows -- they keep
+    // the override/cleared controls (#434's paid sync writes per-leg
+    // overrides) and the ↗ link back to the Recurring page.
+    const isRecurringTransfer = tx.type === 'recurring' && tx.sourceId
+        && (app.recurringTemplates || []).some(r => r.id === tx.sourceId && r.type === 'transfer' && r.targetAccountId);
+    const nameCell = isReconciliation && tx.meta
+        ? `🔄 ${escapeHtml(tx.name || '')} <span class="text-muted-secondary">(${formatCurrency(tx.meta.previousBalance)} → ${formatCurrency(tx.meta.statementBalance)})</span>${reconInfoIcon}`
+        : isTransfer
+            ? `⇄ ${escapeHtml(tx.name || '')}`
+        : isManual
+            ? `${escapeHtml(tx.name || '')} <span class="ledger-manual-badge">${escapeHtml(t('ledger.manualBadge'))}</span>${splitBadgeHtml(tx)}`
+            : `${isRecurringTransfer ? '⇄ ' : ''}${escapeHtml(tx.name || '')}${txPersonPill ? `<br>${txPersonPill}` : ''}${navIcon}`;
+    return { reconInfoIcon, txPersonPill, navableTypes, NAV_TITLE_KEYS, NAV_ARIA_KEYS, navIcon, isRecurringTransfer, nameCell };
+}
+
+function ledgerRowActions(app, tx, r, s) {
+    const { isTransfer, isManual, canOverride, isVariableIncome } = r;
+    // #816 "Mark both": a one-off transfer whose two legs are not both Cleared
+    // yet gets one button that clears the pair (each leg stays its own row).
+    const otherLegKey = isTransfer ? otherTransferLegKey(tx.transactionId, tx.counterpartAccountId) : null;
+    const markBothBtn = otherLegKey && !(isCleared(app, tx.transactionId) && isCleared(app, otherLegKey))
+        ? `<button class="ledger-override-btn" data-ledger-mark-both="${escapeHtml(tx.transactionId)}" data-ledger-mark-both-other="${escapeHtml(otherLegKey)}" aria-label="${escapeHtml(t('ledger.markBothAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.markBoth'))}</button>`
+        : '';
+    // #813: a row the month-close job posted shows a marker and a one-click Confirm
+    // (the row is cleared either way; Confirm only drops the "auto-posted" flag).
+    const autoPostedHtml = tx.autoPosted && tx.transactionId
+        ? `<div class="ledger-autoposted"><span class="ledger-autoposted-note">${escapeHtml(t('ledger.autoPostedNote'))}</span> <button type="button" class="ledger-confirm-btn" data-ledger-confirm-auto="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.confirmAutoPostedAria', { name: tx.name || '' }))}">${escapeHtml(t('ledger.confirmAutoPosted'))}</button></div>`
+        : '';
+    const transferActions = isTransfer
+        ? `<div class="ledger-override-actions">${markBothBtn}<button class="ledger-override-btn" data-ledger-transfer-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-transfer-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteTransferAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
+        : '';
+    const manualActions = isManual
+        ? `<div class="ledger-override-actions"><button class="ledger-override-btn" data-ledger-manual-edit="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.editManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.edit'))}</button><button class="ledger-override-clear-btn" data-ledger-manual-delete="${tx.sourceId}" aria-label="${escapeHtml(t('ledger.deleteManualAria', { name: tx.name || '' }))}">${escapeHtml(t('common.delete'))}</button></div>`
+        : '';
+    const overrideKeys = isVariableIncome && !tx.hasOverride ? null
+        : isVariableIncome && tx.hasOverride ? { text: 'ledger.editActual', aria: 'ledger.editActualAria' }
+        : tx.hasOverride ? { text: 'ledger.editOverride', aria: 'ledger.editOverrideAria' }
+        : { text: 'ledger.override', aria: 'ledger.overrideAria' };
+    const txName = tx.name || '';
+    const overrideActions = canOverride
+        ? `<div class="ledger-override-actions">${overrideKeys === null ? `<button class="ledger-override-btn ledger-enter-actual-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.enterActualAria', { name: txName }))}">${escapeHtml(t('ledger.enterActual'))}</button>` : `<button class="ledger-override-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t(overrideKeys.aria, { name: txName }))}">${escapeHtml(t(overrideKeys.text))}</button>`}${tx.hasOverride ? `<button class="ledger-override-clear-btn" data-ledger-clear-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.resetAria', { name: txName }))}">${escapeHtml(t('ledger.reset'))}</button>` : ''}</div>`
+        : '';
+    return { otherLegKey, markBothBtn, autoPostedHtml, transferActions, manualActions, overrideKeys, txName, overrideActions };
+}
+
+function ledgerRowCells(app, tx, r, s) {
+    const { canClear } = r;
+    const rowName = tx.name || t('ledger.transactionFallback');
+    const editPostedBtn = canClear && tx.cleared
+        ? `<button type="button" class="ledger-edit-posted-btn" data-ledger-edit-posted="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.editPostedAria', { name: rowName }))}">${escapeHtml(t('ledger.editPosted'))}</button>`
+        : '';
+    // Visible text, not colour alone: an overdue row shown on today
+    // says so with its due date; a row posted on another day than it
+    // was due says both.
+    const dateNote = tx.slipped && tx.dueDate
+        ? ` <span class="ledger-overdue-badge">${escapeHtml(t('ledger.overdueBadge', { date: formatShortDate(tx.dueDate) }))}</span>`
+        : (tx.cleared && tx.posted && tx.postedDate && tx.dueDate && tx.postedDate !== tx.dueDate)
+            ? ` <span class="ledger-posted-note">${escapeHtml(t('ledger.postedNote', { posted: formatShortDate(tx.postedDate), due: formatShortDate(tx.dueDate) }))}</span>`
+            : '';
+    const clearedCell = canClear
+        ? `<input type="checkbox" class="ledger-cleared-checkbox" data-ledger-cleared="${escapeHtml(tx.transactionId)}"${tx.cleared ? ' checked' : ''}${tx.clearedAt ? ` title="${escapeHtml(t('ledger.clearedTitle', { date: new Date(tx.clearedAt).toLocaleString(getIntlLocale()) }))}"` : ''} aria-label="${escapeHtml(t('ledger.markClearedAria', { name: rowName }))}">${editPostedBtn}`
+        : '';
+    const selectCell = canClear
+        ? `<input type="checkbox" class="ledger-row-select" data-ledger-select="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.selectRowAria', { name: tx.name || t('ledger.transactionFallback') }))}">`
+        : '';
+    return { rowName, editPostedBtn, dateNote, clearedCell, selectCell };
+}
+
+function ledgerRowBalance(app, tx, r, s) {
+    const { accountById } = s;
+    // Balance colour: red below zero, orange below the account's low
+    // balance threshold (none set = never orange; credit cards and loans
+    // are never flagged). The flag is plain text (the emoji is hidden from
+    // assistive tech, the word is read), with the detail in a title, so
+    // colour is not the only signal.
+    const balanceAccount = accountById.get(String(tx.accountId));
+    const balanceState = ledgerBalanceState(tx.balance, balanceAccount?.lowBalanceThreshold, balanceAccount?.type);
+    const balanceClass = balanceState === 'ok' ? '' : ` ledger-balance--${balanceState}`;
+    const balanceFlag = balanceState === 'ok' ? '' : (() => {
+        const isNegative = balanceState === 'negative';
+        const title = isNegative
+            ? t('ledger.balanceNegativeAria')
+            : t('ledger.balanceLowAria', { threshold: formatCurrency(Number(balanceAccount.lowBalanceThreshold)) });
+        return `<span class="ledger-balance-flag" title="${escapeHtml(title)}"><span aria-hidden="true">${isNegative ? '⛔' : '⚠'}</span> <span class="ledger-balance-flag-word">${escapeHtml(t(isNegative ? 'ledger.balanceNegative' : 'ledger.balanceLow'))}</span></span>`;
+    })();
+    return { balanceAccount, balanceState, balanceClass, balanceFlag };
+}
+
+function ledgerRowHtml(tx, r, s) {
+    const { isReconciliation, amountColorClass, amountCell, nameCell, autoPostedHtml, transferActions, manualActions, overrideActions, dateNote, clearedCell, selectCell, balanceClass, balanceFlag } = r;
+    const { hiddenCols, ch, hid } = s;
+    return `<tr${isReconciliation ? ' class="ledger-row--reconciliation"' : ''}>
+        <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
+        <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
+        <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
+        <td data-col="name"${ch('name')}>${nameCell}${autoPostedHtml}</td>
+        <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}</td>
+        <td data-col="balance" class="text-right${balanceClass}${hid('balance')}">${balanceFlag}${formatCurrency(tx.balance)}</td>
+        <td data-col="cleared" class="text-center${hid('cleared')}">${clearedCell}</td>
+    </tr>`;
+}
+
+function buildLedgerRowHtml(app, tx, s) {
+    const r = ledgerRowFlags(app, tx, s);
+    Object.assign(r, ledgerRowAmountCell(app, tx, r, s));
+    Object.assign(r, ledgerRowNameCell(app, tx, r, s));
+    Object.assign(r, ledgerRowActions(app, tx, r, s));
+    Object.assign(r, ledgerRowCells(app, tx, r, s));
+    Object.assign(r, ledgerRowBalance(app, tx, r, s));
+    return ledgerRowHtml(tx, r, s);
+}
+
+function buildLedgerPaginationHtml(s) {
+    const { currentPage, totalRows, totalPages, startItem, endItem } = s;
+    return `<div class="ledger-pagination">
         <div class="ledger-page-summary">${escapeHtml(t('ledger.showingRange', { start: startItem, end: endItem, total: totalRows }))}</div>
         <div class="ledger-page-controls">
             <button id="ledgerPrevPage" class="ledger-page-btn" ${currentPage <= 1 ? 'disabled' : ''}>${escapeHtml(t('ledger.prevPage'))}</button>
@@ -619,7 +684,9 @@ export function renderLedgerPage(app) {
             <button id="ledgerNextPage" class="ledger-page-btn" ${currentPage >= totalPages ? 'disabled' : ''}>${escapeHtml(t('ledger.nextPage'))}</button>
         </div>
     </div>`;
-    container.innerHTML = html;
+}
+
+function wireLedgerSortHeaders(app, container, s) {
     const table = container.querySelector('.ledger-table');
     if (table) {
         table.querySelectorAll('th[data-key]').forEach(th => {
@@ -641,6 +708,9 @@ export function renderLedgerPage(app) {
             };
         });
     }
+}
+
+function wireLedgerFilterControls(app, container, s) {
     const crossNavBackBtn = container.querySelector('#ledgerCrossNavBackBtn');
     if (crossNavBackBtn) {
         crossNavBackBtn.onclick = () => {
@@ -736,6 +806,10 @@ export function renderLedgerPage(app) {
             renderLedgerPage(app);
         };
     }
+}
+
+function wireLedgerPaging(app, container, s) {
+    const { clearableUncleared, totalPages } = s;
     const markAllClearedBtn = container.querySelector('#ledgerMarkAllClearedBtn');
     if (markAllClearedBtn) {
         markAllClearedBtn.onclick = () => {
@@ -761,7 +835,10 @@ export function renderLedgerPage(app) {
             }
         };
     }
+}
 
+function wireLedgerRowActions(app, container, s) {
+    const { transactions } = s;
     container.querySelectorAll('[data-ledger-override]').forEach(btn => {
         btn.onclick = () => {
             const txId = btn.getAttribute('data-ledger-override');
@@ -876,7 +953,10 @@ export function renderLedgerPage(app) {
             promptPostedDate(app, tx, 'data-ledger-edit-posted');
         };
     });
+}
 
+function wireLedgerBulkSelection(app, container, s) {
+    const { transactions } = s;
     // Bulk selection
     const bulkBar = container.querySelector('#ledgerBulkBar');
     const bulkCount = container.querySelector('#ledgerBulkCount');
@@ -926,7 +1006,10 @@ export function renderLedgerPage(app) {
             renderLedgerPage(app);
         };
     }
+}
 
+function wireLedgerToolbar(app, container, s) {
+    const { selectedAccount } = s;
     const reconcileBtn = container.querySelector('#reconcileFromLedgerBtn');
     if (reconcileBtn) {
         reconcileBtn.onclick = () => {
@@ -955,7 +1038,10 @@ export function renderLedgerPage(app) {
             }
         };
     }
+}
 
+function wireLedgerColumnPicker(app, container, s) {
+    const bulkBar = container.querySelector('#ledgerBulkBar');
     // Column visibility multi-select
     const colsSelect = container.querySelector('#ledgerColsSelect');
     if (colsSelect) {
@@ -985,5 +1071,32 @@ export function renderLedgerPage(app) {
             if (bulkBar) bulkBar.classList.toggle('ledger-bulk-bar--hidden', selectColHidden);
         };
     }
-    // --- End: renderLedgerPage logic ---
+}
+
+export function renderLedgerPage(app) {
+    const container = document.getElementById('ledgerTableContainer');
+    if (!container) return;
+    const s = readLedgerViewState(app);
+    const filterHtml = buildLedgerFilterHtml(app, s);
+    Object.assign(s, paginateLedgerRows(app, s));
+    Object.assign(s, buildLedgerTableContext(app));
+
+    let html = buildLedgerCrossNavBanner(app) + filterHtml;
+    html += buildLedgerTableHeadHtml(s);
+    if (s.pagedTransactions.length === 0) {
+        html += buildLedgerEmptyRowHtml(app, s);
+    } else {
+        for (const tx of s.pagedTransactions) html += buildLedgerRowHtml(app, tx, s);
+    }
+    html += `</tbody></table></div>`;
+    html += buildLedgerPaginationHtml(s);
+    container.innerHTML = html;
+
+    wireLedgerSortHeaders(app, container, s);
+    wireLedgerFilterControls(app, container, s);
+    wireLedgerPaging(app, container, s);
+    wireLedgerRowActions(app, container, s);
+    wireLedgerBulkSelection(app, container, s);
+    wireLedgerToolbar(app, container, s);
+    wireLedgerColumnPicker(app, container, s);
 }
