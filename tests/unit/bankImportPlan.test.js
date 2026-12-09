@@ -40,7 +40,7 @@ describe('planBankImport', () => {
         }));
         expect(isValidPostedTransaction(sanitizePostedTransaction(out.posted[0], 1))).toBe(true);
         expect(out.manual).toEqual([]);
-        expect(out.counts).toEqual({ duplicate: 0, excluded: 0, matched: 1, review: 0, new: 0 });
+        expect(out.counts).toEqual({ duplicate: 0, excluded: 0, matched: 1, review: 0, new: 0, dismissed: 0 });
     });
 
     test('income matches on its net amount', () => {
@@ -160,7 +160,7 @@ describe('planBankImport', () => {
     });
 
     test('an empty file and all-duplicate files plan nothing', () => {
-        expect(plan(makeApp(), [])).toEqual({ results: [], posted: [], manual: [], counts: { duplicate: 0, excluded: 0, matched: 0, review: 0, new: 0 } });
+        expect(plan(makeApp(), [])).toEqual({ results: [], posted: [], manual: [], dismiss: [], counts: { duplicate: 0, excluded: 0, matched: 0, review: 0, new: 0, dismissed: 0 } });
         const out = plan(makeApp(), [bank('2026-11-15', -120000)], {}, new Set(['fp0']));
         expect(out.posted).toEqual([]);
         expect(out.counts.duplicate).toBe(1);
@@ -171,5 +171,82 @@ describe('planBankImport', () => {
         const before = JSON.stringify(app);
         plan(app, [bank('2026-11-16', -120000), bank('2026-11-10', -450)]);
         expect(JSON.stringify(app)).toBe(before);
+    });
+});
+
+describe('planBankImport: the owner\'s decisions on held rows', () => {
+    const twoFit = () => makeApp({ bills: [
+        { id: 20, name: 'Rent', amount: 1200, dueDay: 15, accountId: 1, category: 'Housing' },
+        { id: 21, name: 'Parking', amount: 1200, dueDay: 16, accountId: 1, category: 'Housing' }
+    ] });
+    const held = [bank('2026-11-15', -120000)];
+    const RENT = 'bill|20|1|2026-11-15';
+    const PARKING = 'bill|21|1|2026-11-16';
+
+    test('linking posts the chosen occurrence at the bank date with bankRef, like an automatic match', () => {
+        const out = plan(twoFit(), held, { decisions: { 0: { link: PARKING } } });
+        expect(out.results[0]).toEqual(expect.objectContaining({ status: 'matched', key: PARKING, linked: true }));
+        expect(out.results[0].occurrence).toEqual({ key: PARKING, name: 'Parking', date: '2026-11-16', amount: -1200 });
+        expect(out.posted).toHaveLength(1);
+        expect(out.posted[0]).toEqual(expect.objectContaining({
+            sourceId: 21, occurrenceDate: '2026-11-16', postedDate: '2026-11-15', bankRef: 'fp0', amount: -1200, autoPosted: false
+        }));
+        expect(isValidPostedTransaction(sanitizePostedTransaction(out.posted[0], 1))).toBe(true);
+        expect(out.manual).toEqual([]);
+        expect(out.counts).toEqual({ duplicate: 0, excluded: 0, matched: 1, review: 0, new: 0, dismissed: 0 });
+    });
+
+    test('a link must be one of the row\'s own candidates (negative)', () => {
+        expect(plan(twoFit(), held, { decisions: { 0: { link: 'bill|99|1|2026-11-15' } } })).toEqual({ error: 'link', index: 0 });
+        expect(plan(twoFit(), held, { decisions: { 0: { link: '' } } })).toEqual({ error: 'link', index: 0 });
+        expect(plan(twoFit(), held, { decisions: { 0: {} } })).toEqual({ error: 'link', index: 0 });
+    });
+
+    test('a transfer leg can never be linked (negative)', () => {
+        const app = makeApp({ bills: [], incomes: [], transfers: [{ id: 7, fromAccountId: 1, toAccountId: 2, amount: 250, date: '2026-11-10' }] });
+        const row = [bank('2026-11-10', -25000)];
+        const key = plan(app, row).results[0].candidates[0].key;
+        expect(plan(app, row, { decisions: { 0: { link: key } } })).toEqual({ error: 'link', index: 0 });
+    });
+
+    test('two rows cannot link the same occurrence (negative)', () => {
+        const rows = [bank('2026-11-15', -120000, 'a'), bank('2026-11-15', -120000, 'b')];
+        const app = twoFit();
+        const out = plan(app, rows, { decisions: { 0: { link: RENT }, 1: { link: RENT } } });
+        expect(out).toEqual({ error: 'link', index: 1 });
+        const ok = plan(app, rows, { decisions: { 0: { link: RENT }, 1: { link: PARKING } } });
+        expect(ok.posted.map(p => p.sourceId).sort()).toEqual([20, 21]);
+    });
+
+    test('dismiss marks the row and lists it for storing; nothing is posted or added', () => {
+        const out = plan(twoFit(), held, { decisions: { 0: 'dismiss' } });
+        expect(out.results[0].status).toBe('dismissed');
+        expect(out.dismiss).toEqual([0]);
+        expect(out.posted).toEqual([]);
+        expect(out.manual).toEqual([]);
+        expect(out.counts.dismissed).toBe(1);
+        expect(out.counts.review).toBe(0);
+    });
+
+    test("'new' and 'skip' behave as before, and a decision on a row that needs none is ignored", () => {
+        expect(plan(twoFit(), held, { decisions: { 0: 'new' } }).manual).toHaveLength(1);
+        const skipped = plan(twoFit(), held, { decisions: { 0: 'skip' } });
+        expect(skipped.results[0].status).toBe('review');
+        expect(skipped.manual).toEqual([]);
+        expect(skipped.dismiss).toEqual([]);
+        // A row that matches on its own, or fits nothing, is not a held row.
+        const simple = plan(makeApp(), [bank('2026-11-15', -120000), bank('2026-11-10', -450, 'b')],
+            { decisions: { 0: 'dismiss', 1: { link: RENT } } });
+        expect(simple.results.map(r => r.status)).toEqual(['matched', 'new']);
+        expect(simple.dismiss).toEqual([]);
+    });
+
+    test('a row stored earlier as dismissed is a duplicate that says so', () => {
+        const known = new Map([['fp0', 'dismissed'], ['fp1', 'manual']]);
+        const out = plan(twoFit(), [bank('2026-11-15', -120000, 'a'), bank('2026-11-10', -450, 'b')], {}, known);
+        expect(out.results[0]).toEqual({ index: 0, status: 'duplicate', outcome: 'dismissed' });
+        expect(out.results[1]).toEqual({ index: 1, status: 'duplicate', outcome: 'manual' });
+        // A plain Set has no outcomes and still works.
+        expect(plan(twoFit(), held, {}, new Set(['fp0'])).results[0]).toEqual({ index: 0, status: 'duplicate' });
     });
 });

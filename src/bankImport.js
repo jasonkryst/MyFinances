@@ -54,6 +54,7 @@ async function postImport(app, payload) {
 
 function errorText(res) {
     if (res.status === 503 && res.body?.error?.code === 'NOT_CONFIGURED') return t('bankImport.notConfigured');
+    if (res.body?.error?.code === 'LINK_INVALID') return t('bankImport.errLink');
     const message = res.body?.error?.message;
     return message ? `${t('bankImport.failed')} (${message})` : t('bankImport.failed');
 }
@@ -353,6 +354,7 @@ export function openBankImportModal(app, { accountId = null, csvText = null, fil
             return t('bankImport.statusMatched', { name: result.occurrence.name, date: formatShortDate(result.occurrence.date) });
         }
         if (result.status === 'review') return t(result.reason === 'transfer' ? 'bankImport.statusTransfer' : 'bankImport.statusAmbiguous');
+        if (result.status === 'duplicate' && result.outcome === 'dismissed') return t('bankImport.statusDismissed');
         return (STATUS_TEXT[result.status] || (() => ''))();
     };
 
@@ -391,8 +393,15 @@ export function openBankImportModal(app, { accountId = null, csvText = null, fil
                 const select = el('select');
                 select.dataset.rowIndex = String(i);
                 select.setAttribute('aria-label', t('bankImport.decisionAria', { line: row.line }));
-                for (const [value, key] of [['skip', 'decisionSkip'], ['new', 'decisionNew']]) {
+                for (const [value, key] of [['skip', 'decisionSkip'], ['new', 'decisionNew'], ['dismiss', 'decisionDismiss']]) {
                     select.appendChild(Object.assign(el('option', '', t(`bankImport.${key}`)), { value }));
+                }
+                // A transfer leg is never linked alone (it would unbalance the pair).
+                if (result.reason !== 'transfer') {
+                    for (const c of result.candidates) {
+                        const label = t('bankImport.decisionLink', { name: c.name, date: formatShortDate(c.date) });
+                        select.appendChild(Object.assign(el('option', '', label), { value: `link:${c.key}` }));
+                    }
                 }
                 include.appendChild(select);
             }
@@ -418,7 +427,9 @@ export function openBankImportModal(app, { accountId = null, csvText = null, fil
             if (!box.checked) excluded.push(Number(box.dataset.rowIndex));
         });
         ui.rows.querySelectorAll('select[data-row-index]').forEach(select => {
-            if (select.value === 'new') decisions[Number(select.dataset.rowIndex)] = 'new';
+            const index = Number(select.dataset.rowIndex);
+            if (select.value === 'new' || select.value === 'dismiss') decisions[index] = select.value;
+            else if (select.value.startsWith('link:')) decisions[index] = { link: select.value.slice(5) };
         });
         return { excluded, decisions };
     };
@@ -449,12 +460,13 @@ export function openBankImportModal(app, { accountId = null, csvText = null, fil
             await loadFromPostgres(app);
             if (typeof app.updateUI === 'function') app.updateUI();
             if (typeof app.refreshCurrentPageData === 'function') app.refreshCurrentPageData();
-            const { posted, manual } = res.body.created;
+            const { posted, manual, dismissed } = res.body.created;
             ui.doneText.textContent = '';
-            if (posted + manual === 0) ui.doneText.appendChild(el('li', '', t('bankImport.doneNothing')));
+            if (posted + manual + dismissed === 0) ui.doneText.appendChild(el('li', '', t('bankImport.doneNothing')));
             else {
                 ui.doneText.appendChild(el('li', '', t('bankImport.donePosted', { count: posted })));
                 ui.doneText.appendChild(el('li', '', t('bankImport.doneManual', { count: manual })));
+                if (dismissed > 0) ui.doneText.appendChild(el('li', '', t('bankImport.doneDismissed', { count: dismissed })));
             }
             showStep('Done');
             ui.done.focus();
