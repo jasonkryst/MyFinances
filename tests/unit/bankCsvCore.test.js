@@ -1,7 +1,8 @@
 // Bank CSV import (#269): parsing and normalisation.
 import {
     detectDelimiter, parseCsv, parseBankDate, guessDateFormat, parseBankAmount, mapBankRows,
-    BANK_IMPORT_MAX_ROWS, BANK_IMPORT_MAX_BYTES, DATE_FORMATS
+    BANK_IMPORT_MAX_ROWS, BANK_IMPORT_MAX_BYTES, DATE_FORMATS,
+    sanitizeBankImportProfile, mappingToProfile, profileToMapping, MAX_SKIP_LINES
 } from '../../src/bankCsvCore.js';
 
 describe('limits', () => {
@@ -253,5 +254,94 @@ describe('mapBankRows', () => {
     test('missing input and mapping give an empty result', () => {
         expect(mapBankRows(null, null)).toEqual({ rows: [], errors: [], tooMany: false });
         expect(mapBankRows([header], undefined).rows).toEqual([]);
+    });
+});
+
+describe('sanitizeBankImportProfile', () => {
+    const good = { dateHeader: 'Date', descHeader: 'Description', amountHeader: 'Amount', dateFormat: 'mdy', invertSign: true, skipLines: 2 };
+
+    test('keeps a valid single-amount profile', () => {
+        expect(sanitizeBankImportProfile(good)).toEqual({
+            dateHeader: 'Date', descHeader: 'Description', amountHeader: 'Amount', debitHeader: '', creditHeader: '',
+            dateFormat: 'mdy', invertSign: true, skipLines: 2
+        });
+    });
+    test('keeps a debit and credit profile and drops the single amount', () => {
+        const out = sanitizeBankImportProfile({ ...good, amountHeader: 'Amount', debitHeader: 'Debit', creditHeader: 'Credit' });
+        expect(out.amountHeader).toBe('');
+        expect(out.debitHeader).toBe('Debit');
+        expect(out.creditHeader).toBe('Credit');
+    });
+    test('refuses what cannot map a date and an amount (negative)', () => {
+        expect(sanitizeBankImportProfile(null)).toBeNull();
+        expect(sanitizeBankImportProfile('x')).toBeNull();
+        expect(sanitizeBankImportProfile([])).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, dateHeader: ' ' })).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, dateFormat: 'ambiguous' })).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, amountHeader: '' })).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, amountHeader: '', debitHeader: 'Debit' })).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, amountHeader: '', creditHeader: 'Credit' })).toBeNull();
+        expect(sanitizeBankImportProfile({ ...good, dateHeader: 5 })).toBeNull();
+    });
+    test('cleans header text and clamps skipLines', () => {
+        const out = sanitizeBankImportProfile({ ...good, dateHeader: '  Post\u0000ing\n  Date ', descHeader: 'x'.repeat(200), skipLines: 999 });
+        expect(out.dateHeader).toBe('Post ing Date');
+        expect(out.descHeader).toHaveLength(80);
+        expect(out.skipLines).toBe(MAX_SKIP_LINES);
+        expect(sanitizeBankImportProfile({ ...good, skipLines: -3 }).skipLines).toBe(0);
+        expect(sanitizeBankImportProfile({ ...good, skipLines: 1.5 }).skipLines).toBe(0);
+        expect(sanitizeBankImportProfile({ ...good, skipLines: '2' }).skipLines).toBe(0);
+        expect(sanitizeBankImportProfile({ ...good, invertSign: 'yes' }).invertSign).toBe(false);
+    });
+    test('an unknown field never survives', () => {
+        expect(sanitizeBankImportProfile({ ...good, secret: 'x', __proto__: { a: 1 } })).not.toHaveProperty('secret');
+    });
+});
+
+describe('mappingToProfile and profileToMapping', () => {
+    const header = ['Posting Date', 'Memo', 'Amount', 'Debit', 'Credit'];
+
+    test('a mapping round-trips through a profile and a header row', () => {
+        const mapping = { dateCol: 0, descCol: 1, amountCol: 2, dateFormat: 'dmy', invertSign: true, skipLines: 1 };
+        const profile = mappingToProfile(mapping, header);
+        expect(profile).toEqual(expect.objectContaining({ dateHeader: 'Posting Date', descHeader: 'Memo', amountHeader: 'Amount' }));
+        expect(profileToMapping(profile, header)).toEqual({ ...mapping, hasHeader: true });
+    });
+    test('a reordered export still maps, and header case is ignored', () => {
+        const profile = mappingToProfile({ dateCol: 0, descCol: 1, amountCol: 2, dateFormat: 'iso' }, header);
+        expect(profileToMapping(profile, ['AMOUNT', 'memo', 'POSTING date'])).toEqual({
+            dateCol: 2, descCol: 1, amountCol: 0, dateFormat: 'iso', invertSign: false, hasHeader: true, skipLines: 0
+        });
+    });
+    test('a debit and credit mapping round-trips', () => {
+        const mapping = { dateCol: 0, debitCol: 3, creditCol: 4, dateFormat: 'iso' };
+        const profile = mappingToProfile(mapping, header);
+        expect(profile.debitHeader).toBe('Debit');
+        expect(profileToMapping(profile, header)).toEqual(expect.objectContaining({ dateCol: 0, debitCol: 3, creditCol: 4 }));
+        expect(profileToMapping(profile, header).amountCol).toBeUndefined();
+    });
+    test('a missing description column is allowed', () => {
+        const profile = mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'iso' }, header);
+        expect(profileToMapping(profile, header).descCol).toBeUndefined();
+        const withDesc = mappingToProfile({ dateCol: 0, descCol: 1, amountCol: 2, dateFormat: 'iso' }, header);
+        expect(profileToMapping(withDesc, ['Posting Date', 'Amount']).descCol).toBeUndefined();
+    });
+    test('a file that lacks a mapped column gives no mapping (negative)', () => {
+        const profile = mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'iso' }, header);
+        expect(profileToMapping(profile, ['Other', 'Amount'])).toBeNull();
+        expect(profileToMapping(profile, ['Posting Date', 'Other'])).toBeNull();
+        const split = mappingToProfile({ dateCol: 0, debitCol: 3, creditCol: 4, dateFormat: 'iso' }, header);
+        expect(profileToMapping(split, ['Posting Date', 'Debit'])).toBeNull();
+        expect(profileToMapping(split, ['Posting Date', 'Credit'])).toBeNull();
+    });
+    test('bad input gives null', () => {
+        expect(profileToMapping(null, header)).toBeNull();
+        expect(profileToMapping({ dateHeader: 'x' }, header)).toBeNull();
+        const profile = mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'iso' }, header);
+        expect(profileToMapping(profile, null)).toBeNull();
+        expect(mappingToProfile(null, header)).toBeNull();
+        expect(mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'ambiguous' }, header)).toBeNull();
+        expect(mappingToProfile({ dateCol: 9, amountCol: 2, dateFormat: 'iso' }, header)).toBeNull();
+        expect(mappingToProfile({ dateCol: 0, amountCol: 2, dateFormat: 'iso' }, null)).toBeNull();
     });
 });

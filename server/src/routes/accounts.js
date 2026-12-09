@@ -27,6 +27,7 @@ export default createCrudResource({
         message: 'This account has a 401(k) loan. Delete or change the loan first.'
     },
     foreignKeyArrays: { personIds: 'persons' },
+    jsonColumns: ['bankImportProfile'],
     columns: {
         id: 'id',
         name: 'name',
@@ -49,6 +50,7 @@ export default createCrudResource({
         muteBalanceAlerts: 'mute_balance_alerts',
         personIds: 'person_ids',
         ownershipSplit: 'ownership_split',
-        archived: 'archived'
+        archived: 'archived',
+        bankImportProfile: 'bank_import_profile'
     }
 });

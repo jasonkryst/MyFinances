@@ -128,7 +128,42 @@ export function sanitizeAccount(record, idFallback) {
         muteBalanceAlerts: record?.muteBalanceAlerts === true,
         personIds,
         ownershipSplit: sanitizeOwnershipSplit(record?.ownershipSplit, personIds),
-        archived: Boolean(record?.archived ?? false)
+        archived: Boolean(record?.archived ?? false),
+        bankImportProfile: sanitizeBankImportProfile(record?.bankImportProfile)
+    };
+}
+
+// #269: the column mapping a bank's CSV uses, saved on the account. Header names and
+// formats only, never a row of data.
+function cleanBankHeader(value) {
+    return typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+}
+
+export const MAX_SKIP_LINES = 50;
+export const BANK_DATE_FORMATS = ['iso', 'mdy', 'dmy'];
+
+// The profile saved on an account: header names (so a reordered export still
+// maps), the date format, the sign convention and the lines to skip before the
+// header. Returns null for anything that cannot map a date and an amount.
+export function sanitizeBankImportProfile(raw) {
+    if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const dateHeader = cleanBankHeader(raw.dateHeader);
+    const amountHeader = cleanBankHeader(raw.amountHeader);
+    const debitHeader = cleanBankHeader(raw.debitHeader);
+    const creditHeader = cleanBankHeader(raw.creditHeader);
+    const hasSplit = debitHeader !== '' && creditHeader !== '';
+    if (!dateHeader || !BANK_DATE_FORMATS.includes(raw.dateFormat)) return null;
+    if (!amountHeader && !hasSplit) return null;
+    const skip = Number.isInteger(raw.skipLines) ? Math.min(Math.max(raw.skipLines, 0), MAX_SKIP_LINES) : 0;
+    return {
+        dateHeader,
+        descHeader: cleanBankHeader(raw.descHeader),
+        amountHeader: amountHeader && !hasSplit ? amountHeader : '',
+        debitHeader: hasSplit ? debitHeader : '',
+        creditHeader: hasSplit ? creditHeader : '',
+        dateFormat: raw.dateFormat,
+        invertSign: raw.invertSign === true,
+        skipLines: skip
     };
 }
 
