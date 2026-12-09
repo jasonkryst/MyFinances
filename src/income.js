@@ -72,14 +72,7 @@ function labelFor(map, value) {
 let _bonusFilterYear = new Date().getFullYear();
 
 // Render the income list and summary panel inside the Income page.
-export function renderIncomeList(app) {
-    const container = document.getElementById('incomeList');
-    const summaryEl = document.getElementById('incomeSummary');
-    if (!container) return;
-    installPayHistoryListeners(() => app);
-    destroyPayHistoryCharts(app); // the cards (and their canvases) are rebuilt below
-
-    if (app.incomes.length === 0) {
+function renderIncomeEmptyState(app, container, summaryEl) {
         container.innerHTML = `<div class="empty-state">
             <div class="empty-state__icon">💰</div>
             <h3 class="empty-state__heading">${t('income.emptyHeading')}</h3>
@@ -94,151 +87,135 @@ export function renderIncomeList(app) {
         if (summaryEl) { summaryEl.classList.add('hidden'); summaryEl.classList.remove('visible'); }
         renderIncomeTrendChart(app);
         return;
-    }
+}
 
-    // #679: incomes whose end date has passed hide behind a toggle (always
-    // shown while one is being edited, so saving an end date can't lose it).
-    const today = todayISO();
-    const showEnded = getSetting(app, SHOW_ENDED_INCOMES, false) === true;
-    const endedCount = app.incomes.filter(inc => isIncomeEnded(inc, today)).length;
-    const visibleIncomes = showEnded
-        ? app.incomes
-        : app.incomes.filter(inc => !isIncomeEnded(inc, today) || inc.id === app.editingIncomeId);
-    const endedToggle = endedCount > 0
-        ? `<div class="acct-archived-toggle income-ended-toggle">
-               <button class="btn btn-secondary btn-small" id="incomeToggleEnded" aria-pressed="${showEnded ? 'true' : 'false'}">${escapeHtml(showEnded ? t('income.hideEnded') : t('income.showEnded', { count: endedCount }))}</button>
-           </div>`
-        : '';
-    const allEndedNote = visibleIncomes.length === 0
-        ? `<p class="empty-state__body income-all-ended">${escapeHtml(t('income.allEnded'))}</p>`
-        : '';
-
-    container.innerHTML = allEndedNote + visibleIncomes.map(inc => {
-        if (app.editingIncomeId === inc.id) {
-            return `
-                <div class="income-card income-card--editing">
-                    <div class="income-edit-form">
-                        <div class="income-edit-grid">
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editName')}</label>
-                                <input type="text" id="ie-name-${inc.id}" value="${escapeHtml(inc.name)}" class="form-control form-full-width">
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editAmount')}</label>
-                                <input type="number" id="ie-amount-${inc.id}" value="${getCurrentAmount(inc, todayISO())}" min="0.01" step="0.01" class="form-control form-full-width" ${amountInputAttrs('ie', inc.id, inc)}>
-                            </div>
-                            <div class="form-group form-no-margin income-edit-applies">
-                                ${renderAppliesFromRow('ie', inc.id, inc, 'income')}
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editWithholding')}</label>
-                                <input type="number" id="ie-withholding-${inc.id}" value="${inc.withholdingPercent || 0}" min="0" max="99.9" step="0.1" class="form-control form-full-width">
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editFirstDate')}</label>
-                                <input type="date" id="ie-date-${inc.id}" value="${inc.firstPayDate}" class="form-control form-full-width">
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact" for="ie-end-${inc.id}">${t('income.editEndDate')}</label>
-                                <input type="date" id="ie-end-${inc.id}" value="${escapeHtml(getIncomeEndDate(inc) || '')}" class="form-control form-full-width">
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editFrequency')}</label>
-                                <select id="ie-freq-${inc.id}" class="form-control form-full-width">
-                                    ${Object.entries(INCOME_FREQ_KEYS).map(([value, key]) =>
-                                        `<option value="${value}" ${inc.frequency === value ? 'selected' : ''}>${escapeHtml(t(key))}</option>`).join('')}
-                                </select>
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editAccount')}</label>
-                                <select id="ie-account-${inc.id}" class="form-control form-full-width">
-                                    ${buildAccountOptionsHtml(app.accounts, inc.accountId, { emptyLabel: escapeHtml(t('accounts.noAccount')) })}
-                                </select>
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editPerson')}</label>
-                                <select id="ie-person-${inc.id}" class="form-control form-full-width">
-                                    ${buildPersonOptionsHtml(app.persons, inc.personId, { emptyLabel: escapeHtml(t('income.noPerson')) })}
-                                </select>
-                            </div>
-                            <div class="form-group form-no-margin">
-                                <label class="label-compact">${t('income.editCategory')}</label>
-                                <select id="ie-category-${inc.id}" class="form-control form-full-width">
-                                    ${['Salary','Freelance','Rental','Investment','Other'].map(c => `<option value="${c}"${inc.category === c ? ' selected' : ''}>${escapeHtml(labelFor(INCOME_CATEGORY_KEYS, c))}</option>`).join('')}
-                                </select>
-                            </div>
-                            <div class="form-group form-no-margin income-variable-edit-group">
-                                <label class="income-variable-label">
-                                    <input type="checkbox" id="ie-variable-${inc.id}"${inc.isVariable ? ' checked' : ''}>
-                                    ${t('income.variableLabel')}
-                                </label>
-                            </div>
-                        </div>
-                        <div class="income-edit-actions">
-                            <button class="btn btn-primary btn-small" data-income-action="save" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: inc.name }))}">${t('common.save')}</button>
-                            <button class="btn btn-secondary btn-small" data-income-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: inc.name }))}">${t('common.cancel')}</button>
-                        </div>
+function incomeEditCardHtml(app, inc) {
+    return `
+        <div class="income-card income-card--editing">
+            <div class="income-edit-form">
+                <div class="income-edit-grid">
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editName')}</label>
+                        <input type="text" id="ie-name-${inc.id}" value="${escapeHtml(inc.name)}" class="form-control form-full-width">
                     </div>
-                </div>`;
-        }
-
-        const dateStr = formatShortDate(inc.firstPayDate);
-        const now = new Date();
-        const pdays = countIncomePaydaysInMonth(inc, now.getFullYear(), now.getMonth());
-        const pdayLabel = pdays === 1 ? t('income.paydayOne') : t('income.paydaysMany', { count: pdays });
-
-        const upcomingDates = getNextIncomePayDates(inc, 3);
-        const upcomingHTML = upcomingDates.length
-            ? upcomingDates.map(d => {
-                const label = formatShortDate(d);
-                return `<span class="income-upcoming-chip">${label}</span>`;
-            }).join('')
-            : '';
-
-        // #679: "Ended <date>" once past, "Ends <date>" while still ahead.
-        const endDate = getIncomeEndDate(inc);
-        const ended = isIncomeEnded(inc, today);
-        const endHTML = endDate
-            ? `<span class="income-card-detail income-card-end${ended ? ' income-card-end--past' : ''}">${escapeHtml(t(ended ? 'income.ended' : 'income.ends', { date: formatShortDate(endDate) }))}</span>`
-            : '';
-
-        const linkedPerson = inc.personId ? (app.persons || []).find(p => p.id === inc.personId) : null;
-        // #251: net is the primary displayed amount; gross only shown
-        // (as a tooltip + secondary span) when withholding is actually set,
-        // so an income record with the default 0% looks exactly as before.
-        const netAmount = computeNetIncomeAmount(inc);
-        const hasWithholding = (inc.withholdingPercent || 0) > 0;
-        const grossNote = hasWithholding
-            ? t('income.grossNote', { gross: formatCurrency(getCurrentAmount(inc, todayISO())), pct: inc.withholdingPercent })
-            : '';
-        return `
-            <div class="income-card${ended ? ' income-card--ended' : ''}" id="income-card-${inc.id}">
-                <div class="income-card-info">
-                    <span class="income-card-name">${escapeHtml(inc.name)}</span>
-                    ${inc.isVariable ? `<span class="income-variable-badge" title="${escapeHtml(t('income.estBadgeTitle'))}">${t('income.estBadge')}</span>` : ''}
-                    ${inc.category && inc.category !== 'Salary' ? `<span class="income-category-badge">${escapeHtml(labelFor(INCOME_CATEGORY_KEYS, inc.category))}</span>` : ''}
-                    ${linkedPerson ? `<span class="income-card-detail"><span class="person-pill">${escapeHtml(linkedPerson.name)}</span></span>` : ''}
-                    <span class="income-card-amount"${grossNote ? ` title="${escapeHtml(grossNote)}"` : ''}>${formatCurrency(netAmount)}</span>
-                    ${grossNote ? `<span class="income-card-gross-note">${escapeHtml(grossNote)}</span>` : ''}
-                    ${(app.debts || []).some(d => d.debtType === 'retirementLoan' && d.incomeId === inc.id && !d.archived) ? `<span class="income-card-loan-note" data-loan-income-note>${escapeHtml(t('debts.loanIncomeNote'))}</span>` : ''}
-                    ${renderAmountChangeSummary(inc, 'income')}
-                    ${renderPayHistory(inc, todayISO())}
-                    <span class="income-card-detail">${escapeHtml(t('income.firstPay', { date: dateStr }))}</span>
-                    ${endHTML}
-                    ${app.editingIncomeArchiveId === inc.id ? renderArchiveRow(inc, today) : ''}
-                    <span class="income-card-freq">${escapeHtml(labelFor(INCOME_FREQ_KEYS, inc.frequency))} &mdash; ${escapeHtml(pdayLabel)}</span>
-                    ${upcomingHTML ? `<span class="income-card-upcoming-label">${t('income.nextPaydays')}</span>${upcomingHTML}` : ''}
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editAmount')}</label>
+                        <input type="number" id="ie-amount-${inc.id}" value="${getCurrentAmount(inc, todayISO())}" min="0.01" step="0.01" class="form-control form-full-width" ${amountInputAttrs('ie', inc.id, inc)}>
+                    </div>
+                    <div class="form-group form-no-margin income-edit-applies">
+                        ${renderAppliesFromRow('ie', inc.id, inc, 'income')}
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editWithholding')}</label>
+                        <input type="number" id="ie-withholding-${inc.id}" value="${inc.withholdingPercent || 0}" min="0" max="99.9" step="0.1" class="form-control form-full-width">
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editFirstDate')}</label>
+                        <input type="date" id="ie-date-${inc.id}" value="${inc.firstPayDate}" class="form-control form-full-width">
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact" for="ie-end-${inc.id}">${t('income.editEndDate')}</label>
+                        <input type="date" id="ie-end-${inc.id}" value="${escapeHtml(getIncomeEndDate(inc) || '')}" class="form-control form-full-width">
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editFrequency')}</label>
+                        <select id="ie-freq-${inc.id}" class="form-control form-full-width">
+                            ${Object.entries(INCOME_FREQ_KEYS).map(([value, key]) =>
+                                `<option value="${value}" ${inc.frequency === value ? 'selected' : ''}>${escapeHtml(t(key))}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editAccount')}</label>
+                        <select id="ie-account-${inc.id}" class="form-control form-full-width">
+                            ${buildAccountOptionsHtml(app.accounts, inc.accountId, { emptyLabel: escapeHtml(t('accounts.noAccount')) })}
+                        </select>
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editPerson')}</label>
+                        <select id="ie-person-${inc.id}" class="form-control form-full-width">
+                            ${buildPersonOptionsHtml(app.persons, inc.personId, { emptyLabel: escapeHtml(t('income.noPerson')) })}
+                        </select>
+                    </div>
+                    <div class="form-group form-no-margin">
+                        <label class="label-compact">${t('income.editCategory')}</label>
+                        <select id="ie-category-${inc.id}" class="form-control form-full-width">
+                            ${['Salary','Freelance','Rental','Investment','Other'].map(c => `<option value="${c}"${inc.category === c ? ' selected' : ''}>${escapeHtml(labelFor(INCOME_CATEGORY_KEYS, c))}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div class="form-group form-no-margin income-variable-edit-group">
+                        <label class="income-variable-label">
+                            <input type="checkbox" id="ie-variable-${inc.id}"${inc.isVariable ? ' checked' : ''}>
+                            ${t('income.variableLabel')}
+                        </label>
+                    </div>
                 </div>
-                <div class="debt-actions">
-                    <button class="btn-edit" data-income-action="edit" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.editAria', { name: inc.name }))}">${t('common.edit')}</button>
-                    ${ended
-                        ? `<button class="btn btn-secondary btn-small" data-income-action="restore" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.restoreAria', { name: inc.name }))}">${t('income.restore')}</button>`
-                        : `<button class="btn btn-secondary btn-small" data-income-action="archive" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.archiveAria', { name: inc.name }))}">${t('income.archive')}</button>`}
-                    <button class="btn btn-danger btn-small" data-income-action="delete" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: inc.name }))}">${t('common.delete')}</button>
+                <div class="income-edit-actions">
+                    <button class="btn btn-primary btn-small" data-income-action="save" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: inc.name }))}">${t('common.save')}</button>
+                    <button class="btn btn-secondary btn-small" data-income-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: inc.name }))}">${t('common.cancel')}</button>
                 </div>
-            </div>`;
-    }).join('') + endedToggle;
+            </div>
+        </div>`;
+}
 
+function incomeViewCardHtml(app, inc, today) {
+    const dateStr = formatShortDate(inc.firstPayDate);
+    const now = new Date();
+    const pdays = countIncomePaydaysInMonth(inc, now.getFullYear(), now.getMonth());
+    const pdayLabel = pdays === 1 ? t('income.paydayOne') : t('income.paydaysMany', { count: pdays });
+
+    const upcomingDates = getNextIncomePayDates(inc, 3);
+    const upcomingHTML = upcomingDates.length
+        ? upcomingDates.map(d => {
+            const label = formatShortDate(d);
+            return `<span class="income-upcoming-chip">${label}</span>`;
+        }).join('')
+        : '';
+
+    // #679: "Ended <date>" once past, "Ends <date>" while still ahead.
+    const endDate = getIncomeEndDate(inc);
+    const ended = isIncomeEnded(inc, today);
+    const endHTML = endDate
+        ? `<span class="income-card-detail income-card-end${ended ? ' income-card-end--past' : ''}">${escapeHtml(t(ended ? 'income.ended' : 'income.ends', { date: formatShortDate(endDate) }))}</span>`
+        : '';
+
+    const linkedPerson = inc.personId ? (app.persons || []).find(p => p.id === inc.personId) : null;
+    // #251: net is the primary displayed amount; gross only shown
+    // (as a tooltip + secondary span) when withholding is actually set,
+    // so an income record with the default 0% looks exactly as before.
+    const netAmount = computeNetIncomeAmount(inc);
+    const hasWithholding = (inc.withholdingPercent || 0) > 0;
+    const grossNote = hasWithholding
+        ? t('income.grossNote', { gross: formatCurrency(getCurrentAmount(inc, todayISO())), pct: inc.withholdingPercent })
+        : '';
+    return `
+        <div class="income-card${ended ? ' income-card--ended' : ''}" id="income-card-${inc.id}">
+            <div class="income-card-info">
+                <span class="income-card-name">${escapeHtml(inc.name)}</span>
+                ${inc.isVariable ? `<span class="income-variable-badge" title="${escapeHtml(t('income.estBadgeTitle'))}">${t('income.estBadge')}</span>` : ''}
+                ${inc.category && inc.category !== 'Salary' ? `<span class="income-category-badge">${escapeHtml(labelFor(INCOME_CATEGORY_KEYS, inc.category))}</span>` : ''}
+                ${linkedPerson ? `<span class="income-card-detail"><span class="person-pill">${escapeHtml(linkedPerson.name)}</span></span>` : ''}
+                <span class="income-card-amount"${grossNote ? ` title="${escapeHtml(grossNote)}"` : ''}>${formatCurrency(netAmount)}</span>
+                ${grossNote ? `<span class="income-card-gross-note">${escapeHtml(grossNote)}</span>` : ''}
+                ${(app.debts || []).some(d => d.debtType === 'retirementLoan' && d.incomeId === inc.id && !d.archived) ? `<span class="income-card-loan-note" data-loan-income-note>${escapeHtml(t('debts.loanIncomeNote'))}</span>` : ''}
+                ${renderAmountChangeSummary(inc, 'income')}
+                ${renderPayHistory(inc, todayISO())}
+                <span class="income-card-detail">${escapeHtml(t('income.firstPay', { date: dateStr }))}</span>
+                ${endHTML}
+                ${app.editingIncomeArchiveId === inc.id ? renderArchiveRow(inc, today) : ''}
+                <span class="income-card-freq">${escapeHtml(labelFor(INCOME_FREQ_KEYS, inc.frequency))} &mdash; ${escapeHtml(pdayLabel)}</span>
+                ${upcomingHTML ? `<span class="income-card-upcoming-label">${t('income.nextPaydays')}</span>${upcomingHTML}` : ''}
+            </div>
+            <div class="debt-actions">
+                <button class="btn-edit" data-income-action="edit" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.editAria', { name: inc.name }))}">${t('common.edit')}</button>
+                ${ended
+                    ? `<button class="btn btn-secondary btn-small" data-income-action="restore" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.restoreAria', { name: inc.name }))}">${t('income.restore')}</button>`
+                    : `<button class="btn btn-secondary btn-small" data-income-action="archive" data-income-id="${inc.id}" aria-label="${escapeHtml(t('income.archiveAria', { name: inc.name }))}">${t('income.archive')}</button>`}
+                <button class="btn btn-danger btn-small" data-income-action="delete" data-income-id="${inc.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: inc.name }))}">${t('common.delete')}</button>
+            </div>
+        </div>`;
+}
+
+function wireIncomeListEvents(app, container, showEnded) {
     container.onclick = event => {
         if (event.target.closest('#incomeToggleEnded')) {
             setSetting(app, SHOW_ENDED_INCOMES, !showEnded);
@@ -266,51 +243,89 @@ export function renderIncomeList(app) {
         if (action === 'edit') app.startEditIncome(id);
         if (action === 'delete') app.deleteIncome(id);
     };
+}
 
-    if (summaryEl) {
-        const now = new Date();
-        const year = now.getFullYear();
-        const month = now.getMonth();
-        const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, year, month);
-        const bonusThisMonth = computeMonthlyBonusesForMonth(app.bonuses, year, month);
-        const regularThisMonth = monthlyTotal - bonusThisMonth;
-        // #251: net, matching the net "Expected this month"/"Regular pay" figures above.
-        const activeIncomes = app.incomes.filter(i => !isIncomeEnded(i, today));
-        const totalAnnual = activeIncomes.reduce((s, i) => {
-            const net = computeNetIncomeAmount(i);
-            return s + net * (INCOME_PAYMENTS_PER_YEAR[i.frequency] || 12);
-        }, 0);
+function renderIncomeSummary(app, summaryEl, today) {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = now.getMonth();
+    const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, year, month);
+    const bonusThisMonth = computeMonthlyBonusesForMonth(app.bonuses, year, month);
+    const regularThisMonth = monthlyTotal - bonusThisMonth;
+    // #251: net, matching the net "Expected this month"/"Regular pay" figures above.
+    const activeIncomes = app.incomes.filter(i => !isIncomeEnded(i, today));
+    const totalAnnual = activeIncomes.reduce((s, i) => {
+        const net = computeNetIncomeAmount(i);
+        return s + net * (INCOME_PAYMENTS_PER_YEAR[i.frequency] || 12);
+    }, 0);
 
-        const bonusRow = bonusThisMonth > 0
-            ? `<div class="income-summary-item">
-                   <span class="income-summary-label">${t('income.summaryOneTime')}</span>
-                   <span class="income-summary-value income-summary-value--bonus">${formatCurrency(bonusThisMonth)}</span>
-               </div>`
-            : '';
+    const bonusRow = bonusThisMonth > 0
+        ? `<div class="income-summary-item">
+               <span class="income-summary-label">${t('income.summaryOneTime')}</span>
+               <span class="income-summary-value income-summary-value--bonus">${formatCurrency(bonusThisMonth)}</span>
+           </div>`
+        : '';
 
-        summaryEl.classList.add('visible'); summaryEl.classList.remove('hidden');
-        summaryEl.innerHTML = `
-            <h4>📅 ${t('income.summaryTitle')}</h4>
-            <div class="income-summary-grid">
-                <div class="income-summary-item">
-                    <span class="income-summary-label">${t('income.summaryExpected')}</span>
-                    <span class="income-summary-value">${formatCurrency(monthlyTotal)}</span>
-                </div>
-                <div class="income-summary-item">
-                    <span class="income-summary-label">${t('income.summaryRegular')}</span>
-                    <span class="income-summary-value">${formatCurrency(regularThisMonth)}</span>
-                </div>
-                ${bonusRow}
-                <div class="income-summary-item">
-                    <span class="income-summary-label">${t('income.summarySources')}</span>
-                    <span class="income-summary-value">${activeIncomes.length}</span>
-                </div>
-                <div class="income-summary-item">
-                    <span class="income-summary-label">${t('income.summaryAnnual')}</span>
-                    <span class="income-summary-value">${formatCurrency(totalAnnual)}</span>
-                </div>
-            </div>`;
+    summaryEl.classList.add('visible'); summaryEl.classList.remove('hidden');
+    summaryEl.innerHTML = `
+        <h4>📅 ${t('income.summaryTitle')}</h4>
+        <div class="income-summary-grid">
+            <div class="income-summary-item">
+                <span class="income-summary-label">${t('income.summaryExpected')}</span>
+                <span class="income-summary-value">${formatCurrency(monthlyTotal)}</span>
+            </div>
+            <div class="income-summary-item">
+                <span class="income-summary-label">${t('income.summaryRegular')}</span>
+                <span class="income-summary-value">${formatCurrency(regularThisMonth)}</span>
+            </div>
+            ${bonusRow}
+            <div class="income-summary-item">
+                <span class="income-summary-label">${t('income.summarySources')}</span>
+                <span class="income-summary-value">${activeIncomes.length}</span>
+            </div>
+            <div class="income-summary-item">
+                <span class="income-summary-label">${t('income.summaryAnnual')}</span>
+                <span class="income-summary-value">${formatCurrency(totalAnnual)}</span>
+            </div>
+        </div>`;
+}
+
+export function renderIncomeList(app) {
+    const container = document.getElementById('incomeList');
+    const summaryEl = document.getElementById('incomeSummary');
+    if (!container) return;
+    installPayHistoryListeners(() => app);
+    destroyPayHistoryCharts(app); // the cards (and their canvases) are rebuilt below
+
+    if (app.incomes.length === 0) {
+        renderIncomeEmptyState(app, container, summaryEl);
+        return;
     }
+
+    // #679: incomes whose end date has passed hide behind a toggle (always
+    // shown while one is being edited, so saving an end date can't lose it).
+    const today = todayISO();
+    const showEnded = getSetting(app, SHOW_ENDED_INCOMES, false) === true;
+    const endedCount = app.incomes.filter(inc => isIncomeEnded(inc, today)).length;
+    const visibleIncomes = showEnded
+        ? app.incomes
+        : app.incomes.filter(inc => !isIncomeEnded(inc, today) || inc.id === app.editingIncomeId);
+    const endedToggle = endedCount > 0
+        ? `<div class="acct-archived-toggle income-ended-toggle">
+               <button class="btn btn-secondary btn-small" id="incomeToggleEnded" aria-pressed="${showEnded ? 'true' : 'false'}">${escapeHtml(showEnded ? t('income.hideEnded') : t('income.showEnded', { count: endedCount }))}</button>
+           </div>`
+        : '';
+    const allEndedNote = visibleIncomes.length === 0
+        ? `<p class="empty-state__body income-all-ended">${escapeHtml(t('income.allEnded'))}</p>`
+        : '';
+
+    container.innerHTML = allEndedNote + visibleIncomes.map(inc => (app.editingIncomeId === inc.id
+        ? incomeEditCardHtml(app, inc)
+        : incomeViewCardHtml(app, inc, today))).join('') + endedToggle;
+
+    wireIncomeListEvents(app, container, showEnded);
+
+    if (summaryEl) renderIncomeSummary(app, summaryEl, today);
     renderIncomeTrendChart(app);
 }
 
@@ -609,19 +624,7 @@ export async function saveEditBonus(app, bonusId) {
     app.renderStrategyIncomeWidget();
 }
 
-export function renderBonusList(app) {
-    const container = document.getElementById('bonusList');
-    if (!container) return;
-    if (!app.bonuses || app.bonuses.length === 0) {
-        container.innerHTML = '';
-        renderIncomeTrendChart(app);
-        return;
-    }
-
-    const now = new Date();
-    const currentYear = now.getFullYear();
-    const currentMonth = now.getMonth();
-
+function bonusYearScope(app, currentYear) {
     // The occurrence of a bonus in `year` (null when none). An annual bonus (#290)
     // has one in every year from its first date through its end date (or, with no
     // end, through this year), so it is listed under each of those years.
@@ -652,20 +655,11 @@ export function renderBonusList(app) {
     const yearIdx = _bonusFilterYear !== null ? availableYears.indexOf(_bonusFilterYear) : -1;
     const prevYear = yearIdx > 0 ? availableYears[yearIdx - 1] : null;
     const nextYear = yearIdx !== -1 && yearIdx < availableYears.length - 1 ? availableYears[yearIdx + 1] : null;
+    return { occurrenceInYear, filtered, prevYear, nextYear };
+}
 
-    const catBadgeClass = {
-        Bonus: 'bonus-cat--bonus',
-        'Tax Refund': 'bonus-cat--tax',
-        'Cash Deposit': 'bonus-cat--bonus',
-        'Check Deposit': 'bonus-cat--tax',
-        Other: 'bonus-cat--other'
-    };
-    const purposeBadgeMeta = {
-        cashFlow: { cls: 'bonus-purpose--cashflow', label: `💳 ${t('income.bonusPurposeCashFlow')}` },
-        savings:  { cls: 'bonus-purpose--savings',  label: `🏦 ${t('income.bonusPurposeSavings')}` }
-    };
-
-    const filterHtml = `
+function bonusFilterHtml(prevYear, nextYear, currentYear) {
+    return `
         <div class="bonus-filter-row">
             <button class="bonus-filter-nav" data-bonus-year-nav="prev"
                 aria-label="${prevYear === null ? t('income.bonusPrevNone') : t('income.bonusShowYear', { year: prevYear })}"${prevYear === null ? ' disabled aria-disabled="true"' : ''}>&#8249;</button>
@@ -677,113 +671,123 @@ export function renderBonusList(app) {
                 : `<button class="bonus-filter-all" data-bonus-show-year="${currentYear}">${t('income.bonusThisYear')}</button>`
             }
         </div>`;
+}
 
-    const cardsHtml = filtered.length === 0
-        ? `<p class="text-muted-secondary" style="padding:12px 0;font-size:0.9rem;">${_bonusFilterYear !== null ? t('income.bonusNoEntriesYear', { year: _bonusFilterYear }) : t('income.bonusNoEntriesPeriod')}</p>`
-        : filtered.map(b => {
-            // The shown date is the occurrence in the year being viewed for an annual
-            // bonus (its first date under All time); isThisMonth uses the shared rule.
-            const shown = (b.recurringAnnually && _bonusFilterYear !== null && occurrenceInYear(b, _bonusFilterYear)) || new Date(b.date + 'T12:00:00');
-            const isThisMonth = getBonusDatesInMonth(b, currentYear, currentMonth).length > 0;
-            const dateStr = formatShortDate(shown);
-            const badgeCls = catBadgeClass[b.category] || 'bonus-cat--other';
+function bonusEditCardHtml(app, b) {
+    return `
+    <div class="bonus-card bonus-card--editing">
+        <div class="bonus-edit-grid">
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditLabel')}</label>
+                <input type="text" id="be-name-${b.id}" value="${escapeHtml(b.name)}" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditAmount')}</label>
+                <input type="number" id="be-amount-${b.id}" value="${b.amount}" min="0.01" step="0.01" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditDate')}</label>
+                <input type="date" id="be-date-${b.id}" value="${b.date}" class="form-full-width">
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditCategory')}</label>
+                <select id="be-category-${b.id}" class="form-full-width">
+                    <option value="Bonus"        ${b.category==='Bonus'        ?'selected':''}>${t('income.bonusCatBonus')}</option>
+                    <option value="Tax Refund"   ${b.category==='Tax Refund'   ?'selected':''}>${t('income.bonusCatTaxRefund')}</option>
+                    <option value="Cash Deposit" ${b.category==='Cash Deposit' ?'selected':''}>${t('income.bonusCatCashDeposit')}</option>
+                    <option value="Check Deposit"${b.category==='Check Deposit'?'selected':''}>${t('income.bonusCatCheckDeposit')}</option>
+                    <option value="Other"        ${b.category==='Other'        ?'selected':''}>${t('income.bonusCatOther')}</option>
+                </select>
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditAccount')}</label>
+                <select id="be-account-${b.id}" class="form-full-width">
+                    ${buildAccountOptionsHtml(app.accounts, b.accountId, { emptyLabel: escapeHtml(t('accounts.noAccount')) })}
+                </select>
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact">${t('income.bonusEditPurpose')}</label>
+                <select id="be-purpose-${b.id}" class="form-full-width">
+                    <option value=""         ${!b.purpose             ?'selected':''}>${t('income.bonusPurposeNone')}</option>
+                    <option value="cashFlow" ${b.purpose==='cashFlow' ?'selected':''}>💳 ${t('income.bonusPurposeCashFlow')}</option>
+                    <option value="savings"  ${b.purpose==='savings'  ?'selected':''}>🏦 ${t('income.bonusPurposeSavings')}</option>
+                </select>
+            </div>
+            <div class="form-group form-no-margin">
+                <label class="label-compact bonus-recur-toggle" for="be-recurring-${b.id}">
+                    <input type="checkbox" id="be-recurring-${b.id}" data-bonus-recur-toggle="${b.id}" ${b.recurringAnnually ? 'checked' : ''}>
+                    <span>${t('income.bonusRecurLabel')}</span>
+                </label>
+            </div>
+            <div class="form-group form-no-margin" id="be-until-group-${b.id}"${b.recurringAnnually ? '' : ' hidden'}>
+                <label class="label-compact" for="be-until-${b.id}">${t('income.bonusUntilLabel')}</label>
+                <input type="date" id="be-until-${b.id}" value="${escapeHtml(b.recurUntil || '')}" class="form-full-width">
+            </div>
+        </div>
+        <div class="income-edit-actions margin-top-auto">
+            <button class="btn btn-primary btn-small" data-bonus-action="save" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: b.name }))}">${t('common.save')}</button>
+            <button class="btn btn-secondary btn-small" data-bonus-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: b.name }))}">${t('common.cancel')}</button>
+        </div>
+    </div>`;
+}
 
-            if (app.editingBonusId === b.id) {
-                return `
-                <div class="bonus-card bonus-card--editing">
-                    <div class="bonus-edit-grid">
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditLabel')}</label>
-                            <input type="text" id="be-name-${b.id}" value="${escapeHtml(b.name)}" class="form-full-width">
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditAmount')}</label>
-                            <input type="number" id="be-amount-${b.id}" value="${b.amount}" min="0.01" step="0.01" class="form-full-width">
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditDate')}</label>
-                            <input type="date" id="be-date-${b.id}" value="${b.date}" class="form-full-width">
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditCategory')}</label>
-                            <select id="be-category-${b.id}" class="form-full-width">
-                                <option value="Bonus"        ${b.category==='Bonus'        ?'selected':''}>${t('income.bonusCatBonus')}</option>
-                                <option value="Tax Refund"   ${b.category==='Tax Refund'   ?'selected':''}>${t('income.bonusCatTaxRefund')}</option>
-                                <option value="Cash Deposit" ${b.category==='Cash Deposit' ?'selected':''}>${t('income.bonusCatCashDeposit')}</option>
-                                <option value="Check Deposit"${b.category==='Check Deposit'?'selected':''}>${t('income.bonusCatCheckDeposit')}</option>
-                                <option value="Other"        ${b.category==='Other'        ?'selected':''}>${t('income.bonusCatOther')}</option>
-                            </select>
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditAccount')}</label>
-                            <select id="be-account-${b.id}" class="form-full-width">
-                                ${buildAccountOptionsHtml(app.accounts, b.accountId, { emptyLabel: escapeHtml(t('accounts.noAccount')) })}
-                            </select>
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact">${t('income.bonusEditPurpose')}</label>
-                            <select id="be-purpose-${b.id}" class="form-full-width">
-                                <option value=""         ${!b.purpose             ?'selected':''}>${t('income.bonusPurposeNone')}</option>
-                                <option value="cashFlow" ${b.purpose==='cashFlow' ?'selected':''}>💳 ${t('income.bonusPurposeCashFlow')}</option>
-                                <option value="savings"  ${b.purpose==='savings'  ?'selected':''}>🏦 ${t('income.bonusPurposeSavings')}</option>
-                            </select>
-                        </div>
-                        <div class="form-group form-no-margin">
-                            <label class="label-compact bonus-recur-toggle" for="be-recurring-${b.id}">
-                                <input type="checkbox" id="be-recurring-${b.id}" data-bonus-recur-toggle="${b.id}" ${b.recurringAnnually ? 'checked' : ''}>
-                                <span>${t('income.bonusRecurLabel')}</span>
-                            </label>
-                        </div>
-                        <div class="form-group form-no-margin" id="be-until-group-${b.id}"${b.recurringAnnually ? '' : ' hidden'}>
-                            <label class="label-compact" for="be-until-${b.id}">${t('income.bonusUntilLabel')}</label>
-                            <input type="date" id="be-until-${b.id}" value="${escapeHtml(b.recurUntil || '')}" class="form-full-width">
-                        </div>
-                    </div>
-                    <div class="income-edit-actions margin-top-auto">
-                        <button class="btn btn-primary btn-small" data-bonus-action="save" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: b.name }))}">${t('common.save')}</button>
-                        <button class="btn btn-secondary btn-small" data-bonus-action="cancel" aria-label="${escapeHtml(t('entity.cancelEditAria', { name: b.name }))}">${t('common.cancel')}</button>
-                    </div>
-                </div>`;
-            }
+function bonusViewCardHtml(b, now, dateStr, isThisMonth, badgeCls) {
+    const purposeBadgeMeta = {
+        cashFlow: { cls: 'bonus-purpose--cashflow', label: `💳 ${t('income.bonusPurposeCashFlow')}` },
+        savings:  { cls: 'bonus-purpose--savings',  label: `🏦 ${t('income.bonusPurposeSavings')}` }
+    };
 
-            const purposeMeta = purposeBadgeMeta[b.purpose];
-            const purposeBadge = purposeMeta
-                ? `<span class="bonus-purpose-badge ${purposeMeta.cls}">${escapeHtml(purposeMeta.label)}</span>`
-                : '';
+    const purposeMeta = purposeBadgeMeta[b.purpose];
+    const purposeBadge = purposeMeta
+        ? `<span class="bonus-purpose-badge ${purposeMeta.cls}">${escapeHtml(purposeMeta.label)}</span>`
+        : '';
 
-            let recurBadge = '';
-            if (b.recurringAnnually) {
-                const next = getNextBonusDate(b, now);
-                const untilText = b.recurUntil ? ' ' + t('income.bonusBadgeUntil', { date: formatShortDate(new Date(b.recurUntil + 'T12:00:00')) }) : '';
-                const nextText = next
-                    ? t('income.bonusNextOccurrence', { date: formatShortDate(next) })
-                    : t('income.bonusSeriesEnded');
-                recurBadge = `<span class="bonus-recur-badge" data-bonus-recur-badge>🔁 ${escapeHtml(t('income.bonusBadgeEveryYear'))}${escapeHtml(untilText)}</span>`
-                    + ` <span class="bonus-next-occurrence">${escapeHtml(nextText)}</span>`;
-            }
+    let recurBadge = '';
+    if (b.recurringAnnually) {
+        const next = getNextBonusDate(b, now);
+        const untilText = b.recurUntil ? ' ' + t('income.bonusBadgeUntil', { date: formatShortDate(new Date(b.recurUntil + 'T12:00:00')) }) : '';
+        const nextText = next
+            ? t('income.bonusNextOccurrence', { date: formatShortDate(next) })
+            : t('income.bonusSeriesEnded');
+        recurBadge = `<span class="bonus-recur-badge" data-bonus-recur-badge>🔁 ${escapeHtml(t('income.bonusBadgeEveryYear'))}${escapeHtml(untilText)}</span>`
+            + ` <span class="bonus-next-occurrence">${escapeHtml(nextText)}</span>`;
+    }
 
-            return `
-            <div class="bonus-card${isThisMonth ? ' bonus-card--current' : ''}">
-                <div class="bonus-card-info">
-                    <span class="bonus-card-name">${escapeHtml(b.name)}</span>
-                    <span class="bonus-card-amount">${formatCurrency(b.amount)}</span>
-                    <span class="bonus-card-meta">${escapeHtml(dateStr)} &nbsp;·&nbsp; <span class="bonus-cat-badge ${badgeCls}">${escapeHtml(labelFor(BONUS_CATEGORY_KEYS, b.category))}</span>${purposeBadge ? ' ' + purposeBadge : ''}${recurBadge ? ' ' + recurBadge : ''}</span>
-                    ${isThisMonth ? `<span class="bonus-this-month-tag">✅ ${t('income.bonusIncludedThisMonth')}</span>` : ''}
-                </div>
-                <div class="debt-actions">
-                    <button class="btn-edit" data-bonus-action="edit" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.editAria', { name: b.name }))}">${t('common.edit')}</button>
-                    <button class="btn btn-danger btn-small" data-bonus-action="delete" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: b.name }))}">${t('common.delete')}</button>
-                </div>
-            </div>`;
-        }).join('');
+    return `
+    <div class="bonus-card${isThisMonth ? ' bonus-card--current' : ''}">
+        <div class="bonus-card-info">
+            <span class="bonus-card-name">${escapeHtml(b.name)}</span>
+            <span class="bonus-card-amount">${formatCurrency(b.amount)}</span>
+            <span class="bonus-card-meta">${escapeHtml(dateStr)} &nbsp;·&nbsp; <span class="bonus-cat-badge ${badgeCls}">${escapeHtml(labelFor(BONUS_CATEGORY_KEYS, b.category))}</span>${purposeBadge ? ' ' + purposeBadge : ''}${recurBadge ? ' ' + recurBadge : ''}</span>
+            ${isThisMonth ? `<span class="bonus-this-month-tag">✅ ${t('income.bonusIncludedThisMonth')}</span>` : ''}
+        </div>
+        <div class="debt-actions">
+            <button class="btn-edit" data-bonus-action="edit" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.editAria', { name: b.name }))}">${t('common.edit')}</button>
+            <button class="btn btn-danger btn-small" data-bonus-action="delete" data-bonus-id="${b.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: b.name }))}">${t('common.delete')}</button>
+        </div>
+    </div>`;
+}
 
-    container.innerHTML = `
-        <div class="bonus-list-wrap">
-            <h4 class="bonus-list-title">${t('income.bonusListTitle')}</h4>
-            ${filterHtml}
-            ${cardsHtml}
-        </div>`;
+function bonusCardHtml(app, b, c) {
+    const { occurrenceInYear, now, currentYear, currentMonth } = c;
+    const catBadgeClass = {
+        Bonus: 'bonus-cat--bonus',
+        'Tax Refund': 'bonus-cat--tax',
+        'Cash Deposit': 'bonus-cat--bonus',
+        'Check Deposit': 'bonus-cat--tax',
+        Other: 'bonus-cat--other'
+    };
+    // The shown date is the occurrence in the year being viewed for an annual
+    // bonus (its first date under All time); isThisMonth uses the shared rule.
+    const shown = (b.recurringAnnually && _bonusFilterYear !== null && occurrenceInYear(b, _bonusFilterYear)) || new Date(b.date + 'T12:00:00');
+    const isThisMonth = getBonusDatesInMonth(b, currentYear, currentMonth).length > 0;
+    const dateStr = formatShortDate(shown);
+    const badgeCls = catBadgeClass[b.category] || 'bonus-cat--other';
+    if (app.editingBonusId === b.id) return bonusEditCardHtml(app, b);
+    return bonusViewCardHtml(b, now, dateStr, isThisMonth, badgeCls);
+}
 
+function wireBonusListEvents(app, container, prevYear, nextYear) {
     container.onchange = event => {
         const toggle = event.target.closest('[data-bonus-recur-toggle]');
         if (!toggle) return;
@@ -821,6 +825,36 @@ export function renderBonusList(app) {
         if (action === 'edit') app.startEditBonus(id);
         if (action === 'delete') app.deleteBonus(id);
     };
+}
+
+export function renderBonusList(app) {
+    const container = document.getElementById('bonusList');
+    if (!container) return;
+    if (!app.bonuses || app.bonuses.length === 0) {
+        container.innerHTML = '';
+        renderIncomeTrendChart(app);
+        return;
+    }
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const { occurrenceInYear, filtered, prevYear, nextYear } = bonusYearScope(app, currentYear);
+
+    const filterHtml = bonusFilterHtml(prevYear, nextYear, currentYear);
+
+    const cardsHtml = filtered.length === 0
+        ? `<p class="text-muted-secondary" style="padding:12px 0;font-size:0.9rem;">${_bonusFilterYear !== null ? t('income.bonusNoEntriesYear', { year: _bonusFilterYear }) : t('income.bonusNoEntriesPeriod')}</p>`
+        : filtered.map(b => bonusCardHtml(app, b, { occurrenceInYear, now, currentYear, currentMonth })).join('');
+
+    container.innerHTML = `
+        <div class="bonus-list-wrap">
+            <h4 class="bonus-list-title">${t('income.bonusListTitle')}</h4>
+            ${filterHtml}
+            ${cardsHtml}
+        </div>`;
+
+    wireBonusListEvents(app, container, prevYear, nextYear);
     renderIncomeTrendChart(app);
 }
 
