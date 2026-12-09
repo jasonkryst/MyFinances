@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.22.1] — 2026-12-09
+
+### Fixed
+- **Start-up migrations now use TLS exactly when the database connection does (#96).** For any database host other than the bundled `postgres` container and the loopback addresses, the server's pool already required TLS with a verified certificate, but the migration runner that runs at start-up connected from the bare URL, so it was unencrypted unless the URL itself said `sslmode=require`. On a provider that insists on TLS the server failed to start; on one that allows plain connections the migrations (credentials included) went unencrypted. Both now share one connection config (`server/src/dbConfig.js`). The bundled Docker stack is unaffected.
+
+### Added
+- **Running on a managed PostgreSQL (#96).** `docker-compose.managed.yml` plus a new DEPLOYMENT.md section ("Managed PostgreSQL") describe using Neon, Supabase, Amazon RDS, DigitalOcean or Azure instead of the bundled database: the direct (not pooled) connection string, automatic TLS with certificate checking, trusting a provider's own CA with `NODE_EXTRA_CA_CERTS`, that backups become the provider's job, and what to avoid (`sslmode=no-verify` or `disable`). Checked end to end against a PostgreSQL 16 server that requires TLS with a private CA, with and without the CA trusted; not yet against a provider account.
+
 ## [8.22.0] — 2026-12-09
 
 ### Added

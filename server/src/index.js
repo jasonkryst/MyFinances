@@ -3,7 +3,7 @@ import { runner as migrate } from 'node-pg-migrate';
 import { isEmailConfigured } from './email/transport.js';
 import { startJobScheduler } from './jobs/runner.js';
 import { JOBS } from './jobs/index.js';
-import { pool } from './db.js';
+import { pool, connectionConfig } from './db.js';
 import { installShutdownHandlers } from './shutdown.js';
 
 async function main() {
@@ -12,7 +12,9 @@ async function main() {
     // call on every startup (idempotent). Fail fast if migration fails so the
     // container doesn't serve against a broken schema.
     await migrate({
-        databaseUrl: process.env.DATABASE_URL,
+        // The same connection settings as the pool, so migrations use TLS exactly when
+        // the pool does (a plain URL gave the runner an unencrypted connection, #96).
+        databaseUrl: connectionConfig,
         dir: 'migrations',
         direction: 'up',
         migrationsTable: 'pgmigrations',

@@ -33,6 +33,12 @@ Set `DATABASE_URL` directly and run the server without the Docker entrypoint:
     # and /calendar.ics here; run the full stack (docker compose up -d) to use the app.
     # Create the first user with:  node scripts/create-user.js
 
+To use a managed Postgres (Neon, RDS, ...) with the Docker stack, see DEPLOYMENT.md, "Managed PostgreSQL" and
+`docker-compose.managed.yml`. The same `DATABASE_URL` works for bare Node: any host other than
+`postgres`/`localhost`/loopback is reached over TLS with full certificate checking (`src/dbConfig.js`),
+for the pool and the start-up migrations alike. `npm run migrate` (the CLI) reads only the URL, so give
+it `?sslmode=require` when running it by hand against a remote host.
+
 ## Tests
 
 Tests require a real Postgres instance (never mocked):

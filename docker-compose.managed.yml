@@ -1,0 +1,32 @@
+# Run MyFinances against a managed PostgreSQL (Neon, Supabase, RDS, ...) instead
+# of the bundled container (#96). Use it on top of the main file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.managed.yml up -d
+#
+# Set DATABASE_URL in .env (or your stack variables) to the provider's DIRECT
+# (not pooled) connection string, and keep a placeholder POSTGRES_PASSWORD in
+# .env: the main file still reads it, and nothing uses it here. See DEPLOYMENT.md,
+# "Managed PostgreSQL".
+#
+# The bundled `postgres` and `backup` services move to the `bundled-db` profile,
+# so they do not start (start them anyway with `--profile bundled-db`). Backups
+# of a managed database are the provider's job.
+#
+# TLS is automatic for any host other than `postgres`/`localhost`. A provider
+# that signs with its own CA (RDS, Azure, ...) needs that CA file: save it next
+# to this file as ./db-ca.pem and uncomment the two lines marked CA below.
+services:
+  server:
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to your managed PostgreSQL connection string (see DEPLOYMENT.md)}
+      # CA: NODE_EXTRA_CA_CERTS: /etc/ssl/db-ca.pem
+    # CA: volumes:
+    # CA:   - ./db-ca.pem:/etc/ssl/db-ca.pem:ro
+    depends_on:
+      postgres:
+        condition: service_started
+        required: false
+  postgres:
+    profiles: ["bundled-db"]
+  backup:
+    profiles: ["bundled-db"]
