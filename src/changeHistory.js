@@ -6,12 +6,21 @@
 import { t } from './i18n.js';
 import { formatShortDateTime, formatShortDate, discardBody } from './utils.js';
 import {
-    AUDIT_TABLE_ORDER, LEDGER_SOURCE_COLLECTIONS, recordName, keyedEntryLabel, humanizeKey, describeChanges, auditQuery
+    AUDIT_TABLE_ORDER, LEDGER_SOURCE_COLLECTIONS, recordName, keyedEntryLabel, humanizeKey, describeChanges, auditQuery,
+    planRestore, RESTORABLE_TABLES
 } from './changeHistoryCore.js';
+import { pgPatch } from './postgresSync.js';
+import { restoreDeletedRecord } from './undo.js';
+import { showDeleteConfirmModal } from './ui.js';
 
 export const CHANGE_HISTORY_PAGE_SIZE = 50;
 
 const state = { entries: [], hasMore: false, table: 'all', loading: false, generation: 0 };
+
+// Audit entries already re-created in this session: a delete row stays in the
+// log after its record comes back (under a new id), so without this a second
+// click would create a duplicate.
+const recreated = new Set();
 
 function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -104,7 +113,89 @@ function renderEntry(entry) {
         }
         item.appendChild(list);
     }
+    const action = restoreAction(entry, name);
+    if (action) item.appendChild(action);
     return item;
+}
+
+function findCurrent(entry) {
+    const target = RESTORABLE_TABLES[entry.table];
+    const list = target ? (window.app || {})[target.collection] : null;
+    return Array.isArray(list) ? list.find(r => String(r.id) === String(entry.rowId)) || null : null;
+}
+
+// The Restore / Re-create button for an entry, or null when there is nothing to
+// restore (see planRestore). It acts on the loaded app state, so a record this
+// tab has not loaded yet offers nothing until the next refresh.
+function restoreAction(entry, name) {
+    const plan = planRestore(entry, findCurrent(entry));
+    if (plan.kind === 'none') return null;
+    if (plan.kind === 'recreate' && recreated.has(entry.id)) return null;
+    const key = plan.kind === 'update' ? 'history.restoreBtn' : 'history.recreateBtn';
+    const ariaKey = plan.kind === 'update' ? 'history.restoreAria' : 'history.recreateAria';
+    const btn = el('button', 'btn btn-secondary btn-small change-history-restore', t(key));
+    btn.type = 'button';
+    btn.setAttribute('aria-label', t(ariaKey, { name: name || tableLabel(entry.table) }));
+    btn.addEventListener('click', () => runRestore(entry, btn));
+    return btn;
+}
+
+// A record with the same name already exists (the delete may have been undone
+// from the toast, which re-creates it under a new id).
+function hasSameName(app, plan) {
+    const list = app[plan.collection];
+    if (!plan.name || !Array.isArray(list)) return false;
+    return list.some(r => (r.name || r.description) === plan.name);
+}
+
+async function runRestore(entry, btn) {
+    const app = window.app;
+    const plan = planRestore(entry, findCurrent(entry));
+    if (!app || plan.kind === 'none') { await loadChangeHistory(); return; }
+    const label = plan.name || tableLabel(entry.table);
+    if (plan.kind === 'update' && plan.changedSince) {
+        const ok = await showDeleteConfirmModal(t('history.restoreChangedConfirm', { name: label }), t('history.restoreConfirmBtn'));
+        if (!ok) return;
+    }
+    if (plan.kind === 'recreate' && hasSameName(app, plan)) {
+        const ok = await showDeleteConfirmModal(t('history.recreateDuplicateConfirm', { name: label }), t('history.recreateConfirmBtn'));
+        if (!ok) return;
+    }
+    btn.disabled = true;
+    let done = false;
+    try {
+        done = plan.kind === 'update' ? await applyUpdate(app, entry, plan) : await applyRecreate(app, entry, plan);
+    } finally {
+        btn.disabled = false;
+    }
+    if (done) {
+        if (typeof app.updateUI === 'function') app.updateUI();
+        if (typeof app.refreshCurrentPageData === 'function') app.refreshCurrentPageData();
+    }
+    await loadChangeHistory();
+    setStatus(t(done ? (plan.kind === 'update' ? 'history.restored' : 'history.recreated') : 'history.restoreFailed', { name: label }));
+}
+
+// Puts the old values back through the normal route (row version and conflict
+// prompt included). Reverts the in-memory change when the save fails.
+async function applyUpdate(app, entry, plan) {
+    const record = findCurrent(entry);
+    if (!record) return false;
+    const previous = {};
+    for (const field of Object.keys(plan.patch)) previous[field] = record[field];
+    Object.assign(record, plan.patch);
+    const saved = await pgPatch(app, `${plan.path}/${record.id}`, record);
+    if (!saved) { Object.assign(record, previous); return false; }
+    return true;
+}
+
+async function applyRecreate(app, entry, plan) {
+    recreated.add(entry.id);
+    const created = await restoreDeletedRecord(app, {
+        collection: plan.collection, path: plan.path, record: plan.record, deletion: Promise.resolve(), ledgerType: plan.ledgerType
+    });
+    if (!created) recreated.delete(entry.id);
+    return Boolean(created);
 }
 
 function setStatus(text) {

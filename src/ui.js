@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.21.0 — 2026-12-09',
+        items: [
+            '<strong>Undo a past change from Settings &rsaquo; Change history.</strong> A <em>Changed</em> row now has <em>Restore previous values</em>, and a <em>Deleted</em> row has <em>Re-create</em>. Restoring puts back just what that edit changed and shows up in the history as a new change; if you edited the record again since, you are asked before it is overwritten. A re-created record keeps its Ledger amounts and Cleared marks.'
+        ]
+    },
+    {
         version: '8.20.0 — 2026-12-09',
         items: [
             '<strong>Optional: auto-post closed months.</strong> If you never tick <em>Cleared</em>, turn on <em>Auto-post closed months</em> in Settings &rsaquo; Advanced. Fifteen days after a month ends, every item in it that you never marked Cleared is posted at its scheduled date and amount, marked <em>Auto-posted</em> in the Ledger, so the month stops changing when you edit a bill later. Press <em>Confirm</em> to accept an item, or untick it to remove it. It is off by default, only ever touches the one month that just closed, and does nothing while <em>Count overdue items from today</em> is on.'

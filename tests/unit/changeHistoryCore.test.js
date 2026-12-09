@@ -1,7 +1,8 @@
 // Change history page helpers (#580).
 import {
     changedFields, recordName, formatAuditValue, describeChanges, auditQuery,
-    KEYED_AUDIT_TABLES, AUDIT_TABLE_ORDER, parseLedgerKey, humanizeKey, keyedEntryLabel
+    KEYED_AUDIT_TABLES, AUDIT_TABLE_ORDER, parseLedgerKey, humanizeKey, keyedEntryLabel,
+    planRestore, sameAuditValue, RESTORABLE_TABLES
 } from '../../src/changeHistoryCore.js';
 
 describe('changedFields', () => {
@@ -160,5 +161,152 @@ describe('readable keyed entries (#749)', () => {
         const [row] = describeChanges({ op: 'update', before: { debtStartDate: null }, after: { debtStartDate: '2026-11-01' } });
         expect(row.added).toBeUndefined();
         expect(row.to).toBe('2026-11-01');
+    });
+});
+
+describe('planRestore (#685)', () => {
+    const upd = (over = {}) => ({
+        id: 9, table: 'debts', rowId: '4', op: 'update',
+        before: { id: 4, name: 'Visa', interestRate: 19.9, rowVersion: 1, updatedAt: 'a' },
+        after: { id: 4, name: 'Visa', interestRate: 25, rowVersion: 2, updatedAt: 'b' },
+        ...over
+    });
+
+    test('an update is restored to the old values of the changed fields only', () => {
+        expect(planRestore(upd(), { id: 4, name: 'Visa', interestRate: 25 })).toEqual({
+            kind: 'update', collection: 'debts', path: '/api/debts', patch: { interestRate: 19.9 },
+            name: 'Visa', changedSince: false
+        });
+    });
+    test('a record edited again since is flagged changedSince', () => {
+        expect(planRestore(upd(), { id: 4, interestRate: 30 }).changedSince).toBe(true);
+    });
+    test('a number and its string form count as the same value', () => {
+        expect(planRestore(upd(), { id: 4, interestRate: '25' }).changedSince).toBe(false);
+    });
+    test('a record that already has the old values offers nothing', () => {
+        expect(planRestore(upd(), { id: 4, interestRate: 19.9 })).toEqual({ kind: 'none', reason: 'unchanged' });
+    });
+    test('a record that no longer exists offers nothing', () => {
+        expect(planRestore(upd(), null)).toEqual({ kind: 'none', reason: 'missing' });
+        expect(planRestore(upd(), undefined)).toEqual({ kind: 'none', reason: 'missing' });
+        expect(planRestore(upd(), [])).toEqual({ kind: 'none', reason: 'missing' });
+    });
+    test('an update with only hidden fields changed has nothing to restore', () => {
+        const entry = upd({ after: { id: 4, name: 'Visa', interestRate: 19.9, rowVersion: 2, updatedAt: 'b' } });
+        expect(planRestore(entry, { id: 4, interestRate: 19.9 })).toEqual({ kind: 'none', reason: 'no-data' });
+    });
+    test('an update without both snapshots offers nothing', () => {
+        expect(planRestore(upd({ before: null }), { id: 4 }).reason).toBe('no-data');
+        expect(planRestore(upd({ after: 'x' }), { id: 4 }).reason).toBe('no-data');
+        expect(planRestore(upd({ before: [] }), { id: 4 }).reason).toBe('no-data');
+    });
+    test('a field the old row lacked is restored as null', () => {
+        const entry = upd({ before: { id: 4, name: 'Visa' }, after: { id: 4, name: 'Visa', note: 'x' } });
+        expect(planRestore(entry, { id: 4, note: 'x' }).patch).toEqual({ note: null });
+    });
+
+    test('a delete is re-created from the stored row with its Ledger type', () => {
+        const entry = { id: 3, table: 'incomes', rowId: '7', op: 'delete', before: { id: 7, name: 'Job', amount: 5 }, after: null };
+        expect(planRestore(entry, null)).toEqual({
+            kind: 'recreate', collection: 'incomes', path: '/api/incomes', ledgerType: 'income',
+            record: { id: 7, name: 'Job', amount: 5 }, name: 'Job'
+        });
+    });
+    test('funds re-create with no Ledger type', () => {
+        const entry = { table: 'sinking_funds', op: 'delete', before: { id: 1, description: 'Car' } };
+        expect(planRestore(entry, null).ledgerType).toBeNull();
+    });
+    test('a delete without a stored row, or of a type that cannot be re-created, offers nothing', () => {
+        expect(planRestore({ table: 'debts', op: 'delete', before: null }, null)).toEqual({ kind: 'none', reason: 'no-data' });
+        expect(planRestore({ table: 'debts', op: 'delete', before: [] }, null).reason).toBe('no-data');
+        expect(planRestore({ table: 'accounts', op: 'delete', before: { id: 1 } }, null))
+            .toEqual({ kind: 'none', reason: 'unsupported' });
+    });
+    test('creates, keyed tables, unknown tables and bad input offer nothing', () => {
+        expect(planRestore({ table: 'debts', op: 'create', after: { id: 1 } }, {}).reason).toBe('unsupported');
+        expect(planRestore({ table: 'settings', op: 'update', before: {}, after: {} }, {}).reason).toBe('unsupported');
+        expect(planRestore({ table: 'nope', op: 'update' }, {}).reason).toBe('unsupported');
+        expect(planRestore(null, {}).reason).toBe('unsupported');
+    });
+    test('every restorable table is one the page lists', () => {
+        for (const table of Object.keys(RESTORABLE_TABLES)) expect(AUDIT_TABLE_ORDER).toContain(table);
+    });
+});
+
+describe('RESTORABLE_TABLES and the exact none results (#685)', () => {
+    test('each table maps to its collection, path, re-create flag and Ledger type', () => {
+        expect(RESTORABLE_TABLES).toEqual({
+            accounts: { collection: 'accounts', path: '/api/accounts', recreate: false },
+            persons: { collection: 'persons', path: '/api/persons', recreate: false },
+            debts: { collection: 'debts', path: '/api/debts', recreate: true, ledgerType: 'debt' },
+            incomes: { collection: 'incomes', path: '/api/incomes', recreate: true, ledgerType: 'income' },
+            bonuses: { collection: 'bonuses', path: '/api/bonuses', recreate: true, ledgerType: 'bonus' },
+            recurring_templates: { collection: 'recurringTemplates', path: '/api/recurring-templates', recreate: true, ledgerType: 'recurring' },
+            bills: { collection: 'bills', path: '/api/bills', recreate: true, ledgerType: 'bill' },
+            expenses: { collection: 'expenses', path: '/api/expenses', recreate: true, ledgerType: 'expense' },
+            transfers: { collection: 'transfers', path: '/api/transfers', recreate: true, ledgerType: 'transfer' },
+            manual_transactions: { collection: 'manualTransactions', path: '/api/manual-transactions', recreate: true, ledgerType: 'manual' },
+            emergency_funds: { collection: 'emergencyFunds', path: '/api/emergency-funds', recreate: true, ledgerType: null },
+            sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null }
+        });
+    });
+    test('the none results are exact', () => {
+        expect(planRestore({ table: 'nope', op: 'update' }, {})).toEqual({ kind: 'none', reason: 'unsupported' });
+        expect(planRestore({ table: 'debts', op: 'create', after: { id: 1 } }, {})).toEqual({ kind: 'none', reason: 'unsupported' });
+        expect(planRestore({ table: 'debts', op: 'update', before: null, after: { a: 1 } }, {})).toEqual({ kind: 'none', reason: 'no-data' });
+        expect(planRestore({ table: 'debts', op: 'update', before: { a: 1 }, after: null }, {})).toEqual({ kind: 'none', reason: 'no-data' });
+    });
+    test('a restore with several changed fields is judged field by field', () => {
+        const entry = {
+            table: 'debts', op: 'update', rowId: '1',
+            before: { name: 'A', minimumPayment: 10, interestRate: 5 },
+            after: { name: 'A', minimumPayment: 20, interestRate: 6 }
+        };
+        // Exactly as the edit left it: restorable, nothing changed since.
+        const fresh = planRestore(entry, { minimumPayment: 20, interestRate: 6 });
+        expect(fresh.changedSince).toBe(false);
+        expect(fresh.patch).toEqual({ minimumPayment: 10, interestRate: 5 });
+        // One field already back to the old value, the other as the edit left it: it moved since.
+        const half = planRestore(entry, { minimumPayment: 10, interestRate: 6 });
+        expect(half.kind).toBe('update');
+        expect(half.changedSince).toBe(true);
+        // One field edited again, the other untouched since the edit: still changed since.
+        expect(planRestore(entry, { minimumPayment: 20, interestRate: 7 }).changedSince).toBe(true);
+        expect(planRestore(entry, { minimumPayment: 99, interestRate: 6 }).changedSince).toBe(true);
+        // Both back to the old values: nothing to restore.
+        expect(planRestore(entry, { minimumPayment: 10, interestRate: 5 }).reason).toBe('unchanged');
+        // A single field still differs from the old value: restorable.
+        expect(planRestore(entry, { minimumPayment: 10, interestRate: 6 }).kind).toBe('update');
+    });
+});
+
+describe('sameAuditValue', () => {
+    test('two nulls match and null never matches a value', () => {
+        expect(sameAuditValue(null, null)).toBe(true);
+        expect(sameAuditValue(null, 'x')).toBe(false);
+        expect(sameAuditValue('x', null)).toBe(false);
+        expect(sameAuditValue(undefined, 'x')).toBe(false);
+    });
+    test('objects that differ do not match, and an object never matches a primitive', () => {
+        expect(sameAuditValue({ a: 1 }, { a: 2 })).toBe(false);
+        expect(sameAuditValue({ a: 1 }, 5)).toBe(false);
+        expect(sameAuditValue(5, { a: 1 })).toBe(false);
+        expect(sameAuditValue([], '')).toBe(false);
+    });
+    test('null and undefined match each other only', () => {
+        expect(sameAuditValue(null, undefined)).toBe(true);
+        expect(sameAuditValue(undefined, undefined)).toBe(true);
+        expect(sameAuditValue(null, 0)).toBe(false);
+        expect(sameAuditValue(0, null)).toBe(false);
+        expect(sameAuditValue('', null)).toBe(false);
+    });
+    test('primitives compare by their text, objects by value', () => {
+        expect(sameAuditValue(5, '5')).toBe(true);
+        expect(sameAuditValue(5, 6)).toBe(false);
+        expect(sameAuditValue([1, 2], [1, 2])).toBe(true);
+        expect(sameAuditValue([1, 2], [2, 1])).toBe(false);
+        expect(sameAuditValue({ a: 1 }, { a: 1 })).toBe(true);
+        expect(sameAuditValue({ a: 1 }, '[object Object]')).toBe(false);
     });
 });

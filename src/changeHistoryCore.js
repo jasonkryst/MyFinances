@@ -138,3 +138,73 @@ export function auditQuery({ limit = 50, before = null, table = 'all' } = {}) {
     if (table && table !== 'all') params.push(`table=${encodeURIComponent(table)}`);
     return params.join('&');
 }
+
+// Restore from an audit entry (#685). The record types a change can be undone
+// for: the audit table -> the app collection, the REST path and, for a
+// re-create, the Ledger key type whose marks move to the new id (null when the
+// type has none). Accounts, people, snapshots, posted rows and balance history
+// are left out: an account delete cascades, and the rest are history or
+// derived data that a plain PATCH or POST would not rebuild correctly.
+export const RESTORABLE_TABLES = {
+    accounts: { collection: 'accounts', path: '/api/accounts', recreate: false },
+    persons: { collection: 'persons', path: '/api/persons', recreate: false },
+    debts: { collection: 'debts', path: '/api/debts', recreate: true, ledgerType: 'debt' },
+    incomes: { collection: 'incomes', path: '/api/incomes', recreate: true, ledgerType: 'income' },
+    bonuses: { collection: 'bonuses', path: '/api/bonuses', recreate: true, ledgerType: 'bonus' },
+    recurring_templates: { collection: 'recurringTemplates', path: '/api/recurring-templates', recreate: true, ledgerType: 'recurring' },
+    bills: { collection: 'bills', path: '/api/bills', recreate: true, ledgerType: 'bill' },
+    expenses: { collection: 'expenses', path: '/api/expenses', recreate: true, ledgerType: 'expense' },
+    transfers: { collection: 'transfers', path: '/api/transfers', recreate: true, ledgerType: 'transfer' },
+    manual_transactions: { collection: 'manualTransactions', path: '/api/manual-transactions', recreate: true, ledgerType: 'manual' },
+    emergency_funds: { collection: 'emergencyFunds', path: '/api/emergency-funds', recreate: true, ledgerType: null },
+    sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null }
+};
+
+// Equal for restore purposes: null and undefined match, a number matches its
+// string form (the audit snapshot and the API can differ in how a numeric
+// column is typed), anything else is compared by value.
+export function sameAuditValue(a, b) {
+    const x = a === undefined ? null : a;
+    const y = b === undefined ? null : b;
+    if (x === null || y === null) return x === y;
+    if (typeof x !== 'object' && typeof y !== 'object') return String(x) === String(y);
+    return stable(x) === stable(y);
+}
+
+function isRecord(v) {
+    return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+// What the Restore button on an audit entry does, given the record as it is
+// now (`current`, or null/undefined when it no longer exists):
+//   { kind: 'update', ... patch, changedSince, name }   put the old values back
+//   { kind: 'recreate', ... record, ledgerType, name }   POST the deleted row again
+//   { kind: 'none', reason }   nothing to offer: 'unsupported', 'missing' (the
+//     record is gone), 'unchanged' (it already has the old values) or 'no-data'
+// `changedSince` is true when the record no longer matches what this change
+// produced, so restoring would also overwrite a later edit.
+export function planRestore(entry, current) {
+    const target = entry ? RESTORABLE_TABLES[entry.table] : null;
+    if (!target) return { kind: 'none', reason: 'unsupported' };
+    const name = recordName(entry);
+    if (entry.op === 'delete') {
+        if (!target.recreate) return { kind: 'none', reason: 'unsupported' };
+        if (!isRecord(entry.before)) return { kind: 'none', reason: 'no-data' };
+        return {
+            kind: 'recreate', collection: target.collection, path: target.path,
+            ledgerType: target.ledgerType, record: entry.before, name
+        };
+    }
+    if (entry.op !== 'update') return { kind: 'none', reason: 'unsupported' };
+    if (!isRecord(entry.before) || !isRecord(entry.after)) return { kind: 'none', reason: 'no-data' };
+    if (!isRecord(current)) return { kind: 'none', reason: 'missing' };
+    const fields = changedFields(entry.before, entry.after).filter(f => !HIDDEN_AUDIT_FIELDS.includes(f));
+    if (fields.length === 0) return { kind: 'none', reason: 'no-data' };
+    if (fields.every(f => sameAuditValue(current[f], entry.before[f]))) return { kind: 'none', reason: 'unchanged' };
+    const patch = {};
+    for (const f of fields) patch[f] = entry.before[f] === undefined ? null : entry.before[f];
+    return {
+        kind: 'update', collection: target.collection, path: target.path, patch, name,
+        changedSince: fields.some(f => !sameAuditValue(current[f], entry.after[f]))
+    };
+}
