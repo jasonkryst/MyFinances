@@ -394,6 +394,58 @@ Portainer can watch your GitHub repository and redeploy automatically on every p
 > create the admin user. After that, Portainer handles all future deploys automatically —
 > push to `main`, and the stack redeploys within minutes.
 
+### Managed PostgreSQL (Optional)
+
+The default stack runs its own Postgres container. If you would rather use a managed
+database (Neon, Supabase, Amazon RDS, DigitalOcean, Azure, ...), point the server at it
+with the managed override file. This is an alternative to the bundled database, not an
+addition: **your financial data then lives on the provider's servers**, encrypted in
+transit but not in your hands, which is a real trade against the "self-hosted, nothing
+leaves my machine" default. The app itself needs no extensions and no superuser rights.
+
+**What has been checked.** The full server (every migration, then serving requests) was
+started against a PostgreSQL 16 server that requires TLS and signs with a private CA, the
+same situation as RDS and Azure, with and without the CA trusted. It has not been run
+against a provider account; if you try one, please tell us what you hit (issue #96).
+
+1. **Create an empty database and a role that owns it** (it creates tables and runs
+   migrations, so it needs `CREATE` on the schema). Check your plan's connection limit:
+   the server keeps up to 10 connections open, plus one while migrating.
+2. **Use the provider's direct connection string, not a pooled one** (Neon's "pooled",
+   Supabase's transaction pooler, pgBouncer). Migrations take a session-level lock and the
+   server sets per-connection options, which a transaction pooler may refuse or not preserve.
+3. **Set `DATABASE_URL`** in `.env` or your stack variables, for example
+   `DATABASE_URL='postgres://myfinances:PASSWORD@ep-example.us-east-2.aws.neon.tech/myfinances'`
+   (percent-encode `@ : / ? #` in the password). Keep a placeholder `POSTGRES_PASSWORD=unused`
+   as well: the main compose file still requires the variable, and nothing reads it here.
+4. **Start with the override:**
+   `docker compose -f docker-compose.yml -f docker-compose.managed.yml up -d`.
+   The bundled `postgres` and `backup` services do not start. Migrations run when the
+   server starts, so no shell access to the database host is needed.
+5. **Create the user:** `docker compose -f docker-compose.yml -f docker-compose.managed.yml run --rm server node scripts/create-user.js`.
+   The server still supports a single user (see #97), whichever database it uses.
+
+**TLS is automatic.** Any host other than `postgres`, `localhost` and the loopback
+addresses is reached over TLS with the certificate fully checked, for the server and for the
+start-up migrations alike (before 8.22.1 the migrations used a plain connection unless the
+URL asked for TLS). Providers with a public certificate (Neon, Supabase) work as they are. If
+the provider signs with its **own CA** (RDS, Azure, ...), download its CA file, save it as
+`db-ca.pem` next to the compose files and uncomment the two lines marked `CA:` in
+`docker-compose.managed.yml` (that sets `NODE_EXTRA_CA_CERTS`). Without it the server
+refuses to start with "unable to verify the first certificate", which is the safe failure.
+Do not use `sslmode=no-verify` or `sslmode=disable` in the URL: they are honoured, because
+the URL is the operator's to set, but they switch the protection off.
+
+**Backups are the provider's job.** The `backup` service only dumps the bundled database. Turn
+on the provider's automated backups (point-in-time recovery if offered), and keep an
+occasional off-provider copy with `pg_dump` or the app's own export. Settings > Backup &
+Restore still works as before. Keep Postgres in UTC (see "Database time zone" below), and
+back up `BANK_IMPORT_KEY` if you use the bank import.
+
+**Changing back.** Restore a backup (`pg_dump` of the managed database, or the app's export)
+into the bundled container, remove the override and the `DATABASE_URL` line, and start the
+default stack.
+
 ### Changing the database password
 
 Postgres stores the password inside its data volume when the volume is first created,
