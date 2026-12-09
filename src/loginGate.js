@@ -43,7 +43,7 @@ export function requestLogin(app, options = {}) {
     return _loginPromise;
 }
 
-export async function showLoginGate(app, options = {}) {
+async function resolveNeedsSetup(options) {
     let needsSetup = false;
     if (typeof options.needsSetup === 'boolean') {
         needsSetup = options.needsSetup;
@@ -60,7 +60,10 @@ export async function showLoginGate(app, options = {}) {
             console.error('[loginGate] setup-status fetch error:', err);
         }
     }
+    return needsSetup;
+}
 
+function getLoginGateElements() {
     const gate = document.getElementById('loginGate');
     const form = document.getElementById('loginGateForm');
     const emailInput = document.getElementById('loginGateEmail');
@@ -81,21 +84,25 @@ export async function showLoginGate(app, options = {}) {
     const resetPassword = document.getElementById('loginGateResetPassword');
     const resetConfirm = document.getElementById('loginGateResetConfirm');
     const resetError = document.getElementById('loginGateResetError');
+    return { gate, form, emailInput, passwordInput, confirmGroup, confirmInput, subtitleEl, submitBtn, errorEl, forgotLink, forgotBtn, forgotForm, forgotEmailInput, forgotError, forgotBack, resetForm, resetPassword, resetConfirm, resetError };
+}
 
-    // Determine initial mode from URL
-    const urlParams = new URLSearchParams(window.location.search);
-    const resetToken = urlParams.get('reset_token');
+function createModeSwitcher(els) {
+    const { form, forgotLink, forgotForm, resetForm } = els;
+function showMode(mode) {
+    const loginVisible = mode === 'login';
+    const forgotVisible = mode === 'forgot';
+    const resetVisible = mode === 'reset';
+    form.classList.toggle('hidden', !loginVisible);
+    if (forgotLink) forgotLink.classList.toggle('hidden', !loginVisible);
+    if (forgotForm) forgotForm.classList.toggle('hidden', !forgotVisible);
+    if (resetForm) resetForm.classList.toggle('hidden', !resetVisible);
+}
+    return showMode;
+}
 
-    function showMode(mode) {
-        const loginVisible = mode === 'login';
-        const forgotVisible = mode === 'forgot';
-        const resetVisible = mode === 'reset';
-        form.classList.toggle('hidden', !loginVisible);
-        if (forgotLink) forgotLink.classList.toggle('hidden', !loginVisible);
-        if (forgotForm) forgotForm.classList.toggle('hidden', !forgotVisible);
-        if (resetForm) resetForm.classList.toggle('hidden', !resetVisible);
-    }
-
+function prepareLoginGateFields(els, needsSetup, resetToken, showMode) {
+    const { gate, emailInput, passwordInput, confirmGroup, confirmInput, subtitleEl, submitBtn, errorEl, forgotEmailInput, forgotError, resetPassword, resetConfirm, resetError } = els;
     if (needsSetup) {
         subtitleEl.textContent = t('login.subtitleCreate');
         confirmGroup.classList.remove('hidden');
@@ -117,7 +124,10 @@ export async function showLoginGate(app, options = {}) {
         [forgotEmailInput, forgotError], [resetPassword, resetError], [resetConfirm, resetError]]) {
         clearFieldInvalid(field, err);
     }
+}
 
+function openLoginGate(els, resetToken) {
+    const { gate, emailInput, resetPassword } = els;
     // #731: other overlays (the phone More sheet) close first. Before
     // makeBackgroundInert: an open sheet has made the gate inert, and only its
     // own release removes that.
@@ -127,7 +137,11 @@ export async function showLoginGate(app, options = {}) {
     // #464: nothing behind the gate is reachable by Tab or screen readers.
     const releaseBackground = makeBackgroundInert(gate);
     setTimeout(() => (resetToken ? resetPassword?.focus() : emailInput.focus()), 0);
+    return releaseBackground;
+}
 
+function wireForgotPassword(els, showMode) {
+    const { form, emailInput, submitBtn, forgotBtn, forgotForm, forgotEmailInput, forgotError, forgotBack } = els;
     // Forgot-password toggle
     if (forgotBtn) {
         forgotBtn.addEventListener('click', () => {
@@ -175,7 +189,10 @@ export async function showLoginGate(app, options = {}) {
             forgotForm.replaceChildren(msg);
         };
     }
+}
 
+function wireResetPassword(els, resetToken, showMode) {
+    const { form, submitBtn, resetForm, resetPassword, resetConfirm, resetError } = els;
     // Reset-password form submission
     if (resetForm && resetToken) {
         resetForm.onsubmit = async (e) => {
@@ -223,7 +240,85 @@ export async function showLoginGate(app, options = {}) {
             setTimeout(() => showMode('login'), 2000);
         };
     }
+}
 
+async function registerFirstAccount(els) {
+    const { emailInput, passwordInput, confirmInput, submitBtn, errorEl } = els;
+    const clientError = newPasswordError(passwordInput.value, confirmInput.value, emailInput.value);
+    if (clientError) {
+        errorEl.textContent = clientError;
+        markFieldInvalid(newPasswordErrorKind(passwordInput.value, confirmInput.value, emailInput.value) === 'mismatch'
+            ? confirmInput : passwordInput, errorEl);
+        submitBtn.disabled = false;
+        return false;
+    }
+    let res;
+    try {
+        res = await fetch('/auth/register', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
+        });
+    } catch (err) {
+        console.error('[loginGate] register fetch error:', err);
+        errorEl.textContent = t('login.networkError');
+        submitBtn.disabled = false;
+        return false;
+    }
+    if (!res.ok) {
+        if (res.status === 429 || res.status === 409) await discardBody(res);
+        if (res.status === 429) {
+            errorEl.textContent = tooManyAttemptsMessage(res);
+        } else if (res.status === 409) {
+            errorEl.textContent = t('login.accountExists');
+            markFieldInvalid(emailInput, errorEl);
+        } else {
+            const body = await res.json().catch(() => ({}));
+            errorEl.textContent = passwordResponseMessage(body, 'login.createFailed');
+            if (body?.error?.reason) markFieldInvalid(passwordInput, errorEl);
+        }
+        submitBtn.disabled = false;
+        return false;
+    }
+    await discardBody(res);
+    return true;
+}
+
+async function signInWithPassword(els) {
+    const { emailInput, passwordInput, submitBtn, errorEl } = els;
+    let res;
+    try {
+        res = await fetch('/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
+        });
+    } catch (err) {
+        console.error('[loginGate] fetch error:', err);
+        errorEl.textContent = t('login.networkError');
+        submitBtn.disabled = false;
+        return false;
+    }
+    console.warn('[loginGate] /auth/login status:', res.status);
+    await discardBody(res);
+    if (!res.ok) {
+        if (res.status === 429) {
+            errorEl.textContent = tooManyAttemptsMessage(res);
+        } else {
+            errorEl.textContent = t('login.invalidCredentials');
+            // The message doesn't say which of the two was wrong
+            // (no account enumeration); the password is the field
+            // the user retypes.
+            markFieldInvalid(passwordInput, errorEl);
+        }
+        submitBtn.disabled = false;
+        return false;
+    }
+    return true;
+}
+
+async function waitForSignIn(app, els, needsSetup, releaseBackground) {
+    const { gate, form, emailInput, passwordInput, confirmInput, submitBtn, errorEl } = els;
     await new Promise((resolve) => {
         form.onsubmit = async (event) => {
             event.preventDefault();
@@ -231,74 +326,8 @@ export async function showLoginGate(app, options = {}) {
             for (const field of [emailInput, passwordInput, confirmInput]) clearFieldInvalid(field, errorEl);
             submitBtn.disabled = true;
 
-            if (needsSetup) {
-                const clientError = newPasswordError(passwordInput.value, confirmInput.value, emailInput.value);
-                if (clientError) {
-                    errorEl.textContent = clientError;
-                    markFieldInvalid(newPasswordErrorKind(passwordInput.value, confirmInput.value, emailInput.value) === 'mismatch'
-                        ? confirmInput : passwordInput, errorEl);
-                    submitBtn.disabled = false;
-                    return;
-                }
-                let res;
-                try {
-                    res = await fetch('/auth/register', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
-                    });
-                } catch (err) {
-                    console.error('[loginGate] register fetch error:', err);
-                    errorEl.textContent = t('login.networkError');
-                    submitBtn.disabled = false;
-                    return;
-                }
-                if (!res.ok) {
-                    if (res.status === 429 || res.status === 409) await discardBody(res);
-                    if (res.status === 429) {
-                        errorEl.textContent = tooManyAttemptsMessage(res);
-                    } else if (res.status === 409) {
-                        errorEl.textContent = t('login.accountExists');
-                        markFieldInvalid(emailInput, errorEl);
-                    } else {
-                        const body = await res.json().catch(() => ({}));
-                        errorEl.textContent = passwordResponseMessage(body, 'login.createFailed');
-                        if (body?.error?.reason) markFieldInvalid(passwordInput, errorEl);
-                    }
-                    submitBtn.disabled = false;
-                    return;
-                }
-                await discardBody(res);
-            } else {
-                let res;
-                try {
-                    res = await fetch('/auth/login', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ email: emailInput.value.trim(), password: passwordInput.value })
-                    });
-                } catch (err) {
-                    console.error('[loginGate] fetch error:', err);
-                    errorEl.textContent = t('login.networkError');
-                    submitBtn.disabled = false;
-                    return;
-                }
-                console.warn('[loginGate] /auth/login status:', res.status);
-                await discardBody(res);
-                if (!res.ok) {
-                    if (res.status === 429) {
-                        errorEl.textContent = tooManyAttemptsMessage(res);
-                    } else {
-                        errorEl.textContent = t('login.invalidCredentials');
-                        // The message doesn't say which of the two was wrong
-                        // (no account enumeration); the password is the field
-                        // the user retypes.
-                        markFieldInvalid(passwordInput, errorEl);
-                    }
-                    submitBtn.disabled = false;
-                    return;
-                }
-            }
+            const signedIn = needsSetup ? await registerFirstAccount(els) : await signInWithPassword(els);
+            if (!signedIn) return;
 
             form.onsubmit = null;
             for (const field of [emailInput, passwordInput, confirmInput]) clearFieldInvalid(field, errorEl);
@@ -313,4 +342,21 @@ export async function showLoginGate(app, options = {}) {
             resolve();
         };
     });
+}
+
+export async function showLoginGate(app, options = {}) {
+    const needsSetup = await resolveNeedsSetup(options);
+
+    const els = getLoginGateElements();
+
+    // Determine initial mode from URL
+    const urlParams = new URLSearchParams(window.location.search);
+    const resetToken = urlParams.get('reset_token');
+
+    const showMode = createModeSwitcher(els);
+    prepareLoginGateFields(els, needsSetup, resetToken, showMode);
+    const releaseBackground = openLoginGate(els, resetToken);
+    wireForgotPassword(els, showMode);
+    wireResetPassword(els, resetToken, showMode);
+    await waitForSignIn(app, els, needsSetup, releaseBackground);
 }
