@@ -101,7 +101,7 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
 
 // What the preview shows for an occurrence: the app's own name for it, never bank text.
 function describe(occ) {
-    return { key: occ.key, name: occ.row.name, date: occ.date, amount: occ.row.amount };
+    return { key: occ.key, name: occ.row.name, date: occ.date, amount: occ.row.amount }; // amount-read-ok: a posted row, resolved by postedRecordFromTx
 }
 
 // A review row stays out of the import unless the owner chose 'new' for it.
@@ -129,7 +129,7 @@ function collectOccurrences(app, accountId, firstMonthIndex, span, todayISO, now
         if (existing.has(key) || isCleared(app, key)) continue;
         const built = postedRecordFromTx(app, tx, parsed, { clearedAt: nowISO, postedDate: null });
         if (built.status !== 'ok') continue;
-        out.push({ key, date: parsed.date, cents: Math.round(built.row.amount * 100), row: built.row });
+        out.push({ key, date: parsed.date, cents: Math.round(built.row.amount * 100), row: built.row }); // amount-read-ok: a posted row, resolved by postedRecordFromTx
     }
     return out;
 }

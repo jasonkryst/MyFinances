@@ -509,6 +509,20 @@ losing it loses everything. Root-level scripts wrap
   encrypted) — store them with the same care as the database itself, and off the host machine
   if the backup is meant to survive host loss.
 
+### Bank CSV import key (Optional)
+
+The bank CSV import (#269) needs one secret, `BANK_IMPORT_KEY`: at least 32
+random characters (`openssl rand -hex 32`). `setup.sh` and `setup.ps1` generate it into `.env`
+for a new install; for an existing deployment, add it to `.env` or to the stack variables
+(Portainer) and restart the server. Without it the import is switched off (the server answers
+`503` and the app says so) and nothing else is affected.
+
+The key never reaches the database. Each imported bank row is stored only as a keyed hash of its
+account, date, amount and a digest of its description, so a stolen copy of the database cannot be
+turned back into merchant names, and the server never receives a description at all. **Back the key
+up with the database and keep it stable:** if it changes, importing a statement again can no longer
+tell which rows it already brought in, and brings them in a second time.
+
 ### Email Notifications (Optional)
 
 The self-hosted server can send SMTP email: bill-due and balance alerts

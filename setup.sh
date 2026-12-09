@@ -27,6 +27,22 @@ fi
 
 echo ""
 
+# ── 1b. Generate the bank-import key ───────────────────────────────────────
+if env_has BANK_IMPORT_KEY; then
+    echo "→ BANK_IMPORT_KEY already in .env — skipping generation"
+else
+    if command -v openssl &>/dev/null; then
+        bank_key=$(openssl rand -hex 32)
+    else
+        bank_key=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+    fi
+    echo "BANK_IMPORT_KEY=$bank_key" >> .env
+    chmod 600 .env
+    echo "→ Generated BANK_IMPORT_KEY in .env (keys the bank CSV import; back it up with the database)"
+fi
+
+echo ""
+
 # ── 2. Configure SMTP (optional) ────────────────────────────────────────────
 
 # Compose reads a single-quoted .env value literally, so the password can hold

@@ -38,34 +38,34 @@ A wrong match that silently changes a balance. A second copy of a bill (one proj
 
 ## Decisions (the safest option each time)
 
-- **Fingerprint** = HMAC-SHA-256 under a server-side secret of `accountId | date | signed cents | normalised description | n`, where `n` is the occurrence number of that identical row within the file (so two real $4.50 coffees on one day both import, and the same file re-imported yields the same hashes). A leaked database alone cannot be brute-forced back to merchant names. Only the hex hash is stored.
+- **Fingerprint** = HMAC-SHA-256 under a server-side secret of `accountId | date | signed cents | description digest | n`. The description never reaches the server: the browser sends the first 32 hex characters of the SHA-256 of the normalised description, and `n` is the occurrence number of that identical row within the file (so two real $4.50 coffees on one day both import, and the same file re-imported yields the same hashes). A leaked database alone cannot be brute-forced back to merchant names. Only the hex hash is stored.
 - **Unmatched rows** become manual one-off transactions with a **generic name** (the account's name plus "bank import") and no memo, so no description is stored. The review step shows the real description from memory only, so the owner can rename a row before confirming or later.
 - **Matching** uses the same account, an exactly equal signed amount in cents, and a date within 3 days of the occurrence's scheduled date. A row with exactly one candidate, where that candidate is wanted by no other row, is a match. Anything else (two candidates, two rows wanting one occurrence, an already-posted occurrence) is **ambiguous** and is never auto-matched: it is listed for the owner to resolve or import as a new transaction.
 - **Nothing is written until the owner presses Import** on a preview that shows counts (matched, new, duplicates skipped, unreadable) and lets any row be unticked.
 - **Un-post of a bank-matched row is refused** by the server (409) until the match is removed. "Remove match" clears `bankRef` and keeps the fingerprint, so a later re-import still skips that bank row.
 - **Dates and amounts are never guessed when ambiguous.** `03/04/2026` needs the owner to pick day-first or month-first in the mapping step; the preview shows the parsed date. A row that does not parse is listed as unreadable and not imported.
 - **Limits:** 5 MB file, 5,000 rows per import, one account per import.
-- **Mapping profile** is stored on the account (a `bankImportProfile` field: header names, date format, sign convention, delimiter, skipped lines; no data), so it is remapped and cascade-deleted with the account and needs no settings schema entry.
+- **Mapping profile** is stored on the account (a `bankImportProfile` field: header names, date format, sign convention, delimiter, skipped lines; no data), so it is remapped and cascade-deleted with the account and needs no settings schema entry. It is added in stage 3 with the UI that uses it, because a new account field touches the account sanitizer, route, import and export.
 
 ## Data model
 
 - Table `bank_import_fingerprints`: `id`, `user_id`, `account_id` (FK `accounts`, `ON DELETE CASCADE`), `fingerprint` text, `outcome` (`posted`, `manual`, `dismissed`), `target_id` (the posted or manual row, no foreign key), `imported_at`. Unique `(user_id, account_id, fingerprint)`. No amounts, dates or text.
 - `posted_transactions.bankRef` (already exists, unused): set to the fingerprint of the matched row.
 - `accounts.bank_import_profile` jsonb, nullable.
-- The fingerprint table follows the CRUD-resource checklist where it applies (export, import, Clear All Data, account remap) so a restore keeps dedup. It holds hashes only, so exporting it discloses nothing.
+- The fingerprint table is not a CRUD resource and is **not exported**: its hashes are keyed to this server's `BANK_IMPORT_KEY`, so a restore elsewhere could not use them. Restoring a backup therefore forgets which bank rows were imported (matched rows keep their `bankRef`). The table cascades from the account and the user, so Clear All Data and account deletes need no extra step.
 
 ## Flow
 
 1. **File and mapping.** Entry from the Ledger toolbar and the Reconciliation page. Drag-and-drop or picker; choose the account; map date, description and amount, or separate debit and credit columns; choose date format and sign convention; pre-filled from the account's saved profile.
 2. **Preview.** The first rows as parsed, plus counts. Unreadable rows are flagged.
-3. **Import.** One request. Server, in one transaction: derive fingerprints, skip those already stored, recompute matches against the server's own occurrences so the browser cannot force a match, post matches through the posted-rows insert path with `bankRef`, create manual transactions for the rest, store fingerprints. Response: counts and the ids it created.
+3. **Import.** One request (`dryRun: true` answers the preview and writes nothing). Server, in one transaction: derive fingerprints, skip those already stored, recompute matches against the server's own occurrences so the browser cannot force a match, post matches through the posted-rows insert path with `bankRef`, create manual transactions for the rest, store fingerprints. Response: counts and the ids it created.
 4. **Result and review.** Counts, then the ambiguous and unmatched rows with choices: import as new, link to a listed occurrence, or dismiss (stores a `dismissed` fingerprint, so it is not offered again).
 
 ## Security and privacy
 
 - The request body (rows) is never logged and never written to the audit log. Audit rows come only from the shared insert paths and hold the generic name, amount and date.
 - Rate-limited like other write routes; body size capped; all fields sanitized again on the server; a row's account must belong to the user.
-- The HMAC secret is a server environment variable, required at start like the other secrets; rotating it only costs re-import dedup, never data.
+- The HMAC secret is the server environment variable `BANK_IMPORT_KEY` (32 characters or more). It is **required to use the import, not to start the server**: without it `POST /api/bank-import` answers 503 and the app says how to enable it, so an upgrade never breaks an existing deployment. `setup.sh` and `setup.ps1` generate it for new installs. Rotating it only costs re-import dedup, never data.
 - File contents are treated as text: parsed with a small RFC 4180 parser (quotes, embedded newlines, BOM, delimiter detection), nothing is evaluated, and every displayed value goes through `escapeHtml` or `textContent`.
 
 ## Staged rollout (each stage shippable, each with tests, version, CHANGELOG, What's New as `CLAUDE.md` requires)

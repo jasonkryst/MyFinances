@@ -125,6 +125,7 @@ export const MUTATE_SCOPE = {
     // #269: bank CSV import parsing and matching (stage 1 of the bank-import design).
     'src/bankCsvCore.js': true,
     'src/bankMatchCore.js': true,
+    'src/bankImportPlan.js': true,
     // #580: Change history page helpers (changed fields, names, values, query).
     'src/changeHistoryCore.js': true,
     // #576: Saving/Saved chip state reducer.
