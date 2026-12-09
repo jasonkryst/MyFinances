@@ -25,6 +25,7 @@ import ledgerOverridesRouter from './routes/ledgerOverrides.js';
 import ledgerClearedRouter from './routes/ledgerCleared.js';
 import planSettingsRouter from './routes/planSettings.js';
 import importRouter from './routes/import.js';
+import bankImportRouter from './routes/bankImport.js';
 import createNotificationsRouter from './routes/notifications.js';
 import personsRouter from './routes/persons.js';
 import auditLogRouter from './routes/auditLog.js';
@@ -94,6 +95,7 @@ export function createApp() {
     api.use('/persons', personsRouter);
     api.use('/plan-settings', planSettingsRouter);
     api.use('/import', importRouter);
+    api.use('/bank-import', bankImportRouter);
     api.use('/notifications', createNotificationsRouter());
     api.use('/audit-log', auditLogRouter);
     api.use('/sessions', sessionsRouter);

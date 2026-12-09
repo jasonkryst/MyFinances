@@ -14,10 +14,13 @@ const poolDb = { query };
 // `deleteBlockedBy` ({ constraint, message }, optional) turns the Postgres
 // foreign-key violation of that one constraint on DELETE into a 409 with the
 // message, instead of a 500.
+// `deleteGuard(userId, id)` (optional, #814) is an async rule run before a
+// single-record DELETE: a returned message answers 409 IN_USE and nothing is
+// deleted (bulk deletes, which wipe every row, are not guarded).
 // `conflictMessage` (optional, #810): a unique-index violation (23505) on
 // create or PATCH answers 400 with that message instead of a 500, for a
 // resource where a second row for the same thing is a client mistake.
-export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null, conflictMessage = null }) {
+export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null, deleteGuard = null, conflictMessage = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);
     const dbColumns = Object.values(columns);
@@ -239,6 +242,10 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
         try {
             if (!/^\d+$/.test(req.params.id)) {
                 return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
+            }
+            if (deleteGuard) {
+                const blocked = await deleteGuard(req.userId, req.params.id);
+                if (blocked) return res.status(409).json({ error: { code: 'IN_USE', message: blocked } });
             }
             const { rows } = await query(
                 `WITH del AS (

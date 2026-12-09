@@ -32,6 +32,7 @@ describe('planBankImport', () => {
         const out = plan(makeApp(), [bank('2026-11-16', -120000, 'ACME RENT')]);
         expect(statuses(out)).toEqual(['matched']);
         expect(out.results[0].key).toBe('bill|20|1|2026-11-15');
+        expect(out.results[0].occurrence).toEqual({ key: 'bill|20|1|2026-11-15', name: 'Rent', date: '2026-11-15', amount: -1200 });
         expect(out.posted).toHaveLength(1);
         expect(out.posted[0]).toEqual(expect.objectContaining({
             accountId: 1, sourceType: 'bill', sourceId: 20, occurrenceDate: '2026-11-15', postedDate: '2026-11-16',
@@ -115,7 +116,9 @@ describe('planBankImport', () => {
         ] });
         const out = plan(app, [bank('2026-11-15', -120000)]);
         expect(out.results[0].status).toBe('review');
-        expect(out.results[0].candidates.sort()).toEqual(['bill|20|1|2026-11-15', 'bill|21|1|2026-11-16']);
+        expect(out.results[0].candidates.map(c => c.key).sort()).toEqual(['bill|20|1|2026-11-15', 'bill|21|1|2026-11-16']);
+        expect(out.results[0].candidates.find(c => c.key.startsWith('bill|21'))).toEqual(
+            { key: 'bill|21|1|2026-11-16', name: 'Parking', date: '2026-11-16', amount: -1200 });
     });
 
     test("a review row is imported as new only when the owner decided 'new'", () => {

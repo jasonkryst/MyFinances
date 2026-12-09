@@ -36,7 +36,7 @@ function monthIndex(iso) {
 // known: a Set of fingerprints already stored for this account.
 // options: { accountId, excluded: [index], decisions: { [index]: 'new' | 'skip' },
 //   todayISO, nowISO }. Returns { error } for an unusable request, else
-//   { results: [{ index, status, reason?, key?, candidates? }], posted: [row],
+//   { results: [{ index, status, reason?, key?, occurrence?, candidates? }], posted: [row],
 //     manual: [{ index, date, cents }], counts }.
 export function planBankImport(app, rows, fingerprints, known, options = {}) {
     const { accountId, excluded = [], decisions = {}, todayISO, nowISO = new Date().toISOString() } = options;
@@ -78,14 +78,15 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
             if (m.status === 'matched') {
                 const occ = byKey.get(m.key);
                 if (occ.row.transferGroupId) {
-                    markReview(result, 'transfer', [m.key], decisions, manual, row, i);
+                    markReview(result, 'transfer', [m.key], byKey, decisions, manual, row, i);
                 } else {
                     result.status = 'matched';
                     result.key = m.key;
+                    result.occurrence = describe(occ);
                     posted.push({ ...occ.row, postedDate: row.date, bankRef: fingerprints[i], autoPosted: false });
                 }
             } else if (m.status === 'ambiguous') {
-                markReview(result, 'ambiguous', m.candidates, decisions, manual, row, i);
+                markReview(result, 'ambiguous', m.candidates, byKey, decisions, manual, row, i);
             } else {
                 result.status = 'new';
                 manual.push({ index: i, date: row.date, cents: row.cents });
@@ -98,11 +99,16 @@ export function planBankImport(app, rows, fingerprints, known, options = {}) {
     return { results, posted, manual, counts };
 }
 
+// What the preview shows for an occurrence: the app's own name for it, never bank text.
+function describe(occ) {
+    return { key: occ.key, name: occ.row.name, date: occ.date, amount: occ.row.amount };
+}
+
 // A review row stays out of the import unless the owner chose 'new' for it.
-function markReview(result, reason, candidates, decisions, manual, row, index) {
+function markReview(result, reason, candidates, byKey, decisions, manual, row, index) {
     result.status = 'review';
     result.reason = reason;
-    result.candidates = candidates;
+    result.candidates = candidates.map(key => describe(byKey.get(key)));
     if (decisions[index] === 'new') manual.push({ index, date: row.date, cents: row.cents });
 }
 

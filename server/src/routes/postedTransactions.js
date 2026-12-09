@@ -1,6 +1,7 @@
 import { createCrudResource } from '../crudRouter.js';
 import { sanitizePostedTransaction, isValidPostedTransaction } from '../sanitizers/index.js';
 import { validatedSanitizer } from '../validity.js';
+import { query } from '../db.js';
 
 // Posted transactions (#690, #810): stored rows for Ledger occurrences that
 // actually happened. The same validity rule as import: a record with no
@@ -11,11 +12,20 @@ import { validatedSanitizer } from '../validity.js';
 const sanitizeOrReject = validatedSanitizer(sanitizePostedTransaction, isValidPostedTransaction,
     ['accountId', 'sourceType', 'occurrenceDate', 'postedDate', 'amount', 'name']);
 
+// A row a bank import matched (#814) cannot be un-posted until the match is
+// removed (PATCH bankRef to null), so a bank line never points at a deleted row.
+async function bankMatchedGuard(userId, id) {
+    const { rows } = await query(
+        'SELECT 1 FROM posted_transactions WHERE user_id = $1 AND id = $2 AND bank_ref IS NOT NULL', [userId, id]);
+    return rows.length > 0 ? 'This was matched to a bank transaction. Remove the match first.' : null;
+}
+
 export default createCrudResource({
     table: 'posted_transactions',
     sanitize: sanitizeOrReject,
     requiredFields: ['accountId'],
     foreignKeys: { accountId: 'accounts' },
+    deleteGuard: bankMatchedGuard,
     conflictMessage: 'That occurrence is already posted',
     columns: {
         id: 'id',

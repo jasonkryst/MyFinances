@@ -25,10 +25,15 @@ export function withOccurrenceNumbers(rows) {
     });
 }
 
-// The text the server keys its HMAC over. Account, date, signed cents,
-// description and occurrence number; the description is the only free text.
+// A description reaches the server only as this digest: the first 32 hex
+// characters of the SHA-256 of its normalised text, computed in the browser.
+// The server never sees merchant names, and cannot store what it never got.
+export const DIGEST_PATTERN = /^[0-9a-f]{32}$/;
+
+// The text the server keys its HMAC over: account, date, signed cents, the
+// description digest and the occurrence number. Nothing in it is free text.
 export function fingerprintInput(accountId, row) {
-    return [accountId, row.date, row.cents, normalizeDescription(row.description), row.n ?? 0].join('|');
+    return [accountId, row.date, row.cents, row.digest, row.n ?? 0].join('|');
 }
 
 function dayNumber(iso) {
