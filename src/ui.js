@@ -60,7 +60,7 @@ function handleInPageAnchorClick(e) {
     target.scrollIntoView();
 }
 
-export function initializeEventListeners(app) {
+function initGlobalListeners(app) {
     initCommandPalette(app);
     initSaveStatusChip();
     initUndoToast();
@@ -86,6 +86,9 @@ export function initializeEventListeners(app) {
     installOwnershipListeners(() => app);
     // #678: the "Applies from" row and the scheduled-change Delete buttons.
     installAmountChangeListeners(() => app);
+}
+
+function initThemeSwitcher(app) {
     const themeSwitcher = document.getElementById('themeSwitcher');
 
     const savedTheme = localStorage.getItem('debtTrackerTheme');
@@ -99,7 +102,9 @@ export function initializeEventListeners(app) {
             localStorage.setItem('debtTrackerTheme', applied);
         });
     }
+}
 
+function initNavigationListeners(app) {
     // Reports → Calendar shortcut button in toolbar
     const reportsCalendarShortcutBtn = document.getElementById('reportsCalendarShortcutBtn');
     if (reportsCalendarShortcutBtn) {
@@ -131,7 +136,9 @@ export function initializeEventListeners(app) {
             }
         });
     });
+}
 
+function initPlanPanelListeners(app) {
     // Target payoff date panel: collapse/expand toggle
     const targetToggle = document.getElementById('targetDateToggle');
     const targetBody = document.getElementById('targetDateBody');
@@ -169,7 +176,9 @@ export function initializeEventListeners(app) {
             app.suggestMonthlyPayment();
         });
     }
+}
 
+function initDebtAndListFilterListeners(app) {
     // Debt form submit and related controls
     const debtForm = document.getElementById('debtForm');
     if (debtForm) {
@@ -228,7 +237,9 @@ export function initializeEventListeners(app) {
     if (cancelEditBtn) {
         cancelEditBtn.addEventListener('click', () => app.cancelEdit());
     }
+}
 
+function initDataActionListeners(app) {
     // Target payoff date: "Calculate" button runs back-calculation
     const calcTargetBtn = document.getElementById('calcTargetBtn');
     if (calcTargetBtn) {
@@ -271,7 +282,9 @@ export function initializeEventListeners(app) {
     if (exportScheduleBtn) {
         exportScheduleBtn.addEventListener('click', () => app.exportPaymentScheduleCSV());
     }
+}
 
+function initAddFormListeners(app) {
     const accountForm = document.getElementById('accountForm');
     if (accountForm) {
         accountForm.addEventListener('submit', e => {
@@ -348,7 +361,9 @@ export function initializeEventListeners(app) {
     if (expenseDateInput && !expenseDateInput.value) {
         expenseDateInput.value = new Date().toISOString().split('T')[0];
     }
+}
 
+function initFormToggleListeners(app) {
     const debtFormToggle = document.getElementById('debtFormToggle');
     const debtFormBody = document.getElementById('debtFormBody');
     if (debtFormToggle && debtFormBody) {
@@ -403,7 +418,9 @@ export function initializeEventListeners(app) {
             bonusFormToggle.classList.toggle('bonus-form-toggle--open', !open);
         });
     }
+}
 
+function initReportsTabAndPrintListeners(app) {
     document.querySelectorAll('.results-tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             const target = btn.getAttribute('data-rtab');
@@ -463,7 +480,9 @@ export function initializeEventListeners(app) {
     if (ledgerPrintBtn) {
         ledgerPrintBtn.addEventListener('click', () => window.print());
     }
+}
 
+function initReportsRangeListeners(app) {
     document.addEventListener('click', event => {
         const rangeBtn = event.target.closest('[data-networth-range]');
         if (rangeBtn) {
@@ -523,7 +542,9 @@ export function initializeEventListeners(app) {
             return;
         }
     });
+}
 
+function initAmortizationModal(app) {
     const amortizationModal = document.getElementById('amortizationModal');
     const closeAmortizationBtn = document.getElementById('closeAmortization');
     const exportAmortizationBtn = document.getElementById('exportAmortizationBtn');
@@ -587,6 +608,20 @@ export function initializeEventListeners(app) {
             window.URL.revokeObjectURL(url);
         });
     }
+}
+
+export function initializeEventListeners(app) {
+    initGlobalListeners(app);
+    initThemeSwitcher(app);
+    initNavigationListeners(app);
+    initPlanPanelListeners(app);
+    initDebtAndListFilterListeners(app);
+    initDataActionListeners(app);
+    initAddFormListeners(app);
+    initFormToggleListeners(app);
+    initReportsTabAndPrintListeners(app);
+    initReportsRangeListeners(app);
+    initAmortizationModal(app);
 
     // Account menu dropdown
     initAccountMenu(app);
