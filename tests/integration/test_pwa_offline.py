@@ -15,7 +15,9 @@ import time
 
 import pytest
 
-from tests.conftest import BASE_URL, ensure_session, wait_for_app_ready
+from tests.conftest import (
+    BASE_URL, ensure_session, open_debt_form, seed_state, submit_debt_form, wait_for_api, wait_for_app_ready,
+)
 
 
 def _wait_for_active_service_worker(page, timeout_ms=15000):
@@ -167,3 +169,136 @@ def test_first_ever_visit_offline_does_not_load(browser):
         assert 'MyFinances' not in (page.title() or '')
 
     context.close()
+
+
+# --- In-session offline behaviour (issue #344) ---------------------------------
+#
+# The tests above reload while offline (the app boots into the unreachable gate).
+# These cover a signed-in page that loses the network mid-session: pages already
+# loaded keep working from memory and the precached modules, and a write fails
+# visibly instead of leaving a record that exists only in the browser.
+
+_NETWORK_NOISE = ('net::', 'ERR_INTERNET_DISCONNECTED', '[postgresSync]', 'Failed to load resource')
+
+
+def _prime_service_worker(page):
+    """Wait for the service worker, then reload online once so the page is controlled by it
+    (a page loaded before the worker activated may not be), so offline requests hit its cache."""
+    assert _wait_for_active_service_worker(page), "Expected an active service worker"
+    page.reload(wait_until="networkidle", timeout=30000)
+    assert page.evaluate("() => !!navigator.serviceWorker.controller"), \
+        "Expected the page to be controlled by the service worker after the second online load"
+
+
+def _go_offline(page):
+    """Cut the network and prove it: a request to the API must now fail, so a test that passes
+    offline is not passing only because the browser was still online."""
+    page.context.set_offline(True)
+    reachable = page.evaluate("""async () => {
+        try { await fetch('/api/plan-settings', { cache: 'no-store' }); return true; }
+        catch (_) { return false; }
+    }""")
+    assert not reachable, "Expected the network to be down after set_offline(True)"
+
+
+def _unexpected_console_errors(page):
+    """Console errors other than the network failures that going offline legitimately logs."""
+    return [e for e in page.console_errors if not any(noise in e for noise in _NETWORK_NOISE)]
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_navigating_between_pages_offline_renders_without_errors(app_page):
+    """Signed in and loaded, then offline: switching pages works, including pages whose
+    modules are lazy-loaded (Reports, Retirement), because the service worker precaches them."""
+    page = app_page
+    seed_state(page, {
+        'accounts': [{'id': 1, 'name': 'Offline Nav Checking', 'type': 'Checking', 'balance': 500}],
+    })
+    _prime_service_worker(page)
+    page.console_errors.clear()
+    page.page_errors.clear()
+
+    _go_offline(page)
+    try:
+        page.click('button[data-page="accounts"]')
+        page.wait_for_selector('#accountList >> text=Offline Nav Checking', timeout=10000)
+
+        page.click('button[data-page="health"]')
+        page.wait_for_selector('#healthSection .health-metric-card', timeout=10000)
+
+        # Lazy-loaded modules: imported on first visit, so this fetch must be answered by the cache.
+        page.click('button[data-page="reports"]')
+        page.wait_for_selector('#reportsSection .rpt-tab-btn', state='visible', timeout=10000)
+        page.click('button[data-page="retirement"]')
+        page.wait_for_function(
+            "() => document.getElementById('retirementSection')?.children.length > 0", timeout=10000)
+
+        page.click('button[data-page="accounts"]')
+        page.wait_for_selector('#accountList >> text=Offline Nav Checking', timeout=10000)
+
+        assert page.is_hidden('#serverUnreachableGate'), \
+            "Navigating inside a loaded session must not raise the unreachable gate"
+        assert page.page_errors == [], f"Uncaught errors while navigating offline: {page.page_errors}"
+        assert _unexpected_console_errors(page) == [], \
+            f"Console errors while navigating offline: {_unexpected_console_errors(page)}"
+    finally:
+        page.context.set_offline(False)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_offline_reload_throws_no_uncaught_errors(app_page):
+    """The cached shell boots into the unreachable gate without a blank screen or an uncaught error."""
+    page = app_page
+    _prime_service_worker(page)
+    page.page_errors.clear()
+
+    _go_offline(page)
+    try:
+        page.reload(wait_until="load", timeout=15000)
+        page.wait_for_selector('#serverUnreachableGate', state='visible', timeout=10000)
+        assert page.is_visible('h1'), "Expected the app shell, not a blank page"
+        assert page.page_errors == [], f"Uncaught errors on an offline reload: {page.page_errors}"
+    finally:
+        page.context.set_offline(False)
+
+
+@pytest.mark.integration
+@pytest.mark.slow
+def test_adding_a_debt_offline_fails_visibly_and_leaves_no_ghost_record(app_page):
+    """v7.0.0: the server is the only store, so an offline add cannot save. The user must be told,
+    nothing may be kept in the browser (no record in memory or on screen), the form keeps what was
+    typed, and the same submit works once the network is back."""
+    page = app_page
+    _prime_service_worker(page)
+
+    page.click('button[data-page="liabilities"]')
+    page.click('[data-liabilities-subtab="debts"]')
+    open_debt_form(page)
+    page.fill('#debtName', 'Offline Debt')
+    page.select_option('#debtType', 'creditCard')
+    page.fill('#accountBalance', '1200')
+    page.fill('#interestRate', '19.9')
+    page.fill('#minimumPayment', '35')
+    page.fill('#dueDate', '15')
+
+    _go_offline(page)
+    try:
+        page.click('#debtFormSubmit')
+        page.wait_for_function(
+            "() => !document.getElementById('syncErrorBanner').classList.contains('hidden')", timeout=10000)
+    finally:
+        page.context.set_offline(False)
+
+    assert page.evaluate("() => window.app.debts.length") == 0, "A failed save must not leave the debt in memory"
+    assert page.locator('#debtsList .debt-card').count() == 0, "A failed save must not show a debt card"
+    assert page.input_value('#debtName') == 'Offline Debt', "The form must keep what the user typed"
+    assert page.evaluate(
+        "() => Object.keys(localStorage).some(k => /debt/i.test(k) && /Offline Debt/.test(localStorage.getItem(k) || ''))"
+    ) is False, "Financial data must never be kept in browser storage"
+
+    # Back online, the same submit now saves.
+    submit_debt_form(page)
+    page.wait_for_selector('#debtsList >> text=Offline Debt', timeout=10000)
+    wait_for_api(page, '/api/debts', lambda debts: any(d['name'] == 'Offline Debt' for d in debts))

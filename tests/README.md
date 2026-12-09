@@ -196,7 +196,7 @@ tests/
 │   ├── test_smoke.py            # Full application smoke test (account → debt → net worth)
 │   ├── test_workflows.py        # Multi-step workflows, JSON/CSV import/export, ledger CSV column picker, clear-data/reimport
 │   ├── test_interest_income_workflow.py # End-to-end interest income workflow
-│   └── test_pwa_offline.py      # Offline: cached app shell shows the "Can't reach your server" gate, no data
+│   └── test_pwa_offline.py      # Offline: cached app shell shows the "Can't reach your server" gate, no data; in-session page navigation (incl. lazy modules) and a failed offline add leave no ghost record
 └── postgres/                     # Postgres-specific tests (selection below)
     ├── test_postgres_bootstrap.py     # Auth, login gate, session handling
     ├── test_postgres_import.py        # loadFromPostgres fan-out + import round-trip
