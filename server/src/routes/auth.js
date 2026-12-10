@@ -11,6 +11,12 @@ import { generateToken, hashToken, requireCsrf, requireSession } from '../auth/m
 import { checkNewPassword, passwordProblemResponse, passwordPolicySummary } from '../auth/passwordCheck.js';
 import { sendTemplatedEmail } from '../email/send.js';
 import { throttleKey, lockedSeconds, recordFailedLogin, clearFailedLogins } from '../auth/loginThrottle.js';
+import {
+    createPendingLogin, findPendingLogin, recordPendingFailure, consumePendingLogin, verifySecondFactor,
+    getTotpState, MAX_PENDING_ATTEMPTS
+} from '../auth/totpStore.js';
+import { totpEncryptionKey } from '../auth/totpCrypto.js';
+import { notifyTwoFactor } from './totp.js';
 
 // `secure` is derived per-request from `req.secure` rather than a static
 // NODE_ENV flag: with `trust proxy` set (server/src/app.js), Express derives
@@ -174,7 +180,7 @@ export function createAuthRouter() {
                 return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many failed sign-in attempts for this account, try again later' } });
             }
 
-            const { rows } = await query(`SELECT id, password_hash FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
+            const { rows } = await query(`SELECT id, password_hash, totp_enabled_at FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
             const ok = rows.length > 0 && await verifyPassword(rows[0].password_hash, password);
             if (!ok) {
                 const { failures, delaySeconds } = await recordFailedLogin(throttle);
@@ -183,6 +189,15 @@ export function createAuthRouter() {
                         + `refusing it for ${delaySeconds} s. Succeeding or waiting clears it.`);
                 }
                 return reject();
+            }
+            // #682: with a second factor on, a correct password only earns a short-lived
+            // ticket that /auth/login/totp can turn into a session; no session exists
+            // yet. The failure counter is NOT cleared here: only a full sign-in clears
+            // it, so wrong codes keep counting against the account.
+            if (rows[0].totp_enabled_at) {
+                const pending = await createPendingLogin(rows[0].id, sessionMetaFromRequest(req));
+                res.cookie('pending_login', pending.token, { ...sessionCookieOpts(req), path: '/auth', expires: pending.expiresAt });
+                return res.json({ ok: true, totpRequired: true });
             }
             await clearFailedLogins(throttle);
 
@@ -195,6 +210,78 @@ export function createAuthRouter() {
             res.cookie('session', session.id, { ...sessionCookieOpts(req), expires: session.expiresAt });
             res.cookie('csrf', csrfToken, { ...csrfCookieOpts(req), expires: session.expiresAt });
             res.json({ ok: true });
+        } catch (err) {
+            next(err);
+        }
+    });
+
+
+    // #682: the second step of sign-in. Bounded three ways: this per-address
+    // limiter, the per-account throttle (every wrong code counts) and the ticket's
+    // own cap of MAX_PENDING_ATTEMPTS wrong codes.
+    const totpLoginLimiter = rateLimit({
+        windowMs: 15 * 60 * 1000,
+        max: 10,
+        standardHeaders: true,
+        legacyHeaders: false,
+        skipSuccessfulRequests: true,
+        message: { error: { code: 'RATE_LIMITED', message: 'Too many attempts, try again later' } }
+    });
+
+    authRouter.post('/login/totp', totpLoginLimiter, async (req, res, next) => {
+        try {
+            const clearPending = () => res.clearCookie('pending_login', { path: '/auth' });
+            const ticket = await findPendingLogin(req.cookies?.pending_login);
+            if (!ticket) {
+                clearPending();
+                return res.status(401).json({ error: { code: 'PENDING_EXPIRED', message: 'That sign-in has expired. Enter your password again.' } });
+            }
+            const throttle = throttleKey(ticket.email);
+            const wait = await lockedSeconds(throttle);
+            if (wait > 0) {
+                res.set('Retry-After', String(wait));
+                return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many failed sign-in attempts for this account, try again later' } });
+            }
+
+            const { code, recoveryCode } = req.body || {};
+            const verdict = await verifySecondFactor(ticket.userId, {
+                code: typeof code === 'string' ? code : '',
+                recoveryCode: typeof recoveryCode === 'string' ? recoveryCode : ''
+            }, totpEncryptionKey());
+            if (!verdict.ok) {
+                await recordFailedLogin(throttle);
+                const attempts = await recordPendingFailure(ticket.idHash);
+                if (attempts >= MAX_PENDING_ATTEMPTS || attempts === 0) {
+                    clearPending();
+                    return res.status(401).json({ error: { code: 'PENDING_EXPIRED', message: 'Too many wrong codes. Enter your password again.' } });
+                }
+                if (verdict.reason === 'unavailable') {
+                    return res.status(401).json({ error: { code: 'TOTP_UNAVAILABLE', message: 'The app code cannot be checked on this server right now. Use a recovery code.' } });
+                }
+                return res.status(401).json({ error: { code: 'INVALID_CODE', message: 'That code is not right.', attemptsLeft: MAX_PENDING_ATTEMPTS - attempts } });
+            }
+
+            // One winner: a second request with the same ticket finds it spent.
+            if (!(await consumePendingLogin(ticket.idHash))) {
+                clearPending();
+                return res.status(401).json({ error: { code: 'PENDING_EXPIRED', message: 'That sign-in has expired. Enter your password again.' } });
+            }
+            await clearFailedLogins(throttle);
+
+            const meta = sessionMetaFromRequest(req);
+            const session = await createSession(ticket.userId, meta);
+            // The new-device notice waits for the second factor (#683, #682).
+            await recordSignIn(ticket.userId, ticket.email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
+            const csrfToken = generateToken();
+            clearPending();
+            res.cookie('session', session.id, { ...sessionCookieOpts(req), expires: session.expiresAt });
+            res.cookie('csrf', csrfToken, { ...csrfCookieOpts(req), expires: session.expiresAt });
+            const body = { ok: true };
+            if (verdict.method === 'recovery') {
+                notifyTwoFactor(ticket.userId, 'recovery');
+                body.recoveryCodesRemaining = (await getTotpState(ticket.userId)).recoveryCodesRemaining;
+            }
+            res.json(body);
         } catch (err) {
             next(err);
         }
@@ -289,6 +376,7 @@ export function createAuthRouter() {
             // session (#456), and invalidate the calendar subscription token so
             // a leaked URL stops working -- user must regenerate from the modal.
             await query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]);
+            await query('DELETE FROM totp_pending_logins WHERE user_id = $1', [rows[0].user_id]); // #682
             await query('UPDATE plan_settings SET calendar_token = NULL WHERE user_id = $1', [rows[0].user_id]);
             await query('DELETE FROM api_tokens WHERE user_id = $1', [rows[0].user_id]); // #581
             // #759: a reset proves the owner controls the mailbox, so it also lifts a sign-in throttle.
@@ -343,6 +431,7 @@ export function createAuthRouter() {
             const newHash = await hashPassword(newPassword);
             await query('UPDATE users SET password_hash = $1 WHERE id = $2', [newHash, req.userId]);
             await query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.userId, hashToken(req.cookies.session)]);
+            await query('DELETE FROM totp_pending_logins WHERE user_id = $1', [req.userId]); // #682
             await query('UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [req.userId]);
             await query('UPDATE plan_settings SET calendar_token = NULL WHERE user_id = $1', [req.userId]);
             await query('DELETE FROM api_tokens WHERE user_id = $1', [req.userId]); // #581

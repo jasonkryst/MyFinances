@@ -54,6 +54,8 @@ runs:
         API_RATE_LIMIT_PER_MINUTE: "1000000"
         # #269: the bank CSV import is off without a key; the tests need it on.
         BANK_IMPORT_KEY: "ci-bank-import-key-0123456789abcdef0123456789"
+        # #682: two-factor sign-in is off without a key; the tests turn it on.
+        TOTP_ENCRYPTION_KEY: "ci-totp-encryption-key-0123456789abcdef0123456789"
       run: |
         # Not `-e`: every failure below must reach the diagnostics before exiting.
         set +e

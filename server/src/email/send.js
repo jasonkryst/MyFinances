@@ -5,8 +5,9 @@ import alertEmail from './templates/alertEmail.js';
 import passwordResetEmail from './templates/passwordResetEmail.js';
 import notificationEmail from './templates/notificationEmail.js';
 import newSignInEmail from './templates/newSignInEmail.js';
+import twoFactorEmail from './templates/twoFactorEmail.js';
 
-const TEMPLATES = { testEmail, welcomeEmail, alertEmail, passwordResetEmail, notificationEmail, newSignInEmail };
+const TEMPLATES = { testEmail, welcomeEmail, alertEmail, passwordResetEmail, notificationEmail, newSignInEmail, twoFactorEmail };
 
 export async function sendTemplatedEmail(to, templateName, data = {}) {
     if (!isEmailConfigured()) {
