@@ -43,4 +43,16 @@ docker exec "$CONTAINER" sh -c '
     echo "verified $f ($(wc -c < "$f") bytes)"
 ' || fail "no readable dump in /backups"
 
+# The healthcheck (backup-healthcheck.sh) passes only with a recent readable
+# backup; BACKUP_ON_START takes one at start, so it must turn healthy. Checks
+# run every 60 s, so allow a few intervals.
+health=""
+for _ in $(seq 1 60); do
+    health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER")
+    [ "$health" = "healthy" ] && break
+    sleep 5
+done
+[ "$health" = "healthy" ] || fail "container health is '$health', not healthy"
+echo "backup container is healthy"
+
 echo "backup service OK"

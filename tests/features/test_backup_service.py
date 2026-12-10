@@ -207,6 +207,34 @@ def test_ci_runs_the_live_backup_check():
     assert 'bash tools/check-backup-service.sh' in _read(CI_YML)
 
 
+DRILL_SH = REPO_ROOT / 'tools' / 'backup-drill.sh'
+
+
+def _ci_job(name):
+    import yaml
+    return yaml.safe_load(_read(CI_YML))['jobs'].get(name)
+
+
+def test_ci_runs_the_restore_drill():
+    job = _ci_job('test-backup-restore')
+    assert job, 'ci.yml has no test-backup-restore job'
+    steps = job['steps']
+    uses = [s.get('uses', '') for s in steps]
+    runs = [s.get('run', '') for s in steps]
+    assert './.github/actions/start-stack' in uses, 'the drill runs on a started stack'
+    assert any('bash tools/backup-drill.sh' in r for r in runs)
+    assert 'test-backup-restore' in _ci_job('ci-complete')['needs']
+
+
+def test_backup_check_waits_for_a_healthy_container():
+    src = _read(CHECK_SH)
+    assert '.State.Health.Status' in src and 'healthy' in src
+
+
+def test_drill_script_is_lf_only():
+    assert b'\r' not in DRILL_SH.read_bytes()
+
+
 # --------------------------------------------------------------- restore ---
 # A restore is all-or-nothing (design 2026-12-10, part A): the dump is checked
 # before anything is touched, the restore runs as one transaction, and the

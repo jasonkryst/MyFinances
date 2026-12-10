@@ -1,0 +1,167 @@
+#!/usr/bin/env bash
+# Restore drill (design 2026-12-10, part A). Proves that a real backup of real
+# data restores with every row intact, and that a bad restore changes nothing.
+#
+# Runs against an already-started stack (CI: .github/actions/start-stack; the
+# test user exists) in the compose project of the environment: the default
+# one, or COMPOSE_PROJECT_NAME/COMPOSE_FILE (tools/ci-local). It WIPES that
+# stack's database: never point it at a stack holding real data.
+#
+#   bash tools/backup-drill.sh
+#
+# HTTP goes through tools/backup-drill/client.mjs inside the server container,
+# so the stack needs no published port.
+set -euo pipefail
+export MSYS_NO_PATHCONV=1
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export TEST_EMAIL="${TEST_EMAIL:-testuser@example.com}"
+export TEST_PASSWORD="${TEST_PASSWORD:-ci-Test-Passphrase-2026!}"
+TMP="$(mktemp -d)"
+# Review focus: a dump path with a space in it.
+DUMPS="$TMP/dir with space"
+mkdir -p "$DUMPS"
+trap 'rm -rf "$TMP"' EXIT
+
+step() { echo; echo "=== backup drill: $*"; }
+fail() {
+    echo "::error::backup drill failed: $*"
+    docker compose ps -a || true
+    docker compose logs --no-color --tail 60 backup server postgres || true
+    exit 1
+}
+# A host path docker.exe understands (Git Bash on Windows; no-op elsewhere).
+hostpath() { if command -v cygpath > /dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
+
+client() {
+    docker compose exec -T -e "DRILL_CMD=$1" -e "DRILL_SEED=${2:-}" -e TEST_EMAIL -e TEST_PASSWORD \
+        server node --input-type=module - < "$ROOT/tools/backup-drill/client.mjs"
+}
+
+health() { docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$(docker compose ps -q "$1")" 2> /dev/null || echo missing; }
+
+wait_healthy() {  # SERVICE SECONDS
+    local i
+    for i in $(seq 1 $(( $2 / 5 ))); do
+        [ "$(health "$1")" = healthy ] && return 0
+        sleep 5
+    done
+    fail "$1 is not healthy after $2 s (status: $(health "$1"))"
+}
+
+# Row count of every table in the public schema, pgmigrations included, so a
+# table added later is covered without editing this script.
+counts() {
+    docker compose exec -T postgres psql -U myfinances -d myfinances -tA -F ' ' -c "
+        select table_name,
+               (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from public.%I', table_name), false, true, '')))[1]::text
+        from information_schema.tables
+        where table_schema = 'public' and table_type = 'BASE TABLE'
+        order by 1"
+}
+
+same_counts() {  # BEFORE_FILE LABEL
+    counts > "$TMP/now.txt"
+    if ! diff -u "$1" "$TMP/now.txt"; then
+        fail "$2: row counts differ (above)"
+    fi
+    echo "$2: all $(wc -l < "$1") tables match"
+}
+
+healthcheck() { docker compose exec -T "$@" backup sh /usr/local/bin/backup-healthcheck.sh; }
+
+newest_dump() { docker compose exec -T backup sh -c 'ls -t /backups/myfinances-*.dump | head -n 1' | tr -d '\r'; }
+
+take_dump() {  # HOST_FILE
+    docker compose run --rm -T backup sh /usr/local/bin/docker-backup.sh > /dev/null || fail "docker-backup.sh failed"
+    docker compose cp "backup:$(newest_dump)" "$(hostpath "$1")" || fail "could not copy the dump out"
+}
+
+# ---------------------------------------------------------------------------
+step "1. the backup container is healthy (start-up backup), then seed"
+wait_healthy backup 600
+client seed "$(cat "$ROOT/tools/backup-drill/seed.json")" || fail "seeding through the API failed"
+
+step "2. record every table's row count"
+counts > "$TMP/before.txt"
+grep -q '^accounts 2$' "$TMP/before.txt" || fail "seed did not create 2 accounts: $(cat "$TMP/before.txt")"
+cat "$TMP/before.txt"
+
+step "3. dump with the backup service's own script"
+take_dump "$DUMPS/drill.dump"
+echo "dump: $(wc -c < "$DUMPS/drill.dump") bytes"
+
+step "4. healthcheck cases"
+healthcheck > /dev/null || fail "healthcheck: unhealthy after a fresh dump"
+healthcheck -e "BACKUP_MAX_AGE_HOURS=$(printf '26\r')" > /dev/null || fail "healthcheck: a CR in BACKUP_MAX_AGE_HOURS broke it"
+docker compose exec -T backup touch /backups/myfinances-99999999-999999.dump.partial
+healthcheck > /dev/null || fail "healthcheck: a newer .dump.partial made it unhealthy"
+docker compose exec -T backup rm -f /backups/myfinances-99999999-999999.dump.partial
+NEWEST="$(newest_dump)"
+# Every dump, not just the newest: an older one would become the newest.
+docker compose exec -T backup sh -c 'touch -d "@$(( $(date +%s) - 2*86400 ))" /backups/myfinances-*.dump'
+if healthcheck; then fail "healthcheck: healthy with only 2-day-old backups"; fi
+docker compose exec -T backup sh -c "head -c 2000 '$NEWEST' > /backups/myfinances-99999999-999998.dump"
+if healthcheck; then fail "healthcheck: healthy with a cut-off newest backup"; fi
+docker compose exec -T backup rm -f /backups/myfinances-99999999-999998.dump
+docker compose run --rm -T backup sh /usr/local/bin/docker-backup.sh > /dev/null
+healthcheck > /dev/null || fail "healthcheck: not healthy again after a new dump"
+echo "healthcheck: fresh, CR value, newer .partial, old, cut-off and recovery all behave"
+
+step "5. wipe the database (a restore with postgres down is refused first)"
+PG_VOLUME="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}{{end}}' "$(docker compose ps -q postgres)")"
+[ -n "$PG_VOLUME" ] || fail "could not find the postgres volume"
+docker compose stop server postgres > /dev/null
+if out="$("$ROOT/restore.sh" --yes "$DUMPS/drill.dump" 2>&1)"; then fail "restore.sh ran with postgres down"; fi
+echo "$out" | grep -q 'postgres is not running' || fail "restore.sh with postgres down said: $out"
+docker compose rm -f postgres > /dev/null
+docker volume rm "$PG_VOLUME" > /dev/null
+docker compose up -d --no-build --no-deps postgres > /dev/null
+wait_healthy postgres 120
+[ "$(counts | wc -l)" = 0 ] || fail "the new database is not empty"
+
+step "6. restore with restore.sh"
+"$ROOT/restore.sh" --yes "$DUMPS/drill.dump" || fail "restore.sh failed on a good dump"
+
+step "7. every table's row count matches"
+same_counts "$TMP/before.txt" "restored"
+
+step "8. the server starts on the restored database and the user signs in"
+docker compose up -d --no-build server > /dev/null
+wait_healthy server 120
+client signin-check || fail "sign-in on the restored database failed"
+
+step "9. a cut-off dump is refused or rolled back; nothing changes"
+counts > "$TMP/before9.txt"
+size=$(wc -c < "$DUMPS/drill.dump")
+head -c $(( size / 2 )) "$DUMPS/drill.dump" > "$DUMPS/cut.dump"
+if "$ROOT/restore.sh" --yes "$DUMPS/cut.dump"; then fail "restore.sh succeeded with a cut-off dump"; fi
+same_counts "$TMP/before9.txt" "after the cut-off dump"
+wait_healthy server 120
+client signin-check || fail "sign-in after the cut-off dump failed"
+
+step "10. a dump that fails part-way is rolled back; nothing changes"
+# Every --clean DROP runs first; then ALTER TABLE ... OWNER TO a role that no
+# longer exists fails, after the drops: only one transaction can undo them.
+docker compose cp "$(hostpath "$DUMPS/drill.dump")" postgres:/tmp/drill-good.dump
+docker compose exec -T postgres sh -ec '
+    psql -q -U myfinances -d myfinances -c "create database drillbad"
+    pg_restore -U myfinances -d drillbad /tmp/drill-good.dump
+    psql -q -U myfinances -d drillbad -c "create role drill_ghost" \
+        -c "create table zz_late (x int)" -c "alter table zz_late owner to drill_ghost"
+    pg_dump -U myfinances -d drillbad -Fc -f /tmp/drill-bad.dump
+    psql -q -U myfinances -d myfinances -c "drop database drillbad" -c "drop role drill_ghost"
+    rm -f /tmp/drill-good.dump' || fail "could not build the failing dump"
+docker compose cp postgres:/tmp/drill-bad.dump "$(hostpath "$DUMPS/bad.dump")"
+docker compose exec -T postgres rm -f /tmp/drill-bad.dump
+counts > "$TMP/before10.txt"
+if out="$("$ROOT/restore.sh" --yes "$DUMPS/bad.dump" 2>&1)"; then echo "$out"; fail "restore.sh succeeded with a dump that fails part-way"; fi
+echo "$out" | tail -n 5
+echo "$out" | grep -q 'drill_ghost' || fail "the restore failed for another reason than the planted one"
+echo "$out" | grep -q 'database is unchanged' || fail "restore.sh did not say the database is unchanged"
+same_counts "$TMP/before10.txt" "after the part-way failure"
+wait_healthy server 120
+client signin-check || fail "sign-in after the part-way failure failed"
+
+echo
+echo "backup drill OK"

@@ -1,0 +1,23 @@
+{
+  "accounts": [
+    { "id": 1, "name": "Drill Checking", "type": "Checking", "startingBalance": 1000 },
+    { "id": 2, "name": "Drill Savings", "type": "Savings", "startingBalance": 5000 }
+  ],
+  "persons": [{ "id": 1, "name": "Sam" }],
+  "debts": [
+    { "id": 1, "name": "Visa", "category": "Credit Card", "debtType": "creditCard", "accountBalance": 3000, "minimumPayment": 75, "interestRate": 19.99, "accountId": 1, "personIds": [1] },
+    { "id": 2, "name": "Car Loan", "category": "Auto", "debtType": "creditCard", "accountBalance": 9000, "minimumPayment": 250, "interestRate": 6, "accountId": 1 }
+  ],
+  "incomes": [{ "id": 1, "name": "Paycheck", "amount": 2000, "firstPayDate": "2026-08-01", "frequency": "biweekly", "accountId": 1, "personId": 1 }],
+  "bills": [{ "id": 1, "name": "Rent", "amount": 1200, "dueDay": 1, "category": "Housing", "accountId": 1 }],
+  "transfers": [{ "id": 1, "fromAccountId": 1, "toAccountId": 2, "amount": 50, "date": "2026-08-02" }],
+  "manualTransactions": [{ "id": 1, "name": "Coffee", "amount": -4.5, "date": "2026-08-03", "category": "Dining", "accountId": 1 }],
+  "balanceHistory": [{ "id": 1, "debtId": 1, "accountId": null, "date": "2026-08-01", "balance": 3000, "minimumPayment": 75 }],
+  "ledgerAmountOverrides": { "bill|1|1|2026-08-01": { "amount": 1250, "originalAmount": 1200, "date": "2026-08-01" } },
+  "ledgerClearedTransactions": { "debt|1|1|2026-08-10": { "clearedAt": "2026-08-10T00:00:00.000Z" } },
+  "monthlySnapshots": [{ "date": "2026-08-01", "totalAssets": 6000, "totalLiabilities": 12000, "netWorth": -6000 }],
+  "settings": [{ "key": "surplusAccountId", "value": 2 }],
+  "strategy": "avalanche",
+  "monthlyPayment": 600,
+  "budgetCategories": { "Food": { "mode": "fixed", "amount": 400 } }
+}
