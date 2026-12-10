@@ -252,10 +252,18 @@ container crash-looped and never ran a scheduled backup, #656.)
 | `BACKUP_SCHEDULE` | `0 2 * * *` | Cron schedule (2 am daily). Standard 5-field cron syntax, in `TZ`. |
 | `TZ` | `UTC` | Time zone the schedule and dump file names use (e.g. `America/Chicago`); the same variable sets the server jobs' time zone. |
 | `BACKUP_RETENTION_DAYS` | `7` | Days of backups to keep; older `.dump` files are pruned automatically. |
+| `BACKUP_ON_START` | `true` | Take a backup whenever the container starts (after the server's migrations), so a fresh install has one before the first scheduled run. |
+| `BACKUP_MAX_AGE_HOURS` | `26` | The container is unhealthy when the newest backup is older than this. A schedule less often than daily needs a higher value (weekly: 170 or more). |
+
+**Health.** The container is healthy only when `crond` runs and the newest
+finished backup exists, is not empty, is younger than `BACKUP_MAX_AGE_HOURS`
+and `pg_restore` can read it (`server/scripts/backup-healthcheck.sh`). Before
+8.24.1 it only checked that `crond` was running, which a failing backup passed.
 
 **Check that it is running and see recent runs:**
 ```bash
-docker compose ps backup          # Up (healthy), not Restarting
+docker compose ps backup          # Up (healthy), not Restarting or unhealthy
+docker inspect --format '{{json .State.Health}}' myfinances-backup   # which check failed
 docker logs --tail 20 myfinances-backup
 ```
 
@@ -276,11 +284,17 @@ docker compose cp backup:/backups/<file>.dump ./
 ```
 
 **To restore from a backup file** (destructive: it replaces every object in the
-database, like `restore.sh`), then restart the server:
+database). The simplest way is to copy it off the volume (above) and run
+`./restore.sh <file>.dump`, which checks the file first, stops and restarts the
+server, and restores in one transaction. Straight from the volume, the same in
+three steps:
 ```bash
-docker compose run --rm backup sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists /backups/<file>.dump'
-docker compose restart server
+docker compose stop server
+docker compose run --rm backup sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
+docker compose start server
 ```
+With `--single-transaction`, a failed restore rolls back and leaves the database
+as it was.
 
 ## Encryption at rest
 

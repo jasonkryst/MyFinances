@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.24.1] — 2026-12-10
+
+### Fixed
+- **A restore is now all or nothing.** `restore.sh` and `restore.ps1` check the dump before touching anything (a missing, empty or unreadable file is refused and the database is not touched), then restore it as one transaction (`--single-transaction --exit-on-error`). Before, `pg_restore` carried on after an error, so a cut-off or broken dump could drop tables and reload only some of them. Now any error rolls everything back and the script says the database is unchanged. The scripts stop the server for the restore and start it again afterwards, whatever the outcome, so you no longer restart it yourself; `--yes` / `-Yes` skips the prompt.
+- **A failing backup no longer looks healthy.** The `backup` container's healthcheck only checked that `crond` was running, which a backup failing every night passed. It is now healthy only when the newest finished backup exists, is not empty, is younger than `BACKUP_MAX_AGE_HOURS` (default 26) and `pg_restore` can read it (`server/scripts/backup-healthcheck.sh`). The container also takes a backup when it starts (`BACKUP_ON_START`, default `true`, after the server's migrations), so a fresh install is healthy without waiting for 2 am. A schedule less often than daily needs a higher `BACKUP_MAX_AGE_HOURS` (weekly: 170 or more).
+
+### Added
+- **Restore drill in CI** (`test-backup-restore`, `tools/backup-drill.sh`): seeds data through the API, dumps it with the backup service's own script, wipes the database, restores it with `restore.sh`, compares the row count of every table, starts the server on the restored copy and signs in. A cut-off dump and a dump that fails part-way must leave every table unchanged. It also checks the healthcheck against an old, a cut-off and an in-progress backup. `tools/ci-local.sh` runs it too, on the job's own stack.
+
 ## [8.24.0] — 2026-12-09
 
 ### Added
