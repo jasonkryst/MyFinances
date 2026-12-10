@@ -2,13 +2,13 @@
 // it, replay, recovery codes, the three rate limits, disabling, and the way back.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { resetDb, createTestUser } from './helpers/testDb.js';
 import { base32Decode, hotp, timeStep } from '../src/auth/totp.js';
 import { MAX_PENDING_ATTEMPTS } from '../src/auth/totpStore.js';
+import { hashToken } from '../src/auth/middleware.js';
 
 const KEY = 'test-totp-encryption-key-0123456789abcdef';
 const PASSWORD = 'correct horse battery staple';
@@ -82,7 +82,7 @@ async function enrol() {
 }
 
 // Password step then second step, from the same cookie jar.
-async function passwordStep() {
+async function firstStep() {
     const res = await call('POST', '/auth/login', { body: { email: user.email, password: PASSWORD } });
     return { res, jar: cookiesOf(res) };
 }
@@ -219,7 +219,7 @@ test('without a second factor, sign-in is unchanged', async () => {
 
 test('with a second factor the password step sets only a pending ticket, which no API route accepts', async () => {
     await enrol();
-    const { res, jar } = await passwordStep();
+    const { res, jar } = await firstStep();
     assert.equal(res.status, 200);
     assert.equal((await res.json()).totpRequired, true);
     assert.ok(jar.pending_login);
@@ -236,12 +236,12 @@ test('with a second factor the password step sets only a pending ticket, which n
     // Only its hash is stored.
     const { rows } = await pool.query('SELECT id_hash FROM totp_pending_logins');
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].id_hash, createHash('sha256').update(jar.pending_login).digest('hex'));
+    assert.equal(rows[0].id_hash, hashToken(jar.pending_login));
 });
 
 test('the right code opens a session once; the ticket cannot be reused', async () => {
     const { secret } = await enrol();
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     const res = await call('POST', '/auth/login/totp', { jar, body: { code: codeFor(secret) } });
     assert.equal(res.status, 200);
     const session = cookiesOf(res);
@@ -262,7 +262,7 @@ test('without a ticket, or with a made-up one, the code step is refused (negativ
 
 test('an expired ticket is refused (negative)', async () => {
     const { secret } = await enrol();
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     await pool.query(`UPDATE totp_pending_logins SET expires_at = now() - interval '1 second'`);
     const res = await call('POST', '/auth/login/totp', { jar, body: { code: codeFor(secret) } });
     assert.equal((await res.json()).error.code, 'PENDING_EXPIRED');
@@ -271,9 +271,9 @@ test('an expired ticket is refused (negative)', async () => {
 test('a code that was already used is refused, even inside its own window (replay)', async () => {
     const { secret } = await enrol();
     const code = codeFor(secret);
-    const first = await passwordStep();
+    const first = await firstStep();
     assert.equal((await call('POST', '/auth/login/totp', { jar: first.jar, body: { code } })).status, 200);
-    const second = await passwordStep();
+    const second = await firstStep();
     const replay = await call('POST', '/auth/login/totp', { jar: second.jar, body: { code } });
     assert.equal(replay.status, 401);
     assert.equal((await replay.json()).error.code, 'INVALID_CODE');
@@ -287,15 +287,15 @@ test('a code that was already used is refused, even inside its own window (repla
 
 test('one step of clock drift is accepted; two are not (negative)', async () => {
     const { secret } = await enrol();
-    const far = await passwordStep();
+    const far = await firstStep();
     assert.equal((await call('POST', '/auth/login/totp', { jar: far.jar, body: { code: codeFor(secret, 2) } })).status, 401);
-    const near = await passwordStep();
+    const near = await firstStep();
     assert.equal((await call('POST', '/auth/login/totp', { jar: near.jar, body: { code: codeFor(secret, 1) } })).status, 200);
 });
 
 test('a wrong code counts down, and the fifth destroys the ticket even if the next code is right (negative)', async () => {
     const { secret } = await enrol();
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     const wrong = codeFor(secret) === '000000' ? '000001' : '000000';
     let last;
     for (let i = 1; i <= MAX_PENDING_ATTEMPTS - 1; i++) {
@@ -316,7 +316,7 @@ test('wrong codes count against the account, so restarting the sign-in does not 
     const { secret } = await enrol();
     const wrong = codeFor(secret) === '000000' ? '000001' : '000000';
     for (let ticket = 0; ticket < 2; ticket++) {
-        const { jar } = await passwordStep();
+        const { jar } = await firstStep();
         for (let i = 0; i < 3; i++) await call('POST', '/auth/login/totp', { jar, body: { code: wrong } });
     }
     // Six wrong codes across two tickets: the account now refuses, the right password and code included.
@@ -329,7 +329,7 @@ test('wrong codes count against the account, so restarting the sign-in does not 
 test('a full sign-in clears the failure count', async () => {
     const { secret } = await enrol();
     const wrong = codeFor(secret) === '000000' ? '000001' : '000000';
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     for (let i = 0; i < 3; i++) await call('POST', '/auth/login/totp', { jar, body: { code: wrong } });
     assert.equal((await call('POST', '/auth/login/totp', { jar, body: { code: codeFor(secret) } })).status, 200);
     assert.equal((await pool.query('SELECT 1 FROM login_throttle')).rowCount, 0);
@@ -342,7 +342,7 @@ test('the per-address limiter refuses a flood of wrong codes from one address (n
     for (let i = 0; i < 14 && status !== 429; i++) {
         // Fresh tickets, one address: the account throttle may answer first, but a 429 is the point.
         await pool.query('DELETE FROM login_throttle');
-        const { jar } = await passwordStep();
+        const { jar } = await firstStep();
         const res = await call('POST', '/auth/login/totp', { jar, ip: '203.0.113.50', body: { code: wrong } });
         status = res.status;
     }
@@ -354,12 +354,12 @@ test('the per-address limiter refuses a flood of wrong codes from one address (n
 test('a recovery code signs in once, in any case and spacing, and tells how many are left', async () => {
     const { recoveryCodes } = await enrol();
     const typed = recoveryCodes[0].toLowerCase().replace('-', ' ');
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     const res = await call('POST', '/auth/login/totp', { jar, body: { recoveryCode: typed } });
     assert.equal(res.status, 200);
     assert.equal((await res.json()).recoveryCodesRemaining, 9);
     assert.ok(cookiesOf(res).session);
-    const second = await passwordStep();
+    const second = await firstStep();
     const reuse = await call('POST', '/auth/login/totp', { jar: second.jar, body: { recoveryCode: recoveryCodes[0] } });
     assert.equal(reuse.status, 401);
     assert.equal((await reuse.json()).error.code, 'INVALID_CODE');
@@ -369,7 +369,7 @@ test('a recovery code signs in once, in any case and spacing, and tells how many
 
 test('a made-up or malformed recovery code is refused (negative)', async () => {
     await enrol();
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     for (const recoveryCode of ['ABCDE-FGHJK', 'nope', '12345-67890']) {
         assert.equal((await call('POST', '/auth/login/totp', { jar, body: { recoveryCode } })).status, 401);
     }
@@ -384,7 +384,7 @@ test('new recovery codes need the password and a code, and the old set stops wor
     const fresh = (await res.json()).recoveryCodes;
     assert.equal(fresh.length, 10);
     assert.equal(fresh.filter(c => recoveryCodes.includes(c)).length, 0);
-    const { jar: ticket } = await passwordStep();
+    const { jar: ticket } = await firstStep();
     assert.equal((await call('POST', '/auth/login/totp', { jar: ticket, body: { recoveryCode: recoveryCodes[0] } })).status, 401);
     assert.equal((await call('POST', '/auth/login/totp', { jar: ticket, body: { recoveryCode: fresh[0] } })).status, 200);
 });
@@ -428,7 +428,7 @@ test('if the server key is lost the app code cannot be checked but recovery code
     const { secret, recoveryCodes } = await enrol();
     process.env.TOTP_ENCRYPTION_KEY = `${KEY}-changed`;
     try {
-        const { jar } = await passwordStep();
+        const { jar } = await firstStep();
         const res = await call('POST', '/auth/login/totp', { jar, body: { code: codeFor(secret) } });
         assert.equal(res.status, 401);
         assert.equal((await res.json()).error.code, 'TOTP_UNAVAILABLE');
@@ -442,7 +442,7 @@ test('with no key at all, an account that has the factor on still cannot be sign
     await enrol();
     delete process.env.TOTP_ENCRYPTION_KEY;
     try {
-        const { res, jar } = await passwordStep();
+        const { res, jar } = await firstStep();
         assert.equal((await res.json()).totpRequired, true);
         assert.equal(jar.session, undefined);
     } finally {
@@ -452,11 +452,11 @@ test('with no key at all, an account that has the factor on still cannot be sign
 
 test('a password reset does not bypass the second factor, and it ends a half-finished sign-in', async () => {
     const { secret } = await enrol();
-    const { jar: ticket } = await passwordStep();
+    const { jar: ticket } = await firstStep();
     const token = 'a-reset-token-for-the-test-0123456789';
     await pool.query(
         `INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, now() + interval '1 hour')`,
-        [user.id, createHash('sha256').update(token).digest('hex')]
+        [user.id, hashToken(token)]
     );
     const newPassword = 'a completely different passphrase 2026';
     const reset = await call('POST', '/auth/reset-password', { body: { token, newPassword } });
@@ -473,9 +473,9 @@ test('a password reset does not bypass the second factor, and it ends a half-fin
 test('the reset-totp script turns it off, signs out sessions and lifts the throttle', async () => {
     const { secret } = await enrol();
     const wrong = codeFor(secret) === '000000' ? '000001' : '000000';
-    const { jar } = await passwordStep();
+    const { jar } = await firstStep();
     for (let i = 0; i < 4; i++) await call('POST', '/auth/login/totp', { jar, body: { code: wrong } });
-    const { jar: ticket2 } = await passwordStep();
+    const { jar: ticket2 } = await firstStep();
     await call('POST', '/auth/login/totp', { jar: ticket2, body: { code: wrong } });
     await call('POST', '/auth/login/totp', { jar: ticket2, body: { code: wrong } });
     assert.ok((await pool.query('SELECT 1 FROM login_throttle')).rowCount > 0);
