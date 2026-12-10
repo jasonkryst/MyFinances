@@ -26,6 +26,7 @@ import ledgerClearedRouter from './routes/ledgerCleared.js';
 import planSettingsRouter from './routes/planSettings.js';
 import importRouter from './routes/import.js';
 import bankImportRouter from './routes/bankImport.js';
+import { createTotpRouter } from './routes/totp.js';
 import createNotificationsRouter from './routes/notifications.js';
 import personsRouter from './routes/persons.js';
 import auditLogRouter from './routes/auditLog.js';
@@ -63,6 +64,7 @@ export function createApp() {
     app.get('/health', (req, res) => res.json({ status: 'ok' }));
 
     app.use('/auth', createAuthRouter());
+    app.use('/auth/totp', createTotpRouter());
 
     app.get('/health/session-check', requireSession, (req, res) => res.json({ userId: req.userId }));
     app.post('/health/session-check', requireSession, requireCsrf, (req, res) => res.json({ ok: true }));

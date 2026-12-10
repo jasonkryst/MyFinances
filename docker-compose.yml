@@ -108,6 +108,10 @@ services:
       # Bank CSV import (#269): a secret of at least 32 characters keys the row
       # fingerprints. Empty switches the import off; nothing else needs it.
       BANK_IMPORT_KEY: ${BANK_IMPORT_KEY:-}
+      # Two-factor sign-in (#682): a secret of at least 32 characters encrypts each
+      # account's authenticator secret at rest. Empty keeps the feature off; nothing
+      # else needs it.
+      TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       # Set ALLOW_SETUP=true in the environment ONLY during initial account creation.
       # Remove it (or restart the server without it) after setup is complete.
