@@ -43,6 +43,22 @@ fi
 
 echo ""
 
+# ── 1c. Generate the two-factor key (#682) ──────────────────────────────────
+if env_has TOTP_ENCRYPTION_KEY; then
+    echo "→ TOTP_ENCRYPTION_KEY already in .env — skipping generation"
+else
+    if command -v openssl &>/dev/null; then
+        totp_key=$(openssl rand -hex 32)
+    else
+        totp_key=$(node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))")
+    fi
+    echo "TOTP_ENCRYPTION_KEY=$totp_key" >> .env
+    chmod 600 .env
+    echo "→ Generated TOTP_ENCRYPTION_KEY in .env (encrypts two-factor secrets; back it up with the database)"
+fi
+
+echo ""
+
 # ── 2. Configure SMTP (optional) ────────────────────────────────────────────
 
 # Compose reads a single-quoted .env value literally, so the password can hold

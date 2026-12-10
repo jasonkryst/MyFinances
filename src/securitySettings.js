@@ -8,6 +8,7 @@ import {
     attachPasswordStrengthMeter, newPasswordError, newPasswordErrorKind, passwordResponseMessage, showBreachCheckNote
 } from './passwordUi.js';
 import { markFieldInvalid, clearFieldInvalid } from './utils.js';
+import { loadTwoFactorSettingsModule } from './lazyModules.js';
 
 let meter = null;
 
@@ -54,6 +55,8 @@ export function refreshSecuritySettingsPanel(app) {
     clearInvalid(e);
     clearFields(e);
     showBreachCheckNote(e.breachNote);
+    // #682: the two-factor panel reads its own state; a failed load leaves it hidden-empty.
+    loadTwoFactorSettingsModule().then(mod => mod.refreshTwoFactorPanel(app)).catch(err => console.error('[security] two-factor panel failed to load', err));
 }
 
 export function initSecuritySettings(app) {

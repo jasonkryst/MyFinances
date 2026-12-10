@@ -122,6 +122,8 @@ export const MUTATE_SCOPE = {
     'src/ledgerSearch.js': true,
     // #643: Notifications page filter/group/selection core.
     'src/notificationsFilter.js': true,
+    // #682: the QR encoder for the two-factor setup screen (decoded back by a real reader in the tests).
+    'src/qrCode.js': true,
     // #682: the TOTP second factor (RFC 4226/6238 codes, secret encryption at rest, recovery codes).
     'server/src/auth/totp.js': true,
     'server/src/auth/totpCrypto.js': true,

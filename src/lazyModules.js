@@ -108,6 +108,11 @@ export function loadBankImportModule() {
     return loadOnce('bankImport', () => import('./bankImport.js'));
 }
 
+// Two-factor sign-in panel (#682): loaded the first time the Security page opens.
+export function loadTwoFactorSettingsModule() {
+    return loadOnce('twoFactorSettings', () => import('./twoFactorSettings.js'));
+}
+
 // Notifications page (#643): reached only from the bell's "View all" and the
 // command palette, so it loads on first visit.
 export function loadNotificationsPageModule() {

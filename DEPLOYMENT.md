@@ -575,6 +575,21 @@ turned back into merchant names, and the server never receives a description at 
 up with the database and keep it stable:** if it changes, importing a statement again can no longer
 tell which rows it already brought in, and brings them in a second time.
 
+### Two-factor sign-in key (Optional)
+
+Two-factor sign-in (an authenticator-app code after the password) needs one secret, `TOTP_ENCRYPTION_KEY`:
+at least 32 random characters (`openssl rand -hex 32`). `setup.sh` and `setup.ps1` generate it into `.env`
+for a new install; for an existing deployment, add it to `.env` or to the stack variables (Portainer) and
+restart the server. Without it, Settings > Security says how to enable the feature and sign-in is unchanged.
+
+The key encrypts each account's authenticator secret in the database, so a stolen copy of the database
+alone does not reveal it, and it never reaches the database itself. **Back it up with the database and keep
+it stable:** if it is lost or changed, app codes can no longer be checked. Recovery codes still work, and so
+does the server's script for the person with shell access:
+`docker compose run --rm server node scripts/reset-totp.js` turns two-factor sign-in off for an account
+(and signs it out), after which it can be turned on again from Settings > Security. A password reset never
+bypasses the second step.
+
 ### Email Notifications (Optional)
 
 The self-hosted server can send SMTP email: bill-due and balance alerts

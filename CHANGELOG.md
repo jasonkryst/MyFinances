@@ -4,6 +4,16 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.24.0] — 2026-12-09
+
+### Added
+- **Optional two-factor sign-in (#682).** Settings > Security has a new **Two-factor sign-in** card. Turn it on with your password, scan the QR code (or type the key) into any authenticator app, and enter the 6-digit code it shows. You then get ten **recovery codes**, shown once, to copy or download. From then on, signing in asks for a code after the password; the sign-in screen has a **Use a recovery code instead** switch for a lost phone, and wrong codes count down (five spend the sign-in and send you back to the password). You can turn it off, or make new recovery codes (which cancel the old ones), with your password and a code or a recovery code.
+- **What it protects against.** A stolen or reused password is no longer enough. A code works once, even within its own 30 seconds; the secret is stored encrypted under a server key (a copy of the database alone does not reveal it); turning it on signs out every other device; resetting the password does not bypass it; and you get an email when it is turned on or off, new codes are made, or a recovery code is used (if mail is configured).
+- **Server setting `TOTP_ENCRYPTION_KEY`.** A secret of 32 or more characters. `setup.sh` and `setup.ps1` generate it for new installs; on an existing install add it to `.env` or your stack variables and restart (see DEPLOYMENT.md). Without it the card explains how to enable the feature and nothing else changes. **Back the key up with the database.** If it is lost, use a recovery code, or run `docker compose run --rm server node scripts/reset-totp.js` on the server to turn two-factor sign-in off for an account.
+
+### Known limits
+- Authenticator apps only (no SMS, email codes or passkeys yet), and no "remember this device": every sign-in asks for a code. API tokens are unaffected (they are read-only and created by a signed-in user).
+
 ## [8.23.0] — 2026-12-09
 
 ### Added
