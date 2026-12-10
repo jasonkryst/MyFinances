@@ -1,18 +1,95 @@
 // Settings > Security > Two-factor sign-in (#682). Lazy-loaded the first time the
-// Security page opens (lazyModules.js). Turning it on is two steps: the password
+// Security page opens (lazyModules.js), and it builds its own card, so none of
+// this weighs on the first paint. Turning it on is two steps: the password
 // issues a secret (shown as a QR code and as typed text), then a code from the
 // app turns it on and shows the recovery codes once. Turning it off and making
 // new recovery codes ask for the password and a code. Every value is set with
 // textContent; the secret and the recovery codes live in the page only while
-// they are shown and are cleared when the panel is left or refreshed.
+// they are shown and are cleared when their step ends.
 import { t } from './i18n.js';
 import { getCsrfCookie } from './storage.js';
 import { requestLogin } from './loginGate.js';
 import { markFieldInvalid, clearFieldInvalid, discardBody } from './utils.js';
-import { encodeQr, qrSvgPath } from './qrCode.js';
+import { drawQr } from './qrSvg.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const byId = id => document.getElementById(id);
+
+// A small element builder: h('p', { class: 'x', id: 'y' }, 'text or nodes').
+function h(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(attrs)) {
+        if (key === 'class') node.className = value;
+        else node.setAttribute(key, value);
+    }
+    node.append(...children);
+    return node;
+}
+
+function field(id, labelKey, inputAttrs, groupAttrs = {}) {
+    return h('div', { class: 'form-group modal-form-group', ...groupAttrs },
+        h('label', { for: id }, t(labelKey)), h('input', { id, class: 'form-control', ...inputAttrs }));
+}
+
+const CODE_INPUT = { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]*', maxlength: '7', autocapitalize: 'none', spellcheck: 'false' };
+// A password row built from the page's own <template> (the field's type lives in index.html).
+function passwordField(id, labelKey) {
+    const input = byId('settingsTwoFactorPasswordField').content.firstElementChild.cloneNode(true);
+    input.id = id;
+    return h('div', { class: 'form-group modal-form-group' }, h('label', { for: id }, t(labelKey)), input);
+}
+
+const button = (id, labelKey, cls = 'btn btn-secondary btn-small', extra = {}) => h('button', { type: 'button', id, class: cls, ...extra }, t(labelKey));
+
+// The card's markup, in the current language. Built each time the Security page
+// opens, so a changed language and a leftover half-finished step both start clean.
+function buildPanel(panel) {
+    panel.textContent = '';
+    panel.append(
+        h('h4', { id: 'settingsTwoFactorHeading', class: 'settings-security-title', tabindex: '-1' }, t('settings.twoFactor.title')),
+        h('p', { class: 'modal-helper-text' }, t('settings.twoFactor.help')),
+        h('p', { id: 'settingsTwoFactorState', class: 'modal-helper-text' }),
+        h('p', { id: 'settingsTwoFactorError', class: 'login-gate-error', role: 'alert' }),
+        h('p', { id: 'settingsTwoFactorStatus', class: 'settings-security-status', role: 'status', 'aria-live': 'polite' }),
+        button('settingsTwoFactorEnableBtn', 'settings.twoFactor.enable', 'btn btn-primary btn-small hidden'),
+
+        h('form', { id: 'settingsTwoFactorStartForm', class: 'settings-two-factor-form hidden', novalidate: '' },
+            h('p', { class: 'modal-helper-text' }, t('settings.twoFactor.startIntro')),
+            passwordField('settingsTwoFactorStartPassword', 'settings.twoFactor.password'),
+            h('button', { type: 'submit', class: 'btn btn-primary btn-small' }, t('settings.twoFactor.continue')),
+            button('settingsTwoFactorStartCancel', 'common.cancel')),
+
+        h('form', { id: 'settingsTwoFactorConfirmForm', class: 'settings-two-factor-form hidden', novalidate: '' },
+            h('p', { class: 'modal-helper-text' }, t('settings.twoFactor.scanHelp')),
+            h('div', { id: 'settingsTwoFactorQr', class: 'settings-two-factor-qr', role: 'img', 'aria-label': t('settings.twoFactor.qrAlt') }),
+            h('p', { class: 'modal-helper-text' }, `${t('settings.twoFactor.manualKey')} `,
+                h('code', { id: 'settingsTwoFactorSecret', class: 'settings-two-factor-secret', translate: 'no' })),
+            field('settingsTwoFactorConfirmCode', 'login.totpCode', CODE_INPUT),
+            h('button', { type: 'submit', class: 'btn btn-primary btn-small' }, t('settings.twoFactor.turnOn')),
+            button('settingsTwoFactorConfirmCancel', 'common.cancel')),
+
+        h('div', { id: 'settingsTwoFactorCodes', class: 'settings-two-factor-codes hidden' },
+            h('h5', { class: 'settings-two-factor-subtitle' }, t('settings.twoFactor.codesTitle')),
+            h('p', { class: 'modal-helper-text' }, t('settings.twoFactor.codesHelp')),
+            h('ol', { id: 'settingsTwoFactorCodeList', class: 'settings-two-factor-code-list', tabindex: '-1', 'aria-label': t('settings.twoFactor.codesTitle') }),
+            button('settingsTwoFactorCopyBtn', 'settings.twoFactor.copy'),
+            button('settingsTwoFactorDownloadBtn', 'settings.twoFactor.download'),
+            button('settingsTwoFactorSavedBtn', 'settings.twoFactor.saved', 'btn btn-primary btn-small')),
+
+        h('div', { id: 'settingsTwoFactorManage', class: 'hidden' },
+            button('settingsTwoFactorNewCodesBtn', 'settings.twoFactor.newCodes'),
+            button('settingsTwoFactorDisableBtn', 'settings.twoFactor.disable')),
+
+        h('form', { id: 'settingsTwoFactorActionForm', class: 'settings-two-factor-form hidden', novalidate: '' },
+            passwordField('settingsTwoFactorActionPassword', 'settings.twoFactor.password'),
+            field('settingsTwoFactorActionCode', 'login.totpCode', CODE_INPUT, { id: 'settingsTwoFactorActionCodeGroup' }),
+            field('settingsTwoFactorActionRecovery', 'login.totpRecoveryCode',
+                { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '14', translate: 'no' },
+                { id: 'settingsTwoFactorActionRecoveryGroup', class: 'form-group modal-form-group hidden' }),
+            h('button', { type: 'submit', id: 'settingsTwoFactorActionSubmit', class: 'btn btn-primary btn-small' }),
+            button('settingsTwoFactorActionToggle', 'settings.twoFactor.useRecovery', 'link-btn'),
+            button('settingsTwoFactorActionCancel', 'common.cancel'))
+    );
+}
 
 function els() {
     return {
@@ -33,7 +110,6 @@ function els() {
     };
 }
 
-let wired = false;
 let app = null;
 let action = null; // 'disable' | 'recovery' while the action form is open
 let recoveryMode = false;
@@ -63,12 +139,12 @@ async function post(path, body) {
 
 function clearErrors(e) {
     e.error.textContent = '';
-    for (const field of [e.startPassword, e.confirmCode, e.actionPassword, e.actionCode, e.actionRecovery]) clearFieldInvalid(field, e.error);
+    for (const f of [e.startPassword, e.confirmCode, e.actionPassword, e.actionCode, e.actionRecovery]) clearFieldInvalid(f, e.error);
 }
 
-function fail(e, field, message) {
+function fail(e, target, message) {
     e.error.textContent = message;
-    if (field) { markFieldInvalid(field, e.error); field.focus(); }
+    if (target) { markFieldInvalid(target, e.error); target.focus(); }
 }
 
 // One place for the messages the second-factor routes answer with.
@@ -86,27 +162,6 @@ function errorMessage(res, kind) {
         case 'TOTP_UNAVAILABLE': return t('login.totpUnavailable');
         default: return t('settings.twoFactor.failed');
     }
-}
-
-// Draws the otpauth link as a QR code: one path of dark runs on a white square
-// (white even in the dark theme, because scanners need the contrast).
-function drawQr(container, uri) {
-    container.textContent = '';
-    const { size, d } = qrSvgPath(encodeQr(uri));
-    const svg = document.createElementNS(SVG_NS, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('shape-rendering', 'crispEdges');
-    svg.setAttribute('aria-hidden', 'true');
-    svg.setAttribute('focusable', 'false');
-    const bg = document.createElementNS(SVG_NS, 'rect');
-    bg.setAttribute('width', String(size));
-    bg.setAttribute('height', String(size));
-    bg.setAttribute('fill', '#fff');
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    path.setAttribute('fill', '#000');
-    svg.append(bg, path);
-    container.appendChild(svg);
 }
 
 // Which part of the panel is showing: 'off', 'on', 'start', 'scan', 'codes',
@@ -132,28 +187,27 @@ function setActionMode(e, recovery) {
     e.actionToggle.textContent = t(recovery ? 'settings.twoFactor.useApp' : 'settings.twoFactor.useRecovery');
 }
 
-// Reads the server's state and shows the matching view. Called each time the
-// Security page opens.
+// Builds the card, reads the server's state and shows the matching view. Called
+// each time the Security page opens.
 export async function refreshTwoFactorPanel(appRef) {
     app = appRef || app;
+    const panel = byId('settingsTwoFactor');
+    if (!panel) return;
+    buildPanel(panel);
     const e = els();
-    if (!e.panel) return;
     wire(e);
-    clearErrors(e);
-    e.status.textContent = '';
     action = null;
+    view(e, 'unavailable');
     let res;
     try {
         res = await fetch('/auth/totp/status', { credentials: 'same-origin' });
     } catch {
         e.state.textContent = t('settings.twoFactor.failed');
-        view(e, 'unavailable');
         return;
     }
     if (!res.ok) {
         await discardBody(res);
         e.state.textContent = t('settings.twoFactor.failed');
-        view(e, 'unavailable');
         return;
     }
     const s = await res.json();
@@ -162,14 +216,13 @@ export async function refreshTwoFactorPanel(appRef) {
         view(e, 'on');
     } else if (!s.available) {
         e.state.textContent = t('settings.twoFactor.unavailable');
-        view(e, 'unavailable');
     } else {
         e.state.textContent = t('settings.twoFactor.stateOff');
         view(e, 'off');
     }
 }
 
-function showCodes(e, codes, message) {
+function showCodes(e, codes) {
     currentCodes = codes.slice();
     e.codeList.textContent = '';
     for (const code of codes) {
@@ -179,20 +232,16 @@ function showCodes(e, codes, message) {
         e.codeList.appendChild(li);
     }
     view(e, 'codes');
-    e.codes.dataset.message = message || '';
     e.codeList.focus();
 }
 
 function wire(e) {
-    if (wired) return;
-    wired = true;
-
     e.enableBtn.addEventListener('click', () => {
         clearErrors(e);
         view(e, 'start');
         e.startPassword.focus();
     });
-    const back = () => { clearErrors(e); refreshTwoFactorPanel(app); e.heading.focus(); };
+    const back = () => { refreshTwoFactorPanel(app).then(() => byId('settingsTwoFactorHeading')?.focus()); };
     e.startCancel.addEventListener('click', back);
     e.confirmCancel.addEventListener('click', async () => {
         await post('/auth/totp/cancel');
@@ -226,7 +275,7 @@ function wire(e) {
             return;
         }
         e.state.textContent = t('settings.twoFactor.stateOn');
-        showCodes(e, res.body.recoveryCodes, 'enabled');
+        showCodes(e, res.body.recoveryCodes);
         e.status.textContent = t('settings.twoFactor.enabledOk');
     });
 
@@ -251,7 +300,11 @@ function wire(e) {
     });
     e.savedBtn.addEventListener('click', () => {
         const keep = e.status.textContent;
-        refreshTwoFactorPanel(app).then(() => { e.status.textContent = keep; e.heading.focus(); });
+        refreshTwoFactorPanel(app).then(() => {
+            const fresh = els();
+            fresh.status.textContent = keep;
+            fresh.heading.focus();
+        });
     });
 
     const openAction = (kind) => {
@@ -276,39 +329,30 @@ function wire(e) {
         event.preventDefault();
         clearErrors(e);
         if (!e.actionPassword.value) { fail(e, e.actionPassword, t('settings.twoFactor.passwordRequired')); return; }
-        const field = recoveryMode ? e.actionRecovery : e.actionCode;
-        const typed = field.value.trim();
-        if (!typed) { fail(e, field, t(recoveryMode ? 'login.totpRecoveryRequired' : 'login.totpCodeRequired')); return; }
+        const target = recoveryMode ? e.actionRecovery : e.actionCode;
+        const typed = target.value.trim();
+        if (!typed) { fail(e, target, t(recoveryMode ? 'login.totpRecoveryRequired' : 'login.totpCodeRequired')); return; }
         e.actionSubmit.disabled = true;
         try {
             const body = { password: e.actionPassword.value, ...(recoveryMode ? { recoveryCode: typed } : { code: typed }) };
             const res = await post(action === 'disable' ? '/auth/totp/disable' : '/auth/totp/recovery-codes', body);
             if (res.status !== 200) {
-                field.value = '';
+                target.value = '';
                 const code = res.body?.error?.code;
-                fail(e, code === 'INVALID_CURRENT_PASSWORD' ? e.actionPassword : (code === 'INVALID_CODE' ? field : null), errorMessage(res, recoveryMode ? 'recovery' : 'app'));
+                fail(e, code === 'INVALID_CURRENT_PASSWORD' ? e.actionPassword : (code === 'INVALID_CODE' ? target : null), errorMessage(res, recoveryMode ? 'recovery' : 'app'));
                 return;
             }
             if (action === 'disable') {
                 await refreshTwoFactorPanel(app);
-                e.status.textContent = t('settings.twoFactor.disabledOk');
-                e.heading.focus();
+                const fresh = els();
+                fresh.status.textContent = t('settings.twoFactor.disabledOk');
+                fresh.heading.focus();
             } else {
-                showCodes(e, res.body.recoveryCodes, 'regenerated');
+                showCodes(e, res.body.recoveryCodes);
                 e.status.textContent = t('settings.twoFactor.newCodesOk');
             }
         } finally {
             e.actionSubmit.disabled = false;
         }
     });
-}
-
-// Drops the secret and any recovery codes from the page (the Settings dialog closed).
-export function clearTwoFactorPanel() {
-    const e = els();
-    if (!e.panel) return;
-    view(e, 'off');
-    e.state.textContent = '';
-    e.status.textContent = '';
-    e.error.textContent = '';
 }

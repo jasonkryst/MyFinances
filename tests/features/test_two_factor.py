@@ -79,7 +79,7 @@ def enable_through_api(page):
 def open_security(page):
     open_settings_page(page, 'security')
     page.wait_for_function(
-        "() => document.getElementById('settingsTwoFactorState').textContent.trim() !== ''", timeout=10000)
+        "() => (document.getElementById('settingsTwoFactorState') || { textContent: '' }).textContent.trim() !== ''", timeout=10000)
 
 
 def show_sign_in_gate(page):

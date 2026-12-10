@@ -108,6 +108,12 @@ export function loadBankImportModule() {
     return loadOnce('bankImport', () => import('./bankImport.js'));
 }
 
+// Two-factor sign-in, second step of the sign-in gate (#682): loaded only for an
+// account that has it on.
+export function loadLoginGateTotpModule() {
+    return loadOnce('loginGateTotp', () => import('./loginGateTotp.js'));
+}
+
 // Two-factor sign-in panel (#682): loaded the first time the Security page opens.
 export function loadTwoFactorSettingsModule() {
     return loadOnce('twoFactorSettings', () => import('./twoFactorSettings.js'));

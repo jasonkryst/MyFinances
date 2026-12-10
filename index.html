@@ -2522,68 +2522,10 @@
                     <button type="submit" id="settingsChangePasswordBtn" class="btn btn-primary btn-small" data-i18n="settings.security.submit">Change password</button>
                 </form>
                     </div>
-                    <div class="settings-card settings-page-card settings-two-factor" id="settingsTwoFactor">
-                        <h4 id="settingsTwoFactorHeading" class="settings-security-title" tabindex="-1" data-i18n="settings.twoFactor.title">Two-factor sign-in</h4>
-                        <p class="modal-helper-text" data-i18n="settings.twoFactor.help">Ask for a code from an authenticator app after your password, so a stolen password alone is not enough to sign in.</p>
-                        <p id="settingsTwoFactorState" class="modal-helper-text"></p>
-                        <p id="settingsTwoFactorError" class="login-gate-error" role="alert"></p>
-                        <p id="settingsTwoFactorStatus" class="settings-security-status" role="status" aria-live="polite"></p>
-                        <button type="button" id="settingsTwoFactorEnableBtn" class="btn btn-primary btn-small hidden" data-i18n="settings.twoFactor.enable">Turn on two-factor sign-in</button>
-
-                        <form id="settingsTwoFactorStartForm" class="settings-two-factor-form hidden" novalidate>
-                            <p class="modal-helper-text" data-i18n="settings.twoFactor.startIntro">Enter your password to start. Nothing changes until you confirm a code in the next step.</p>
-                            <div class="form-group modal-form-group">
-                                <label for="settingsTwoFactorStartPassword" data-i18n="settings.twoFactor.password">Current password</label>
-                                <input type="password" id="settingsTwoFactorStartPassword" class="form-control" autocomplete="current-password">
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-small" data-i18n="settings.twoFactor.continue">Continue</button>
-                            <button type="button" id="settingsTwoFactorStartCancel" class="btn btn-secondary btn-small" data-i18n="common.cancel">Cancel</button>
-                        </form>
-
-                        <form id="settingsTwoFactorConfirmForm" class="settings-two-factor-form hidden" novalidate>
-                            <p class="modal-helper-text" data-i18n="settings.twoFactor.scanHelp">Scan this code with your authenticator app, then enter the 6-digit code it shows.</p>
-                            <div id="settingsTwoFactorQr" class="settings-two-factor-qr" role="img" data-i18n-attr="aria-label:settings.twoFactor.qrAlt"></div>
-                            <p class="modal-helper-text"><span data-i18n="settings.twoFactor.manualKey">Can't scan? Enter this key in your app:</span> <code id="settingsTwoFactorSecret" class="settings-two-factor-secret" translate="no"></code></p>
-                            <div class="form-group modal-form-group">
-                                <label for="settingsTwoFactorConfirmCode" data-i18n="login.totpCode">Authenticator code</label>
-                                <input type="text" id="settingsTwoFactorConfirmCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" autocapitalize="none" spellcheck="false">
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-small" data-i18n="settings.twoFactor.turnOn">Turn on</button>
-                            <button type="button" id="settingsTwoFactorConfirmCancel" class="btn btn-secondary btn-small" data-i18n="common.cancel">Cancel</button>
-                        </form>
-
-                        <div id="settingsTwoFactorCodes" class="settings-two-factor-codes hidden">
-                            <h5 class="settings-two-factor-subtitle" data-i18n="settings.twoFactor.codesTitle">Save your recovery codes</h5>
-                            <p class="modal-helper-text" data-i18n="settings.twoFactor.codesHelp">If you lose your phone, each of these codes signs you in once. They are shown only now: store them somewhere safe, away from your password.</p>
-                            <ol id="settingsTwoFactorCodeList" class="settings-two-factor-code-list" tabindex="-1" data-i18n-attr="aria-label:settings.twoFactor.codesTitle"></ol>
-                            <button type="button" id="settingsTwoFactorCopyBtn" class="btn btn-secondary btn-small" data-i18n="settings.twoFactor.copy">Copy</button>
-                            <button type="button" id="settingsTwoFactorDownloadBtn" class="btn btn-secondary btn-small" data-i18n="settings.twoFactor.download">Download as a file</button>
-                            <button type="button" id="settingsTwoFactorSavedBtn" class="btn btn-primary btn-small" data-i18n="settings.twoFactor.saved">I've saved these codes</button>
-                        </div>
-
-                        <div id="settingsTwoFactorManage" class="hidden">
-                            <button type="button" id="settingsTwoFactorNewCodesBtn" class="btn btn-secondary btn-small" data-i18n="settings.twoFactor.newCodes">New recovery codes</button>
-                            <button type="button" id="settingsTwoFactorDisableBtn" class="btn btn-secondary btn-small" data-i18n="settings.twoFactor.disable">Turn off</button>
-                        </div>
-
-                        <form id="settingsTwoFactorActionForm" class="settings-two-factor-form hidden" novalidate>
-                            <div class="form-group modal-form-group">
-                                <label for="settingsTwoFactorActionPassword" data-i18n="settings.twoFactor.password">Current password</label>
-                                <input type="password" id="settingsTwoFactorActionPassword" class="form-control" autocomplete="current-password">
-                            </div>
-                            <div id="settingsTwoFactorActionCodeGroup" class="form-group modal-form-group">
-                                <label for="settingsTwoFactorActionCode" data-i18n="login.totpCode">Authenticator code</label>
-                                <input type="text" id="settingsTwoFactorActionCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" autocapitalize="none" spellcheck="false">
-                            </div>
-                            <div id="settingsTwoFactorActionRecoveryGroup" class="form-group modal-form-group hidden">
-                                <label for="settingsTwoFactorActionRecovery" data-i18n="login.totpRecoveryCode">Recovery code</label>
-                                <input type="text" id="settingsTwoFactorActionRecovery" class="form-control" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" translate="no">
-                            </div>
-                            <button type="submit" id="settingsTwoFactorActionSubmit" class="btn btn-primary btn-small"></button>
-                            <button type="button" id="settingsTwoFactorActionToggle" class="link-btn" data-i18n="settings.twoFactor.useRecovery">Use a recovery code instead</button>
-                            <button type="button" id="settingsTwoFactorActionCancel" class="btn btn-secondary btn-small" data-i18n="common.cancel">Cancel</button>
-                        </form>
-                    </div>
+                    <!-- Two-factor sign-in (#682): built by src/twoFactorSettings.js when this page opens, so it adds nothing to the first paint -->
+                    <!-- The one password field the panel clones: the markup, not the script, says what type it is. -->
+                    <template id="settingsTwoFactorPasswordField"><input type="password" class="form-control" autocomplete="current-password"></template>
+                    <div class="settings-card settings-page-card settings-two-factor" id="settingsTwoFactor"></div>
                     <div class="settings-card settings-page-card settings-sessions" id="settingsSessions">
                         <h4 id="settingsSessionsHeading" class="settings-security-title" tabindex="-1" data-i18n="settings.sessions.title">Active sessions</h4>
                         <p class="modal-helper-text" data-i18n="settings.sessions.help">Browsers signed in to your account. Signing one out sends it to the sign-in screen on its next request.</p>
