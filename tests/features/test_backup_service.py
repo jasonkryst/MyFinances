@@ -213,6 +213,66 @@ def test_restore_sh_usage_mentions_yes():
     assert re.search(r'Usage: \./restore\.sh \[--yes\]', _read(RESTORE_SH))
 
 
+RESTORE_PS1 = REPO_ROOT / 'restore.ps1'
+
+OLD_RESTORE_PS1 = """\
+$confirm = Read-Host "Type 'yes' to continue"
+docker compose cp $Path "postgres:${containerTmp}"
+docker compose exec -T postgres pg_restore -U myfinances -d myfinances --clean --if-exists $containerTmp
+docker compose exec -T postgres rm -f $containerTmp
+Write-Host "  docker compose restart server"
+"""
+
+
+def restore_ps1_problems(src):
+    """restore.ps1's version of restore_sh_problems."""
+    problems = []
+    logical_lines = re.sub(r'`\r?\n', ' ', src).splitlines()
+    restore = [l for l in logical_lines
+               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
+    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
+        problems.append('restore is not one transaction')
+    prompt = src.find('Read-Host')
+    check = src.find('pg_restore -l')
+    if check < 0 or (prompt >= 0 and check > prompt):
+        problems.append('archive is not checked before the prompt')
+    if not re.search(r'\[switch\]\$Yes', src):
+        problems.append('no -Yes switch')
+    stop = src.find('docker compose stop server')
+    try_at = src.rfind('try {', 0, stop) if stop >= 0 else -1
+    finally_at = src.find('finally {', max(stop, 0))
+    start_at = src.find('docker compose start server', max(finally_at, 0))
+    if stop < 0 or try_at < 0 or finally_at < 0 or start_at < 0:
+        problems.append('server is not restarted on every exit')
+    if 'docker compose restart server' in src:
+        problems.append('still tells the user to restart the server')
+    # Windows PowerShell 5.1 does not stop on a failing native command, even
+    # with $ErrorActionPreference = "Stop": each one needs $LASTEXITCODE.
+    lines = src.splitlines()
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith(('docker compose cp', 'docker compose exec -T postgres pg_restore')):
+            if not any('$LASTEXITCODE' in l for l in lines[i:i + 4]):
+                problems.append(f'no exit-code check after: {s[:50]}')
+    return problems
+
+
+def test_restore_ps1_is_all_or_nothing():
+    assert restore_ps1_problems(_read(RESTORE_PS1)) == []
+
+
+def test_negative_old_restore_ps1_is_flagged():
+    problems = restore_ps1_problems(OLD_RESTORE_PS1)
+    assert problems[:5] == [
+        'restore is not one transaction',
+        'archive is not checked before the prompt',
+        'no -Yes switch',
+        'server is not restarted on every exit',
+        'still tells the user to restart the server',
+    ]
+    assert any(p.startswith('no exit-code check') for p in problems)
+
+
 def test_negative_old_restore_sh_is_flagged():
     assert restore_sh_problems(OLD_RESTORE_SH) == [
         'restore is not one transaction',
