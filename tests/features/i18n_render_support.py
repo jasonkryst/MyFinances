@@ -459,6 +459,29 @@ _LEDGER_SEED = """
 _LEDGER_ROOTS = ['#ledgerSection']
 _LEDGER_MODAL_ROOTS = ['#ledgerOverrideModal', '#ledgerExportModal', '#ledgerMarkAllClearedModal', '#manualTxModal']
 
+# #682: the two-factor routes answered by stubs, so each state of the sign-in step and the
+# Settings panel renders the same on every run. `status` is what /auth/totp/status says.
+_TOTP_STUB = """
+            const orig = window.fetch;
+            const json = (body, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+            window.fetch = (u, o) => {
+                const url = String(u);
+                if (url.includes('/auth/setup-status')) return json({ needsSetup: false });
+                if (url.endsWith('/auth/login')) return json({ ok: true, totpRequired: true });
+                if (url.includes('/auth/login/totp')) return json({ error: { code: 'INVALID_CODE', message: 'x', attemptsLeft: 3 } }, 401);
+                if (url.includes('/auth/totp/status')) return json(window.__tfStatus);
+                if (url.includes('/auth/totp/setup')) return json({ secret: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',
+                    otpauthUri: 'otpauth://totp/MyFinances:me%40example.com?secret=ABCDEFGHIJKLMNOPQRSTUVWXYZ234567&issuer=MyFinances&algorithm=SHA1&digits=6&period=30' });
+                if (url.includes('/auth/totp/confirm')) return json({ ok: true, recoveryCodes: ['ABCDE-FGHJK', 'MNPQR-STUVW', 'XYZ23-45678', 'ABCDF-GHJKM', 'NPQRS-TUVWX', 'YZ234-56789', 'BCDEF-GHJKM', 'NPQRT-UVWXY', 'Z2345-6789A', 'CDEFG-HJKMN'] });
+                return orig(u, o);
+            };
+            const wait = ms => new Promise(r => setTimeout(r, ms));
+"""
+_TOTP_OPEN_SECURITY = """
+            window.app.openSettings({ page: 'security' });
+            await wait(600);
+"""
+
 TRANSLATED_PAGES = {
     'ledger': (
         _LEDGER_ROOTS + _LEDGER_MODAL_ROOTS,
@@ -784,6 +807,88 @@ TRANSLATED_PAGES = {
         }""",
     ),
     # #456: the Security page.
+    'login-gate-totp': (
+        ['.login-gate-body'],
+        "async () => {" + _TOTP_STUB + """
+            const lg = await import('/src/loginGate.js');
+            lg.showLoginGate(window.app);
+            await wait(150);
+            document.getElementById('loginGateEmail').value = 'me@example.com';
+            document.getElementById('loginGatePassword').value = 'correct horse battery staple';
+            document.getElementById('loginGateForm').requestSubmit();
+            await wait(400);
+            document.getElementById('loginGateTotpCode').value = '123456';
+            document.getElementById('loginGateTotpForm').requestSubmit();
+            await wait(300);
+        }""",
+    ),
+    'login-gate-totp-recovery': (
+        ['.login-gate-body'],
+        "async () => {" + _TOTP_STUB + """
+            const lg = await import('/src/loginGate.js');
+            lg.showLoginGate(window.app);
+            await wait(150);
+            document.getElementById('loginGateEmail').value = 'me@example.com';
+            document.getElementById('loginGatePassword').value = 'correct horse battery staple';
+            document.getElementById('loginGateForm').requestSubmit();
+            await wait(400);
+            document.getElementById('loginGateTotpToggle').click();
+            document.getElementById('loginGateTotpForm').requestSubmit();
+            await wait(200);
+        }""",
+    ),
+    'settings-two-factor-off': (
+        ['#settingsModal'],
+        "async () => {" + _TOTP_STUB + """
+            window.__tfStatus = { available: true, enabled: false, enabledAt: null, pendingEnrolment: false, recoveryCodesRemaining: 0 };
+""" + _TOTP_OPEN_SECURITY + """
+        }""",
+    ),
+    'settings-two-factor-unavailable': (
+        ['#settingsModal'],
+        "async () => {" + _TOTP_STUB + """
+            window.__tfStatus = { available: false, enabled: false, enabledAt: null, pendingEnrolment: false, recoveryCodesRemaining: 0 };
+""" + _TOTP_OPEN_SECURITY + """
+        }""",
+    ),
+    'settings-two-factor-scan': (
+        ['#settingsModal'],
+        "async () => {" + _TOTP_STUB + """
+            window.__tfStatus = { available: true, enabled: false, enabledAt: null, pendingEnrolment: false, recoveryCodesRemaining: 0 };
+""" + _TOTP_OPEN_SECURITY + """
+            document.getElementById('settingsTwoFactorEnableBtn').click();
+            document.getElementById('settingsTwoFactorStartPassword').value = 'correct horse battery staple';
+            document.getElementById('settingsTwoFactorStartForm').requestSubmit();
+            await wait(500);
+            document.getElementById('settingsTwoFactorConfirmForm').requestSubmit();
+            await wait(100);
+        }""",
+    ),
+    'settings-two-factor-codes': (
+        ['#settingsModal'],
+        "async () => {" + _TOTP_STUB + """
+            window.__tfStatus = { available: true, enabled: false, enabledAt: null, pendingEnrolment: false, recoveryCodesRemaining: 0 };
+""" + _TOTP_OPEN_SECURITY + """
+            document.getElementById('settingsTwoFactorEnableBtn').click();
+            document.getElementById('settingsTwoFactorStartPassword').value = 'correct horse battery staple';
+            document.getElementById('settingsTwoFactorStartForm').requestSubmit();
+            await wait(500);
+            document.getElementById('settingsTwoFactorConfirmCode').value = '123456';
+            document.getElementById('settingsTwoFactorConfirmForm').requestSubmit();
+            await wait(400);
+        }""",
+    ),
+    'settings-two-factor-on': (
+        ['#settingsModal'],
+        "async () => {" + _TOTP_STUB + """
+            window.__tfStatus = { available: true, enabled: true, enabledAt: '2026-12-01T10:00:00Z', pendingEnrolment: false, recoveryCodesRemaining: 7 };
+""" + _TOTP_OPEN_SECURITY + """
+            document.getElementById('settingsTwoFactorDisableBtn').click();
+            document.getElementById('settingsTwoFactorActionToggle').click();
+            document.getElementById('settingsTwoFactorActionForm').requestSubmit();
+            await wait(100);
+        }""",
+    ),
     'settings-security': (
         ['#settingsModal'],
         """async () => {

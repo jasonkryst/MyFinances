@@ -11046,3 +11046,13 @@ body.dark-mode #phoneMoreSheet .page-button[aria-current="page"] {
 .bank-import-rows { max-height: 46vh; overflow-y: auto; }
 .bank-import-summary { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .bank-import-unreadable { margin-top: 8px; }
+
+/* Two-factor sign-in (#682) */
+.settings-two-factor-form { margin-top: 8px; }
+.settings-two-factor-subtitle { margin: 8px 0 4px; }
+.settings-two-factor-qr { display: inline-block; width: 220px; max-width: 100%; background: #fff; border: 1px solid var(--border-color); border-radius: 6px; }
+.settings-two-factor-qr svg { display: block; width: 100%; height: auto; }
+.settings-two-factor-secret { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; letter-spacing: 0.05em; }
+.settings-two-factor-code-list { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; columns: 2; column-gap: 24px; padding-left: 28px; margin: 8px 0 12px; }
+.settings-two-factor-code-list li { padding: 2px 0; }
+@media (max-width: 480px) { .settings-two-factor-code-list { columns: 1; } }

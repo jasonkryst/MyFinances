@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.24.0 — 2026-12-09',
+        items: [
+            '<strong>Optional two-factor sign-in.</strong> In <em>Settings &rsaquo; Security</em> you can now ask for a 6-digit code from an authenticator app after your password, so a stolen password alone is no longer enough. Scan a QR code, save the ten recovery codes it gives you, and you are set; if you lose your phone, a recovery code signs you in. It is off until you turn it on. The server needs a one-time <code>TOTP_ENCRYPTION_KEY</code> (the setup script creates it; existing installs add it once, see DEPLOYMENT.md).'
+        ]
+    },
+    {
         version: '8.23.0 — 2026-12-09',
         items: [
             '<strong>Bank import: choose what happens to a row the app can\'t match by itself.</strong> When a bank row could be more than one of your scheduled items, the preview now lets you match it to the right one (it posts that item at the bank\'s date), add it as a new transaction, skip it for now, or <em>Dismiss for good</em> so it is never offered again. A transfer is never matched from one side only.'

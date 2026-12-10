@@ -25,6 +25,7 @@
     "src/planHistoryCompare.js": 84,
     "src/planSettingsPatch.js": 90,
     "src/projectionCache.js": 97,
+    "src/qrCode.js": 70,
     "src/projectionCore.js": 82,
     "src/promoApr.js": 93,
     "src/recordVersions.js": 97,

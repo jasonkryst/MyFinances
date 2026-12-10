@@ -2026,6 +2026,22 @@
                     <p id="loginGateResetError" class="login-gate-error" role="alert"></p>
                     <button type="submit" class="btn btn-primary login-gate-submit" data-i18n="login.setNewPassword">Set New Password</button>
                 </form>
+                <!-- Second-factor mode (#682): after a correct password, when the account has two-factor sign-in on -->
+                <form id="loginGateTotpForm" class="login-gate-form hidden" novalidate>
+                    <p id="loginGateTotpIntro" class="login-gate-subtitle" data-i18n="login.totpIntro">Enter the 6-digit code from your authenticator app.</p>
+                    <div id="loginGateTotpCodeGroup" class="form-group">
+                        <label for="loginGateTotpCode" data-i18n="login.totpCode">Authenticator code</label>
+                        <input type="text" id="loginGateTotpCode" class="form-control" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="7" autocapitalize="none" autocorrect="off" spellcheck="false">
+                    </div>
+                    <div id="loginGateTotpRecoveryGroup" class="form-group hidden">
+                        <label for="loginGateTotpRecovery" data-i18n="login.totpRecoveryCode">Recovery code</label>
+                        <input type="text" id="loginGateTotpRecovery" class="form-control" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="14" translate="no">
+                    </div>
+                    <p id="loginGateTotpError" class="login-gate-error" role="alert"></p>
+                    <button type="submit" id="loginGateTotpSubmit" class="btn btn-primary login-gate-submit" data-i18n="login.totpSubmit">Verify</button>
+                    <button type="button" id="loginGateTotpToggle" class="link-btn" data-i18n="login.totpUseRecovery">Use a recovery code instead</button>
+                    <button type="button" id="loginGateTotpBack" class="link-btn login-gate-back-btn" data-i18n="login.backToSignIn">Back to sign in</button>
+                </form>
             </div>
         </div>
     </div>
@@ -2506,6 +2522,10 @@
                     <button type="submit" id="settingsChangePasswordBtn" class="btn btn-primary btn-small" data-i18n="settings.security.submit">Change password</button>
                 </form>
                     </div>
+                    <!-- Two-factor sign-in (#682): built by src/twoFactorSettings.js when this page opens, so it adds nothing to the first paint -->
+                    <!-- The one password field the panel clones: the markup, not the script, says what type it is. -->
+                    <template id="settingsTwoFactorPasswordField"><input type="password" class="form-control" autocomplete="current-password"></template>
+                    <div class="settings-card settings-page-card settings-two-factor" id="settingsTwoFactor"></div>
                     <div class="settings-card settings-page-card settings-sessions" id="settingsSessions">
                         <h4 id="settingsSessionsHeading" class="settings-security-title" tabindex="-1" data-i18n="settings.sessions.title">Active sessions</h4>
                         <p class="modal-helper-text" data-i18n="settings.sessions.help">Browsers signed in to your account. Signing one out sends it to the sign-in screen on its next request.</p>

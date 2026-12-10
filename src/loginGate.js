@@ -5,6 +5,7 @@ import {
     attachPasswordStrengthMeter, newPasswordError, newPasswordErrorKind, passwordResponseMessage, showBreachCheckNote
 } from './passwordUi.js';
 import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
+import { loadLoginGateTotpModule } from './lazyModules.js';
 
 // All gate text is localized (#456): static labels via data-i18n in
 // index.html, dynamic messages via t() here. The strength meter is attached
@@ -84,16 +85,28 @@ function getLoginGateElements() {
     const resetPassword = document.getElementById('loginGateResetPassword');
     const resetConfirm = document.getElementById('loginGateResetConfirm');
     const resetError = document.getElementById('loginGateResetError');
-    return { gate, form, emailInput, passwordInput, confirmGroup, confirmInput, subtitleEl, submitBtn, errorEl, forgotLink, forgotBtn, forgotForm, forgotEmailInput, forgotError, forgotBack, resetForm, resetPassword, resetConfirm, resetError };
+    const totpForm = document.getElementById('loginGateTotpForm');
+    const totpIntro = document.getElementById('loginGateTotpIntro');
+    const totpCode = document.getElementById('loginGateTotpCode');
+    const totpCodeGroup = document.getElementById('loginGateTotpCodeGroup');
+    const totpRecovery = document.getElementById('loginGateTotpRecovery');
+    const totpRecoveryGroup = document.getElementById('loginGateTotpRecoveryGroup');
+    const totpError = document.getElementById('loginGateTotpError');
+    const totpSubmit = document.getElementById('loginGateTotpSubmit');
+    const totpToggle = document.getElementById('loginGateTotpToggle');
+    const totpBack = document.getElementById('loginGateTotpBack');
+    return { gate, form, emailInput, passwordInput, confirmGroup, confirmInput, subtitleEl, submitBtn, errorEl, forgotLink, forgotBtn, forgotForm, forgotEmailInput, forgotError, forgotBack, resetForm, resetPassword, resetConfirm, resetError,
+        totpForm, totpIntro, totpCode, totpCodeGroup, totpRecovery, totpRecoveryGroup, totpError, totpSubmit, totpToggle, totpBack };
 }
 
 function createModeSwitcher(els) {
-    const { form, forgotLink, forgotForm, resetForm } = els;
+    const { form, forgotLink, forgotForm, resetForm, totpForm } = els;
 function showMode(mode) {
     const loginVisible = mode === 'login';
     const forgotVisible = mode === 'forgot';
     const resetVisible = mode === 'reset';
     form.classList.toggle('hidden', !loginVisible);
+    if (totpForm) totpForm.classList.toggle('hidden', mode !== 'totp');
     if (forgotLink) forgotLink.classList.toggle('hidden', !loginVisible);
     if (forgotForm) forgotForm.classList.toggle('hidden', !forgotVisible);
     if (resetForm) resetForm.classList.toggle('hidden', !resetVisible);
@@ -300,7 +313,14 @@ async function signInWithPassword(els) {
         return false;
     }
     console.warn('[loginGate] /auth/login status:', res.status);
-    await discardBody(res);
+    // #682: a correct password for an account with two-factor sign-in on is not a
+    // sign-in yet; the server answers totpRequired and sets only a short-lived ticket.
+    if (res.ok) {
+        const body = await res.json().catch(() => ({}));
+        if (body && body.totpRequired === true) return 'totp';
+    } else {
+        await discardBody(res);
+    }
     if (!res.ok) {
         if (res.status === 429) {
             errorEl.textContent = tooManyAttemptsMessage(res);
@@ -317,7 +337,7 @@ async function signInWithPassword(els) {
     return true;
 }
 
-async function waitForSignIn(app, els, needsSetup, releaseBackground) {
+async function waitForSignIn(app, els, needsSetup, releaseBackground, showMode) {
     const { gate, form, emailInput, passwordInput, confirmInput, submitBtn, errorEl } = els;
     await new Promise((resolve) => {
         form.onsubmit = async (event) => {
@@ -326,7 +346,19 @@ async function waitForSignIn(app, els, needsSetup, releaseBackground) {
             for (const field of [emailInput, passwordInput, confirmInput]) clearFieldInvalid(field, errorEl);
             submitBtn.disabled = true;
 
-            const signedIn = needsSetup ? await registerFirstAccount(els) : await signInWithPassword(els);
+            let signedIn = needsSetup ? await registerFirstAccount(els) : await signInWithPassword(els);
+            if (signedIn === 'totp') {
+                // #682: the second step is a lazy module, loaded only when the account needs it.
+                try {
+                    const { completeSecondFactor } = await loadLoginGateTotpModule();
+                    signedIn = await completeSecondFactor(els, showMode);
+                } catch (err) {
+                    console.error('[loginGate] second step failed to load:', err);
+                    errorEl.textContent = t('login.networkError');
+                    submitBtn.disabled = false;
+                    return;
+                }
+            }
             if (!signedIn) return;
 
             form.onsubmit = null;
@@ -358,5 +390,5 @@ export async function showLoginGate(app, options = {}) {
     const releaseBackground = openLoginGate(els, resetToken);
     wireForgotPassword(els, showMode);
     wireResetPassword(els, resetToken, showMode);
-    await waitForSignIn(app, els, needsSetup, releaseBackground);
+    await waitForSignIn(app, els, needsSetup, releaseBackground, showMode);
 }

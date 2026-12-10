@@ -37,6 +37,18 @@ if (Test-EnvKey "BANK_IMPORT_KEY") {
 
 Write-Host ""
 
+# -- 1c. Generate the two-factor key (#682) --------------------------------------
+if (Test-EnvKey "TOTP_ENCRYPTION_KEY") {
+    Write-Host "-> TOTP_ENCRYPTION_KEY already in .env -- skipping generation"
+} else {
+    $bytes = [System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+    $totpKey = ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+    Add-Content -Path ".env" -Value "TOTP_ENCRYPTION_KEY=$totpKey"
+    Write-Host "-> Generated TOTP_ENCRYPTION_KEY in .env (encrypts two-factor secrets; back it up with the database)"
+}
+
+Write-Host ""
+
 # -- 2. Configure SMTP (optional) -----------------------------------------------
 
 # Compose reads a single-quoted .env value literally, so the password can hold
