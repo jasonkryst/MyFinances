@@ -31,6 +31,7 @@ COMPOSE = REPO_ROOT / 'docker-compose.yml'
 ENTRYPOINT_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-entrypoint.sh'
 BACKUP_SH = REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh'
 CHECK_SH = REPO_ROOT / 'tools' / 'check-backup-service.sh'
+HEALTHCHECK_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-healthcheck.sh'
 SERVER_README = REPO_ROOT / 'server' / 'README.md'
 CI_YML = REPO_ROOT / '.github' / 'workflows' / 'ci.yml'
 
@@ -95,7 +96,7 @@ def test_backup_service_runs_entrypoint_script_from_readonly_mount():
     assert 'entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]' in block
     assert '/usr/local/bin/backup-entrypoint.sh' in readonly_mount_targets(block)
     assert '/usr/local/bin/docker-backup.sh' in readonly_mount_targets(block)
-    assert 'healthcheck:' in block and 'crond' in block
+    assert 'healthcheck:' in block
 
 
 def test_backup_schedule_follows_tz():
@@ -121,7 +122,7 @@ def test_negative_list_and_one_line_forms_pass():
 
 # ---------------------------------------------------------------- scripts ---
 
-@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH], ids=lambda p: p.name)
+@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH, HEALTHCHECK_SH], ids=lambda p: p.name)
 def test_scripts_are_lf_only(path):
     assert b'\r' not in path.read_bytes(), f'{path.name} has CRLF; sh in the container would choke'
 
@@ -149,6 +150,49 @@ def test_backup_script_reads_the_password_variable_and_strips_crlf():
     assert '"${POSTGRES_PASSWORD:?' in src
     assert re.search(r"POSTGRES_PASSWORD[^\n]*\| tr -d '\\r\\n'", src)
     assert '/run/secrets/postgres_password' not in src
+
+
+# ------------------------------------------- healthcheck and start-up dump ---
+# Before part A the healthcheck was `pgrep -x crond`: it proved the scheduler
+# was alive, not that a dump had been written.
+
+def test_backup_healthcheck_is_the_script():
+    block = service_block(_read(COMPOSE), 'backup')
+    assert 'test: ["CMD", "sh", "/usr/local/bin/backup-healthcheck.sh"]' in block
+    assert '/usr/local/bin/backup-healthcheck.sh' in readonly_mount_targets(block)
+    assert re.search(r'^\s+start_period: 10m\s*$', block, re.M), 'room for the start-up dump'
+    assert re.search(r'^\s+interval: 60s\s*$', block, re.M)
+
+
+def test_backup_env_has_start_and_age_settings():
+    block = service_block(_read(COMPOSE), 'backup')
+    assert 'BACKUP_ON_START: "${BACKUP_ON_START:-true}"' in block
+    assert 'BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"' in block
+
+
+def test_healthcheck_checks_age_size_and_readability():
+    src = _read(HEALTHCHECK_SH)
+    assert 'pgrep -x crond' in src, 'the scheduler must still be alive'
+    assert 'myfinances-*.dump' in src and 'myfinances-*.dump*' not in src, \
+        'judge finished dumps only, never a .dump.partial'
+    assert re.search(r'\[ -s ', src), 'an empty newest dump is unhealthy'
+    assert 'BACKUP_MAX_AGE_HOURS' in src and '-mmin' in src, 'age check'
+    assert 'pg_restore -l' in src, 'readability check'
+    assert re.search(r"BACKUP_MAX_AGE_HOURS[^\n]*\| tr -d '\\r\\n'", src), \
+        'a value saved on Windows ends in CR (#656)'
+
+
+def test_entrypoint_dumps_on_start_after_migrations():
+    src = _read(ENTRYPOINT_SH)
+    args_branch = src.index('exec "$@"')
+    wait = src.find('pgmigrations')
+    dump = src.find('sh /usr/local/bin/docker-backup.sh', wait)
+    cron = src.index('exec crond')
+    assert args_branch < wait < dump < cron, \
+        'cron path only: wait for migrations, dump, then crond'
+    assert 'BACKUP_ON_START' in src
+    assert re.search(r'sh /usr/local/bin/docker-backup\.sh[^\n]*\|\|', src[wait:cron]), \
+        'a failed start-up dump must not stop the container'
 
 
 # ------------------------------------------------------------ docs and CI ---
