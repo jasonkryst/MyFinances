@@ -161,3 +161,63 @@ def test_readme_manual_backup_command_goes_through_sh():
 
 def test_ci_runs_the_live_backup_check():
     assert 'bash tools/check-backup-service.sh' in _read(CI_YML)
+
+
+# --------------------------------------------------------------- restore ---
+# A restore is all-or-nothing (design 2026-12-10, part A): the dump is checked
+# before anything is touched, the restore runs as one transaction, and the
+# server is stopped during it and started again on every exit path.
+
+RESTORE_SH = REPO_ROOT / 'restore.sh'
+
+# The essential lines of restore.sh before part A, for the negative test.
+OLD_RESTORE_SH = """\
+FILE="$1"
+read -r -p "Type 'yes' to continue: " CONFIRM
+CONTAINER_TMP="/tmp/myfinances-restore-$(date +%Y%m%d-%H%M%S).dump"
+docker compose cp "$FILE" "postgres:$CONTAINER_TMP"
+docker compose exec -T postgres pg_restore -U myfinances -d myfinances --clean --if-exists "$CONTAINER_TMP"
+docker compose exec -T postgres rm -f "$CONTAINER_TMP"
+echo "  docker compose restart server"
+"""
+
+
+def restore_sh_problems(src):
+    """Every way a restore.sh text breaks the all-or-nothing contract."""
+    problems = []
+    logical_lines = re.sub(r'\\\r?\n', ' ', src).splitlines()
+    restore = [l for l in logical_lines
+               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
+    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
+        problems.append('restore is not one transaction')
+    prompt = src.find('read -r -p')
+    check = src.find('pg_restore -l')
+    if check < 0 or (prompt >= 0 and check > prompt):
+        problems.append('archive is not checked before the prompt')
+    if '--yes' not in src:
+        problems.append('no --yes flag')
+    stop = src.find('docker compose stop server')
+    trap = src.find('trap ')
+    if stop < 0 or trap < 0 or trap > stop or 'docker compose start server' not in src:
+        problems.append('server is not restarted on every exit')
+    if 'docker compose restart server' in src:
+        problems.append('still tells the user to restart the server')
+    return problems
+
+
+def test_restore_sh_is_all_or_nothing():
+    assert restore_sh_problems(_read(RESTORE_SH)) == []
+
+
+def test_restore_sh_usage_mentions_yes():
+    assert re.search(r'Usage: \./restore\.sh \[--yes\]', _read(RESTORE_SH))
+
+
+def test_negative_old_restore_sh_is_flagged():
+    assert restore_sh_problems(OLD_RESTORE_SH) == [
+        'restore is not one transaction',
+        'archive is not checked before the prompt',
+        'no --yes flag',
+        'server is not restarted on every exit',
+        'still tells the user to restart the server',
+    ]

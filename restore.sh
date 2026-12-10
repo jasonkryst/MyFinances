@@ -1,6 +1,13 @@
 #!/usr/bin/env bash
-# Restore the Postgres data volume from a backup.sh dump. DESTRUCTIVE: drops
-# and recreates every object in the target database before loading the dump.
+# Restore the Postgres data volume from a backup.sh (or backup service) dump.
+# DESTRUCTIVE: replaces every object in the myfinances database with the dump.
+#
+# All or nothing: the dump is checked before anything is touched, and the
+# restore runs as one transaction, so an error (a cut-off or broken dump)
+# rolls everything back and the database is left as it was. The server is
+# stopped for the restore and started again afterwards, whatever the outcome.
+#
+#   ./restore.sh [--yes] <path-to-dump-file>
 set -euo pipefail
 
 # Prevent Git Bash on Windows from rewriting the container-internal /tmp/...
@@ -8,31 +15,86 @@ set -euo pipefail
 # No-op on Linux/macOS.
 export MSYS_NO_PATHCONV=1
 
-if [ $# -ne 1 ]; then
-    echo "Usage: ./restore.sh <path-to-dump-file>" >&2
+usage() {
+    echo "Usage: ./restore.sh [--yes] <path-to-dump-file>" >&2
+    echo "  --yes   skip the confirmation prompt" >&2
     exit 1
-fi
+}
 
-FILE="$1"
+YES=0
+FILE=""
+for arg in "$@"; do
+    case "$arg" in
+        --yes) YES=1 ;;
+        -*) usage ;;
+        *) [ -z "$FILE" ] || usage; FILE="$arg" ;;
+    esac
+done
+[ -n "$FILE" ] || usage
+
 if [ ! -f "$FILE" ]; then
-    echo "ERROR: $FILE not found" >&2
+    echo "ERROR: $FILE not found (or not a file); the database was not touched." >&2
     exit 1
 fi
+if [ ! -s "$FILE" ]; then
+    echo "ERROR: $FILE is empty; the database was not touched." >&2
+    exit 1
+fi
+# With path conversion off, docker.exe needs a Windows path, not /c/...
+if command -v cygpath > /dev/null 2>&1; then
+    FILE="$(cygpath -m "$FILE")"
+fi
 
-echo "This will REPLACE all data in the myfinances-postgres database with the"
-echo "contents of $FILE."
-read -r -p "Type 'yes' to continue: " CONFIRM
-if [ "$CONFIRM" != "yes" ]; then
-    echo "Aborted."
+if [ -z "$(docker compose ps --status running -q postgres)" ]; then
+    echo "ERROR: postgres is not running; start it with 'docker compose up -d postgres'. Nothing was changed." >&2
     exit 1
 fi
 
 CONTAINER_TMP="/tmp/myfinances-restore-$(date +%Y%m%d-%H%M%S).dump"
+SERVER_WAS_RUNNING=0
+SERVER_STOPPED=0
+
+cleanup() {
+    docker compose exec -T postgres rm -f "$CONTAINER_TMP" > /dev/null 2>&1 || true
+    if [ "$SERVER_STOPPED" = 1 ] && [ "$SERVER_WAS_RUNNING" = 1 ]; then
+        echo "Starting the server again."
+        docker compose start server > /dev/null || echo "WARNING: could not start the server; run 'docker compose start server'." >&2
+    fi
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
 docker compose cp "$FILE" "postgres:$CONTAINER_TMP"
 
-echo "Restoring $FILE -> myfinances-postgres"
-docker compose exec -T postgres pg_restore -U myfinances -d myfinances --clean --if-exists "$CONTAINER_TMP"
-docker compose exec -T postgres rm -f "$CONTAINER_TMP"
+# The table of contents comes first in a custom-format dump: this catches a
+# wrong file or a broken header. A file cut off later is caught by the
+# one-transaction restore below, which then rolls back.
+if ! docker compose exec -T postgres pg_restore -l "$CONTAINER_TMP" > /dev/null; then
+    echo "ERROR: $FILE is not a readable pg_dump archive; the database was not touched." >&2
+    exit 1
+fi
 
-echo "Done. Restart the server so it reconnects with a clean connection pool:"
-echo "  docker compose restart server"
+if [ "$YES" != 1 ]; then
+    echo "This will REPLACE all data in the myfinances-postgres database with the"
+    echo "contents of $FILE. The server is stopped during the restore."
+    read -r -p "Type 'yes' to continue: " CONFIRM
+    if [ "$CONFIRM" != "yes" ]; then
+        echo "Aborted."
+        exit 1
+    fi
+fi
+
+if [ -n "$(docker compose ps --status running -q server)" ]; then
+    SERVER_WAS_RUNNING=1
+fi
+SERVER_STOPPED=1
+docker compose stop server > /dev/null
+
+echo "Restoring $FILE -> myfinances-postgres"
+if ! docker compose exec -T postgres pg_restore -U myfinances -d myfinances \
+        --clean --if-exists --single-transaction --exit-on-error "$CONTAINER_TMP"; then
+    echo "ERROR: Restore failed; the transaction was rolled back and the database is unchanged." >&2
+    exit 1
+fi
+
+echo "Done."
