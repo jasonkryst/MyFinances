@@ -61,7 +61,7 @@ describe('tools/mutationFloors.json', () => {
     test('has a numeric floor between 0 and 100 for each file', () => {
         expect(Object.keys(floors).length).toBeGreaterThan(20);
         for (const [file, floor] of Object.entries(floors)) {
-            expect(file).toMatch(/^src\/[\w.]+\.js$/);
+            expect(file).toMatch(/^(?:server\/)?src\/(?:\w+\/)*[\w.]+\.js$/);
             expect(Number.isInteger(floor) && floor >= 0 && floor <= 100).toBe(true);
         }
     });

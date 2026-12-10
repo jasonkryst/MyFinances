@@ -122,6 +122,10 @@ export const MUTATE_SCOPE = {
     'src/ledgerSearch.js': true,
     // #643: Notifications page filter/group/selection core.
     'src/notificationsFilter.js': true,
+    // #682: the TOTP second factor (RFC 4226/6238 codes, secret encryption at rest, recovery codes).
+    'server/src/auth/totp.js': true,
+    'server/src/auth/totpCrypto.js': true,
+    'server/src/auth/recoveryCodes.js': true,
     // #269: bank CSV import parsing and matching (stage 1 of the bank-import design).
     'src/bankCsvCore.js': true,
     'src/bankMatchCore.js': true,
