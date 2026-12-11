@@ -40,6 +40,7 @@ $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $containerTmp = "/tmp/myfinances-restore-$timestamp.dump"
 $serverWasRunning = $false
 $serverStopped = $false
+$restoring = $false
 
 try {
     docker compose cp $Path "postgres:${containerTmp}"
@@ -69,8 +70,10 @@ try {
     docker compose stop server | Out-Null
 
     Write-Host "Restoring $Path -> myfinances-postgres"
+    $restoring = $true
     docker compose exec -T postgres pg_restore -U myfinances -d myfinances `
         --clean --if-exists --single-transaction --exit-on-error $containerTmp
+    $restoring = $false
     if ($LASTEXITCODE -ne 0) {
         Stop-Restore "Restore failed; the transaction was rolled back and the database is unchanged."
     }
@@ -78,6 +81,18 @@ try {
     Write-Host "Done."
 }
 finally {
+    # Interrupted mid-restore (Ctrl+C): that stops the docker client here, not
+    # the pg_restore it started in the container, which would carry on and
+    # commit. Stop it, so its transaction rolls back, before the server starts.
+    if ($restoring) {
+        Write-Host "Interrupted: stopping the restore; its transaction rolls back and the database is unchanged."
+        docker compose exec -T postgres pkill -INT pg_restore | Out-Null
+        for ($i = 0; $i -lt 10; $i++) {
+            docker compose exec -T postgres pgrep pg_restore | Out-Null
+            if ($LASTEXITCODE -ne 0) { break }
+            Start-Sleep -Seconds 1
+        }
+    }
     docker compose exec -T postgres rm -f $containerTmp | Out-Null
     if ($serverStopped -and $serverWasRunning) {
         Write-Host "Starting the server again."

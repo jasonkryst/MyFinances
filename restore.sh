@@ -53,8 +53,23 @@ fi
 CONTAINER_TMP="/tmp/myfinances-restore-$(date +%Y%m%d-%H%M%S).dump"
 SERVER_WAS_RUNNING=0
 SERVER_STOPPED=0
+RESTORING=0
 
 cleanup() {
+    # Interrupted mid-restore (Ctrl+C): that kills the docker client here, not
+    # the pg_restore it started in the container, which would carry on and
+    # commit. Stop it, so its transaction rolls back, before the server starts.
+    if [ "$RESTORING" = 1 ]; then
+        echo "Interrupted: stopping the restore..." >&2
+        docker compose exec -T postgres pkill -INT pg_restore > /dev/null 2>&1 || true
+        local rc=0
+        wait "$RESTORE_PID" 2> /dev/null || rc=$?
+        if [ "$rc" = 0 ]; then
+            echo "The restore had already finished before it could be stopped: the database holds the restored data." >&2
+        else
+            echo "Restore stopped; the transaction was rolled back and the database is unchanged." >&2
+        fi
+    fi
     docker compose exec -T postgres rm -f "$CONTAINER_TMP" > /dev/null 2>&1 || true
     if [ "$SERVER_STOPPED" = 1 ] && [ "$SERVER_WAS_RUNNING" = 1 ]; then
         echo "Starting the server again."
@@ -91,8 +106,17 @@ SERVER_STOPPED=1
 docker compose stop server > /dev/null
 
 echo "Restoring $FILE -> myfinances-postgres"
-if ! docker compose exec -T postgres pg_restore -U myfinances -d myfinances \
-        --clean --if-exists --single-transaction --exit-on-error "$CONTAINER_TMP"; then
+# In the background with `wait`: bash runs a trap only after the foreground
+# command ends, so a Ctrl+C or TERM during a foreground restore would wait for
+# it to commit. `wait` returns at once on a signal and the trap stops it.
+docker compose exec -T postgres pg_restore -U myfinances -d myfinances \
+        --clean --if-exists --single-transaction --exit-on-error "$CONTAINER_TMP" &
+RESTORE_PID=$!
+RESTORING=1
+RESTORE_RC=0
+wait "$RESTORE_PID" || RESTORE_RC=$?
+RESTORING=0
+if [ "$RESTORE_RC" != 0 ]; then
     echo "ERROR: Restore failed; the transaction was rolled back and the database is unchanged." >&2
     exit 1
 fi

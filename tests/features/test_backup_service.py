@@ -281,6 +281,40 @@ def test_restore_sh_is_all_or_nothing():
     assert restore_sh_problems(_read(RESTORE_SH)) == []
 
 
+def interrupted_restore_problems(src, start_server):
+    """Ctrl+C on the host kills the `docker compose exec` client, not the
+    pg_restore it started in the container: the restore would carry on and
+    commit after the script said it stopped. The cleanup must stop pg_restore
+    (its transaction then rolls back) before it starts the server again."""
+    kill = src.find('pkill -INT pg_restore')
+    start = src.find(start_server, src.find('docker compose stop server'))
+    if kill < 0:
+        return ['an interrupted restore is not stopped in the container']
+    if start >= 0 and kill > src.rfind(start_server):
+        return ['the server is started before the interrupted restore is stopped']
+    return []
+
+
+def test_restore_sh_stops_an_interrupted_restore():
+    assert interrupted_restore_problems(_read(RESTORE_SH), 'docker compose start server') == []
+
+
+def test_restore_sh_waits_on_the_restore_so_a_signal_is_handled_at_once():
+    """bash runs a trap only after the foreground command ends: a TERM during
+    a foreground restore waited for the commit (seen 2026-12-10, 66 MB dump).
+    A background job plus `wait` lets the trap run immediately, and the trap
+    reads the job's own status so it never claims a rollback that did not
+    happen."""
+    src = _read(RESTORE_SH)
+    assert re.search(r'--exit-on-error "\$CONTAINER_TMP" &\s*$', src, re.M)
+    assert 'wait "$RESTORE_PID"' in src
+    assert 'had already finished' in src
+
+
+def test_restore_ps1_stops_an_interrupted_restore():
+    assert interrupted_restore_problems(_read(RESTORE_PS1), 'docker compose start server') == []
+
+
 def test_restore_sh_usage_mentions_yes():
     assert re.search(r'Usage: \./restore\.sh \[--yes\]', _read(RESTORE_SH))
 
