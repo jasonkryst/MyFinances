@@ -556,7 +556,7 @@ losing it loses everything. Root-level scripts wrap
   `docker compose logs backup`; commands are in
   [`server/README.md`](server/README.md#automated-backups). **Before 7.18.3 this container
   crash-looped and never ran** (#656): after upgrading, run `docker compose up -d` and take one
-  backup straight away with `docker compose run --rm backup sh /usr/local/bin/docker-backup.sh`.
+  backup straight away with `docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`.
   That volume lives on the same host as the database, so it does not survive losing the host.
 - **Schedule off-host backups** — wire up one of the examples below (or your own), pointing `BACKUP_DIR` at storage that
   survives losing the host the `postgres-data` volume lives on:

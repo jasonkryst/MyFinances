@@ -193,7 +193,7 @@ services:
     # A list, not a folded `>` block: YAML keeps the line breaks before
     # more-indented lines, which split the old `sh -c` chain and crash-looped
     # this container (#656). No args: cron in the foreground; with args
-    # (`docker compose run --rm backup sh /usr/local/bin/docker-backup.sh`)
+    # (`docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`)
     # it runs them instead.
     entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]
     # Healthy only with a recent backup that pg_restore can read (not just a

@@ -269,7 +269,7 @@ docker compose logs --tail 20 backup
 
 **To trigger an immediate backup:**
 ```bash
-docker compose run --rm backup sh /usr/local/bin/docker-backup.sh
+docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh
 ```
 
 **To list existing backups:**
@@ -290,7 +290,7 @@ server, and restores in one transaction. Straight from the volume, the same in
 three steps:
 ```bash
 docker compose stop server
-docker compose run --rm backup sh -c 'PGPASSWORD=$(printf "%s" "$POSTGRES_PASSWORD" | tr -d "\r\n") pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
+docker compose run --rm --no-deps backup sh -c 'PGPASSWORD=$(printf "%s" "$POSTGRES_PASSWORD" | tr -d "\r\n") pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
 docker compose start server
 ```
 With `--single-transaction`, a failed restore rolls back and leaves the database

@@ -6,7 +6,7 @@
 # `docker logs myfinances-backup` shows it.
 #
 # With arguments: run them instead, so a one-off backup is
-#   docker compose run --rm backup sh /usr/local/bin/docker-backup.sh
+#   docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh
 #
 # Both scripts are bind-mounted read-only, so they are always run through `sh`
 # and never chmod-ed. Keep this file LF-only (.gitattributes: *.sh eol=lf).

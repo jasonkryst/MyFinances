@@ -33,7 +33,7 @@ echo "backup container: status=$status restarting=$restarting restarts=$restarts
 docker exec "$CONTAINER" pgrep -x crond > /dev/null || fail "crond is not running"
 echo "crond is running"
 
-docker compose run --rm -T backup sh /usr/local/bin/docker-backup.sh \
+docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh \
     || fail "manual backup command failed"
 
 docker exec "$CONTAINER" sh -c '

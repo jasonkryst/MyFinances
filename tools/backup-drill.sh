@@ -73,7 +73,7 @@ healthcheck() { docker compose exec -T "$@" backup sh /usr/local/bin/backup-heal
 newest_dump() { docker compose exec -T backup sh -c 'ls -t /backups/myfinances-*.dump | head -n 1' | tr -d '\r'; }
 
 take_dump() {  # HOST_FILE
-    docker compose run --rm -T backup sh /usr/local/bin/docker-backup.sh > /dev/null || fail "docker-backup.sh failed"
+    docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh > /dev/null || fail "docker-backup.sh failed"
     docker compose cp "backup:$(newest_dump)" "$(hostpath "$1")" || fail "could not copy the dump out"
 }
 
@@ -104,7 +104,7 @@ if healthcheck; then fail "healthcheck: healthy with only 2-day-old backups"; fi
 docker compose exec -T backup sh -c "head -c 2000 '$NEWEST' > /backups/myfinances-99999999-999998.dump"
 if healthcheck; then fail "healthcheck: healthy with a cut-off newest backup"; fi
 docker compose exec -T backup rm -f /backups/myfinances-99999999-999998.dump
-docker compose run --rm -T backup sh /usr/local/bin/docker-backup.sh > /dev/null
+docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh > /dev/null
 healthcheck > /dev/null || fail "healthcheck: not healthy again after a new dump"
 echo "healthcheck: fresh, CR value, newer .partial, old, cut-off and recovery all behave"
 

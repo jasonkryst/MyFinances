@@ -236,7 +236,7 @@ def test_restore_sh_exit_codes_follow_the_signal():
 
 def test_readme_manual_backup_command_goes_through_sh():
     readme = _read(SERVER_README)
-    assert 'docker compose run --rm backup sh /usr/local/bin/docker-backup.sh' in readme
+    assert 'docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh' in readme
     assert 'docker compose run --rm backup /usr/local/bin/docker-backup.sh' not in readme
 
 
@@ -263,20 +263,37 @@ def test_docs_never_name_the_backup_container():
 DRILL_SH = REPO_ROOT / 'tools' / 'backup-drill.sh'
 
 
-def _ci_job(name):
-    import yaml
-    return yaml.safe_load(_read(CI_YML))['jobs'].get(name)
+def _ci_job_text(name):
+    """A job's block in ci.yml, as text (PyYAML is not a test dependency)."""
+    m = re.search(rf'^  {re.escape(name)}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)', _read(CI_YML), re.M | re.S)
+    return m.group(1) if m else ''
 
 
 def test_ci_runs_the_restore_drill():
-    job = _ci_job('test-backup-restore')
+    job = _ci_job_text('test-backup-restore')
     assert job, 'ci.yml has no test-backup-restore job'
-    steps = job['steps']
-    uses = [s.get('uses', '') for s in steps]
-    runs = [s.get('run', '') for s in steps]
-    assert './.github/actions/start-stack' in uses, 'the drill runs on a started stack'
-    assert any('bash tools/backup-drill.sh' in r for r in runs)
-    assert 'test-backup-restore' in _ci_job('ci-complete')['needs']
+    assert 'uses: ./.github/actions/start-stack' in job, 'the drill runs on a started stack'
+    assert 'run: bash tools/backup-drill.sh' in job
+    assert re.search(r'^      - test-backup-restore$', _ci_job_text('ci-complete'), re.M)
+
+
+def _backup_compose_runs(text):
+    return re.findall(r'docker compose run[^\n`]*\bbackup sh\b', text)
+
+
+@pytest.mark.parametrize('path', [
+    REPO_ROOT / 'DEPLOYMENT.md',
+    SERVER_README, COMPOSE, ENTRYPOINT_SH, CHECK_SH, DRILL_SH,
+], ids=lambda p: p.name)
+def test_one_off_backup_commands_never_touch_the_server(path):
+    """`backup` depends on `server` (so the start-up backup follows the
+    migrations). A plain `docker compose run backup` starts that dependency
+    too, and re-creates the server if its settings differ: on CI that dropped
+    the start step's rate limit and every later test got 429. One-off runs
+    use --no-deps."""
+    runs = _backup_compose_runs(_read(path))
+    assert runs, f'{path.name}: no one-off backup command found'
+    assert [r for r in runs if '--no-deps' not in r] == []
 
 
 def test_container_health_is_checked_by_the_drill_not_test_integration():
@@ -284,6 +301,17 @@ def test_container_health_is_checked_by_the_drill_not_test_integration():
     drill's own job pays it, test-integration's pytest shard does not."""
     assert '.State.Health' not in _read(CHECK_SH)
     assert 'wait_healthy backup' in _read(DRILL_SH)
+
+
+@pytest.mark.parametrize('rel', ['backup.sh', 'restore.sh', 'tools/backup-drill.sh'])
+def test_documented_scripts_are_executable(rel):
+    """DEPLOYMENT.md says `./restore.sh`; without the executable bit that is
+    'Permission denied' on Linux and macOS (the drill found it on CI). Windows
+    checkouts ignore file modes, so the git index is the source of truth."""
+    import subprocess
+    out = subprocess.run(['git', 'ls-files', '-s', rel], cwd=REPO_ROOT,
+                         capture_output=True, text=True, check=True).stdout
+    assert out.startswith('100755 '), f'{rel}: {out.strip() or "not tracked"}'
 
 
 def test_drill_script_is_lf_only():
