@@ -4,7 +4,7 @@
 
 import {
     setSetting,
-    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN,
+    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE,
     NOTIFY_DAYS_AHEAD, NOTIFY_DAYS_AHEAD_MAX, NOTIFY_CHANNEL, NOTIFY_DELIVERY,
 } from './settings.js';
 import { getNotificationPrefs } from './notificationsCore.js';
@@ -35,6 +35,7 @@ const TOGGLES = [
     ['settingNotifyProjectedLow', NOTIFY_PROJECTED_LOW, 'projectedLow'],
     ['settingNotifyPromoEnding', NOTIFY_PROMO_ENDING, 'promoEnding'],
     ['settingNotifySinkingBehind', NOTIFY_SINKING_BEHIND, 'sinkingBehind'],
+    ['settingNotifyBackupStale', NOTIFY_BACKUP_STALE, 'backupStale'],
     ['settingNotifyNewSignIn', NOTIFY_NEW_SIGN_IN, 'newSignIn'],
 ];
 

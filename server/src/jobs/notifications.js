@@ -10,7 +10,8 @@
 // on later runs, up to MAX_EMAIL_ATTEMPTS, within EMAIL_RETRY_HOURS.
 
 import { query } from '../db.js';
-import { computeNotificationEvents, getNotificationPrefs } from '../../../src/notificationsCore.js';
+import { computeNotificationEvents, computeBackupEvents, getNotificationPrefs } from '../../../src/notificationsCore.js';
+import { backupStatusFromEnv } from '../backupStatus.js';
 import { withProjectionCache } from '../../../src/projectionCache.js';
 import { isEmailConfigured } from '../email/transport.js';
 import { sendTemplatedEmail } from '../email/send.js';
@@ -19,6 +20,11 @@ import { hourPeriodKey } from './periods.js';
 
 export const MAX_EMAIL_ATTEMPTS = 3;
 export const EMAIL_RETRY_HOURS = 48;
+
+// #582 part B: when this process started. A 'missing' backup alerts only once
+// the server has been up longer than the age limit (a new install's first
+// backup has not run yet).
+const SERVER_STARTED_AT = new Date();
 
 async function insertEvent(userId, event, { showInApp, emailOn }) {
     const { rowCount } = await query(
@@ -79,10 +85,15 @@ export async function sendPendingEmails(userId, delivery, log = console) {
 }
 
 // One user's check. Returns { created, resolved, sent, failed }.
-export async function checkNotificationsForUser(userId, now = new Date(), log = console) {
+// `backupStatus` (#582 part B) is the server's backup status, read once per
+// run by the job; null or omitted raises no backup alert.
+export async function checkNotificationsForUser(userId, now = new Date(), log = console, backupStatus = null) {
     const app = await loadUserState(userId);
     const prefs = getNotificationPrefs(app.settings);
-    const { events, activeEpisodes } = withProjectionCache(app, () => computeNotificationEvents(app, now, prefs));
+    const own = withProjectionCache(app, () => computeNotificationEvents(app, now, prefs));
+    const backup = computeBackupEvents(backupStatus, prefs, now, SERVER_STARTED_AT);
+    const events = [...own.events, ...backup.events];
+    const activeEpisodes = [...own.activeEpisodes, ...backup.activeEpisodes];
     const emailOn = prefs.channel !== 'inApp' && isEmailConfigured();
     const showInApp = prefs.channel !== 'email';
 
@@ -127,7 +138,17 @@ export async function checkNotificationsForUser(userId, now = new Date(), log = 
 export const notificationsJob = {
     name: 'notifications',
     periodKey: hourPeriodKey,
-    async run({ now = new Date(), log = console } = {}) {
+    async run({ now = new Date(), log = console, readBackupStatus = backupStatusFromEnv } = {}) {
+        // The backup status is the server's, not a user's: read it once. A
+        // failed read skips the backup alert (an open one stays open) and
+        // never stops anyone's other alerts.
+        let backupStatus;
+        try {
+            backupStatus = await readBackupStatus(now);
+        } catch (err) {
+            backupStatus = { state: 'unavailable' };
+            log.error('[jobs] notifications: backup status unavailable:', err?.message || err);
+        }
         const { rows } = await query('SELECT id FROM users ORDER BY id');
         const totals = { users: 0, created: 0, resolved: 0, sent: 0, failed: 0 };
         const errors = [];
@@ -135,7 +156,7 @@ export const notificationsJob = {
         // marked failed and retried, which is safe (see the header).
         for (const { id } of rows) {
             try {
-                const r = await checkNotificationsForUser(id, now, log);
+                const r = await checkNotificationsForUser(id, now, log, backupStatus);
                 totals.users++;
                 for (const k of ['created', 'resolved', 'sent', 'failed']) totals[k] += r[k];
             } catch (err) {

@@ -393,6 +393,13 @@ test('the email template describes each alert, escapes names and keeps the subje
         'The promotional rate on A debt ends on Jan 14, 2027, then 0% APR applies to the 5.00 balance. Deferred interest is charged back if a balance remains.');
     assert.equal(notificationEmail({ items: [{ type: 'promoEnding', params: { name: 'X', promoEndDate: '2027-01-14', balance: 1 } }] }).subject,
         'MyFinances: Promotional rate ending');
+    // #582 part B: dates in UTC, like the rest of this English-only template.
+    assert.equal(describeNotification('backupStale', { state: 'stale', newestAt: '2026-11-13T02:05:00.000Z', maxAgeHours: 26 }),
+        'Server backups have stopped: the newest is from Nov 13, 2026, 02:05 UTC (backups count as stale after 26 hours).');
+    assert.equal(describeNotification('backupStale', { state: 'missing', newestAt: null, maxAgeHours: 26 }),
+        'No server backup was found. Check the backup container with: docker compose ps backup');
+    assert.equal(notificationEmail({ items: [{ type: 'backupStale', params: { state: 'stale', newestAt: '2026-11-13T02:05:00.000Z', maxAgeHours: 26 } }] }).subject,
+        'MyFinances: Backups have stopped');
     assert.equal(describeNotification('unknown', {}), 'You have a new MyFinances alert.');
     assert.equal(formatAmount('x'), '');
     assert.equal(formatIsoDate('2026-13'), '');
@@ -668,4 +675,76 @@ test('describeNotification words the sinking fund alerts', () => {
         'Vacation is behind: 450.00/mo now needed (planned 300.00) to reach 3,000.00 by Jun 2027.');
     assert.equal(describeNotification('sinkingBehind', { kind: 'pastDue', remaining: 1200, targetDate: '2026-05-01' }),
         'A sinking fund passed its target date (May 1, 2026) with 1,200.00 still to save.');
+});
+
+// ─── Stale backups (#582 part B) ─────────────────────────────────────────────
+
+const STALE = { state: 'stale', newest: { name: 'myfinances-x.dump', modifiedAt: '2026-11-13T02:00:00.000Z', sizeBytes: 10, ageMinutes: 3000 }, count: 2, maxAgeHours: 26 };
+const OK = { ...STALE, state: 'ok', newest: { ...STALE.newest, ageMinutes: 60 } };
+
+test('a stale backup raises one backupStale alert, kept open until a fresh backup resolves it', async () => {
+    const user = await signIn();
+    let r = await checkNotificationsForUser(user.id, NOW, quietLog, STALE);
+    assert.equal(r.created, 1);
+    let list = await rows(user.id);
+    assert.equal(list.length, 1);
+    assert.equal(list[0].type, 'backupStale');
+    assert.equal(list[0].episode_key, 'backupStale');
+    assert.deepEqual(list[0].params, { state: 'stale', newestAt: '2026-11-13T02:00:00.000Z', maxAgeHours: 26 });
+
+    r = await checkNotificationsForUser(user.id, TOMORROW, quietLog, STALE);
+    assert.equal(r.created, 0, 'the open episode is not raised again the next day');
+
+    r = await checkNotificationsForUser(user.id, TOMORROW, quietLog, OK);
+    assert.equal(r.resolved, 1);
+    list = await rows(user.id);
+    assert.ok(list[0].resolved_at, 'a fresh backup resolves the alert');
+});
+
+test('the job reads the backup status once and gives it to every user', async () => {
+    const a = await signIn('a@example.com');
+    const b = await signIn('b@example.com');
+    let reads = 0;
+    const out = await notificationsJob.run({ now: NOW, log: quietLog, readBackupStatus: async () => { reads++; return STALE; } });
+    assert.equal(reads, 1);
+    assert.equal(out.created, 2);
+    assert.equal((await rows(a.id))[0].type, 'backupStale');
+    assert.equal((await rows(b.id))[0].type, 'backupStale');
+});
+
+test('a failing backup status read still runs every other alert', async () => {
+    const user = await signIn();
+    await seedLowAccountWithBills();
+    const errors = [];
+    const log = { log() {}, error: (...a) => errors.push(a.join(' ')) };
+    const out = await notificationsJob.run({ now: NOW, log, readBackupStatus: async () => { throw new Error('EIO'); } });
+    assert.equal(out.created, 3, 'the low-balance and two bill alerts');
+    assert.ok(!(await rows(user.id)).some(n => n.type === 'backupStale'));
+    assert.ok(errors.some(e => /backup status/.test(e)), 'the read failure is logged');
+});
+
+test('email-only channel with email not configured stores the backup alert hidden in-app, no email', async () => {
+    const user = await signIn();
+    await setSetting('notifyChannel', 'email');
+    await checkNotificationsForUser(user.id, NOW, quietLog, STALE);
+    const [n] = await rows(user.id);
+    assert.equal(n.type, 'backupStale');
+    assert.equal(n.show_in_app, false);
+    assert.equal(n.email_status, 'none');
+});
+
+test('the backup alert can be switched off', async () => {
+    const user = await signIn();
+    await setSetting('notifyBackupStale', false);
+    const r = await checkNotificationsForUser(user.id, NOW, quietLog, STALE);
+    assert.equal(r.created, 0);
+});
+
+test('a failing backup status read leaves an open backup alert open', async () => {
+    const user = await signIn();
+    await checkNotificationsForUser(user.id, NOW, quietLog, STALE);
+    await notificationsJob.run({ now: TOMORROW, log: quietLog, readBackupStatus: async () => { throw new Error('EIO'); } });
+    const list = (await rows(user.id)).filter(n => n.type === 'backupStale');
+    assert.equal(list.length, 1);
+    assert.equal(list[0].resolved_at, null, 'not knowing is not the same as a fresh backup');
 });

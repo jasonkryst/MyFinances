@@ -30,6 +30,7 @@ describe('notificationCategory', () => {
     test.each([
         ['billDueSoon', 'bill'], ['billDueToday', 'bill'], ['lowBalance', 'lowBalance'],
         ['zeroBalance', 'overdrawn'], ['projectedLow', 'projected'], ['promoEnding', 'promo'], ['sinkingBehind', 'sinking'],
+        ['backupStale', 'backup'],
         ['nope', 'other'], [undefined, 'other'], ['toString', 'other'],
     ])('%s -> %s', (t, c) => expect(notificationCategory(t)).toBe(c));
 });
@@ -41,6 +42,7 @@ describe('typesForCategory', () => {
         ['overdrawn', ['zeroBalance']],
         ['projected', ['projectedLow']],
         ['sinking', ['sinkingBehind']],
+        ['backup', ['backupStale']],
     ])('%s -> %j', (c, expected) => expect(typesForCategory(c)).toEqual(expected));
 
     test.each(['all', 'other', 'nope', undefined, null, 'toString'])('%s -> null', c => {
@@ -166,6 +168,10 @@ describe('notificationViewTarget', () => {
         expect(notificationViewTarget(mk(1, 'zeroBalance'))).toEqual({ page: 'accounts', accountId: 1 });
         expect(notificationViewTarget(mk(1, 'sinkingBehind', { params: {} }))).toEqual({ page: 'savings', accountId: null });
         expect(notificationViewTarget(null)).toEqual({ page: 'accounts', accountId: null });
+    });
+
+    test('a stale-backup alert opens Settings, Backup & Restore (#582)', () => {
+        expect(notificationViewTarget(mk(1, 'backupStale', { params: { state: 'stale' } }))).toEqual({ page: 'settings', settingsPage: 'backup', accountId: null });
     });
 });
 

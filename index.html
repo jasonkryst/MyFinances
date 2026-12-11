@@ -1484,6 +1484,7 @@
                             <option value="projected" data-i18n="notifyPage.type.projected">Projected low</option>
                             <option value="promo" data-i18n="notifyPage.type.promo">Promo rate ending</option>
                             <option value="sinking" data-i18n="notifyPage.type.sinking">Sinking fund behind</option>
+                            <option value="backup" data-i18n="notifyPage.type.backup">Backups stopped</option>
                         </select>
                     </div>
                     <div class="fd-field">
@@ -2342,6 +2343,10 @@
                     <label class="settings-toggle-row" for="settingNotifySinkingBehind">
                         <input type="checkbox" role="switch" id="settingNotifySinkingBehind">
                         <span data-i18n="settings.notify.sinkingBehind">A target-date sinking fund falls behind its planned pace</span>
+                    </label>
+                    <label class="settings-toggle-row" for="settingNotifyBackupStale">
+                        <input type="checkbox" role="switch" id="settingNotifyBackupStale">
+                        <span data-i18n="settings.notify.backupStale">The server's backups stop or go missing</span>
                     </label>
                     <label class="settings-toggle-row" for="settingNotifyNewSignIn">
                         <input type="checkbox" role="switch" id="settingNotifyNewSignIn">

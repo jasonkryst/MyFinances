@@ -17,12 +17,12 @@ import { isRetirementLoanTx } from './retirementLoan.js';
 import { daysUntilPromoEnd } from './promoApr.js';
 import { getSinkingAlertState } from './sinkingFundSchedule.js';
 import {
-    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, PROMO_ALERT_DAYS,
+    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE, PROMO_ALERT_DAYS,
     NOTIFY_DAYS_AHEAD, NOTIFY_DAYS_AHEAD_DEFAULT, NOTIFY_DAYS_AHEAD_MAX,
     NOTIFY_CHANNEL, NOTIFY_CHANNELS, NOTIFY_DELIVERY, NOTIFY_DELIVERIES,
 } from './settingsSchema.js';
 
-export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'sinkingBehind'];
+export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'sinkingBehind', 'backupStale'];
 
 // Account types whose balance is never alerted on: liabilities (a balance
 // there is money owed) and retirement accounts (statement-driven, #245).
@@ -51,6 +51,7 @@ export function getNotificationPrefs(settings) {
         projectedLow: flag(NOTIFY_PROJECTED_LOW),
         promoEnding: flag(NOTIFY_PROMO_ENDING),
         sinkingBehind: flag(NOTIFY_SINKING_BEHIND),
+        backupStale: flag(NOTIFY_BACKUP_STALE),
         // #683: not an event type; read by the server at sign-in.
         newSignIn: flag(NOTIFY_NEW_SIGN_IN),
         daysAhead: Number.isInteger(days) && days >= 0 && days <= NOTIFY_DAYS_AHEAD_MAX ? days : NOTIFY_DAYS_AHEAD_DEFAULT,
@@ -258,4 +259,37 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
     }
 
     return { events, activeEpisodes };
+}
+
+// #582 part B: the stale-backup alert. `status` is the server's backup status
+// (server/src/backupStatus.js), passed in so this module stays pure. One
+// episode for the whole stale stretch: a fresh backup (ok) or a server without
+// the bundled backup service (notConfigured) resolves it. A new install has no
+// backup until the start-up dump finishes (or until 2 am with
+// BACKUP_ON_START=false), so 'missing' alerts only once the server has been up
+// longer than the age limit; 'stale' means backups ran and stopped, so it
+// alerts at once.
+export function computeBackupEvents(status, prefs, now = new Date(), serverStartedAt) {
+    const none = { events: [], activeEpisodes: [] };
+    if (!prefs?.backupStale || !status) return none;
+    // The read failed: not knowing is not a fresh backup, so an open alert
+    // stays open (active) and nothing new is raised.
+    if (status.state === 'unavailable') return { events: [], activeEpisodes: ['backupStale'] };
+    const limitMs = (Number(status.maxAgeHours) || 0) * 3600000;
+    let alert = status.state === 'stale';
+    if (status.state === 'missing') {
+        const started = serverStartedAt instanceof Date ? serverStartedAt.getTime() : NaN;
+        alert = Number.isFinite(started) && limitMs > 0 && now.getTime() - started > limitMs;
+    }
+    if (!alert) return none;
+    const episodeKey = 'backupStale';
+    return {
+        events: [{
+            type: 'backupStale',
+            episodeKey,
+            dedupeKey: `${episodeKey}|${dateToISO(startOfDay(now))}`,
+            params: { state: status.state, newestAt: status.newest?.modifiedAt ?? null, maxAgeHours: status.maxAgeHours },
+        }],
+        activeEpisodes: [episodeKey],
+    };
 }

@@ -73,6 +73,8 @@ export const PROMO_ALERT_DAYS = 60;
 export const NOTIFY_SINKING_BEHIND = 'notifySinkingBehind';
 // #683: email when the account is signed in to from a new browser/OS pair.
 export const NOTIFY_NEW_SIGN_IN = 'notifyNewSignIn';
+// #582 part B: the server's backups stopped (or none was ever found).
+export const NOTIFY_BACKUP_STALE = 'notifyBackupStale';
 export const NOTIFY_DAYS_AHEAD = 'notifyDaysAhead';
 export const NOTIFY_DAYS_AHEAD_DEFAULT = 3;
 export const NOTIFY_DAYS_AHEAD_MAX = 30;
@@ -86,7 +88,7 @@ export const NOTIFY_DELIVERIES = ['perEvent', 'digest'];
 // tests/unit/notificationsFilterBell.test.js keeps them equal. Deliberately not
 // in SETTINGS_EXPORT_SCHEMA (account ids would dangle in another dataset).
 export const NOTIFY_FILTER_TYPE = 'notifyFilterType';
-export const NOTIFY_FILTER_TYPES = ['all', 'bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'sinking'];
+export const NOTIFY_FILTER_TYPES = ['all', 'bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'sinking', 'backup'];
 export const NOTIFY_FILTER_STATUS = 'notifyFilterStatus';
 export const NOTIFY_FILTER_STATUSES = ['unread', 'read', 'active', 'resolved', 'all'];
 export const NOTIFY_FILTER_ACCOUNT = 'notifyFilterAccount';
@@ -127,6 +129,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [NOTIFY_PROMO_ENDING]: isBool,
     [NOTIFY_SINKING_BEHIND]: isBool,
     [NOTIFY_NEW_SIGN_IN]: isBool,
+    [NOTIFY_BACKUP_STALE]: isBool,
     [NOTIFY_DAYS_AHEAD]: numberIn(0, NOTIFY_DAYS_AHEAD_MAX, { integer: true }),
     [NOTIFY_CHANNEL]: oneOf(NOTIFY_CHANNELS),
     [NOTIFY_DELIVERY]: oneOf(NOTIFY_DELIVERIES),
