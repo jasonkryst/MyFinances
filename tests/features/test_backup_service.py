@@ -481,12 +481,14 @@ def test_server_reads_the_backup_volume_read_only():
     block = service_block(_read(COMPOSE), 'server')
     assert re.search(r'^\s+- backup-data:/backups:ro\s*$', block, re.M), \
         'the server reads backup status from the volume, never writes it'
-    assert 'BACKUP_DIR: "${BACKUP_DIR:-/backups}"' in block
+    # SERVER_BACKUP_DIR, never BACKUP_DIR: that is backup.sh's host folder, and a
+    # host path exported for it would point the server at a folder it lacks.
+    assert 'BACKUP_DIR: "${SERVER_BACKUP_DIR:-/backups}"' in block
     assert 'BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"' in block, \
         'one age limit, shared with the backup healthcheck'
 
 
 def test_managed_database_override_reports_backups_not_configured():
     block = service_block(_read(MANAGED_COMPOSE), 'server')
-    assert 'BACKUP_DIR: "${BACKUP_DIR:-}"' in block, \
+    assert 'BACKUP_DIR: "${SERVER_BACKUP_DIR:-}"' in block, \
         'no bundled backup service: "Not configured", never "Missing"'

@@ -3,7 +3,7 @@ import rateLimit from 'express-rate-limit';
 import { query } from '../db.js';
 import { sendTemplatedEmail } from '../email/send.js';
 import { isEmailConfigured } from '../email/transport.js';
-import { checkNotificationsForUser } from '../jobs/notifications.js';
+import { checkNotificationsForUser, readBackupStatusSafely } from '../jobs/notifications.js';
 import { typesForCategory } from '../../../src/notificationsFilter.js';
 
 // #211: the in-app list shows the newest LIST_LIMIT alerts.
@@ -245,7 +245,10 @@ export default function createNotificationsRouter() {
 
     router.post('/check', checkLimiter, async (req, res, next) => {
         try {
-            const result = await checkNotificationsForUser(req.userId, new Date());
+            // #582: the real backup status, so "Check now" never resolves an
+            // open backup alert while backups are still stale.
+            const now = new Date();
+            const result = await checkNotificationsForUser(req.userId, now, console, await readBackupStatusSafely(undefined, now));
             res.json({ ok: true, ...result });
         } catch (err) {
             next(err);

@@ -140,8 +140,9 @@ services:
       # directory (the backup volume, mounted read-only below) and the hourly
       # job alerts when it is older than BACKUP_MAX_AGE_HOURS, the same limit
       # the backup container's healthcheck uses. Empty BACKUP_DIR = "Not
-      # configured" (the managed-database override sets that).
-      BACKUP_DIR: "${BACKUP_DIR:-/backups}"
+      # configured" (the managed-database override sets that). Set from
+      # SERVER_BACKUP_DIR, not BACKUP_DIR: that name is backup.sh's host folder.
+      BACKUP_DIR: "${SERVER_BACKUP_DIR:-/backups}"
       BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"
     volumes:
       # Read-only: the server reads file times and sizes, never a dump's contents.

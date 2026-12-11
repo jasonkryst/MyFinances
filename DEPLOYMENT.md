@@ -569,7 +569,8 @@ losing it loses everything. Root-level scripts wrap
   limit, so the first backup has time to run. A fresh backup resolves it. Turn it off in
   *Settings > Notifications*. With the managed-database override the bundled backup service does
   not run and the app says **Not configured** (no alert); if you start the bundled backup service
-  there anyway (`--profile bundled-db`), set `BACKUP_DIR=/backups` in `.env`.
+  there anyway (`--profile bundled-db`), set `SERVER_BACKUP_DIR=/backups` in `.env` (not
+  `BACKUP_DIR`, which is the host folder `backup.sh` writes to).
 - **Copy the nightly backups off the host.** The `backup-data` volume is on the same disk as the
   database. Copy its dumps somewhere else on a schedule, from the host, a little after the 2 am
   backup. The volume's folder on the host is

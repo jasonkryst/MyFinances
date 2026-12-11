@@ -135,6 +135,17 @@ export async function checkNotificationsForUser(userId, now = new Date(), log = 
     return { created, resolved, ...emails };
 }
 
+// The server's backup status, or { state: 'unavailable' } when it cannot be
+// read: not knowing keeps an open backup alert open (never resolves it).
+export async function readBackupStatusSafely(read = backupStatusFromEnv, now = new Date(), log = console) {
+    try {
+        return await read(now);
+    } catch (err) {
+        log.error('[jobs] notifications: backup status unavailable:', err?.message || err);
+        return { state: 'unavailable' };
+    }
+}
+
 export const notificationsJob = {
     name: 'notifications',
     periodKey: hourPeriodKey,
@@ -142,13 +153,7 @@ export const notificationsJob = {
         // The backup status is the server's, not a user's: read it once. A
         // failed read skips the backup alert (an open one stays open) and
         // never stops anyone's other alerts.
-        let backupStatus;
-        try {
-            backupStatus = await readBackupStatus(now);
-        } catch (err) {
-            backupStatus = { state: 'unavailable' };
-            log.error('[jobs] notifications: backup status unavailable:', err?.message || err);
-        }
+        const backupStatus = await readBackupStatusSafely(readBackupStatus, now, log);
         const { rows } = await query('SELECT id FROM users ORDER BY id');
         const totals = { users: 0, created: 0, resolved: 0, sent: 0, failed: 0 };
         const errors = [];

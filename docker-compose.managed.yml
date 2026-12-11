@@ -21,8 +21,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to your managed PostgreSQL connection string (see DEPLOYMENT.md)}
       # #582: no bundled backup service here, so Settings shows backups as "Not
       # configured" and no stale-backup alert is raised. Starting the bundled
-      # backup service anyway (--profile bundled-db)? Set BACKUP_DIR=/backups.
-      BACKUP_DIR: "${BACKUP_DIR:-}"
+      # backup service anyway (--profile bundled-db)? Set SERVER_BACKUP_DIR=/backups.
+      BACKUP_DIR: "${SERVER_BACKUP_DIR:-}"
       # CA: NODE_EXTRA_CA_CERTS: /etc/ssl/db-ca.pem
     # CA: volumes:
     # CA:   - ./db-ca.pem:/etc/ssl/db-ca.pem:ro

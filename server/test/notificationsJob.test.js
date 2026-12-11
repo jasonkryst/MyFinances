@@ -748,3 +748,26 @@ test('a failing backup status read leaves an open backup alert open', async () =
     assert.equal(list.length, 1);
     assert.equal(list[0].resolved_at, null, 'not knowing is not the same as a fresh backup');
 });
+
+test('"Check now" uses the real backup status: an open stale alert stays open', async () => {
+    const fs = await import('node:fs/promises');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'mf-check-'));
+    const file = path.join(dir, 'myfinances-old.dump');
+    await fs.writeFile(file, 'x');
+    const old = new Date(Date.now() - 3 * 24 * 3600000);
+    await fs.utimes(file, old, old);
+    const saved = process.env.BACKUP_DIR;
+    process.env.BACKUP_DIR = dir;
+    try {
+        const user = await signIn();
+        await checkNotificationsForUser(user.id, new Date(), quietLog, STALE);
+        await api('POST', '/api/notifications/check');
+        const list = (await rows(user.id)).filter(n => n.type === 'backupStale');
+        assert.equal(list.length, 1);
+        assert.equal(list[0].resolved_at, null, 'backups are still stale');
+    } finally {
+        if (saved === undefined) delete process.env.BACKUP_DIR; else process.env.BACKUP_DIR = saved;
+    }
+});

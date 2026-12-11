@@ -254,7 +254,7 @@ container crash-looped and never ran a scheduled backup, #656.)
 | `BACKUP_RETENTION_DAYS` | `7` | Days of backups to keep; older `.dump` files are pruned automatically. |
 | `BACKUP_ON_START` | `true` | Take a backup whenever the container starts (after the server's migrations), so a fresh install has one before the first scheduled run. |
 | `BACKUP_MAX_AGE_HOURS` | `26` | The container is unhealthy when the newest backup is older than this. A schedule less often than daily needs a higher value (weekly: 170 or more). The server reads the same value for the app's backup status and stale-backup alert. |
-| `BACKUP_DIR` (server) | `/backups` | Where the **server** reads backup status from: the `backup-data` volume, mounted read-only into the server (#582). Empty = "Not configured" (the managed-database override sets that). |
+| `SERVER_BACKUP_DIR` | `/backups` | Where the **server** reads backup status from (its `BACKUP_DIR`): the `backup-data` volume, mounted read-only into the server (#582). Empty = "Not configured" (the managed-database override sets that). A separate name from `backup.sh`'s host `BACKUP_DIR`. |
 
 **In the app (8.25.0, #582).** The server reads only the time and size of
 each finished `myfinances-*.dump` in its read-only `/backups` mount (never a
