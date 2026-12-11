@@ -136,6 +136,16 @@ services:
       # against a runaway script or leaked token, far above normal use). Test
       # stacks raise it: a whole Playwright suite shares one user.
       API_RATE_LIMIT_PER_MINUTE: "${API_RATE_LIMIT_PER_MINUTE:-600}"
+      # #582: Settings > Backup & Restore shows the newest backup in this
+      # directory (the backup volume, mounted read-only below) and the hourly
+      # job alerts when it is older than BACKUP_MAX_AGE_HOURS, the same limit
+      # the backup container's healthcheck uses. Empty BACKUP_DIR = "Not
+      # configured" (the managed-database override sets that).
+      BACKUP_DIR: "${BACKUP_DIR:-/backups}"
+      BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"
+    volumes:
+      # Read-only: the server reads file times and sizes, never a dump's contents.
+      - backup-data:/backups:ro
     depends_on:
       postgres:
         condition: service_healthy
