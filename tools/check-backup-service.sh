@@ -43,16 +43,8 @@ docker exec "$CONTAINER" sh -c '
     echo "verified $f ($(wc -c < "$f") bytes)"
 ' || fail "no readable dump in /backups"
 
-# The healthcheck (backup-healthcheck.sh) passes only with a recent readable
-# backup; BACKUP_ON_START takes one at start, so it must turn healthy. Checks
-# run every 60 s, so allow a few intervals.
-health=""
-for _ in $(seq 1 60); do
-    health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$CONTAINER")
-    [ "$health" = "healthy" ] && break
-    sleep 5
-done
-[ "$health" = "healthy" ] || fail "container health is '$health', not healthy"
-echo "backup container is healthy"
+# The container turning healthy (backup-healthcheck.sh) is checked by the
+# restore drill's own job (tools/backup-drill.sh, test-backup-restore): the
+# first check runs up to 60 s after start, time this pytest job need not wait.
 
 echo "backup service OK"

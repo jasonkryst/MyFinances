@@ -183,16 +183,53 @@ def test_healthcheck_checks_age_size_and_readability():
 
 
 def test_entrypoint_dumps_on_start_after_migrations():
+    """The server listens only after its migrations finish (server/src/index.js),
+    so its /health answering means the schema is complete. Waiting for the
+    pgmigrations table alone could dump a half-migrated schema, or dump during
+    an upgrade's migrations and slow their ALTER TABLEs."""
     src = _read(ENTRYPOINT_SH)
     args_branch = src.index('exec "$@"')
-    wait = src.find('pgmigrations')
+    wait = src.find('http://server:4000/health')
     dump = src.find('sh /usr/local/bin/docker-backup.sh', wait)
     cron = src.index('exec crond')
     assert args_branch < wait < dump < cron, \
-        'cron path only: wait for migrations, dump, then crond'
+        'cron path only: wait for the migrated server, dump, then crond'
+    assert 'pgmigrations' not in src, 'the table existing does not mean migrations finished'
     assert 'BACKUP_ON_START' in src
     assert re.search(r'sh /usr/local/bin/docker-backup\.sh[^\n]*\|\|', src[wait:cron]), \
         'a failed start-up dump must not stop the container'
+
+
+def test_backup_starts_after_the_server():
+    """On an upgrade the new server container must exist before the start-up
+    dump looks for /health, or the old one could answer. service_started (not
+    service_healthy): a broken server never stops backups."""
+    block = service_block(_read(COMPOSE), 'backup')
+    assert re.search(r'^\s+server:\n\s+condition: service_started\s*$', block, re.M)
+
+
+def test_entrypoint_warns_about_a_malformed_age_limit():
+    """The healthcheck falls back to 26 for a value like '170h'; say so at
+    start, or a weekly schedule goes unhealthy with no explanation."""
+    src = _read(ENTRYPOINT_SH)
+    assert 'BACKUP_MAX_AGE_HOURS' in src and 'is not a whole number of hours' in src
+
+
+def test_backup_container_reaps_its_processes():
+    """The start-up dump runs in the background and outlives the entrypoint
+    shell; under crond as PID 1 it became a zombie. init: true puts tini at
+    PID 1, which reaps it, but only an orphan: the entrypoint shell becomes
+    crond with `exec`, so a direct child stays crond's (a zombie, seen
+    2026-12-10). The dump is started from a subshell that exits at once, so
+    tini adopts it."""
+    assert re.search(r'^\s+init: true\s*$', service_block(_read(COMPOSE), 'backup'), re.M)
+    assert re.search(r'^\s+\(\n\s+\(\n(?:.*\n)*?\s+\) &\n\s+\)\n', _read(ENTRYPOINT_SH), re.M), \
+        'double fork: ( ( ... ) & )'
+
+
+def test_restore_sh_exit_codes_follow_the_signal():
+    src = _read(RESTORE_SH)
+    assert "trap 'exit 130' INT" in src and "trap 'exit 143' TERM" in src
 
 
 # ------------------------------------------------------------ docs and CI ---
@@ -205,6 +242,22 @@ def test_readme_manual_backup_command_goes_through_sh():
 
 def test_ci_runs_the_live_backup_check():
     assert 'bash tools/check-backup-service.sh' in _read(CI_YML)
+
+
+DEPLOYMENT_MD = REPO_ROOT / 'DEPLOYMENT.md'
+
+
+def test_readme_in_volume_restore_strips_crlf_from_the_password():
+    """A .env saved on Windows ends the password in CR (#656)."""
+    lines = [l for l in _read(SERVER_README).splitlines() if 'pg_restore -h postgres' in l]
+    assert lines and all('tr -d' in l for l in lines)
+
+
+def test_docs_never_name_the_backup_container():
+    """container_name differs per project; compose service names always work."""
+    for path in (DEPLOYMENT_MD, SERVER_README):
+        bad = re.findall(r'docker (?:inspect|logs)[^\n`]*myfinances-backup', _read(path))
+        assert bad == [], f'{path.name}: {bad}'
 
 
 DRILL_SH = REPO_ROOT / 'tools' / 'backup-drill.sh'
@@ -226,9 +279,11 @@ def test_ci_runs_the_restore_drill():
     assert 'test-backup-restore' in _ci_job('ci-complete')['needs']
 
 
-def test_backup_check_waits_for_a_healthy_container():
-    src = _read(CHECK_SH)
-    assert '.State.Health.Status' in src and 'healthy' in src
+def test_container_health_is_checked_by_the_drill_not_test_integration():
+    """Waiting for the first healthcheck costs up to an interval (60 s): the
+    drill's own job pays it, test-integration's pytest shard does not."""
+    assert '.State.Health' not in _read(CHECK_SH)
+    assert 'wait_healthy backup' in _read(DRILL_SH)
 
 
 def test_drill_script_is_lf_only():

@@ -551,9 +551,9 @@ losing it loses everything. Root-level scripts wrap
   recent, not empty and readable**: younger than `BACKUP_MAX_AGE_HOURS` (default 26). A schedule
   less often than daily needs a higher value (weekly: 170 or more), or the container reports
   unhealthy between runs. `docker compose ps backup` shows `(unhealthy)` when backups have stopped
-  working, and `docker inspect --format '{{json .State.Health}}' myfinances-backup` says which check
+  working, and `docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backup)` says which check
   failed. Check it with `docker compose ps backup` (Up and healthy, not Restarting) and
-  `docker logs myfinances-backup`; commands are in
+  `docker compose logs backup`; commands are in
   [`server/README.md`](server/README.md#automated-backups). **Before 7.18.3 this container
   crash-looped and never ran** (#656): after upgrading, run `docker compose up -d` and take one
   backup straight away with `docker compose run --rm backup sh /usr/local/bin/docker-backup.sh`.

@@ -160,9 +160,16 @@ services:
     image: postgres:16-alpine
     container_name: myfinances-backup
     restart: unless-stopped
+    # tini as PID 1: it reaps the background start-up backup when it ends.
+    init: true
     depends_on:
       postgres:
         condition: service_healthy
+      # Started, not healthy: the start-up backup waits for the server's
+      # /health itself (so it follows the migrations), and a broken server
+      # never stops backups.
+      server:
+        condition: service_started
     environment:
       BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 2 * * *}"
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"

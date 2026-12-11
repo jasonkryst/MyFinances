@@ -241,7 +241,7 @@ host as the database: copy them off the host if they must survive losing it.
 The container runs `server/scripts/backup-entrypoint.sh`: with no arguments it
 installs the schedule and runs `crond` in the foreground; with arguments it runs
 them, which is what the commands below rely on. Each scheduled run is logged to
-`docker logs myfinances-backup`. A failed run exits non-zero and leaves no file,
+`docker compose logs backup`. A failed run exits non-zero and leaves no file,
 so every `.dump` in the volume is a complete backup. (Before 7.18.3 this
 container crash-looped and never ran a scheduled backup, #656.)
 
@@ -263,8 +263,8 @@ and `pg_restore` can read it (`server/scripts/backup-healthcheck.sh`). Before
 **Check that it is running and see recent runs:**
 ```bash
 docker compose ps backup          # Up (healthy), not Restarting or unhealthy
-docker inspect --format '{{json .State.Health}}' myfinances-backup   # which check failed
-docker logs --tail 20 myfinances-backup
+docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backup)   # which check failed
+docker compose logs --tail 20 backup
 ```
 
 **To trigger an immediate backup:**
@@ -290,7 +290,7 @@ server, and restores in one transaction. Straight from the volume, the same in
 three steps:
 ```bash
 docker compose stop server
-docker compose run --rm backup sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
+docker compose run --rm backup sh -c 'PGPASSWORD=$(printf "%s" "$POSTGRES_PASSWORD" | tr -d "\r\n") pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
 docker compose start server
 ```
 With `--single-transaction`, a failed restore rolls back and leaves the database
