@@ -771,3 +771,15 @@ test('"Check now" uses the real backup status: an open stale alert stays open', 
         if (saved === undefined) delete process.env.BACKUP_DIR; else process.env.BACKUP_DIR = saved;
     }
 });
+
+test('stale, fresh, then stale again on the same day raises a second backup alert', async () => {
+    const user = await signIn();
+    await checkNotificationsForUser(user.id, NOW, quietLog, STALE);
+    await checkNotificationsForUser(user.id, NOW, quietLog, OK);
+    const again = { ...STALE, newest: { ...STALE.newest, modifiedAt: '2026-11-14T02:00:00.000Z' } };
+    const r = await checkNotificationsForUser(user.id, NOW, quietLog, again);
+    assert.equal(r.created, 1);
+    const list = (await rows(user.id)).filter(n => n.type === 'backupStale');
+    assert.equal(list.length, 2);
+    assert.equal(list[1].resolved_at, null);
+});

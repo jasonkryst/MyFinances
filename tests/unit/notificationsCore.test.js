@@ -568,7 +568,7 @@ describe('backupStale', () => {
         expect(out.events).toEqual([{
             type: 'backupStale',
             episodeKey: 'backupStale',
-            dedupeKey: 'backupStale|2026-11-15',
+            dedupeKey: 'backupStale|2026-11-13T02:00:00.000Z|2026-11-15',
             params: { state: 'stale', newestAt: NEWEST, maxAgeHours: 26 },
         }]);
         expect(out.activeEpisodes).toEqual(['backupStale']);
@@ -579,7 +579,7 @@ describe('backupStale', () => {
         expect(out.events).toEqual([{
             type: 'backupStale',
             episodeKey: 'backupStale',
-            dedupeKey: 'backupStale|2026-11-15',
+            dedupeKey: 'backupStale|none|2026-11-15',
             params: { state: 'missing', newestAt: null, maxAgeHours: 26 },
         }]);
         expect(out.activeEpisodes).toEqual(['backupStale']);
@@ -601,6 +601,14 @@ describe('backupStale', () => {
 
     test('unavailable (the read failed) keeps an open episode open and raises nothing', () => {
         expect(computeBackupEvents({ state: 'unavailable' }, DEFAULT_PREFS, NOW, UP_LONG)).toEqual({ events: [], activeEpisodes: ['backupStale'] });
+    });
+
+    test('a second stale stretch on the same day gets its own key (a different newest backup)', () => {
+        const first = computeBackupEvents(status('stale'), DEFAULT_PREFS, NOW, UP_LONG).events[0];
+        const again = { ...status('stale'), newest: { ...status('stale').newest, modifiedAt: '2026-11-14T02:00:00.000Z' } };
+        const second = computeBackupEvents(again, DEFAULT_PREFS, NOW, UP_LONG).events[0];
+        expect(second.dedupeKey).not.toBe(first.dedupeKey);
+        expect(second.episodeKey).toBe(first.episodeKey);
     });
 
     test('switched off: nothing, even when stale', () => {

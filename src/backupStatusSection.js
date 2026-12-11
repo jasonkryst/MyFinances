@@ -13,6 +13,18 @@ const STATES = ['ok', 'stale', 'missing', 'notConfigured'];
 const WARN_STATES = ['stale', 'missing'];
 let renderSeq = 0;
 
+// One number formatter per locale, built on first use (no new Intl.* per call).
+const numberFormats = new Map();
+function sizeNumberFormat() {
+    const locale = getIntlLocale();
+    let fmt = numberFormats.get(locale);
+    if (!fmt) {
+        fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
+        numberFormats.set(locale, fmt);
+    }
+    return fmt;
+}
+
 // "{n} minutes/hours/days ago" from whole minutes.
 export function backupAgeText(ageMinutes) {
     const m = Math.max(0, Math.floor(Number(ageMinutes) || 0));
@@ -24,7 +36,7 @@ export function backupAgeText(ageMinutes) {
 
 export function formatBytes(bytes) {
     const n = Math.max(0, Number(bytes) || 0);
-    const fmt = new Intl.NumberFormat(getIntlLocale(), { maximumFractionDigits: 1 });
+    const fmt = sizeNumberFormat();
     if (n < 1024) return t('backupStatus.sizeB', { n: fmt.format(n) });
     if (n < 1024 * 1024) return t('backupStatus.sizeKB', { n: fmt.format(n / 1024) });
     if (n < 1024 * 1024 * 1024) return t('backupStatus.sizeMB', { n: fmt.format(n / (1024 * 1024)) });
@@ -87,8 +99,11 @@ export async function renderBackupStatus(app) {
         const res = await fetch('/api/backups/status', { credentials: 'same-origin' });
         if (res.status === 401) {
             await discardBody(res);
-            if (seq === renderSeq) container.replaceChildren();
-            container.setAttribute('aria-busy', 'false');
+            // Only the newest render may touch the section (a later one may be in flight).
+            if (seq === renderSeq) {
+                container.replaceChildren();
+                container.setAttribute('aria-busy', 'false');
+            }
             await requestLogin(app);
             return;
         }

@@ -287,7 +287,9 @@ export function computeBackupEvents(status, prefs, now = new Date(), serverStart
         events: [{
             type: 'backupStale',
             episodeKey,
-            dedupeKey: `${episodeKey}|${dateToISO(startOfDay(now))}`,
+            // The newest backup's time keeps a second stale stretch on the same day
+            // (a different newest backup) from colliding with the first one's row.
+            dedupeKey: `${episodeKey}|${status.newest?.modifiedAt || 'none'}|${dateToISO(startOfDay(now))}`,
             params: { state: status.state, newestAt: status.newest?.modifiedAt ?? null, maxAgeHours: status.maxAgeHours },
         }],
         activeEpisodes: [episodeKey],

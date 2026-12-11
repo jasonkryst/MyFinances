@@ -591,10 +591,25 @@ losing it loses everything. Root-level scripts wrap
     ```
     restic encrypts the copy; with rclone, prefer a `crypt` remote, because dumps are plaintext.
 - **Test a restore now and then.** A backup you have never restored is a hope. Two ways:
-  - **The drill** (what CI runs): `bash tools/backup-drill.sh` on a scratch checkout and stack (it
-    seeds data, dumps, wipes the database volume, restores and compares every table). **Never run it
-    against your real stack**: it wipes the database. Use a separate compose project, for example
-    `COMPOSE_PROJECT_NAME=mfdrill` with no published ports.
+  - **The drill** (what CI runs): `bash tools/backup-drill.sh` (it seeds data, dumps, wipes the
+    database volume, restores and compares every table). **Never run it against your real stack**:
+    it wipes the database. Run it from a second checkout with its own compose project, so its
+    containers, volumes and port do not touch the real ones:
+    1. In the second checkout, put `COMPOSE_PROJECT_NAME=mfdrill` and a `POSTGRES_PASSWORD` in `.env`,
+       and add a `docker-compose.override.yml` that renames the four containers (the defaults would
+       clash with the real stack's) and moves the web port:
+       ```yaml
+       services:
+         myfinances: { container_name: mfdrill-web, ports: !override ["32990:80"] }
+         server: { container_name: mfdrill-server }
+         postgres: { container_name: mfdrill-postgres }
+         backup: { container_name: mfdrill-backup }
+       ```
+    2. Start it: `docker compose up -d --build`, and wait for `docker compose ps` to show it healthy.
+    3. Create the test user: `printf '%s\n%s\n' drill@example.com 'a-long-Drill-Passphrase-2026!' |
+       docker compose run --rm -T server node scripts/create-user.js`.
+    4. Run `TEST_EMAIL=drill@example.com TEST_PASSWORD='a-long-Drill-Passphrase-2026!' bash tools/backup-drill.sh`;
+       it ends with `backup drill OK`. Remove it afterwards with `docker compose down -v`.
   - **By hand**: copy a dump to a spare machine (or a second checkout with its own
     `COMPOSE_PROJECT_NAME`), start that stack, run `./restore.sh <dump>`, sign in and check that
     your accounts, the newest transactions and the Net Worth history are there.
