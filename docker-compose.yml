@@ -160,15 +160,28 @@ services:
     image: postgres:16-alpine
     container_name: myfinances-backup
     restart: unless-stopped
+    # tini as PID 1: it reaps the background start-up backup when it ends.
+    init: true
     depends_on:
       postgres:
         condition: service_healthy
+      # Started, not healthy: the start-up backup waits for the server's
+      # /health itself (so it follows the migrations), and a broken server
+      # never stops backups.
+      server:
+        condition: service_started
     environment:
       BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 2 * * *}"
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
       # BACKUP_SCHEDULE is read in this time zone (the same TZ as the server's
       # jobs, default UTC); dump file names use it too.
       TZ: "${TZ:-UTC}"
+      # Take a backup whenever the container starts (after the server's
+      # migrations), so a fresh install has one before the first scheduled run.
+      BACKUP_ON_START: "${BACKUP_ON_START:-true}"
+      # The healthcheck fails when the newest backup is older than this. A
+      # schedule less often than daily needs a higher value (weekly: 170).
+      BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"
       # pg_dump's password (8.0.0). busybox crond passes the container's
       # environment to each scheduled run.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
@@ -176,18 +189,22 @@ services:
       - backup-data:/backups
       - ./server/scripts/docker-backup.sh:/usr/local/bin/docker-backup.sh:ro
       - ./server/scripts/backup-entrypoint.sh:/usr/local/bin/backup-entrypoint.sh:ro
+      - ./server/scripts/backup-healthcheck.sh:/usr/local/bin/backup-healthcheck.sh:ro
     # A list, not a folded `>` block: YAML keeps the line breaks before
     # more-indented lines, which split the old `sh -c` chain and crash-looped
     # this container (#656). No args: cron in the foreground; with args
-    # (`docker compose run --rm backup sh /usr/local/bin/docker-backup.sh`)
+    # (`docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`)
     # it runs them instead.
     entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]
+    # Healthy only with a recent backup that pg_restore can read (not just a
+    # running crond: that hid two months of failed backups, #656). The start
+    # period leaves room for the start-up backup of a large database.
     healthcheck:
-      test: ["CMD-SHELL", "pgrep -x crond > /dev/null"]
+      test: ["CMD", "sh", "/usr/local/bin/backup-healthcheck.sh"]
       interval: 60s
-      timeout: 5s
+      timeout: 30s
       retries: 3
-      start_period: 10s
+      start_period: 10m
     security_opt:
       - no-new-privileges:true
 

@@ -31,6 +31,7 @@ COMPOSE = REPO_ROOT / 'docker-compose.yml'
 ENTRYPOINT_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-entrypoint.sh'
 BACKUP_SH = REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh'
 CHECK_SH = REPO_ROOT / 'tools' / 'check-backup-service.sh'
+HEALTHCHECK_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-healthcheck.sh'
 SERVER_README = REPO_ROOT / 'server' / 'README.md'
 CI_YML = REPO_ROOT / '.github' / 'workflows' / 'ci.yml'
 
@@ -95,7 +96,7 @@ def test_backup_service_runs_entrypoint_script_from_readonly_mount():
     assert 'entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]' in block
     assert '/usr/local/bin/backup-entrypoint.sh' in readonly_mount_targets(block)
     assert '/usr/local/bin/docker-backup.sh' in readonly_mount_targets(block)
-    assert 'healthcheck:' in block and 'crond' in block
+    assert 'healthcheck:' in block
 
 
 def test_backup_schedule_follows_tz():
@@ -121,7 +122,7 @@ def test_negative_list_and_one_line_forms_pass():
 
 # ---------------------------------------------------------------- scripts ---
 
-@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH], ids=lambda p: p.name)
+@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH, HEALTHCHECK_SH], ids=lambda p: p.name)
 def test_scripts_are_lf_only(path):
     assert b'\r' not in path.read_bytes(), f'{path.name} has CRLF; sh in the container would choke'
 
@@ -151,13 +152,321 @@ def test_backup_script_reads_the_password_variable_and_strips_crlf():
     assert '/run/secrets/postgres_password' not in src
 
 
+# ------------------------------------------- healthcheck and start-up dump ---
+# Before part A the healthcheck was `pgrep -x crond`: it proved the scheduler
+# was alive, not that a dump had been written.
+
+def test_backup_healthcheck_is_the_script():
+    block = service_block(_read(COMPOSE), 'backup')
+    assert 'test: ["CMD", "sh", "/usr/local/bin/backup-healthcheck.sh"]' in block
+    assert '/usr/local/bin/backup-healthcheck.sh' in readonly_mount_targets(block)
+    assert re.search(r'^\s+start_period: 10m\s*$', block, re.M), 'room for the start-up dump'
+    assert re.search(r'^\s+interval: 60s\s*$', block, re.M)
+
+
+def test_backup_env_has_start_and_age_settings():
+    block = service_block(_read(COMPOSE), 'backup')
+    assert 'BACKUP_ON_START: "${BACKUP_ON_START:-true}"' in block
+    assert 'BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"' in block
+
+
+def test_healthcheck_checks_age_size_and_readability():
+    src = _read(HEALTHCHECK_SH)
+    assert 'pgrep -x crond' in src, 'the scheduler must still be alive'
+    assert 'myfinances-*.dump' in src and 'myfinances-*.dump*' not in src, \
+        'judge finished dumps only, never a .dump.partial'
+    assert re.search(r'\[ -s ', src), 'an empty newest dump is unhealthy'
+    assert 'BACKUP_MAX_AGE_HOURS' in src and '-mmin' in src, 'age check'
+    assert 'pg_restore -l' in src, 'readability check'
+    assert re.search(r"BACKUP_MAX_AGE_HOURS[^\n]*\| tr -d '\\r\\n'", src), \
+        'a value saved on Windows ends in CR (#656)'
+
+
+def test_entrypoint_dumps_on_start_after_migrations():
+    """The server listens only after its migrations finish (server/src/index.js),
+    so its /health answering means the schema is complete. Waiting for the
+    pgmigrations table alone could dump a half-migrated schema, or dump during
+    an upgrade's migrations and slow their ALTER TABLEs."""
+    src = _read(ENTRYPOINT_SH)
+    args_branch = src.index('exec "$@"')
+    wait = src.find('http://server:4000/health')
+    dump = src.find('sh /usr/local/bin/docker-backup.sh', wait)
+    cron = src.index('exec crond')
+    assert args_branch < wait < dump < cron, \
+        'cron path only: wait for the migrated server, dump, then crond'
+    assert 'pgmigrations' not in src, 'the table existing does not mean migrations finished'
+    assert 'BACKUP_ON_START' in src
+    assert re.search(r'sh /usr/local/bin/docker-backup\.sh[^\n]*\|\|', src[wait:cron]), \
+        'a failed start-up dump must not stop the container'
+
+
+def test_backup_starts_after_the_server():
+    """On an upgrade the new server container must exist before the start-up
+    dump looks for /health, or the old one could answer. service_started (not
+    service_healthy): a broken server never stops backups."""
+    block = service_block(_read(COMPOSE), 'backup')
+    assert re.search(r'^\s+server:\n\s+condition: service_started\s*$', block, re.M)
+
+
+def test_entrypoint_warns_about_a_malformed_age_limit():
+    """The healthcheck falls back to 26 for a value like '170h'; say so at
+    start, or a weekly schedule goes unhealthy with no explanation."""
+    src = _read(ENTRYPOINT_SH)
+    assert 'BACKUP_MAX_AGE_HOURS' in src and 'is not a whole number of hours' in src
+
+
+def test_backup_container_reaps_its_processes():
+    """The start-up dump runs in the background and outlives the entrypoint
+    shell; under crond as PID 1 it became a zombie. init: true puts tini at
+    PID 1, which reaps it, but only an orphan: the entrypoint shell becomes
+    crond with `exec`, so a direct child stays crond's (a zombie, seen
+    2026-12-10). The dump is started from a subshell that exits at once, so
+    tini adopts it."""
+    assert re.search(r'^\s+init: true\s*$', service_block(_read(COMPOSE), 'backup'), re.M)
+    assert re.search(r'^\s+\(\n\s+\(\n(?:.*\n)*?\s+\) &\n\s+\)\n', _read(ENTRYPOINT_SH), re.M), \
+        'double fork: ( ( ... ) & )'
+
+
+def test_restore_sh_exit_codes_follow_the_signal():
+    src = _read(RESTORE_SH)
+    assert "trap 'exit 130' INT" in src and "trap 'exit 143' TERM" in src
+
+
 # ------------------------------------------------------------ docs and CI ---
 
 def test_readme_manual_backup_command_goes_through_sh():
     readme = _read(SERVER_README)
-    assert 'docker compose run --rm backup sh /usr/local/bin/docker-backup.sh' in readme
+    assert 'docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh' in readme
     assert 'docker compose run --rm backup /usr/local/bin/docker-backup.sh' not in readme
 
 
 def test_ci_runs_the_live_backup_check():
     assert 'bash tools/check-backup-service.sh' in _read(CI_YML)
+
+
+DEPLOYMENT_MD = REPO_ROOT / 'DEPLOYMENT.md'
+
+
+def test_readme_in_volume_restore_strips_crlf_from_the_password():
+    """A .env saved on Windows ends the password in CR (#656)."""
+    lines = [l for l in _read(SERVER_README).splitlines() if 'pg_restore -h postgres' in l]
+    assert lines and all('tr -d' in l for l in lines)
+
+
+def test_docs_never_name_the_backup_container():
+    """container_name differs per project; compose service names always work."""
+    for path in (DEPLOYMENT_MD, SERVER_README):
+        bad = re.findall(r'docker (?:inspect|logs)[^\n`]*myfinances-backup', _read(path))
+        assert bad == [], f'{path.name}: {bad}'
+
+
+DRILL_SH = REPO_ROOT / 'tools' / 'backup-drill.sh'
+
+
+def _ci_job_text(name):
+    """A job's block in ci.yml, as text (PyYAML is not a test dependency)."""
+    m = re.search(rf'^  {re.escape(name)}:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)', _read(CI_YML), re.M | re.S)
+    return m.group(1) if m else ''
+
+
+def test_ci_runs_the_restore_drill():
+    job = _ci_job_text('test-backup-restore')
+    assert job, 'ci.yml has no test-backup-restore job'
+    assert 'uses: ./.github/actions/start-stack' in job, 'the drill runs on a started stack'
+    assert 'run: bash tools/backup-drill.sh' in job
+    assert re.search(r'^      - test-backup-restore$', _ci_job_text('ci-complete'), re.M)
+
+
+def _backup_compose_runs(text):
+    return re.findall(r'docker compose run[^\n`]*\bbackup sh\b', text)
+
+
+@pytest.mark.parametrize('path', [
+    REPO_ROOT / 'DEPLOYMENT.md',
+    SERVER_README, COMPOSE, ENTRYPOINT_SH, CHECK_SH, DRILL_SH,
+], ids=lambda p: p.name)
+def test_one_off_backup_commands_never_touch_the_server(path):
+    """`backup` depends on `server` (so the start-up backup follows the
+    migrations). A plain `docker compose run backup` starts that dependency
+    too, and re-creates the server if its settings differ: on CI that dropped
+    the start step's rate limit and every later test got 429. One-off runs
+    use --no-deps."""
+    runs = _backup_compose_runs(_read(path))
+    assert runs, f'{path.name}: no one-off backup command found'
+    assert [r for r in runs if '--no-deps' not in r] == []
+
+
+def test_container_health_is_checked_by_the_drill_not_test_integration():
+    """Waiting for the first healthcheck costs up to an interval (60 s): the
+    drill's own job pays it, test-integration's pytest shard does not."""
+    assert '.State.Health' not in _read(CHECK_SH)
+    assert 'wait_healthy backup' in _read(DRILL_SH)
+
+
+@pytest.mark.parametrize('rel', ['backup.sh', 'restore.sh', 'tools/backup-drill.sh'])
+def test_documented_scripts_are_executable(rel):
+    """DEPLOYMENT.md says `./restore.sh`; without the executable bit that is
+    'Permission denied' on Linux and macOS (the drill found it on CI). Windows
+    checkouts ignore file modes, so the git index is the source of truth."""
+    import subprocess
+    out = subprocess.run(['git', 'ls-files', '-s', rel], cwd=REPO_ROOT,
+                         capture_output=True, text=True, check=True).stdout
+    assert out.startswith('100755 '), f'{rel}: {out.strip() or "not tracked"}'
+
+
+def test_drill_script_is_lf_only():
+    assert b'\r' not in DRILL_SH.read_bytes()
+
+
+# --------------------------------------------------------------- restore ---
+# A restore is all-or-nothing (design 2026-12-10, part A): the dump is checked
+# before anything is touched, the restore runs as one transaction, and the
+# server is stopped during it and started again on every exit path.
+
+RESTORE_SH = REPO_ROOT / 'restore.sh'
+
+# The essential lines of restore.sh before part A, for the negative test.
+OLD_RESTORE_SH = """\
+FILE="$1"
+read -r -p "Type 'yes' to continue: " CONFIRM
+CONTAINER_TMP="/tmp/myfinances-restore-$(date +%Y%m%d-%H%M%S).dump"
+docker compose cp "$FILE" "postgres:$CONTAINER_TMP"
+docker compose exec -T postgres pg_restore -U myfinances -d myfinances --clean --if-exists "$CONTAINER_TMP"
+docker compose exec -T postgres rm -f "$CONTAINER_TMP"
+echo "  docker compose restart server"
+"""
+
+
+def restore_sh_problems(src):
+    """Every way a restore.sh text breaks the all-or-nothing contract."""
+    problems = []
+    logical_lines = re.sub(r'\\\r?\n', ' ', src).splitlines()
+    restore = [l for l in logical_lines
+               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
+    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
+        problems.append('restore is not one transaction')
+    prompt = src.find('read -r -p')
+    check = src.find('pg_restore -l')
+    if check < 0 or (prompt >= 0 and check > prompt):
+        problems.append('archive is not checked before the prompt')
+    if '--yes' not in src:
+        problems.append('no --yes flag')
+    stop = src.find('docker compose stop server')
+    trap = src.find('trap ')
+    if stop < 0 or trap < 0 or trap > stop or 'docker compose start server' not in src:
+        problems.append('server is not restarted on every exit')
+    if 'docker compose restart server' in src:
+        problems.append('still tells the user to restart the server')
+    return problems
+
+
+def test_restore_sh_is_all_or_nothing():
+    assert restore_sh_problems(_read(RESTORE_SH)) == []
+
+
+def interrupted_restore_problems(src, start_server):
+    """Ctrl+C on the host kills the `docker compose exec` client, not the
+    pg_restore it started in the container: the restore would carry on and
+    commit after the script said it stopped. The cleanup must stop pg_restore
+    (its transaction then rolls back) before it starts the server again."""
+    kill = src.find('pkill -INT pg_restore')
+    start = src.find(start_server, src.find('docker compose stop server'))
+    if kill < 0:
+        return ['an interrupted restore is not stopped in the container']
+    if start >= 0 and kill > src.rfind(start_server):
+        return ['the server is started before the interrupted restore is stopped']
+    return []
+
+
+def test_restore_sh_stops_an_interrupted_restore():
+    assert interrupted_restore_problems(_read(RESTORE_SH), 'docker compose start server') == []
+
+
+def test_restore_sh_waits_on_the_restore_so_a_signal_is_handled_at_once():
+    """bash runs a trap only after the foreground command ends: a TERM during
+    a foreground restore waited for the commit (seen 2026-12-10, 66 MB dump).
+    A background job plus `wait` lets the trap run immediately, and the trap
+    reads the job's own status so it never claims a rollback that did not
+    happen."""
+    src = _read(RESTORE_SH)
+    assert re.search(r'--exit-on-error "\$CONTAINER_TMP" &\s*$', src, re.M)
+    assert 'wait "$RESTORE_PID"' in src
+    assert 'had already finished' in src
+
+
+def test_restore_ps1_stops_an_interrupted_restore():
+    assert interrupted_restore_problems(_read(RESTORE_PS1), 'docker compose start server') == []
+
+
+def test_restore_sh_usage_mentions_yes():
+    assert re.search(r'Usage: \./restore\.sh \[--yes\]', _read(RESTORE_SH))
+
+
+RESTORE_PS1 = REPO_ROOT / 'restore.ps1'
+
+OLD_RESTORE_PS1 = """\
+$confirm = Read-Host "Type 'yes' to continue"
+docker compose cp $Path "postgres:${containerTmp}"
+docker compose exec -T postgres pg_restore -U myfinances -d myfinances --clean --if-exists $containerTmp
+docker compose exec -T postgres rm -f $containerTmp
+Write-Host "  docker compose restart server"
+"""
+
+
+def restore_ps1_problems(src):
+    """restore.ps1's version of restore_sh_problems."""
+    problems = []
+    logical_lines = re.sub(r'`\r?\n', ' ', src).splitlines()
+    restore = [l for l in logical_lines
+               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
+    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
+        problems.append('restore is not one transaction')
+    prompt = src.find('Read-Host')
+    check = src.find('pg_restore -l')
+    if check < 0 or (prompt >= 0 and check > prompt):
+        problems.append('archive is not checked before the prompt')
+    if not re.search(r'\[switch\]\$Yes', src):
+        problems.append('no -Yes switch')
+    stop = src.find('docker compose stop server')
+    try_at = src.rfind('try {', 0, stop) if stop >= 0 else -1
+    finally_at = src.find('finally {', max(stop, 0))
+    start_at = src.find('docker compose start server', max(finally_at, 0))
+    if stop < 0 or try_at < 0 or finally_at < 0 or start_at < 0:
+        problems.append('server is not restarted on every exit')
+    if 'docker compose restart server' in src:
+        problems.append('still tells the user to restart the server')
+    # Windows PowerShell 5.1 does not stop on a failing native command, even
+    # with $ErrorActionPreference = "Stop": each one needs $LASTEXITCODE.
+    lines = src.splitlines()
+    for i, line in enumerate(lines):
+        s = line.strip()
+        if s.startswith(('docker compose cp', 'docker compose exec -T postgres pg_restore')):
+            if not any('$LASTEXITCODE' in l for l in lines[i:i + 4]):
+                problems.append(f'no exit-code check after: {s[:50]}')
+    return problems
+
+
+def test_restore_ps1_is_all_or_nothing():
+    assert restore_ps1_problems(_read(RESTORE_PS1)) == []
+
+
+def test_negative_old_restore_ps1_is_flagged():
+    problems = restore_ps1_problems(OLD_RESTORE_PS1)
+    assert problems[:5] == [
+        'restore is not one transaction',
+        'archive is not checked before the prompt',
+        'no -Yes switch',
+        'server is not restarted on every exit',
+        'still tells the user to restart the server',
+    ]
+    assert any(p.startswith('no exit-code check') for p in problems)
+
+
+def test_negative_old_restore_sh_is_flagged():
+    assert restore_sh_problems(OLD_RESTORE_SH) == [
+        'restore is not one transaction',
+        'archive is not checked before the prompt',
+        'no --yes flag',
+        'server is not restarted on every exit',
+        'still tells the user to restart the server',
+    ]

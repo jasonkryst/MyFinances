@@ -76,6 +76,20 @@ describe('every job of a default run is one the runner can run', () => {
         expect(lib('emit_job test-integration; job_needs_backup test-integration && echo yes || echo no').stdout.trim()).toBe('yes');
         expect(lib('emit_job test-features-k; job_needs_backup test-features-k && echo yes || echo no').stdout.trim()).toBe('no');
     });
+
+    // Backup verification part A: the restore drill wipes and restores its stack's database.
+    test('the restore drill job is a stack job that starts the backup service', () => {
+        expect(kinds['test-backup-restore']).toBe('stack');
+        expect(lib('emit_job test-backup-restore; job_needs_backup test-backup-restore && echo yes || echo no').stdout.trim()).toBe('yes');
+    });
+
+    test('the drill step runs on the host against the job stack, other steps do not', () => {
+        const hostSteps = job => lib(`emit_job ${job}
+            for f in "$RUN_DIR/jobs/${job}"/step-*.sh; do step_runs_on_host "$f" && echo "host: $(grep -o 'tools/[a-z-]*\\.sh' "$f")"; done; true`).stdout.trim();
+        expect(hostSteps('test-backup-restore')).toBe('host: tools/backup-drill.sh');
+        expect(hostSteps('test-integration')).toBe('host: tools/check-backup-service.sh');
+        expect(hostSteps('test-features-k')).toBe('');
+    });
 });
 
 describe('the override can never silently be empty (it protects the developer images)', () => {

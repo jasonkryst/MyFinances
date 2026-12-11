@@ -481,6 +481,20 @@ jobs:
         if: ${{ !cancelled() }}
         run: pytest tests/security --maxfail=15 -v
 
+  # Restore drill: dumps seeded data with the backup service, wipes the
+  # database, restores with restore.sh, compares every table and signs in; a
+  # cut-off dump and one that fails part-way must change nothing. It wipes the
+  # database, so it has a stack of its own.
+  test-backup-restore:
+    needs: build-images
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/start-stack
+      - name: Restore drill
+        run: bash tools/backup-drill.sh
+
   # ---------------------------------------------------------------------------
   # UI — 4 parallel shards (a-d), balanced by measured pytest seconds like the feature shards
   # ---------------------------------------------------------------------------
@@ -889,6 +903,7 @@ jobs:
       - test-features-l
       - test-features-m
       - test-integration
+      - test-backup-restore
       - test-ui-a
       - test-ui-b
       - test-ui-c

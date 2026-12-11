@@ -533,17 +533,30 @@ losing it loses everything. Root-level scripts wrap
 - `backup.sh`/`backup.ps1` take a consistent snapshot via `pg_dump -Fc` (Postgres's compressed
   custom format) without blocking normal reads/writes, and are safe to run against a live stack.
   Override the output directory with `BACKUP_DIR` (bash) or `-BackupDir` (PowerShell).
-- `restore.sh`/`restore.ps1` are **destructive** — they drop and recreate every object in the
-  target database (`pg_restore --clean --if-exists`) before loading the dump, and prompt for
-  confirmation before doing so. Restart the `server` container afterward
-  (`docker compose restart server`) so its connection pool picks up a clean session.
+- `restore.sh`/`restore.ps1` are **destructive**: they replace every object in the database
+  (`pg_restore --clean --if-exists`) with the dump, and prompt for confirmation first (skip the
+  prompt with `--yes` / `-Yes`). Since 8.24.1 a restore is **all or nothing**:
+  - the file is checked before anything is touched: a missing, empty or unreadable file (not a
+    `pg_dump` custom-format archive) is refused, and the database is not touched;
+  - the restore runs as **one transaction** (`--single-transaction --exit-on-error`), so a dump
+    cut off part-way, or one that fails late, rolls everything back and the script says the
+    database is unchanged;
+  - the script **stops the `server` container** for the restore and starts it again afterwards,
+    whether the restore worked or not (if it was not running, it stays stopped). You no longer
+    need to restart it yourself. Postgres must be running (`docker compose up -d postgres`).
 - **Built-in nightly backups.** The stack's `backup` service runs `pg_dump` daily at 2 am
   (`BACKUP_SCHEDULE`, in the `TZ` time zone, default UTC) into the `backup-data` volume and keeps 7 days (`BACKUP_RETENTION_DAYS`).
-  Check it with `docker compose ps backup` (Up, not Restarting) and
-  `docker logs myfinances-backup`; commands are in
+  Since 8.24.1 it also takes a backup each time it starts (`BACKUP_ON_START`, default `true`; it
+  waits for the server's migrations first), and it is **healthy only when the newest backup is
+  recent, not empty and readable**: younger than `BACKUP_MAX_AGE_HOURS` (default 26). A schedule
+  less often than daily needs a higher value (weekly: 170 or more), or the container reports
+  unhealthy between runs. `docker compose ps backup` shows `(unhealthy)` when backups have stopped
+  working, and `docker inspect --format '{{json .State.Health}}' $(docker compose ps -q backup)` says which check
+  failed. Check it with `docker compose ps backup` (Up and healthy, not Restarting) and
+  `docker compose logs backup`; commands are in
   [`server/README.md`](server/README.md#automated-backups). **Before 7.18.3 this container
   crash-looped and never ran** (#656): after upgrading, run `docker compose up -d` and take one
-  backup straight away with `docker compose run --rm backup sh /usr/local/bin/docker-backup.sh`.
+  backup straight away with `docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`.
   That volume lives on the same host as the database, so it does not survive losing the host.
 - **Schedule off-host backups** — wire up one of the examples below (or your own), pointing `BACKUP_DIR` at storage that
   survives losing the host the `postgres-data` volume lives on:

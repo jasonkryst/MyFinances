@@ -360,12 +360,19 @@ job_compose() {
     docker compose -p "$(project_name "$RUN_ID" "$job")" --project-directory "$(host_path "$RUN_DIR/tree")" "${args[@]}" "$@"
 }
 
-# job_needs_backup JOB: the job checks the backup compose service (tools/check-backup-service.sh).
-job_needs_backup() { grep -qs 'check-backup-service' "$RUN_DIR/jobs/$1"/step-*.sh; }
+# The steps that drive the job's own compose stack from the host: the backup service check and the
+# restore drill (which wipes and restores the job stack's database).
+BACKUP_STEP_RE='tools/(check-backup-service|backup-drill)\.sh'
 
-# run_backup_check JOB SCRIPT: runs the backup check on the host, pointed at this job's own
-# project. The script calls `docker compose run ... backup` with no -p, so the project and compose
-# files go in through COMPOSE_* variables; without them it would act on the developer's stack.
+# step_runs_on_host STEP_FILE: the step is one of those (it runs through run_backup_check).
+step_runs_on_host() { grep -Eqs "$BACKUP_STEP_RE" "$1"; }
+
+# job_needs_backup JOB: the job checks the backup compose service, so its stack starts it.
+job_needs_backup() { grep -Eqs "$BACKUP_STEP_RE" "$RUN_DIR/jobs/$1"/step-*.sh; }
+
+# run_backup_check JOB SCRIPT: runs a backup step on the host, pointed at this job's own
+# project. The scripts call `docker compose` with no -p, so the project and compose files go in
+# through COMPOSE_* variables; without them they would act on the developer's stack.
 run_backup_check() {
     local job="$1" script="$2" project backup files="" line sep=""
     project="$(project_name "$RUN_ID" "$job")"
@@ -375,7 +382,7 @@ run_backup_check() {
         [ "$line" = "-f" ] && continue
         files="$files$sep$line"; sep=";"
     done < <(compose_file_args)
-    sed "s|tools/check-backup-service.sh|$REPO/tools/check-backup-service.sh|g" "$RUN_DIR/jobs/$job/$script" > "$RUN_DIR/jobs/$job/$script.host"
+    sed -E "s#(^|[ \"'])(tools/(check-backup-service|backup-drill)\.sh)#\\1$REPO/\\2#g" "$RUN_DIR/jobs/$job/$script" > "$RUN_DIR/jobs/$job/$script.host"
     (cd "$RUN_DIR/tree" && BACKUP_CONTAINER="$backup" COMPOSE_PROJECT_NAME="$project" COMPOSE_FILE="$files" \
         COMPOSE_PATH_SEPARATOR=';' bash -e "$RUN_DIR/jobs/$job/$script.host")
 }
@@ -440,7 +447,7 @@ run_stack_job() {
         [ -s "$dir/job-env.tsv" ] && tr '\t' '=' < "$dir/job-env.tsv" >> "$dir/step-$n.runenv"
         [ -f "$dir/step-$n.env" ] && cat "$dir/step-$n.env" >> "$dir/step-$n.runenv"
         echo "ci-local: [$job] step $n: ${name/#-/run}"
-        if grep -q 'check-backup-service' "$dir/$script"; then
+        if step_runs_on_host "$dir/$script"; then
             run_backup_check "$job" "$script" || { echo "ci-local: [$job] step $n failed" >&2; return 1; }
             continue
         fi
