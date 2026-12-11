@@ -64,12 +64,12 @@ def test_locale_values_are_nonempty_strings(app_page, locale):
 # proper nouns, words spelled the same). Anything else identical to en.js is
 # an untranslated stub — #317 found 54 Retirement "stubs" hiding behind parity.
 SAME_AS_ENGLISH = {
-    'es': {'nav.strategy', 'health.personDti', 'retirement.coastTitle', 'accounts.sortApyAsc',
+    'es': {'backupStatus.sizeB', 'backupStatus.sizeKB', 'backupStatus.sizeMB', 'backupStatus.sizeGB', 'nav.strategy', 'health.personDti', 'retirement.coastTitle', 'accounts.sortApyAsc',
            'accounts.sortApyDesc', 'homePurchase.pmiBelowValue', 'income.estBadge', 'savings.autoTag',
            'debts.updateOriginal', 'recurring.total', 'ownership.totalLabel', 'reports.spendDrillTitle', 'reports.no', 'reports.spendTotal',
            'ledger.originalAmount', 'people.dtiBadge', 'settings.backup.skippedItem', 'import.mergeSkippedItem',
            'strategy.comparePlanA', 'strategy.comparePlanB'},  # #312: 'Plan A/B' is Spanish too
-    'pl': {'nav.strategy', 'health.personDti', 'retirement.coastTitle', 'accounts.apyBadge',
+    'pl': {'backupStatus.sizeB', 'backupStatus.sizeKB', 'backupStatus.sizeMB', 'backupStatus.sizeGB', 'backupStatus.state.ok', 'nav.strategy', 'health.personDti', 'retirement.coastTitle', 'accounts.apyBadge',
            'accounts.sortApyAsc', 'accounts.sortApyDesc', 'savings.autoTag',
            'modals.ok', 'breakEven.start', 'category.transport', 'reports.spendDrillTitle',
            'ledger.statusLabel', 'people.dtiBadge', 'settings.backup.skippedItem', 'import.mergeSkippedItem',

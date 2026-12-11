@@ -3,6 +3,7 @@ const {
     NOTIFICATION_TYPES, NON_ALERTABLE_ACCOUNT_TYPES,
     getNotificationPrefs, isAlertableAccount, getLowBalanceThreshold,
     computeBalanceToday, findProjectedBreach, isBillTransaction, computeNotificationEvents,
+    computeBackupEvents,
 } = require('../../src/notificationsCore.js');
 const { buildProjectedAccountTransactions } = require('../../src/projectionCore.js');
 const { sanitizeLowBalanceThreshold } = require('../../src/sanitizers.js');
@@ -45,7 +46,7 @@ const txsFor = (app, id) => buildProjectedAccountTransactions(app, 2026, 10, 3)[
 describe('getNotificationPrefs', () => {
     test('defaults: every type on, 3 days ahead, both channels, one email per alert', () => {
         expect(getNotificationPrefs(undefined)).toEqual({
-            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, sinkingBehind: true, newSignIn: true,
+            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, sinkingBehind: true, backupStale: true, newSignIn: true,
             daysAhead: 3, channel: 'both', delivery: 'perEvent',
         });
     });
@@ -410,6 +411,9 @@ describe('balance alerts', () => {
             sinkingFunds: [fund({ id: 30, monthlyAllocation: 200 })],
         });
         const types = new Set(events(app).map(e => e.type));
+        // backupStale (#582) comes from the server's backup status, not the user's data.
+        const stale = { state: 'stale', newest: { modifiedAt: '2026-11-01T00:00:00.000Z' }, count: 1, maxAgeHours: 26 };
+        for (const e of computeBackupEvents(stale, DEFAULT_PREFS, NOW).events) types.add(e.type);
         expect([...types].sort()).toEqual([...NOTIFICATION_TYPES].sort());
     });
 });
@@ -534,5 +538,81 @@ describe('sinkingBehind', () => {
         expect(off.activeEpisodes).toEqual([]);
         expect(isAllowedSetting('notifySinkingBehind', true)).toBe(true);
         expect(isAllowedSetting('notifySinkingBehind', 'yes')).toBe(false);
+    });
+});
+
+// #582 part B: the stale-backup alert, from the server's backup status.
+describe('backupStale', () => {
+    const NEWEST = '2026-11-13T02:00:00.000Z';
+    const status = (state) => ({
+        state,
+        newest: state === 'missing' || state === 'notConfigured' ? null : { name: 'myfinances-x.dump', modifiedAt: NEWEST, sizeBytes: 10, ageMinutes: 3000 },
+        count: state === 'missing' || state === 'notConfigured' ? 0 : 3,
+        maxAgeHours: 26,
+    });
+    const hoursBefore = h => new Date(NOW.getTime() - h * 3600000);
+    const UP_LONG = hoursBefore(27);
+    const UP_SHORT = hoursBefore(2);
+    const NONE = { events: [], activeEpisodes: [] };
+
+    test('backupStale is a notification type, on by default and settable', () => {
+        expect(NOTIFICATION_TYPES).toContain('backupStale');
+        expect(DEFAULT_PREFS.backupStale).toBe(true);
+        expect(getNotificationPrefs([{ key: 'notifyBackupStale', value: false }]).backupStale).toBe(false);
+        expect(isAllowedSetting('notifyBackupStale', false)).toBe(true);
+        expect(isAllowedSetting('notifyBackupStale', 'no')).toBe(false);
+    });
+
+    test('stale raises one event and an open episode', () => {
+        const out = computeBackupEvents(status('stale'), DEFAULT_PREFS, NOW, UP_SHORT);
+        expect(out.events).toEqual([{
+            type: 'backupStale',
+            episodeKey: 'backupStale',
+            dedupeKey: 'backupStale|2026-11-13T02:00:00.000Z|2026-11-15',
+            params: { state: 'stale', newestAt: NEWEST, maxAgeHours: 26 },
+        }]);
+        expect(out.activeEpisodes).toEqual(['backupStale']);
+    });
+
+    test('missing alerts once the server has been up longer than the limit', () => {
+        const out = computeBackupEvents(status('missing'), DEFAULT_PREFS, NOW, UP_LONG);
+        expect(out.events).toEqual([{
+            type: 'backupStale',
+            episodeKey: 'backupStale',
+            dedupeKey: 'backupStale|none|2026-11-15',
+            params: { state: 'missing', newestAt: null, maxAgeHours: 26 },
+        }]);
+        expect(out.activeEpisodes).toEqual(['backupStale']);
+    });
+
+    test('missing on a fresh server raises nothing (the first backup has not run yet)', () => {
+        expect(computeBackupEvents(status('missing'), DEFAULT_PREFS, NOW, UP_SHORT)).toEqual(NONE);
+    });
+
+    test('missing with no start time known raises nothing', () => {
+        expect(computeBackupEvents(status('missing'), DEFAULT_PREFS, NOW, undefined)).toEqual(NONE);
+    });
+
+    test('ok, notConfigured and no status raise nothing', () => {
+        for (const s of [status('ok'), status('notConfigured'), null, undefined]) {
+            expect(computeBackupEvents(s, DEFAULT_PREFS, NOW, UP_LONG)).toEqual(NONE);
+        }
+    });
+
+    test('unavailable (the read failed) keeps an open episode open and raises nothing', () => {
+        expect(computeBackupEvents({ state: 'unavailable' }, DEFAULT_PREFS, NOW, UP_LONG)).toEqual({ events: [], activeEpisodes: ['backupStale'] });
+    });
+
+    test('a second stale stretch on the same day gets its own key (a different newest backup)', () => {
+        const first = computeBackupEvents(status('stale'), DEFAULT_PREFS, NOW, UP_LONG).events[0];
+        const again = { ...status('stale'), newest: { ...status('stale').newest, modifiedAt: '2026-11-14T02:00:00.000Z' } };
+        const second = computeBackupEvents(again, DEFAULT_PREFS, NOW, UP_LONG).events[0];
+        expect(second.dedupeKey).not.toBe(first.dedupeKey);
+        expect(second.episodeKey).toBe(first.episodeKey);
+    });
+
+    test('switched off: nothing, even when stale', () => {
+        const prefs = { ...DEFAULT_PREFS, backupStale: false };
+        expect(computeBackupEvents(status('stale'), prefs, NOW, UP_LONG)).toEqual(NONE);
     });
 });

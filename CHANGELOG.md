@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.25.0] — 2026-12-10
+
+### Added
+- **See your server backups in the app, and get told when they stop (#582).** *Settings > Backup & Restore* has a new **Server backups** section: **OK**, **Stale**, **Missing** or **Not configured**, with the newest backup's time, its age, its size, how many are kept and the age limit. The server mounts the backup volume read-only and reads only file times and sizes, never a dump's contents (`GET /api/backups/status`), using the same rules and the same `BACKUP_MAX_AGE_HOURS` as the backup container's healthcheck, so the app and `docker compose ps` agree.
+- **"Backups have stopped" alert.** The hourly notifications job raises it (in-app and/or email, by your notification channel) when the newest backup is older than the limit, once per stale stretch; a fresh backup resolves it. A new install gets the "No server backup was found" alert only after the server has been up longer than the limit, so the first backup has time to run. On by default; turn it off in *Settings > Notifications*. It has its own **Backups stopped** filter on the Notifications page, and clicking it opens *Settings > Backup & Restore*. With the managed-database override the bundled backup service does not run, so the app says *Not configured* and raises nothing.
+- **DEPLOYMENT.md: copy backups off the host and test a restore.** rclone and restic recipes for copying the nightly dumps from the backup volume, and how to test a restore (the drill CI runs, or by hand on a spare stack). This closes #582.
+
 ## [8.24.1] — 2026-12-10
 
 ### Fixed

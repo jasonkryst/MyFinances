@@ -24,6 +24,7 @@ import settingsRouter from './routes/settings.js';
 import ledgerOverridesRouter from './routes/ledgerOverrides.js';
 import ledgerClearedRouter from './routes/ledgerCleared.js';
 import planSettingsRouter from './routes/planSettings.js';
+import backupsRouter from './routes/backups.js';
 import importRouter from './routes/import.js';
 import bankImportRouter from './routes/bankImport.js';
 import { createTotpRouter } from './routes/totp.js';
@@ -96,6 +97,7 @@ export function createApp() {
     api.use('/ledger-cleared', ledgerClearedRouter);
     api.use('/persons', personsRouter);
     api.use('/plan-settings', planSettingsRouter);
+    api.use('/backups', backupsRouter);
     api.use('/import', importRouter);
     api.use('/bank-import', bankImportRouter);
     api.use('/notifications', createNotificationsRouter());

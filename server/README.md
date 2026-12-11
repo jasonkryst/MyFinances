@@ -253,7 +253,16 @@ container crash-looped and never ran a scheduled backup, #656.)
 | `TZ` | `UTC` | Time zone the schedule and dump file names use (e.g. `America/Chicago`); the same variable sets the server jobs' time zone. |
 | `BACKUP_RETENTION_DAYS` | `7` | Days of backups to keep; older `.dump` files are pruned automatically. |
 | `BACKUP_ON_START` | `true` | Take a backup whenever the container starts (after the server's migrations), so a fresh install has one before the first scheduled run. |
-| `BACKUP_MAX_AGE_HOURS` | `26` | The container is unhealthy when the newest backup is older than this. A schedule less often than daily needs a higher value (weekly: 170 or more). |
+| `BACKUP_MAX_AGE_HOURS` | `26` | The container is unhealthy when the newest backup is older than this. A schedule less often than daily needs a higher value (weekly: 170 or more). The server reads the same value for the app's backup status and stale-backup alert. |
+| `SERVER_BACKUP_DIR` | `/backups` | Where the **server** reads backup status from (its `BACKUP_DIR`): the `backup-data` volume, mounted read-only into the server (#582). Empty = "Not configured" (the managed-database override sets that). A separate name from `backup.sh`'s host `BACKUP_DIR`. |
+
+**In the app (8.25.0, #582).** The server reads only the time and size of
+each finished `myfinances-*.dump` in its read-only `/backups` mount (never a
+dump's contents) and serves them at `GET /api/backups/status`
+(`{ state, newest, count, maxAgeHours }`, `state` one of `ok`, `stale`,
+`missing`, `notConfigured`). *Settings > Backup & Restore* shows it, and the
+hourly notifications job raises a `backupStale` alert while it is stale or
+missing, with the same rules as the healthcheck below.
 
 **Health.** The container is healthy only when `crond` runs and the newest
 finished backup exists, is not empty, is younger than `BACKUP_MAX_AGE_HOURS`

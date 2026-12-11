@@ -11056,3 +11056,16 @@ body.dark-mode #phoneMoreSheet .page-button[aria-current="page"] {
 .settings-two-factor-code-list { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1rem; columns: 2; column-gap: 24px; padding-left: 28px; margin: 8px 0 12px; }
 .settings-two-factor-code-list li { padding: 2px 0; }
 @media (max-width: 480px) { .settings-two-factor-code-list { columns: 1; } }
+
+/* #582 part B: Settings > Backup & Restore, "Server backups". Badge colours
+   reuse the measured .badge-complete / .badge-warning pairs. */
+.server-backup-status { min-height: 1.5em; }
+.server-backup-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; margin-bottom: 6px; }
+.server-backup-badge--ok { background: #d1fae5; color: #065f46; }
+.server-backup-badge--warn { background: #fee2e2; color: #991b1b; }
+.server-backup-badge--neutral { background: #e5e7eb; color: #374151; }
+body.dark-mode .server-backup-badge--ok { background: #064e3b; color: #86efac; }
+body.dark-mode .server-backup-badge--warn { background: #7f1d1d; color: #fca5a5; }
+body.dark-mode .server-backup-badge--neutral { background: #334155; color: #e2e8f0; }
+.server-backup-line { margin: 4px 0; overflow-wrap: anywhere; }
+.server-backup-error { color: var(--danger-text); }

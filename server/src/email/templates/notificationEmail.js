@@ -59,6 +59,16 @@ export function describeNotification(type, params = {}) {
         }
         return `${fund} is behind: ${formatAmount(p.required)}/mo now needed (planned ${formatAmount(p.planned)}) to reach ${formatAmount(p.targetAmount)} by ${formatIsoMonth(p.targetDate)}.`;
     }
+    case 'backupStale': {
+        // #582 part B. This template is English-only and formats dates in UTC.
+        const d = typeof p.newestAt === 'string' ? new Date(p.newestAt) : null;
+        if (p.state === 'missing' || !d || Number.isNaN(d.getTime())) {
+            return 'No server backup was found. Check the backup container with: docker compose ps backup';
+        }
+        const time = d.toISOString().slice(11, 16);
+        const hours = Number(p.maxAgeHours) || 26;
+        return `Server backups have stopped: the newest is from ${formatIsoDate(d.toISOString().slice(0, 10))}, ${time} UTC (backups count as stale after ${hours} hours).`;
+    }
     default:
         return 'You have a new MyFinances alert.';
     }
@@ -72,6 +82,7 @@ const SUBJECTS = {
     projectedLow: 'Balance projected to run low',
     promoEnding: 'Promotional rate ending',
     sinkingBehind: 'Sinking fund behind',
+    backupStale: 'Backups have stopped',
 };
 
 export default function notificationEmail({ items = [] } = {}) {

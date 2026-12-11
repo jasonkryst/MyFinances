@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.25.0 — 2026-12-10',
+        items: [
+            '<strong>See your server backups, and get told when they stop.</strong> <em>Settings &rsaquo; Backup &amp; Restore</em> now shows the server\'s nightly backups: when the newest one was taken, its size and how many are kept, marked OK, Stale or Missing. If backups stop, a <em>Backups have stopped</em> alert tells you (in the app or by email, as you set in <em>Settings &rsaquo; Notifications</em>, where you can also turn it off). DEPLOYMENT.md now explains how to copy backups to another machine and how to test a restore.'
+        ]
+    },
+    {
         version: '8.24.0 — 2026-12-09',
         items: [
             '<strong>Optional two-factor sign-in.</strong> In <em>Settings &rsaquo; Security</em> you can now ask for a 6-digit code from an authenticator app after your password, so a stolen password alone is no longer enough. Scan a QR code, save the ten recovery codes it gives you, and you are set; if you lose your phone, a recovery code signs you in. It is off until you turn it on. The server needs a one-time <code>TOTP_ENCRYPTION_KEY</code> (the setup script creates it; existing installs add it once, see DEPLOYMENT.md).'

@@ -6,7 +6,7 @@
 // toward the save-status chip or fire a live-refresh broadcast.
 
 import { t } from './i18n.js';
-import { escapeHtml, formatCurrency, formatShortDate, formatMonthYear, discardBody } from './utils.js';
+import { escapeHtml, formatCurrency, formatShortDate, formatShortDateTime, formatMonthYear, discardBody } from './utils.js';
 import { getCsrfCookie } from './storage.js';
 import { getSetting, setSetting } from './settings.js';
 import { NOTIFY_FILTER_TYPE, NOTIFY_FILTER_STATUS, NOTIFY_FILTER_ACCOUNT } from './settingsSchema.js';
@@ -141,17 +141,23 @@ export function notificationMessage(type, params = {}) {
             date: isoToDate(p.targetDate) ? formatMonthYear(p.targetDate) : '',
         });
     }
+    case 'backupStale':
+        // #582: the newest backup's time in the viewer's locale and time zone.
+        return p.state === 'missing' || !p.newestAt || Number.isNaN(new Date(p.newestAt).getTime())
+            ? t('notify.msg.backupMissing')
+            : t('notify.msg.backupStale', { date: formatShortDateTime(p.newestAt) });
     default:
         return t('notify.msg.generic');
     }
 }
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', sinkingBehind: '🎯' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', sinkingBehind: '🎯', backupStale: '💾' };
 
 // Where clicking an alert goes: bills to the Ledger, balances to Accounts.
 export function notificationTargetPage(type) {
     if (type === 'promoEnding') return 'liabilities';
     if (type === 'sinkingBehind') return 'savings';
+    if (type === 'backupStale') return 'settings';
     return type === 'billDueToday' || type === 'billDueSoon' ? 'ledger' : 'accounts';
 }
 
@@ -484,7 +490,10 @@ export function initNotificationsCenter(app) {
         markNotificationRead(id);
         close();
         btn.focus();
-        app.switchPage(notificationTargetPage(type));
+        const page = notificationTargetPage(type);
+        // #582: Settings is a dialog, not a page.
+        if (page === 'settings') app.openSettings({ page: 'backup' });
+        else app.switchPage(page);
     });
     document.addEventListener('click', (e) => {
         if (!wrap.contains(e.target)) close();

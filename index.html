@@ -1484,6 +1484,7 @@
                             <option value="projected" data-i18n="notifyPage.type.projected">Projected low</option>
                             <option value="promo" data-i18n="notifyPage.type.promo">Promo rate ending</option>
                             <option value="sinking" data-i18n="notifyPage.type.sinking">Sinking fund behind</option>
+                            <option value="backup" data-i18n="notifyPage.type.backup">Backups stopped</option>
                         </select>
                     </div>
                     <div class="fd-field">
@@ -2343,6 +2344,10 @@
                         <input type="checkbox" role="switch" id="settingNotifySinkingBehind">
                         <span data-i18n="settings.notify.sinkingBehind">A target-date sinking fund falls behind its planned pace</span>
                     </label>
+                    <label class="settings-toggle-row" for="settingNotifyBackupStale">
+                        <input type="checkbox" role="switch" id="settingNotifyBackupStale">
+                        <span data-i18n="settings.notify.backupStale">The server's backups stop or go missing</span>
+                    </label>
                     <label class="settings-toggle-row" for="settingNotifyNewSignIn">
                         <input type="checkbox" role="switch" id="settingNotifyNewSignIn">
                         <span data-i18n="settings.notify.newSignIn">Someone signs in from a new browser or device (email)</span>
@@ -2384,6 +2389,10 @@
                 </section>
                 <section id="settingsPage-backup" class="settings-page" aria-labelledby="settingsPageTitle-backup">
                     <h4 id="settingsPageTitle-backup" class="settings-page-title" tabindex="-1" data-i18n="settings.pageBackup"></h4>
+                    <div class="settings-card settings-page-card" id="serverBackupSection" role="region" aria-labelledby="serverBackupTitle">
+                        <h5 class="settings-card-title" id="serverBackupTitle" data-i18n="backupStatus.title">Server backups</h5>
+                        <div id="serverBackupStatus" class="server-backup-status" aria-live="polite" aria-busy="true"></div>
+                    </div>
                     <div class="settings-card settings-page-card">
                         <h5 class="settings-card-title" data-i18n="settings.backupFull">Full backup</h5>
                         <p class="modal-description" data-i18n="dataTransfer.exportDescription">Download a full backup (accounts, debts, income, bills, plan, and settings) as a JSON file.</p>
