@@ -558,6 +558,45 @@ losing it loses everything. Root-level scripts wrap
   crash-looped and never ran** (#656): after upgrading, run `docker compose up -d` and take one
   backup straight away with `docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`.
   That volume lives on the same host as the database, so it does not survive losing the host.
+- **Backup status in the app (8.25.0, #582).** The server mounts the `backup-data` volume
+  **read-only** and reads only file times and sizes (never a dump's contents). *Settings > Backup &
+  Restore > Server backups* shows **OK**, **Stale**, **Missing** or **Not configured**, with the
+  newest backup's time, its age, its size and how many are kept. It uses the same rules and the
+  same `BACKUP_MAX_AGE_HOURS` as the container's healthcheck, so the app and `docker compose ps`
+  agree. The hourly notifications job raises a **"Backups have stopped"** alert (in-app and/or
+  email, by your notification channel) when the newest backup is older than the limit; a new
+  install gets the "No backup found" alert only after the server has been up longer than the
+  limit, so the first backup has time to run. A fresh backup resolves it. Turn it off in
+  *Settings > Notifications*. With the managed-database override the bundled backup service does
+  not run and the app says **Not configured** (no alert); if you start the bundled backup service
+  there anyway (`--profile bundled-db`), set `BACKUP_DIR=/backups` in `.env`.
+- **Copy the nightly backups off the host.** The `backup-data` volume is on the same disk as the
+  database. Copy its dumps somewhere else on a schedule, from the host, a little after the 2 am
+  backup. The volume's folder on the host is
+  `docker volume inspect --format '{{ .Mountpoint }}' myfinances_backup-data` (the prefix is the
+  compose project name: the folder name of your checkout); reading it needs root.
+  - **rclone** (any cloud or SFTP remote you set up with `rclone config`), copying only finished
+    dumps:
+    ```sh
+    # crontab (root): 3:15 every night
+    15 3 * * * rclone copy "$(docker volume inspect --format '{{ .Mountpoint }}' myfinances_backup-data)" remote:myfinances-backups --include 'myfinances-*.dump'
+    ```
+    `copy` never deletes on the remote, so the remote keeps more than the volume's 7 days; prune it
+    with the provider's lifecycle rules or `rclone delete --min-age 90d`.
+  - **restic** (encrypted, deduplicated snapshots; set `RESTIC_REPOSITORY` and
+    `RESTIC_PASSWORD_FILE` first and run `restic init` once):
+    ```sh
+    15 3 * * * restic backup "$(docker volume inspect --format '{{ .Mountpoint }}' myfinances_backup-data)" --exclude '*.partial' && restic forget --keep-daily 14 --keep-monthly 12 --prune
+    ```
+    restic encrypts the copy; with rclone, prefer a `crypt` remote, because dumps are plaintext.
+- **Test a restore now and then.** A backup you have never restored is a hope. Two ways:
+  - **The drill** (what CI runs): `bash tools/backup-drill.sh` on a scratch checkout and stack (it
+    seeds data, dumps, wipes the database volume, restores and compares every table). **Never run it
+    against your real stack**: it wipes the database. Use a separate compose project, for example
+    `COMPOSE_PROJECT_NAME=mfdrill` with no published ports.
+  - **By hand**: copy a dump to a spare machine (or a second checkout with its own
+    `COMPOSE_PROJECT_NAME`), start that stack, run `./restore.sh <dump>`, sign in and check that
+    your accounts, the newest transactions and the Net Worth history are there.
 - **Schedule off-host backups** — wire up one of the examples below (or your own), pointing `BACKUP_DIR` at storage that
   survives losing the host the `postgres-data` volume lives on:
   - **cron** (Linux/macOS) — `docs/examples/myfinances-backup.cron`, a one-line crontab entry.

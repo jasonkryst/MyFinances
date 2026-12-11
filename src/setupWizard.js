@@ -15,6 +15,7 @@ import { resetBackupPage } from './dataTransferModal.js';
 import { onSettingsPageShown, initSettingsNav, showSettingsPage, showSettingsListQuiet, handleSettingsEscape, isSettingsNarrow, getActiveSettingsPage, refreshSettingsRowValues } from './settingsNav.js';
 import { APP_VERSION } from './utils.js';
 import { loadChangeHistoryModule } from './lazyModules.js';
+import { renderBackupStatus } from './backupStatusSection.js';
 import { recordSettings, leaveSettings } from './router.js';
 
 export function maybeShowSetupWizard(app, isFirstRun) {
@@ -96,6 +97,8 @@ export function initSettingsModal(app) {
         loadActiveSessions(app);
         refreshApiTokens(app);
     });
+    // #582: the Backup page shows the server's backup status each time it is shown.
+    onSettingsPageShown('backup', () => { renderBackupStatus(app); });
     // #580: the Change history page loads its module and entries when shown.
     onSettingsPageShown('history', () => {
         loadChangeHistoryModule()
