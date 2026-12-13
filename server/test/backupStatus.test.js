@@ -17,10 +17,12 @@ async function tmpDir() {
     return fs.mkdtemp(path.join(os.tmpdir(), 'mf-backups-'));
 }
 
-async function writeDump(dir, name, { minutes = 60, bytes = 100 } = {}) {
+// `from` is the clock the age counts back from: NOW for getBackupStatus calls
+// that pass `now`, the real clock for the route, which reads `new Date()`.
+async function writeDump(dir, name, { minutes = 60, bytes = 100, from = NOW } = {}) {
     const file = path.join(dir, name);
     await fs.writeFile(file, Buffer.alloc(bytes, 1));
-    const t = minutesAgo(minutes);
+    const t = new Date(from.getTime() - minutes * 60000);
     await fs.utimes(file, t, t);
     return file;
 }
@@ -151,7 +153,9 @@ describe('GET /api/backups/status', () => {
 
     before(async () => {
         dir = await tmpDir();
-        await writeDump(dir, 'myfinances-x.dump', { minutes: 5 });
+        // The route uses the real clock: a dump dated from the fixed NOW turned
+        // stale 26 hours after it (2026-12-11) and failed every run since.
+        await writeDump(dir, 'myfinances-x.dump', { minutes: 5, from: new Date() });
         for (const k of ['BACKUP_DIR', 'BACKUP_MAX_AGE_HOURS']) saved[k] = process.env[k];
         process.env.BACKUP_DIR = dir;
         process.env.BACKUP_MAX_AGE_HOURS = '26';

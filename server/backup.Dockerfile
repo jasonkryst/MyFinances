@@ -15,3 +15,8 @@
 # repo root, like server/Dockerfile.
 FROM postgres:16-alpine
 COPY server/scripts/backup-entrypoint.sh server/scripts/docker-backup.sh server/scripts/backup-healthcheck.sh /usr/local/bin/
+# The same check as docker-compose.yml's (which takes precedence there), so the
+# image is judged by its backups when run on its own too.
+HEALTHCHECK --interval=60s --timeout=30s --start-period=10m --retries=3 \
+    CMD ["sh", "/usr/local/bin/backup-healthcheck.sh"]
+ENTRYPOINT ["sh", "/usr/local/bin/backup-entrypoint.sh"]
