@@ -129,7 +129,8 @@ export async function addDebt(app) {
         ownershipSplit,
         notes,
         nextPaymentDue,
-        updatedAt: todayISO()
+        updatedAt: todayISO(),
+        balanceAsOf: todayISO()
     };
 
     if (debtType === 'retirementLoan') {
@@ -379,8 +380,8 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment) 
     // A 401(k) loan remembers the day its balance reached 0 (its later deductions stop, earlier ones stay).
     if (app.debts[idx].debtType === 'retirementLoan') {
         app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
-        app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO(), true);
     }
+    app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO(), true);
 
     if (newMinPayment !== undefined) {
         if (app.debts[idx].originalMinimumPayment === undefined) {
@@ -447,8 +448,8 @@ export async function saveEdit(app) {
     // Same payoff-date rule as Update Balance and the inline Save.
     if (app.debts[idx].debtType === 'retirementLoan') {
         app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
-        app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO());
     }
+    app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO());
 
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });
@@ -1336,8 +1337,8 @@ export async function saveInlineEdit(app, debtId) {
 
         if (debt.debtType === 'retirementLoan') {
             debt.paidOffOn = nextPaidOffOn(debt, previousBalance, todayISO());
-            debt.balanceAsOf = nextBalanceAsOf(debt, previousBalance, todayISO());
         }
+        debt.balanceAsOf = nextBalanceAsOf(debt, previousBalance, todayISO());
         debt.updatedAt = todayISO();
         pgPatch(app, `/api/debts/${debt.id}`, debt);
         await recordBalanceHistory(app, { kind: 'debt', id: debt.id });

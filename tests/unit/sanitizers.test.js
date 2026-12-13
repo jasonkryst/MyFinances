@@ -135,14 +135,18 @@ describe('sanitizeDebt', () => {
         expect(asPlainDebt(sanitizeDebt(loan, 1)).paidOffOn).toBeNull();
     });
 
-    test('balanceAsOf (#851) is kept only for a 401(k) loan, as a date', () => {
+    test('balanceAsOf (#851, #854) is kept for every debt type, as a date', () => {
         const loan = { debtType: 'retirementLoan', accountBalance: 900, balanceAsOf: '2026-02-20', retirementAccountId: 2, incomeId: 1 };
         expect(sanitizeDebt(loan, 1).balanceAsOf).toBe('2026-02-20');
         expect(sanitizeDebt({ ...loan, accountBalance: 0 }, 1).balanceAsOf).toBe('2026-02-20');
         expect(sanitizeDebt({ ...loan, balanceAsOf: 'not a date' }, 1).balanceAsOf).toBeNull();
         expect(sanitizeDebt({ ...loan, balanceAsOf: undefined }, 1).balanceAsOf).toBeNull();
-        expect(sanitizeDebt({ ...loan, debtType: 'creditCard' }, 1).balanceAsOf).toBeNull();
-        expect(asPlainDebt(sanitizeDebt(loan, 1)).balanceAsOf).toBeNull();
+        expect(sanitizeDebt({ ...loan, debtType: 'creditCard' }, 1).balanceAsOf).toBe('2026-02-20');
+        expect(sanitizeDebt({ ...loan, debtType: 'fixedAmount' }, 1).balanceAsOf).toBe('2026-02-20');
+        expect(sanitizeDebt({ ...loan, debtType: 'creditCard', balanceAsOf: 'nope' }, 1).balanceAsOf).toBeNull();
+        const plain = asPlainDebt(sanitizeDebt(loan, 1));
+        expect(plain.balanceAsOf).toBe('2026-02-20');
+        expect([plain.retirementAccountId, plain.incomeId, plain.loanPayments, plain.paycheckPayment, plain.paidOffOn]).toEqual([null, null, null, null, null]);
     });
 
     test('falls back to creditCard for an unrecognized debtType', () => {
@@ -1231,6 +1235,7 @@ describe('sanitizeDebt retirementLoan', () => {
     test('creditCard and fixedAmount output is unchanged apart from the null loan fields', () => {
         const card = sanitizeDebt({ name: 'Visa', debtType: 'creditCard', accountBalance: 100, creditLimit: 500, promoRate: 0, promoEndDate: '2027-01-01' }, 1);
         const { retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf, ...rest } = card;
+        // balanceAsOf applies to every debt (#854); with no input it is null.
         expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
