@@ -5,5 +5,6 @@ import { notificationsJob } from './notifications.js';
 import { pruneSessionsJob } from './pruneSessions.js';
 import { postedBackfillJob } from './postedBackfill.js';
 import { postedAutoPostJob } from './postedAutoPost.js';
+import { retirementLoanSyncJob } from './retirementLoanSync.js';
 
-export const JOBS = [pruneSessionsJob, netWorthSnapshotJob, notificationsJob, postedBackfillJob, postedAutoPostJob];
+export const JOBS = [pruneSessionsJob, netWorthSnapshotJob, notificationsJob, postedBackfillJob, postedAutoPostJob, retirementLoanSyncJob];

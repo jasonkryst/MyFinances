@@ -4,6 +4,16 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.26.0] — 2026-12-13
+
+### Fixed
+- **A 401(k) loan's balance stayed at the amount entered when it was added (#851).** The balance was set once, from the schedule, when the loan was created; after that only Update Balance or an edit changed it. As paydays passed, the card kept the full balance, 0% payoff progress and the creation date as *Last updated*, and the payoff plan, the Debts total and DTI worked from that stale figure. A new daily server job, `retirement-loan-sync`, takes each payday's deduction off every owed, unarchived loan, dates the new balance to that payday and records a balance-history entry. When the final deduction reaches 0 it records the payoff date.
+- **Extra payments shorten a 401(k) loan instead of being undone.** A loan now remembers the date its balance is accurate as of (`balanceAsOf`, migration `1755600000064`). The add form, Update Balance and an edit that changes the balance set it, and so does the daily job. Every later payday deducts the same per-paycheck installment from that balance, so an extra payment ends the loan sooner: the card's *Last payment* and *Paychecks left*, the Ledger, Forecast and calendar deductions, and the payoff all move earlier, and the last deduction is whatever is left. A loan entered before this release follows its original schedule until the first sync dates it. The job never raises a balance. The change goes through the same checks as an edit in the app and shows in *Change history*. If you edit the loan at the same moment, your edit wins and the job tries again the next day. `JOBS_ENABLED=false` turns it off with the other jobs.
+
+### Changed
+- **The 401(k) loan card's Payoff Date tile shows the last scheduled payday** instead of "Run a plan to see". Once a plan has run, the plan's payoff date shows under it, so an early payoff appears beside the schedule. A loan whose income ends before the schedule does keeps the plan tile.
+- **Server:** the generic CRUD router's PATCH logic is now a shared `patchRecord()` (beside `insertRecord`), used by the route and the new job.
+
 ## [8.25.1] — 2026-12-13
 
 ### Fixed

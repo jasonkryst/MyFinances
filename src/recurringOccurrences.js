@@ -153,10 +153,31 @@ function resolveLoan(debt, incomes) {
     if (!perYear) return null;
     const startISO = loanStartISO(debt, income);
     if (!startISO) return null;
-    const rows = buildLoanScheduleWithPayment(loanPrincipal(debt), Number(debt.interestRate) || 0,
+    const original = buildLoanScheduleWithPayment(loanPrincipal(debt), Number(debt.interestRate) || 0,
         Number(debt.loanPayments), perYear, Number(debt.paycheckPayment));
-    if (rows.length === 0) return null;
-    return { income, perYear, startISO, rows, paidOffISO, owed };
+    if (original.length === 0) return null;
+    const { rows, anchored } = owed ? anchorLoanRows(debt, income, startISO, perYear, original) : { rows: original, anchored: 0 };
+    return { income, perYear, startISO, rows, paidOffISO, owed, anchored };
+}
+
+// #851: a loan whose stored balance is accurate as of debt.balanceAsOf (set
+// when the balance is entered or synced) takes every later payday's deduction
+// from that balance: the paydays on or before the anchor keep the original
+// schedule's rows (history never moves), the rest are re-amortized from the
+// stored balance at the same rate and installment over what is left of the
+// term, so an extra payment carries forward and ends the loan sooner.
+// `anchored` is the number of paydays the stored balance already covers (0
+// with no anchor: the original schedule applies, as for a legacy loan).
+function anchorLoanRows(debt, income, startISO, perYear, original) {
+    const anchor = typeof debt.balanceAsOf === 'string' && ISO_DATE.test(debt.balanceAsOf) ? debt.balanceAsOf.slice(0, 10) : null;
+    if (!anchor) return { rows: original, anchored: 0 };
+    const covered = Math.min(loanScheduleDates(income, startISO, original.length).filter(d => d <= anchor).length, original.length);
+    const left = Number(debt.loanPayments) - covered;
+    if (left <= 0) return { rows: original, anchored: 0 };
+    const forward = buildLoanScheduleWithPayment(Number(debt.accountBalance), Number(debt.interestRate) || 0,
+        left, perYear, Number(debt.paycheckPayment));
+    if (forward.length === 0) return { rows: original, anchored: 0 };
+    return { rows: original.slice(0, covered).concat(forward.map((r, i) => ({ ...r, n: covered + i + 1 }))), anchored: covered };
 }
 
 // Paydays of `income` from startISO through the end of month (year, month),
@@ -276,4 +297,29 @@ export function getLoanBalanceOn(debt, incomes, iso = todayISO()) {
     const { income, startISO, rows } = loan;
     const done = loanScheduleDates(income, startISO, rows.length).filter(d => d <= iso).length;
     return done === 0 ? Math.round((loanPrincipal(debt) + Number.EPSILON) * 100) / 100 : rows[done - 1].balance;
+}
+
+/**
+ * The change the server's daily loan sync (#851) makes to a 401(k) loan as its
+ * paydays pass: { accountBalance, paidOffOn, balanceAsOf }, where
+ * accountBalance is the balance after the deductions dated on or before `iso`,
+ * balanceAsOf the last of those paydays (the new anchor) and paidOffOn that
+ * payday once the balance reaches 0 (else null). With an anchor (balanceAsOf)
+ * only the paydays after it count, deducted from the stored balance, so an
+ * extra payment carries forward; without one (a legacy loan) the original
+ * schedule applies and a stored balance at or below it is left alone. null
+ * when there is nothing to change: no new payday, no schedule (see
+ * resolveLoan) or already paid off. It never raises a balance.
+ */
+export function getLoanSyncUpdate(debt, incomes, iso = todayISO()) {
+    if (typeof iso !== 'string' || !ISO_DATE.test(iso)) return null;
+    const loan = resolveLoan(debt, incomes);
+    if (!loan || !loan.owed) return null;
+    const { income, startISO, rows, anchored } = loan;
+    const past = loanScheduleDates(income, startISO, rows.length).filter(d => d <= iso);
+    if (past.length <= anchored) return null;
+    const scheduled = rows[past.length - 1].balance;
+    if (!(scheduled < Number(debt.accountBalance) - 0.005)) return null;
+    const asOf = past[past.length - 1];
+    return { accountBalance: scheduled, paidOffOn: scheduled <= 0 ? asOf : null, balanceAsOf: asOf };
 }

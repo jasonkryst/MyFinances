@@ -1258,6 +1258,8 @@ export default {
     'debts.tilePerPaycheck': 'Por paga',
     'debts.loanPerPaycheck': '{amount} por paga',
     'debts.loanDiffersNote': 'calculado {amount}',
+    'debts.loanPayoffScheduleNote': 'según el calendario de nómina',
+    'debts.loanPayoffPlanNote': 'según el plan: {date}',
     'debts.tilePaychecksLeft': 'Pagas restantes',
     'debts.loanRemaining.one': '{count} paga',
     'debts.loanRemaining.other': '{count} pagas',

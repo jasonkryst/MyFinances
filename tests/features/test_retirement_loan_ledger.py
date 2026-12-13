@@ -249,7 +249,11 @@ def test_a_paid_off_loan_keeps_its_history_through_later_edits_and_archiving(app
     assert page.evaluate(_DEDUCTIONS_JS) == paid
 
     # Raising the balance above 0 clears the date and the later deductions return.
+    # #851: the 1000 is dated Jun 15 (balanceAsOf), so the paydays after it take the
+    # same $100 installment from 1000: the 12 paydays through Jun 5 plus 10 more,
+    # 22 in all (the original schedule's first 22), not the original 26.
     page.evaluate("(id) => window.app.updateDebtBalance(id, 1000)", loan_id)
     rows = wait_for_api(page, '/api/debts', lambda r: r and r[0]['accountBalance'] == 1000)
     assert rows[0]['paidOffOn'] is None
-    assert page.evaluate(_DEDUCTIONS_JS)['dates'] == open_dates['dates']
+    assert rows[0]['balanceAsOf'] == '2026-06-15'
+    assert page.evaluate(_DEDUCTIONS_JS)['dates'] == open_dates['dates'][:22]

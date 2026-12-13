@@ -217,6 +217,17 @@ describe('engine input helpers', () => {
         expect(nextPaidOffOn(null, 5, '2026-03-01')).toBeNull();
     });
 
+    test('nextBalanceAsOf (#851): a changed or confirmed balance is dated today, otherwise the old date stays', () => {
+        const { nextBalanceAsOf } = require('../../src/retirementLoan.js');
+        expect(nextBalanceAsOf(loan({ accountBalance: 400, balanceAsOf: '2026-01-01' }), 500, '2026-03-01')).toBe('2026-03-01');
+        expect(nextBalanceAsOf(loan({ accountBalance: 500, balanceAsOf: '2026-01-01' }), 500, '2026-03-01')).toBe('2026-01-01');
+        expect(nextBalanceAsOf(loan({ accountBalance: 500.004, balanceAsOf: '2026-01-01' }), 500, '2026-03-01')).toBe('2026-01-01');
+        expect(nextBalanceAsOf(loan({ accountBalance: 500 }), 500, '2026-03-01')).toBeNull();
+        expect(nextBalanceAsOf(loan({ accountBalance: 500, balanceAsOf: '2026-01-01' }), 500, '2026-03-01', true)).toBe('2026-03-01');
+        expect(nextBalanceAsOf({ ...card, accountBalance: 1 }, 500, '2026-03-01', true)).toBeNull();
+        expect(nextBalanceAsOf(null, 5, '2026-03-01')).toBeNull();
+    });
+
     test('debtMinimumPayment: loans derived, other debts stored', () => {
         expect(debtMinimumPayment(loan(), incomes)).toBe(120 * 26 / 12);
         expect(debtMinimumPayment(card, incomes)).toBe(40);

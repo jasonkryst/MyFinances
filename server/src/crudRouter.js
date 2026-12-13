@@ -142,6 +142,55 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
         }
     }
 
+    // Merge `body` into row `id` of `userId` on `db`, through the same
+    // sanitizer, foreign-key ownership, validity rule, audit row and row
+    // version bump as the API (the PATCH route and server jobs such as the
+    // 401(k) loan sync, #851, share it). `expectedVersion` (an integer, or null
+    // for an unchecked write) is the row version the caller last saw. Resolves
+    // to { row }, { notFound: true }, { conflict: currentDbRow } or, for a
+    // payload the route answers with a 400, { error: message }.
+    async function patchRecord(userId, id, body, { expectedVersion = null, db = poolDb } = {}) {
+        const versioned = expectedVersion !== null && expectedVersion !== undefined;
+        const existing = await db.query(
+            `SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2`,
+            [userId, id]
+        );
+        if (existing.rows.length === 0) return { notFound: true };
+        if (versioned && existing.rows[0].row_version !== expectedVersion) return { conflict: existing.rows[0] };
+        const patchedFields = Object.keys(body);
+        const merged = { ...rowToJson(existing.rows[0]), ...body };
+        const clean = sanitize(merged, existing.rows[0].id, { patchedFields });
+        if (!clean) return { error: 'Invalid payload' };
+        if (requiredFields.some(f => isMissing(clean[f]))) return { error: `${requiredFields[0]} is required` };
+        const unownedField = await findUnownedForeignKey(userId, clean, db)
+            || await findUnownedForeignKeyArray(userId, clean, patchedFields, db);
+        if (unownedField) return { error: `${unownedField} does not reference a resource you own` };
+        const invalid = validateRecord ? await validateRecord(userId, clean, db, patchedFields) : null;
+        if (invalid) return { error: invalid };
+        const updateFields = jsFields.filter(f => f !== 'id');
+        const setClauses = updateFields.map((f, i) => `${columns[f]} = $${i + 3}`);
+        const values = updateFields.map(f => toDb(f, clean[f]));
+        // The version check is repeated in the UPDATE itself so a write
+        // that lands between the SELECT above and here can't be lost.
+        const versionGuard = versioned ? ` AND row_version = $${updateFields.length + 3}` : '';
+        // `old` reads the row as this statement found it, before the UPDATE.
+        const { rows } = await db.query(
+            `WITH old AS (
+                SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2
+             ), upd AS (
+                UPDATE ${table} SET ${setClauses.join(', ')}, row_version = row_version + 1
+                WHERE user_id = $1 AND id = $2${versionGuard} RETURNING ${selectList}
+             ), ${auditCteSql({ table, op: 'update', source: 'upd JOIN old ON old.id = upd.id', rowId: 'upd.id::text', before: json('old'), after: json('upd') })}
+             SELECT * FROM upd`,
+            versioned ? [userId, id, ...values, expectedVersion] : [userId, id, ...values]
+        );
+        if (rows.length === 0) {
+            const now = await db.query(`SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2`, [userId, id]);
+            return now.rows.length === 0 ? { notFound: true } : { conflict: now.rows[0] };
+        }
+        return { row: rowToJson(rows[0]) };
+    }
+
     // Removes every row of the user's, writing one audit row per record.
     async function deleteAllForUser(userId, db = poolDb) {
         await db.query(
@@ -178,58 +227,15 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
             if (versioned && !(Number.isInteger(expectedVersion) && expectedVersion >= 0)) {
                 return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'rowVersion must be a non-negative integer' } });
             }
-            const existing = await query(
-                `SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2`,
-                [req.userId, req.params.id]
-            );
-            if (existing.rows.length === 0) {
+            const result = await patchRecord(req.userId, req.params.id, body, { expectedVersion: versioned ? expectedVersion : null });
+            if (result.notFound) {
                 return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
             }
-            if (versioned && existing.rows[0].row_version !== expectedVersion) {
-                return conflict(res, existing.rows[0]);
+            if (result.conflict) return conflict(res, result.conflict);
+            if (result.error) {
+                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: result.error } });
             }
-            const merged = { ...rowToJson(existing.rows[0]), ...body };
-            const clean = sanitize(merged, existing.rows[0].id, { patchedFields: Object.keys(body) });
-            if (!clean) {
-                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'Invalid payload' } });
-            }
-            if (requiredFields.some(f => isMissing(clean[f]))) {
-                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: `${requiredFields[0]} is required` } });
-            }
-            const unownedField = await findUnownedForeignKey(req.userId, clean)
-                || await findUnownedForeignKeyArray(req.userId, clean, Object.keys(body));
-            if (unownedField) {
-                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: `${unownedField} does not reference a resource you own` } });
-            }
-            const invalid = validateRecord ? await validateRecord(req.userId, clean, poolDb, Object.keys(body)) : null;
-            if (invalid) {
-                return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: invalid } });
-            }
-            const updateFields = jsFields.filter(f => f !== 'id');
-            const setClauses = updateFields.map((f, i) => `${columns[f]} = $${i + 3}`);
-            const values = updateFields.map(f => toDb(f, clean[f]));
-            // The version check is repeated in the UPDATE itself so a write
-            // that lands between the SELECT above and here can't be lost.
-            const versionGuard = versioned ? ` AND row_version = $${updateFields.length + 3}` : '';
-            // `old` reads the row as this statement found it, before the UPDATE.
-            const { rows } = await query(
-                `WITH old AS (
-                    SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2
-                 ), upd AS (
-                    UPDATE ${table} SET ${setClauses.join(', ')}, row_version = row_version + 1
-                    WHERE user_id = $1 AND id = $2${versionGuard} RETURNING ${selectList}
-                 ), ${auditCteSql({ table, op: 'update', source: 'upd JOIN old ON old.id = upd.id', rowId: 'upd.id::text', before: json('old'), after: json('upd') })}
-                 SELECT * FROM upd`,
-                versioned ? [req.userId, req.params.id, ...values, expectedVersion] : [req.userId, req.params.id, ...values]
-            );
-            if (rows.length === 0) {
-                const now = await query(`SELECT ${selectList} FROM ${table} WHERE user_id = $1 AND id = $2`, [req.userId, req.params.id]);
-                if (now.rows.length === 0) {
-                    return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
-                }
-                return conflict(res, now.rows[0]);
-            }
-            res.json(rowToJson(rows[0]));
+            res.json(result.row);
         } catch (err) {
             if (conflictMessage && err.code === '23505') {
                 return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: conflictMessage } });
@@ -278,6 +284,6 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
     });
 
     // Exposed so test/fieldParity.test.js can compare columns to sanitizer output.
-    router.crudConfig = { table, columns, sanitize, listForUser, insertRecord, deleteAllForUser };
+    router.crudConfig = { table, columns, sanitize, listForUser, insertRecord, patchRecord, deleteAllForUser };
     return router;
 }

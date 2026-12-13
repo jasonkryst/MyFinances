@@ -1275,6 +1275,8 @@ export default {
     'debts.tilePerPaycheck': 'Per paycheck',
     'debts.loanPerPaycheck': '{amount} per paycheck',
     'debts.loanDiffersNote': 'calculated {amount}',
+    'debts.loanPayoffScheduleNote': 'on the payroll schedule',
+    'debts.loanPayoffPlanNote': 'plan payoff: {date}',
     'debts.tilePaychecksLeft': 'Paychecks left',
     'debts.loanRemaining.one': '{count} paycheck',
     'debts.loanRemaining.other': '{count} paychecks',

@@ -296,6 +296,8 @@ export function sanitizeDebt(record, idFallback) {
         paycheckPayment: isLoan && paycheckPayment > 0 ? paycheckPayment : null,
         // The day a loan's balance went from above 0 to 0 (null while owed, and for any other debt).
         paidOffOn: isLoan && accountBalance <= 0 ? sanitizeDateISO(record?.paidOffOn) : null,
+        // #851: the day a loan's stored balance is accurate as of (later paydays deduct from it).
+        balanceAsOf: isLoan ? sanitizeDateISO(record?.balanceAsOf) : null,
         personIds,
         ownershipSplit: sanitizeOwnershipSplit(record?.ownershipSplit, personIds),
         notes: normalizeText(record?.notes ?? '', 500),
@@ -338,7 +340,7 @@ export function withLoanOwner(debt, account) {
 // The debt as a plain credit card with the four loan fields cleared (an import
 // whose loan cannot be resolved keeps the debt rather than dropping it).
 export function asPlainDebt(debt) {
-    return { ...debt, debtType: 'creditCard', retirementAccountId: null, incomeId: null, loanPayments: null, paycheckPayment: null, paidOffOn: null };
+    return { ...debt, debtType: 'creditCard', retirementAccountId: null, incomeId: null, loanPayments: null, paycheckPayment: null, paidOffOn: null, balanceAsOf: null };
 }
 
 const INCOME_CATEGORIES = ['Salary', 'Freelance', 'Rental', 'Investment', 'Other'];

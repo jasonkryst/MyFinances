@@ -8,7 +8,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from tests.conftest import open_debt_form, pin_clock, seed_state, submit_debt_form, wait_for_api
+from tests.conftest import open_debt_form, pin_clock, seed_state, submit_debt_form, wait_for_api, wait_for_app_ready
 
 ALEX, SAM = 801, 802  # file ids: the import remaps them to server ids
 LOAN = 'Work Loan'
@@ -836,3 +836,82 @@ def test_top_form_edit_renaming_never_touches_the_payoff_date(app_page):
     wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['name'] == 'Renamed Loan')
     assert _loan_row(page)['paidOffOn'] == '2026-01-05'
     assert page.evaluate("() => window.app.debts[0].paidOffOn") == '2026-01-05'
+
+
+def _payoff_tile(page):
+    tile = _loan_card(page).locator('.debt-payoff-detail')
+    tile.wait_for(timeout=5000)
+    return tile
+
+
+@pytest.mark.feature
+def test_payoff_tile_shows_the_last_scheduled_payday_without_a_plan(app_page):
+    """#851: the schedule's last payday is known without running a plan."""
+    page = app_page
+    seed_state(page, _state(loan={}))
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    text = _payoff_tile(page).inner_text()
+    # 26 biweekly paydays from Jan 2, 2026: the last is Dec 18, 2026.
+    assert _fmt(page, '2026-12-18') in text
+    assert 'on the payroll schedule' in text
+    assert 'Run a plan to see' not in text
+
+
+@pytest.mark.feature
+def test_payoff_tile_shows_the_plan_payoff_beside_the_schedule(app_page):
+    """#851: after a plan has run, an earlier payoff shows beside the schedule's date."""
+    page = app_page
+    seed_state(page, _state(loan={}))
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    page.evaluate("""(name) => {
+        window.app._debtSummaryRows = [{ name, payoffDate: 'Aug 2026' }];
+        window.app.renderDebtsList();
+    }""", LOAN)
+    text = _payoff_tile(page).inner_text()
+    assert _fmt(page, '2026-12-18') in text
+    assert 'plan payoff: Aug 2026' in text
+    assert 'on the payroll schedule' not in text
+
+
+@pytest.mark.feature
+def test_payoff_tile_falls_back_to_the_plan_tile_when_the_income_ends_first(app_page):
+    """#851 (negative): no scheduled last payday, so the ordinary plan tile shows."""
+    page = app_page
+    seed_state(page, _state(loan={}))
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    page.evaluate("""() => {
+        window.app.incomes.find(i => i.name === 'Alex Pay').endDate = '2026-03-01';
+        window.app.renderDebtsList();
+    }""")
+    page.locator('[data-loan-warning="termOutlivesIncome"]').wait_for(timeout=5000)
+    text = _payoff_tile(page).inner_text()
+    assert 'Run a plan to see' in text
+    assert 'on the payroll schedule' not in text
+
+
+@pytest.mark.feature
+def test_an_extra_payment_moves_the_last_payment_and_paychecks_left_earlier(app_page):
+    """#851: Update Balance dates the balance; later paydays deduct from it at the
+    same installment, so the loan ends sooner (it survives a reload)."""
+    page = app_page
+    seed_state(page, _state(loan={}))
+    pin_clock(page, PINNED)
+    _open_debts(page)
+    card = _loan_card(page)
+    assert '25 paychecks' in card.inner_text()  # Jan 2 made; Jan 16 .. Dec 18 left
+    loan_id = page.evaluate("() => window.app.debts[0].id")
+    # The schedule leaves 2500 after Jan 2; paying 500 extra leaves 2000.
+    page.evaluate(f"() => window.app.updateDebtBalance({loan_id}, 2000)")
+    wait_for_api(page, '/api/debts', lambda rows: rows and rows[0]['accountBalance'] == 2000
+                 and rows[0]['balanceAsOf'] == PINNED)
+    page.reload()
+    wait_for_app_ready(page)
+    _open_debts(page)
+    text = _loan_card(page).inner_text()
+    # 2000 / 100 = 20 more paychecks: the 21st payday, Oct 9, is the last.
+    assert '20 paychecks' in text
+    assert _fmt(page, '2026-10-09') in text
+    assert _fmt(page, '2026-12-18') not in text

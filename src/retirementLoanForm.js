@@ -204,6 +204,8 @@ export function collectLoanFields(app) {
         accountBalance,
         // A loan entered already paid off stops its later deductions from today.
         paidOffOn: accountBalance > 0 ? null : todayISO(),
+        // #851: the balance above is today's; later paydays deduct from it.
+        balanceAsOf: todayISO(),
         originalBalance: round2(v.principal),
         interestRate: v.ratePct,
         debtStartDate: v.startDate,
@@ -252,6 +254,22 @@ export function renderLoanTilesHtml(app, debt, tile) {
     if (income) tiles.push(tile(escapeHtml(t('debts.tileLoanIncome')), escapeHtml(income.name)));
     if (debt.debtStartDate) tiles.push(tile(escapeHtml(t('debts.tileStarted')), escapeHtml(formatShortDate(debt.debtStartDate))));
     return tiles.join('');
+}
+
+// #851: the Payoff Date tile of a 401(k) loan. Its value is the last payday
+// of the payroll schedule; the note under it is the plan's payoff date once a
+// plan has run (an early payoff shows beside the schedule) or says the date is
+// the schedule's. '' when the schedule has no last payday (no income, or the
+// income ends first): the caller then shows the ordinary plan tile.
+export function renderLoanPayoffTileHtml(app, debt, tile, planPayoffDate = null) {
+    const summary = getLoanPlanSummary(debt, app.incomes, todayISO());
+    if (!summary?.last) return '';
+    const note = planPayoffDate
+        ? t('debts.loanPayoffPlanNote', { date: String(planPayoffDate) })
+        : t('debts.loanPayoffScheduleNote');
+    return tile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`,
+        `${escapeHtml(formatShortDate(summary.last))}<span class="amount-secondary">${escapeHtml(note)}</span>`,
+        'debt-payoff-detail');
 }
 
 // The warnings as plain text with a button that opens the editor.

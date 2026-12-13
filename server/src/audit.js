@@ -1,8 +1,10 @@
 // Change log (#580). The generic routers append an `_audit` CTE to their write
 // statement, so the audit row is written by the same SQL statement as the
 // change: it commits or rolls back with it, and no write path can forget it.
-// Only writes made through the API are logged; foreign-key cascades (a debt's
-// balance history, SET NULL on an account delete) and the background jobs are not.
+// Writes made through the API, and jobs that write through the routes' own
+// insertRecord/patchRecord (the posted-transaction jobs, the 401(k) loan sync),
+// are logged; foreign-key cascades (a debt's balance history, SET NULL on an
+// account delete) and jobs' direct SQL (net-worth snapshots, pruning) are not.
 
 export const AUDIT_LOG_RETENTION_DAYS = 90;
 export const AUDIT_OPS = ['create', 'update', 'delete'];
