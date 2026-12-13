@@ -9,10 +9,10 @@ severity:
   - HIGH
   - CRITICAL
 
-# Scan options
-scan:
-  # Respect .trivyignore for any deliberate suppressions
-  ignorefile: .trivyignore
+# Deliberate suppressions, each scoped to its files with a reason (YAML form:
+# a plain .trivyignore cannot scope an id to one path). A top-level key: it sat
+# under `scan:` until 8.25.1, where Trivy never read it.
+ignorefile: .trivyignore.yaml
 
 # Image scan
 image:

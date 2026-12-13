@@ -394,6 +394,15 @@ Portainer can watch your GitHub repository and redeploy automatically on every p
 > create the admin user. After that, Portainer handles all future deploys automatically —
 > push to `main`, and the stack redeploys within minutes.
 
+> **Backup container restarting or never healthy under Portainer (before 8.25.1).** The
+> `backup` service used to bind-mount its scripts from `./server/scripts`. A Repository stack
+> resolves that path inside Portainer's own copy of the repository, which the Docker host does
+> not have, so Docker mounted empty directories instead. The container then restarted
+> forever with nothing in its log and never turned healthy. Since 8.25.1 the scripts are built
+> into the `myfinances-backup` image, which the next redeploy builds the same way it builds the
+> server image, and the container takes a backup as it starts. Empty directories Docker
+> created on the host for the old mounts are harmless; you can delete them.
+
 ### Managed PostgreSQL (Optional)
 
 The default stack runs its own Postgres container. If you would rather use a managed

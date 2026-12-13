@@ -238,6 +238,12 @@ cron schedule inside its own container — no host-level cron job required.
 Backup files are written to the `backup-data` Docker named volume, on the same
 host as the database: copy them off the host if they must survive losing it.
 
+The service's image is `postgres:16-alpine` plus the three backup scripts in
+`server/scripts/`, built from `server/backup.Dockerfile` (since 8.25.1; before
+that they were bind-mounted from the checkout, which a Portainer Repository
+stack cannot do, so the container restarted forever there). Editing a script
+therefore needs `docker compose up -d --build backup`.
+
 The container runs `server/scripts/backup-entrypoint.sh`: with no arguments it
 installs the schedule and runs `crond` in the foreground; with arguments it runs
 them, which is what the commands below rely on. Each scheduled run is logged to

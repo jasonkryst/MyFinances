@@ -28,6 +28,13 @@ COMPOSE_FILES = [
     REPO_ROOT / 'server' / 'docker-compose.test.yml',
 ]
 COMPOSE = REPO_ROOT / 'docker-compose.yml'
+# Compose files a deployment runs (docker-compose.dev.yml is for a checkout only).
+DEPLOYED_COMPOSE_FILES = [
+    COMPOSE,
+    REPO_ROOT / 'docker-compose.managed.yml',
+    REPO_ROOT / 'docker-compose.mailpit.yml',
+]
+BACKUP_DOCKERFILE = REPO_ROOT / 'server' / 'backup.Dockerfile'
 ENTRYPOINT_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-entrypoint.sh'
 BACKUP_SH = REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh'
 CHECK_SH = REPO_ROOT / 'tools' / 'check-backup-service.sh'
@@ -72,6 +79,19 @@ def chmod_on_readonly_mounts(text):
     return [t for t in readonly_mount_targets(text) if re.search(r'chmod\b[^\n]*' + re.escape(t), text)]
 
 
+def relative_bind_mounts(text):
+    """Host paths under the compose file's directory (`./x`, `../x`) mounted
+    into a container, short syntax or long-syntax `source:`."""
+    short = re.findall(r'^\s*-\s*["\']?(\.{1,2}/[^:\s"\']*):', text, re.M)
+    long_ = re.findall(r'^\s*source:\s*["\']?(\.{1,2}/[^\s"\']*)', text, re.M)
+    return short + long_
+
+
+def backup_image_copies(dockerfile):
+    """Source paths of the backup Dockerfile's COPY lines."""
+    return [src for line in re.findall(r'^COPY\s+(.+)$', dockerfile, re.M) for src in line.split()[:-1]]
+
+
 def service_block(text, name):
     m = re.search(rf'^  {re.escape(name)}:\n((?:    .*\n|\s*\n)+)', text, re.M)
     return m.group(1) if m else ''
@@ -90,13 +110,43 @@ def test_no_chmod_on_readonly_mounts(path):
     assert chmod_on_readonly_mounts(_read(path)) == []
 
 
-def test_backup_service_runs_entrypoint_script_from_readonly_mount():
+def test_backup_service_runs_entrypoint_script_from_its_image():
     block = service_block(_read(COMPOSE), 'backup')
     assert block, 'docker-compose.yml has no backup service'
     assert 'entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]' in block
-    assert '/usr/local/bin/backup-entrypoint.sh' in readonly_mount_targets(block)
-    assert '/usr/local/bin/docker-backup.sh' in readonly_mount_targets(block)
+    assert re.search(r'^\s+dockerfile: server/backup\.Dockerfile\s*$', block, re.M)
+    assert re.search(r'^\s+image: myfinances-backup:latest\s*$', block, re.M)
+    copied = backup_image_copies(_read(BACKUP_DOCKERFILE))
+    for script in ('backup-entrypoint.sh', 'docker-backup.sh', 'backup-healthcheck.sh'):
+        assert f'server/scripts/{script}' in copied, f'backup.Dockerfile does not copy {script}'
     assert 'healthcheck:' in block
+
+
+def test_backup_image_matches_the_database_major_version():
+    """pg_dump refuses a server newer than itself: the backup image's base must
+    be the `postgres` service's image."""
+    m = re.search(r'^FROM\s+(\S+)\s*$', _read(BACKUP_DOCKERFILE), re.M)
+    assert m, 'backup.Dockerfile has no FROM line'
+    db = re.search(r'^\s+image:\s*(\S+)\s*$', service_block(_read(COMPOSE), 'postgres'), re.M)
+    assert db and m.group(1) == db.group(1)
+
+
+# A Portainer Repository stack resolves `./...` inside Portainer's own copy of
+# the repository; the Docker daemon finds no such path on the host and mounts
+# an empty directory in its place. The backup service mounted its scripts that
+# way and restart-looped, never healthy. Only the dev override, which is run
+# from a checkout by design, may bind-mount files from it.
+@pytest.mark.parametrize('path', DEPLOYED_COMPOSE_FILES, ids=lambda p: p.name)
+def test_deployed_compose_files_bind_mount_nothing_from_the_checkout(path):
+    assert relative_bind_mounts(_read(path)) == [], (
+        f'{path.name}: copy the file into an image instead of bind-mounting it (Portainer)')
+
+
+def test_negative_relative_bind_mount_is_flagged():
+    assert relative_bind_mounts(OLD_BACKUP_SERVICE) == ['./server/scripts/docker-backup.sh']
+    assert relative_bind_mounts('services:\n  a:\n    volumes:\n      - ../x:/x\n') == ['../x']
+    named = 'services:\n  a:\n    volumes:\n      - backup-data:/backups\n      - /etc/localtime:/etc/localtime:ro\n'
+    assert relative_bind_mounts(named) == []
 
 
 def test_backup_schedule_follows_tz():
@@ -159,7 +209,7 @@ def test_backup_script_reads_the_password_variable_and_strips_crlf():
 def test_backup_healthcheck_is_the_script():
     block = service_block(_read(COMPOSE), 'backup')
     assert 'test: ["CMD", "sh", "/usr/local/bin/backup-healthcheck.sh"]' in block
-    assert '/usr/local/bin/backup-healthcheck.sh' in readonly_mount_targets(block)
+    assert 'server/scripts/backup-healthcheck.sh' in backup_image_copies(_read(BACKUP_DOCKERFILE))
     assert re.search(r'^\s+start_period: 10m\s*$', block, re.M), 'room for the start-up dump'
     assert re.search(r'^\s+interval: 60s\s*$', block, re.M)
 

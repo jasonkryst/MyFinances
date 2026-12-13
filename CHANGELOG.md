@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.25.1] — 2026-12-13
+
+### Fixed
+- **The backup container restarted forever and never turned healthy in a Portainer Repository stack.** The `backup` service bind-mounted its three scripts from `./server/scripts`. Portainer resolves that path inside its own copy of the repository, which the Docker host does not have, so Docker mounted empty directories in their place. `sh` on a directory exits 0 without a message, so the container restarted with nothing in its log, and no scheduled backup ran. The scripts are now copied into a `myfinances-backup` image (`server/backup.Dockerfile`, `postgres:16-alpine` plus the scripts) that compose builds like the server image. A new guard fails if `docker-compose.yml`, the managed override or the mailpit override bind-mounts anything from the checkout, and checks the backup image's base matches the database's. CI and `tools/ci-local` build and ship the new image.
+- **The backup image runs as root, now deliberately.** busybox `crond` runs no job as any other user. Trivy's non-root check (DS-0002) is suppressed for `server/backup.Dockerfile` only, with the reason, in `.trivyignore.yaml`; `trivy.yaml`'s `ignorefile` setting was nested where Trivy never read it and is now top-level. The image also carries the compose health check.
+- **A server test failed on every run from 2026-12-11.** The `/api/backups/status` route test dated its dump from a fixed date while the route reads the real clock; the dump turned stale 26 hours later. It now dates the dump from the real clock.
+
 ## [8.25.0] — 2026-12-10
 
 ### Added

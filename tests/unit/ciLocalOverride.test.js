@@ -25,7 +25,10 @@ describe('genOverride', () => {
     test('the built images are retagged per run so the developer\'s own images are never overwritten', () => {
         expect(doc.services.myfinances.image).toBe('ci-local-abc123-web');
         expect(doc.services.server.image).toBe('ci-local-abc123-server');
-        expect(imageTags('abc123')).toEqual({ web: 'ci-local-abc123-web', server: 'ci-local-abc123-server' });
+        expect(doc.services.backup.image).toBe('ci-local-abc123-backup');
+        expect(imageTags('abc123')).toEqual({
+            web: 'ci-local-abc123-web', server: 'ci-local-abc123-server', backup: 'ci-local-abc123-backup',
+        });
     });
 
     test('no host port mapping or fixed container name appears anywhere in the text', () => {
@@ -40,6 +43,7 @@ describe('genOverride', () => {
         const a = imageTags('run-a'), b = imageTags('run-b');
         expect(a.web).not.toBe(b.web);
         expect(a.server).not.toBe(b.server);
+        expect(a.backup).not.toBe(b.backup);
         expect(projectName('run-a', 'test-features-k')).not.toBe(projectName('run-b', 'test-features-k'));
         expect(projectName('run-a', 'test-features-k')).not.toBe(projectName('run-a', 'test-features-m'));
     });
