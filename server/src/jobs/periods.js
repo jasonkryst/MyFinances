@@ -8,6 +8,11 @@ export function monthPeriodKey(now) {
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
 }
 
+// 'YYYY-MM-DD'
+export function dayPeriodKey(now) {
+    return `${monthPeriodKey(now)}-${pad(now.getDate())}`;
+}
+
 // 'YYYY-MM-DDTHH'
 export function hourPeriodKey(now) {
     return `${monthPeriodKey(now)}-${pad(now.getDate())}T${pad(now.getHours())}`;

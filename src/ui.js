@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.26.0 — 2026-12-13',
+        items: [
+            '<strong>401(k) loans now pay down on their own.</strong> A 401(k) loan\'s balance used to stay where you entered it. Now it drops after each payday by the scheduled deduction, its payoff progress and history fill in, and your plan and totals use the current figure. A lower balance you enter yourself (after an extra payment) is kept. The card\'s <em>Payoff Date</em> now shows the last scheduled payday, with your plan\'s payoff date under it once you run a plan.'
+        ]
+    },
+    {
         version: '8.25.0 — 2026-12-10',
         items: [
             '<strong>See your server backups, and get told when they stop.</strong> <em>Settings &rsaquo; Backup &amp; Restore</em> now shows the server\'s nightly backups: when the newest one was taken, its size and how many are kept, marked OK, Stale or Missing. If backups stop, a <em>Backups have stopped</em> alert tells you (in the app or by email, as you set in <em>Settings &rsaquo; Notifications</em>, where you can also turn it off). DEPLOYMENT.md now explains how to copy backups to another machine and how to test a restore.'

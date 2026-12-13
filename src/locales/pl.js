@@ -1258,6 +1258,8 @@ export default {
     'debts.tilePerPaycheck': 'Z jednej wypłaty',
     'debts.loanPerPaycheck': '{amount} z wypłaty',
     'debts.loanDiffersNote': 'obliczono {amount}',
+    'debts.loanPayoffScheduleNote': 'według harmonogramu wypłat',
+    'debts.loanPayoffPlanNote': 'wg planu: {date}',
     'debts.tilePaychecksLeft': 'Pozostałe wypłaty',
     'debts.loanRemaining.one': '{count} wypłata',
     'debts.loanRemaining.few': '{count} wypłaty',

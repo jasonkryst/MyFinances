@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.26.0] — 2026-12-13
+
+### Fixed
+- **A 401(k) loan's balance stayed at the amount entered when it was added (#851).** The balance was set once, from the schedule, when the loan was created; after that only Update Balance or an edit changed it. As paydays passed, the card kept the full balance, 0% payoff progress and the creation date as *Last updated*, and the payoff plan, the Debts total and DTI worked from that stale figure. A new daily server job, `retirement-loan-sync`, lowers each owed, unarchived loan's balance to its schedule's balance after the paydays on or before today, dated the last of those paydays, and records a balance-history entry. It never raises a balance, so a lower figure you entered (after an extra payment, say) stays until the schedule catches up, and it records the payoff date when the final deduction reaches 0. The change goes through the same checks as an edit in the app and shows in *Change history*. If you edit the loan at the same moment, your edit wins and the job tries again the next day. `JOBS_ENABLED=false` turns it off with the other jobs.
+
+### Changed
+- **The 401(k) loan card's Payoff Date tile shows the last scheduled payday** instead of "Run a plan to see". Once a plan has run, the plan's payoff date shows under it, so an early payoff appears beside the schedule. A loan whose income ends before the schedule does keeps the plan tile.
+- **Server:** the generic CRUD router's PATCH logic is now a shared `patchRecord()` (beside `insertRecord`), used by the route and the new job.
+
 ## [8.25.1] — 2026-12-13
 
 ### Fixed

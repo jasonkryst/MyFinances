@@ -277,3 +277,26 @@ export function getLoanBalanceOn(debt, incomes, iso = todayISO()) {
     const done = loanScheduleDates(income, startISO, rows.length).filter(d => d <= iso).length;
     return done === 0 ? Math.round((loanPrincipal(debt) + Number.EPSILON) * 100) / 100 : rows[done - 1].balance;
 }
+
+/**
+ * The change the server's daily loan sync (#851) makes to a 401(k) loan as its
+ * paydays pass: { accountBalance, paidOffOn, asOf }, where accountBalance is
+ * the schedule's balance after the deductions dated on or before `iso`, asOf
+ * the last of those paydays and paidOffOn that payday once the balance reaches
+ * 0 (else null). null when there is nothing to change: no deduction yet, no
+ * schedule (see resolveLoan), already paid off, or a stored balance at or
+ * below the schedule's. The sync only ever lowers a balance, so a lower figure
+ * the user entered (an extra payment) stays until the schedule catches up.
+ */
+export function getLoanSyncUpdate(debt, incomes, iso = todayISO()) {
+    if (typeof iso !== 'string' || !ISO_DATE.test(iso)) return null;
+    const loan = resolveLoan(debt, incomes);
+    if (!loan || !loan.owed) return null;
+    const { income, startISO, rows } = loan;
+    const past = loanScheduleDates(income, startISO, rows.length).filter(d => d <= iso);
+    if (past.length === 0) return null;
+    const scheduled = rows[past.length - 1].balance;
+    if (!(scheduled < Number(debt.accountBalance) - 0.005)) return null;
+    const asOf = past[past.length - 1];
+    return { accountBalance: scheduled, paidOffOn: scheduled <= 0 ? asOf : null, asOf };
+}

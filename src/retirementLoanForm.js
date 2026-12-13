@@ -254,6 +254,22 @@ export function renderLoanTilesHtml(app, debt, tile) {
     return tiles.join('');
 }
 
+// #851: the Payoff Date tile of a 401(k) loan. Its value is the last payday
+// of the payroll schedule; the note under it is the plan's payoff date once a
+// plan has run (an early payoff shows beside the schedule) or says the date is
+// the schedule's. '' when the schedule has no last payday (no income, or the
+// income ends first): the caller then shows the ordinary plan tile.
+export function renderLoanPayoffTileHtml(app, debt, tile, planPayoffDate = null) {
+    const summary = getLoanPlanSummary(debt, app.incomes, todayISO());
+    if (!summary?.last) return '';
+    const note = planPayoffDate
+        ? t('debts.loanPayoffPlanNote', { date: String(planPayoffDate) })
+        : t('debts.loanPayoffScheduleNote');
+    return tile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`,
+        `${escapeHtml(formatShortDate(summary.last))}<span class="amount-secondary">${escapeHtml(note)}</span>`,
+        'debt-payoff-detail');
+}
+
 // The warnings as plain text with a button that opens the editor.
 export function renderLoanWarningsHtml(app, debt) {
     const keys = loanWarnings(debt, app.incomes, todayISO()).filter(k => WARNING_KEYS[k]);

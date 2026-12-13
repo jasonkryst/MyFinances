@@ -374,3 +374,43 @@ describe('Totals agree', () => {
         expect(withLoan.map(p => p.netWorth)).toEqual(without.map(p => p.netWorth));
     });
 });
+
+// #851: the server's daily sync lowers a loan's stored balance to its
+// schedule's balance once paydays pass; it never raises one.
+describe('getLoanSyncUpdate', () => {
+    const { getLoanSyncUpdate } = require('../../src/recurringOccurrences.js');
+    const incomes = [biweekly()];
+    test('lowers the balance to the schedule after paydays pass, dated the last one', () => {
+        // Jan 2 and Jan 16 deductions on or before Jan 20.
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-20')).toEqual({ accountBalance: 2400, paidOffOn: null, asOf: '2026-01-16' });
+    });
+    test('a payday counts on its own date', () => {
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-02')).toEqual({ accountBalance: 2500, paidOffOn: null, asOf: '2026-01-02' });
+    });
+    test('nothing before the first deduction', () => {
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-01')).toBeNull();
+    });
+    test('nothing when the stored balance already matches the schedule', () => {
+        expect(getLoanSyncUpdate(loanOf({ accountBalance: 2400 }), incomes, '2026-01-20')).toBeNull();
+    });
+    test('never raises a balance entered below the schedule (an extra payment)', () => {
+        expect(getLoanSyncUpdate(loanOf({ accountBalance: 1000 }), incomes, '2026-01-20')).toBeNull();
+    });
+    test('the final deduction pays it off and records that payday', () => {
+        // The 26th biweekly payday from Jan 2 is Dec 18.
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2027-03-01')).toEqual({ accountBalance: 0, paidOffOn: '2026-12-18', asOf: '2026-12-18' });
+    });
+    test('skips loans that are paid off, archived, unlinked or not loans', () => {
+        expect(getLoanSyncUpdate(loanOf({ accountBalance: 0, paidOffOn: '2026-01-10' }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanSyncUpdate(loanOf({ archived: true }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanSyncUpdate(loanOf({ incomeId: 999 }), incomes, '2026-06-01')).toBeNull();
+        expect(getLoanSyncUpdate(loanOf({ debtType: 'creditCard' }), incomes, '2026-06-01')).toBeNull();
+    });
+    test('stops at the last payday an ended income still has', () => {
+        const ended = [biweekly({ endDate: '2026-01-20' })];
+        expect(getLoanSyncUpdate(loanOf(), ended, '2026-06-01')).toEqual({ accountBalance: 2400, paidOffOn: null, asOf: '2026-01-16' });
+    });
+    test('rejects a malformed date', () => {
+        expect(getLoanSyncUpdate(loanOf(), incomes, 'not-a-date')).toBeNull();
+    });
+});
