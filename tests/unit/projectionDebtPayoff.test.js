@@ -49,7 +49,7 @@ describe('debt payments in the projection stop at payoff', () => {
         const d = debt({ accountBalance: 375, updatedAt: '2026-08-10' }); // 5 payments, Aug to Dec
         delete d.balanceAsOf;
         const r = rows(makeApp([d]), [2026, 7], 8);
-        expect(r.filter(([k]) => k >= 202609 && k <= 202612)).toEqual([[202609, -75], [202610, -75], [202611, -75], [202612, -75]]);
+        expect(r.filter(([k]) => k >= 202608 && k <= 202612)).toEqual([[202608, -75], [202609, -75], [202610, -75], [202611, -75], [202612, -75]]);
         expect(r.filter(([k]) => k >= 202701)).toEqual([]);
     });
 
