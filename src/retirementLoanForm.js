@@ -204,6 +204,8 @@ export function collectLoanFields(app) {
         accountBalance,
         // A loan entered already paid off stops its later deductions from today.
         paidOffOn: accountBalance > 0 ? null : todayISO(),
+        // #851: the balance above is today's; later paydays deduct from it.
+        balanceAsOf: todayISO(),
         originalBalance: round2(v.principal),
         interestRate: v.ratePct,
         debtStartDate: v.startDate,

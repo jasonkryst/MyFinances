@@ -4,13 +4,13 @@
 // figure entered when the loan was added: the card, the payoff plan, the Debts
 // total and DTI all fell behind as paydays passed.
 //
-// Once a day, for every user with an owed, unarchived loan, each loan whose
-// schedule balance (the same pure code the browser runs: getLoanSyncUpdate in
-// src/recurringOccurrences.js) is below its stored balance is lowered to it,
-// dated the last payday that carries a deduction, with a balance history entry
-// for that payday. The job never raises a balance, so a lower figure the user
-// entered (an extra payment) stays until the schedule catches up, and it sets
-// paidOffOn when the final deduction reaches 0.
+// Once a day, for every user with an owed, unarchived loan, each payday since
+// the loan's balanceAsOf takes its deduction from the stored balance (the same
+// pure code the browser runs: getLoanSyncUpdate in src/recurringOccurrences.js),
+// so an extra payment the user entered carries forward. The new balance is
+// dated the last of those paydays (balanceAsOf, updatedAt) with a balance
+// history entry for it, and paidOffOn is set when it reaches 0. A legacy loan
+// with no balanceAsOf follows its original schedule and is only ever lowered.
 //
 // Every write goes through the debts and balance-history routes' own
 // patchRecord/insertRecord (sanitizer, validity, ownership, audit row, row
@@ -80,7 +80,7 @@ export async function syncLoansForUser(userId, now = new Date(), log = console) 
             if (!change) continue;
             await db.query('SAVEPOINT loan_sync');
             try {
-                const body = { accountBalance: change.accountBalance, paidOffOn: change.paidOffOn, updatedAt: change.asOf };
+                const body = { accountBalance: change.accountBalance, paidOffOn: change.paidOffOn, balanceAsOf: change.balanceAsOf, updatedAt: change.balanceAsOf };
                 // A legacy loan with no amount borrowed keeps its progress baseline.
                 if (!(Number(debt.originalBalance) > 0)) body.originalBalance = debt.accountBalance;
                 const r = await debts.patchRecord(userId, debt.id, body, { expectedVersion: debt.rowVersion, db });
@@ -90,7 +90,7 @@ export async function syncLoansForUser(userId, now = new Date(), log = console) 
                     continue;
                 }
                 if (r.error) throw new Error(r.error);
-                await recordHistory(db, userId, r.row, change.asOf);
+                await recordHistory(db, userId, r.row, change.balanceAsOf);
                 await db.query('RELEASE SAVEPOINT loan_sync');
                 counts.updated++;
             } catch (err) {

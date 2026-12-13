@@ -1432,7 +1432,7 @@ const WHATS_NEW_ENTRIES = [
     {
         version: '8.26.0 — 2026-12-13',
         items: [
-            '<strong>401(k) loans now pay down on their own.</strong> A 401(k) loan\'s balance used to stay where you entered it. Now it drops after each payday by the scheduled deduction, its payoff progress and history fill in, and your plan and totals use the current figure. A lower balance you enter yourself (after an extra payment) is kept. The card\'s <em>Payoff Date</em> now shows the last scheduled payday, with your plan\'s payoff date under it once you run a plan.'
+            '<strong>401(k) loans now pay down on their own.</strong> A 401(k) loan\'s balance used to stay where you entered it. Now it drops after each payday by the scheduled deduction, its payoff progress and history fill in, and your plan and totals use the current figure. If you pay extra, use <em>Update Balance</em>: each later paycheck keeps taking the same amount from the lower balance, so <em>Last payment</em> and <em>Paychecks left</em> move earlier. The card\'s <em>Payoff Date</em> now shows the last scheduled payday, with your plan\'s payoff date under it once you run a plan.'
         ]
     },
     {

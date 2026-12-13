@@ -135,6 +135,16 @@ describe('sanitizeDebt', () => {
         expect(asPlainDebt(sanitizeDebt(loan, 1)).paidOffOn).toBeNull();
     });
 
+    test('balanceAsOf (#851) is kept only for a 401(k) loan, as a date', () => {
+        const loan = { debtType: 'retirementLoan', accountBalance: 900, balanceAsOf: '2026-02-20', retirementAccountId: 2, incomeId: 1 };
+        expect(sanitizeDebt(loan, 1).balanceAsOf).toBe('2026-02-20');
+        expect(sanitizeDebt({ ...loan, accountBalance: 0 }, 1).balanceAsOf).toBe('2026-02-20');
+        expect(sanitizeDebt({ ...loan, balanceAsOf: 'not a date' }, 1).balanceAsOf).toBeNull();
+        expect(sanitizeDebt({ ...loan, balanceAsOf: undefined }, 1).balanceAsOf).toBeNull();
+        expect(sanitizeDebt({ ...loan, debtType: 'creditCard' }, 1).balanceAsOf).toBeNull();
+        expect(asPlainDebt(sanitizeDebt(loan, 1)).balanceAsOf).toBeNull();
+    });
+
     test('falls back to creditCard for an unrecognized debtType', () => {
         expect(sanitizeDebt({ debtType: 'bogus' }, 1).debtType).toBe('creditCard');
     });
@@ -162,7 +172,7 @@ describe('sanitizeDebt', () => {
         const result = sanitizeDebt({ name: 'Visa', notAField: 'evil', __proto__: { polluted: true } }, 1);
         expect(result.notAField).toBeUndefined();
         expect(Object.keys(result).sort()).toEqual([
-            'accountBalance', 'accountId', 'archived', 'category', 'creditLimit', 'debtStartDate', 'debtType',
+            'accountBalance', 'accountId', 'archived', 'balanceAsOf', 'category', 'creditLimit', 'debtStartDate', 'debtType',
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
             'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'personIds', 'priority',
@@ -1220,8 +1230,8 @@ describe('sanitizeDebt retirementLoan', () => {
 
     test('creditCard and fixedAmount output is unchanged apart from the null loan fields', () => {
         const card = sanitizeDebt({ name: 'Visa', debtType: 'creditCard', accountBalance: 100, creditLimit: 500, promoRate: 0, promoEndDate: '2027-01-01' }, 1);
-        const { retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, ...rest } = card;
-        expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn]).toEqual([null, null, null, null, null]);
+        const { retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf, ...rest } = card;
+        expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,

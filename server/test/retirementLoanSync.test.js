@@ -68,6 +68,7 @@ test('lowers the balance to the schedule, dated the last payday, with history an
     assert.equal(after.accountBalance, 2400);
     assert.equal(after.originalBalance, 2600);
     assert.equal(after.updatedAt, '2026-01-16');
+    assert.equal(after.balanceAsOf, '2026-01-16');
     assert.equal(after.paidOffOn, null);
     assert.equal(after.rowVersion, before.rowVersion + 1);
     const entries = await history();
@@ -93,11 +94,26 @@ test('before the first payday nothing changes (negative)', async () => {
     assert.equal((await loan()).accountBalance, 2600);
 });
 
-test('never raises a balance the user entered below the schedule (negative)', async () => {
+test('a legacy loan (no balanceAsOf) is never raised above a lower entered balance (negative)', async () => {
     await seed({ accountBalance: 1000 });
     const r = await syncLoansForUser(userId, new Date(2026, 0, 20, 9), quiet);
     assert.equal(r.updated, 0);
     assert.equal((await loan()).accountBalance, 1000);
+});
+
+test('after an extra payment every later payday still deducts from the lower balance', async () => {
+    // Schedule after Jan 2 and 16 is 2400; the user entered 2000 on Jan 20.
+    await seed({ accountBalance: 2000, balanceAsOf: '2026-01-20' });
+    const r = await syncLoansForUser(userId, new Date(2026, 1, 14, 9), quiet);
+    assert.equal(r.updated, 1);
+    const after = await loan();
+    assert.equal(after.accountBalance, 1800); // Jan 30 and Feb 13
+    assert.equal(after.balanceAsOf, '2026-02-13');
+    // Its last deduction is now Oct 23 (20 more after Jan 16), not Dec 18.
+    await retirementLoanSyncJob.run({ now: new Date(2026, 9, 24, 9), log: quiet });
+    const paid = await loan();
+    assert.equal(paid.accountBalance, 0);
+    assert.equal(paid.paidOffOn, '2026-10-23');
 });
 
 test('the final deduction pays the loan off and records that payday; the job then skips the user', async () => {

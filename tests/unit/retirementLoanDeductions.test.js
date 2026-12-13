@@ -382,10 +382,10 @@ describe('getLoanSyncUpdate', () => {
     const incomes = [biweekly()];
     test('lowers the balance to the schedule after paydays pass, dated the last one', () => {
         // Jan 2 and Jan 16 deductions on or before Jan 20.
-        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-20')).toEqual({ accountBalance: 2400, paidOffOn: null, asOf: '2026-01-16' });
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-20')).toEqual({ accountBalance: 2400, paidOffOn: null, balanceAsOf: '2026-01-16' });
     });
     test('a payday counts on its own date', () => {
-        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-02')).toEqual({ accountBalance: 2500, paidOffOn: null, asOf: '2026-01-02' });
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-02')).toEqual({ accountBalance: 2500, paidOffOn: null, balanceAsOf: '2026-01-02' });
     });
     test('nothing before the first deduction', () => {
         expect(getLoanSyncUpdate(loanOf(), incomes, '2026-01-01')).toBeNull();
@@ -398,7 +398,7 @@ describe('getLoanSyncUpdate', () => {
     });
     test('the final deduction pays it off and records that payday', () => {
         // The 26th biweekly payday from Jan 2 is Dec 18.
-        expect(getLoanSyncUpdate(loanOf(), incomes, '2027-03-01')).toEqual({ accountBalance: 0, paidOffOn: '2026-12-18', asOf: '2026-12-18' });
+        expect(getLoanSyncUpdate(loanOf(), incomes, '2027-03-01')).toEqual({ accountBalance: 0, paidOffOn: '2026-12-18', balanceAsOf: '2026-12-18' });
     });
     test('skips loans that are paid off, archived, unlinked or not loans', () => {
         expect(getLoanSyncUpdate(loanOf({ accountBalance: 0, paidOffOn: '2026-01-10' }), incomes, '2026-06-01')).toBeNull();
@@ -408,9 +408,74 @@ describe('getLoanSyncUpdate', () => {
     });
     test('stops at the last payday an ended income still has', () => {
         const ended = [biweekly({ endDate: '2026-01-20' })];
-        expect(getLoanSyncUpdate(loanOf(), ended, '2026-06-01')).toEqual({ accountBalance: 2400, paidOffOn: null, asOf: '2026-01-16' });
+        expect(getLoanSyncUpdate(loanOf(), ended, '2026-06-01')).toEqual({ accountBalance: 2400, paidOffOn: null, balanceAsOf: '2026-01-16' });
     });
     test('rejects a malformed date', () => {
         expect(getLoanSyncUpdate(loanOf(), incomes, 'not-a-date')).toBeNull();
+    });
+});
+
+// #851: a loan's stored balance is accurate as of balanceAsOf (set when the
+// balance is entered or synced). Every payday after it takes its deduction
+// from that balance, so an extra payment carries forward and ends the loan sooner.
+describe('anchored balance (balanceAsOf)', () => {
+    const { getLoanSyncUpdate } = require('../../src/recurringOccurrences.js');
+    const incomes = [biweekly()];
+    // Two paydays (Jan 2, 16) put the schedule at 2400; an extra $400 on Jan 20 leaves 2000.
+    const extra = (more = {}) => loanOf({ accountBalance: 2000, balanceAsOf: '2026-01-20', ...more });
+    test('each payday after the anchor deducts from the entered balance', () => {
+        // Jan 30 and Feb 13 come after the anchor.
+        expect(getLoanSyncUpdate(extra(), incomes, '2026-02-14')).toEqual({ accountBalance: 1800, paidOffOn: null, balanceAsOf: '2026-02-13' });
+    });
+    test('no payday since the anchor: nothing to change', () => {
+        expect(getLoanSyncUpdate(extra(), incomes, '2026-01-29')).toBeNull();
+    });
+    test('re-running from the synced anchor is idempotent', () => {
+        expect(getLoanSyncUpdate(extra({ accountBalance: 1800, balanceAsOf: '2026-02-13' }), incomes, '2026-02-20')).toBeNull();
+    });
+    test('the extra payment ends the loan earlier: summary, last payday and paychecks left', () => {
+        const s = getLoanPlanSummary(extra(), incomes, '2026-01-20');
+        // 2000 / 100 = 20 more deductions after the two already made: the 22nd payday, Oct 23.
+        expect(s.remaining).toBe(20);
+        expect(s.last).toBe('2026-10-23');
+        expect(s.total).toBe(22);
+    });
+    test('the Ledger deductions stop at the earlier payoff', () => {
+        expect(dates(extra(), incomes, 2026, 9)).toEqual(['2026-10-09', '2026-10-23']);
+        expect(dates(extra(), incomes, 2026, 10)).toEqual([]);
+        // Months before the anchor keep the original schedule.
+        expect(dates(extra(), incomes, 2026, 0)).toEqual(['2026-01-02', '2026-01-16', '2026-01-30']);
+    });
+    test('the final deduction after the anchor pays it off', () => {
+        expect(getLoanSyncUpdate(extra(), incomes, '2026-11-01')).toEqual({ accountBalance: 0, paidOffOn: '2026-10-23', balanceAsOf: '2026-10-23' });
+    });
+    test('an anchor equal to the schedule changes nothing about the dates (negative)', () => {
+        const s = getLoanPlanSummary(loanOf({ accountBalance: 2400, balanceAsOf: '2026-01-20' }), incomes, '2026-01-20');
+        expect(s.last).toBe('2026-12-18');
+        expect(s.remaining).toBe(24);
+    });
+    test('a malformed anchor is ignored: the original schedule applies (negative)', () => {
+        expect(getLoanSyncUpdate(loanOf({ balanceAsOf: 'garbage' }), incomes, '2026-01-20')).toEqual({ accountBalance: 2400, paidOffOn: null, balanceAsOf: '2026-01-16' });
+    });
+    test('the installment stays the same: only the number of paychecks shrinks', () => {
+        const all = [];
+        for (let m = 0; m < 12; m++) all.push(...getLoanDeductionsInMonth(extra(), incomes, 2026, m));
+        expect(all).toHaveLength(22);
+        expect(all.every(d => d.amount === 100)).toBe(true);
+    });
+    test('an extra payment that is not a whole installment leaves a smaller last one', () => {
+        const all = [];
+        for (let m = 0; m < 12; m++) all.push(...getLoanDeductionsInMonth(extra({ accountBalance: 2050 }), incomes, 2026, m));
+        expect(all.map(d => d.amount).slice(-2)).toEqual([100, 50]);
+        expect(all.slice(0, -1).every(d => d.amount === 100)).toBe(true);
+    });
+    test('with interest, the extra payment also saves interest', () => {
+        const { computeInstallment } = require('../../src/retirementLoan.js');
+        const inst = computeInstallment(5200, 9, 52, 26);
+        const base = loanOf({ accountBalance: 5200, originalBalance: 5200, interestRate: 9, loanPayments: 52, paycheckPayment: inst });
+        const plain = getLoanPlanSummary(base, incomes, '2026-01-20');
+        const paid = getLoanPlanSummary({ ...base, accountBalance: 3000, balanceAsOf: '2026-01-20' }, incomes, '2026-01-20');
+        expect(paid.remaining).toBeLessThan(plain.remaining);
+        expect(paid.last < plain.last).toBe(true);
     });
 });
