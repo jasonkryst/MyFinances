@@ -1,0 +1,122 @@
+// Minimum-payment payoff schedule for a debt (#854). Pure: the server's .ics
+// feed imports it by relative path, so it may import only promoApr.js and
+// weekendRule.js. It walks the debt's due dates after the balance anchor,
+// compounding daily like the payoff engine (debtCalculator.js), and says what
+// each month's payment is once the balance runs out.
+
+import { hasPromo } from './promoApr.js';
+import { getDebtDueDateInMonth } from './weekendRule.js';
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_PERIODS = 600;
+const PAID_EPSILON = 0.005;
+
+// Test-only: how many schedules have been built (a render builds once per debt).
+let payoffScheduleBuildCount = 0;
+export function getPayoffScheduleBuildCount() {
+    return payoffScheduleBuildCount;
+}
+
+function round2(x) {
+    return Math.round(x * 100) / 100;
+}
+
+function dayNumber(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return Date.UTC(y, m - 1, d) / 86400000;
+}
+
+function toISO(date) {
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${m}-${d}`;
+}
+
+function monthKey(year, month0) {
+    return `${year}-${String(month0 + 1).padStart(2, '0')}`;
+}
+
+function isValidISODate(value) {
+    if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
+    const [y, m, d] = value.split('-').map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
+}
+
+// The date the stored balance is true as of: balanceAsOf, else updatedAt, else today.
+export function resolveBalanceAnchor(debt, todayISO) {
+    if (isValidISODate(debt?.balanceAsOf)) return debt.balanceAsOf;
+    if (isValidISODate(debt?.updatedAt)) return debt.updatedAt;
+    return todayISO;
+}
+
+/**
+ * @param {object} debt
+ * @param {string} todayISO YYYY-MM-DD
+ * @returns {{anchor: string, paidOffOn: string|null, neverPaysOff: boolean,
+ *   amountForMonth: (year: number, month0: number) => number}}
+ */
+export function buildMinimumPayoffSchedule(debt, todayISO) {
+    payoffScheduleBuildCount += 1;
+    const anchor = resolveBalanceAnchor(debt, todayISO);
+    const minimum = Number(debt?.minimumPayment) || 0;
+    const amounts = new Map();
+    let paidOffOn = null;
+    let neverPaysOff = minimum <= 0;
+
+    const regularRate = (Number(debt?.interestRate) || 0) / 100 / 365;
+    const promo = hasPromo(debt);
+    const promoRate = promo ? debt.promoRate / 100 / 365 : 0;
+    const promoEnd = promo ? dayNumber(debt.promoEndDate) : -Infinity;
+    const deferred = promo && debt.deferredInterest === true;
+
+    let balance = round2(Number(debt?.accountBalance) || 0);
+    const walkable = Boolean(debt?.dueDate) && minimum > 0;
+
+    if (walkable && balance > PAID_EPSILON) {
+        let deferredAccrued = deferred ? (Number(debt.deferredInterestAccrued) || 0) : 0;
+        let deferredAdded = false;
+        let prevDay = dayNumber(anchor);
+        const [ay, am] = anchor.split('-').map(Number);
+        let year = ay;
+        let month0 = am - 1;
+        let periods = 0;
+        while (balance > PAID_EPSILON) {
+            const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
+            if (dueISO > anchor) {
+                if (++periods > MAX_PERIODS) { neverPaysOff = true; break; }
+                const dueDay = dayNumber(dueISO);
+                const days = dueDay - prevDay;
+                const promoDays = promo ? Math.max(0, Math.min(days, promoEnd - prevDay)) : 0;
+                const factor = Math.pow(1 + promoRate, promoDays) * Math.pow(1 + regularRate, days - promoDays);
+                const interest = balance * (factor - 1);
+                // Deferred interest accrues at the regular rate while the promo runs.
+                if (deferred && promoDays > 0) {
+                    deferredAccrued += balance * (Math.pow(1 + regularRate, promoDays) - 1);
+                }
+                if (minimum <= interest && balance + interest > minimum) { neverPaysOff = true; break; }
+                const payment = Math.min(minimum, balance + interest);
+                balance = round2(balance + interest - payment);
+                if (deferred && !deferredAdded && dueDay > promoEnd && balance > PAID_EPSILON) {
+                    balance = round2(balance + deferredAccrued);
+                    deferredAdded = true;
+                }
+                amounts.set(monthKey(year, month0), round2(payment));
+                prevDay = dueDay;
+                if (balance <= PAID_EPSILON) paidOffOn = dueISO;
+            }
+            month0 += 1;
+            if (month0 > 11) { month0 = 0; year += 1; }
+        }
+    }
+
+    function amountForMonth(year, month0) {
+        if (!debt?.dueDate || minimum <= 0) return minimum || 0;
+        if (neverPaysOff) return minimum;
+        const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
+        if (dueISO <= anchor) return minimum;
+        return amounts.get(monthKey(year, month0)) ?? 0;
+    }
+
+    return { anchor, paidOffOn, neverPaysOff, amountForMonth };
+}
