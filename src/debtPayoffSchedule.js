@@ -68,7 +68,8 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
     const promo = hasPromo(debt);
     const promoRate = promo ? debt.promoRate / 100 / 365 : 0;
     const promoEnd = promo ? dayNumber(debt.promoEndDate) : -Infinity;
-    const deferred = promo && debt.deferredInterest === true;
+    // A promo that ended on or before the anchor is already reflected in the stored balance.
+    const deferred = promo && debt.deferredInterest === true && promoEnd > dayNumber(anchor);
 
     let balance = round2(Number(debt?.accountBalance) || 0);
     const walkable = Boolean(debt?.dueDate) && minimum > 0;
@@ -94,7 +95,7 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
                 if (deferred && promoDays > 0) {
                     deferredAccrued += balance * (Math.pow(1 + regularRate, promoDays) - 1);
                 }
-                if (minimum <= interest && balance + interest > minimum) { neverPaysOff = true; break; }
+                if (minimum <= interest) { neverPaysOff = true; break; }
                 const payment = Math.min(minimum, balance + interest);
                 balance = round2(balance + interest - payment);
                 if (deferred && !deferredAdded && dueDay > promoEnd && balance > PAID_EPSILON) {

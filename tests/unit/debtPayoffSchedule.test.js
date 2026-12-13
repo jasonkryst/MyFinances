@@ -40,9 +40,9 @@ describe('buildMinimumPayoffSchedule', () => {
 
     test('weekend rule date on the anchor is not counted', () => {
         // Sunday 2026-03-15 shifts to Friday 2026-03-13 = the anchor.
-        const s = buildMinimumPayoffSchedule(debt({ weekendRule: 'before', balanceAsOf: '2026-03-13' }), TODAY);
-        expect(s.amountForMonth(2026, 2)).toBe(75);
-        expect(s.amountForMonth(2026, 3)).toBe(75);
+        const s = buildMinimumPayoffSchedule(debt({ accountBalance: 40, weekendRule: 'before', balanceAsOf: '2026-03-13' }), TODAY);
+        expect(s.amountForMonth(2026, 2)).toBe(75); // due on the anchor: full minimum
+        expect(s.amountForMonth(2026, 3)).toBe(40); // first countdown payment
     });
 
     test('balance below one minimum', () => {
@@ -94,6 +94,14 @@ describe('buildMinimumPayoffSchedule', () => {
         const plain = buildMinimumPayoffSchedule(debt({ ...base, deferredInterest: false }), TODAY);
         const deferred = buildMinimumPayoffSchedule(debt({ ...base, deferredInterest: true }), TODAY);
         expect(deferred.paidOffOn > plain.paidOffOn).toBe(true);
+    });
+
+    test('deferred interest is ignored when the promo ended before the anchor', () => {
+        const base = { accountBalance: 1000, minimumPayment: 100, interestRate: 24, promoRate: 0, promoEndDate: '2026-11-01', deferredInterestAccrued: 150 };
+        const plain = buildMinimumPayoffSchedule(debt({ ...base, deferredInterest: false }), TODAY);
+        const deferred = buildMinimumPayoffSchedule(debt({ ...base, deferredInterest: true }), TODAY);
+        expect(deferred.paidOffOn).toBe(plain.paidOffOn);
+        expect(months(deferred, [[2027, 0], [2027, 6], [2027, 11]])).toEqual(months(plain, [[2027, 0], [2027, 6], [2027, 11]]));
     });
 
     test('build count increments per schedule', () => {
