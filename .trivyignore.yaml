@@ -1,0 +1,20 @@
+# Deliberate Trivy suppressions (trivy.yaml: scan.ignorefile). Every entry is
+# scoped to the files it covers and says why; a new one needs the owner's OK.
+
+misconfigurations:
+  # DS-0002 "Specify at least 1 USER command with a non-root user".
+  # server/backup.Dockerfile runs busybox crond, which runs no job unless it is
+  # root: as the postgres user it wakes every minute and never starts the
+  # backup (busybox 1.37.0, checked 2026-12-13). The backup service ran as root
+  # before it had a Dockerfile (postgres:16-alpine's default user); it publishes
+  # no port and runs with no-new-privileges (docker-compose.yml). The two other
+  # Dockerfiles stay covered by this check.
+  # Trivy has named this check both DS-0002 and AVD-DS-0002; both are listed.
+  - id: DS-0002
+    paths:
+      - "server/backup.Dockerfile"
+    statement: busybox crond only runs jobs as root; the backup service always ran as root (see .trivyignore.yaml)
+  - id: AVD-DS-0002
+    paths:
+      - "server/backup.Dockerfile"
+    statement: busybox crond only runs jobs as root; the backup service always ran as root (see .trivyignore.yaml)
