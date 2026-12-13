@@ -8,7 +8,8 @@
 #   4. it is younger than BACKUP_MAX_AGE_HOURS (default 26);
 #   5. pg_restore can read its table of contents.
 # A failure prints one line naming the check (docker inspect's health log).
-# Bind-mounted read-only and run through sh; keep this file LF-only.
+# Copied into the image (server/backup.Dockerfile) and run through sh; keep
+# this file LF-only.
 set -eu
 
 BACKUP_DIR="${BACKUP_DIR:-/backups}"

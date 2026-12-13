@@ -21,7 +21,7 @@ const slug = s => String(s).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(
 // Image tags for the images built from this checkout, unique per run.
 function imageTags(runId) {
     const id = checkRunId(runId);
-    return { web: `ci-local-${id}-web`, server: `ci-local-${id}-server` };
+    return { web: `ci-local-${id}-web`, server: `ci-local-${id}-server`, backup: `ci-local-${id}-backup` };
 }
 
 // A compose project name per run and job: valid for Compose (lower case letters, digits, dashes,
@@ -46,6 +46,7 @@ function genOverride({ runId, withMailpit = false }) {
         `    image: ${tags.server}`,
         '  backup:',
         '    container_name: !reset null',
+        `    image: ${tags.backup}`,
     ];
     if (withMailpit) {
         lines.push('  mailpit:', '    container_name: !reset null', '    ports: !reset []');

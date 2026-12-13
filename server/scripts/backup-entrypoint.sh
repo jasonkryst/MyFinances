@@ -8,8 +8,9 @@
 # With arguments: run them instead, so a one-off backup is
 #   docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh
 #
-# Both scripts are bind-mounted read-only, so they are always run through `sh`
-# and never chmod-ed. Keep this file LF-only (.gitattributes: *.sh eol=lf).
+# The backup scripts are copied into the image (server/backup.Dockerfile) and
+# always run through `sh`, so their file mode never matters. Keep this file
+# LF-only (.gitattributes: *.sh eol=lf).
 set -eu
 
 if [ "$#" -gt 0 ]; then

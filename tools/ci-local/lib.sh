@@ -225,8 +225,8 @@ write_stack_env() {
     { echo "POSTGRES_PASSWORD=$CI_LOCAL_DB_PASSWORD"; env_cjs --stack; } > "$RUN_DIR/tree/.env"
 }
 
-# prepare_tree: an LF copy of the compose files and the scripts they bind-mount (the backup
-# service mounts server/scripts/*.sh; CRLF there would break them), taken from the repo volume.
+# prepare_tree: an LF copy of the compose files (and server/scripts, which the backup image
+# copies in at build time), taken from the repo volume.
 prepare_tree() {
     [ -f "$RUN_DIR/tree/.prepared" ] && return 0
     make_repo_volume
@@ -238,21 +238,23 @@ prepare_tree() {
     : > "$RUN_DIR/tree/.prepared"
 }
 
-# build_images: builds the nginx and server images once per run, tagged ci-local-<run>-web and
-# -server (the override renames the repo's myfinances:latest / myfinances-server:latest, so the
-# developer's own images are never touched). The tags are registered for cleanup.
+# build_images: builds the nginx, server and backup images once per run, tagged
+# ci-local-<run>-web, -server and -backup (the override renames the repo's myfinances:latest /
+# myfinances-server:latest / myfinances-backup:latest, so the developer's own images are never
+# touched). The tags are registered for cleanup.
 build_images() {
-    local repo tags_web tags_server
+    local repo tags_web tags_server tags_backup
     repo="$(host_path "$REPO")"
     tags_web="ci-local-$(echo "$RUN_ID" | tr 'A-Z' 'a-z')-web"
     tags_server="ci-local-$(echo "$RUN_ID" | tr 'A-Z' 'a-z')-server"
+    tags_backup="ci-local-$(echo "$RUN_ID" | tr 'A-Z' 'a-z')-backup"
     gen_override || return 1
     write_stack_env
-    register_image "$tags_web"; register_image "$tags_server"
-    echo "ci-local: building images $tags_web and $tags_server"
+    register_image "$tags_web"; register_image "$tags_server"; register_image "$tags_backup"
+    echo "ci-local: building images $tags_web, $tags_server and $tags_backup"
     docker compose -p "cil-build-$(echo "$RUN_ID" | tr 'A-Z' 'a-z')" --env-file "$(host_path "$RUN_DIR/tree")/.env" \
         --project-directory "$repo" -f "$repo/docker-compose.yml" -f "$(host_path "$RUN_DIR")/override.yml" \
-        build myfinances server
+        build myfinances server backup
 }
 
 # job_volume JOB: this job's own writable copy of the repo volume. Jobs that overlap must not share

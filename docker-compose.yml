@@ -168,7 +168,15 @@ services:
       start_period: 5s
 
   backup:
-    image: postgres:16-alpine
+    # postgres:16-alpine plus the backup scripts, copied in at build time. They
+    # were bind-mounted from ./server/scripts until 8.25.1, which left a
+    # Portainer Repository stack with empty directories in their place: the
+    # container restarted forever and never turned healthy. Deployed compose
+    # files bind-mount nothing from the checkout (test_backup_service.py).
+    build:
+      context: .
+      dockerfile: server/backup.Dockerfile
+    image: myfinances-backup:latest
     container_name: myfinances-backup
     restart: unless-stopped
     # tini as PID 1: it reaps the background start-up backup when it ends.
@@ -198,9 +206,6 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
     volumes:
       - backup-data:/backups
-      - ./server/scripts/docker-backup.sh:/usr/local/bin/docker-backup.sh:ro
-      - ./server/scripts/backup-entrypoint.sh:/usr/local/bin/backup-entrypoint.sh:ro
-      - ./server/scripts/backup-healthcheck.sh:/usr/local/bin/backup-healthcheck.sh:ro
     # A list, not a folded `>` block: YAML keeps the line breaks before
     # more-indented lines, which split the old `sh -c` chain and crash-looped
     # this container (#656). No args: cron in the foreground; with args
