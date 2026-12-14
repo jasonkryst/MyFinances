@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.27.0] — 2026-12-13
+
+### Changed
+- **Future months stop a debt's payment when the balance would reach $0 (#854).** Reports (calendar and Cash Flow), Forecast, the Ledger's future months and the `.ics` calendar feed used to show a debt's full minimum payment every month forever. They now share one minimum-payment schedule (`buildMinimumPayoffSchedule`, `src/debtPayoffSchedule.js`): starting from the balance and the date it is true as of, each due date adds daily-compounded interest (the promotional rate while one runs, deferred interest added back when a deferred promo ends) and takes off the minimum payment. The payoff month shows the remainder, and later months show nothing. Example: $300 owed at 0% with a $75 minimum is four payments of $75, then none. A minimum that never covers the interest keeps showing every month. 401(k) loans keep their own payroll schedule (#851). Months up to the balance's date are unchanged. Using the Strategy plan's extra payments for future months is #853.
+- **Every debt's balance is dated.** `balanceAsOf` (the column from migration `1755600000064`) is now set for every debt type when it is added, when *Update Balance* is used and when an edit changes the balance. A debt saved before this release counts down from its *Last updated* date.
+
+### Added
+- **Debt cards show "Est. payoff (minimums)"**: the date minimum payments alone clear the balance, from the same schedule, or *Not paid off at minimums*.
+
 ## [8.26.0] — 2026-12-13
 
 ### Fixed

@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.27.0 — 2026-12-13',
+        items: [
+            '<strong>Debts stop showing up once they would be paid off.</strong> Reports, Forecast, the Ledger and your calendar feed used to show a debt\'s minimum payment every month forever. Now they count the balance down from the last time you updated it, interest included, and stop when it would reach $0; the last month shows just what\'s left. Each debt card also shows <em>Est. payoff (minimums)</em>, the date minimum payments alone would clear it. Paying extra? Use <em>Update Balance</em> and the dates move earlier.'
+        ]
+    },
+    {
         version: '8.26.0 — 2026-12-13',
         items: [
             '<strong>401(k) loans now pay down on their own.</strong> A 401(k) loan\'s balance used to stay where you entered it. Now it drops after each payday by the scheduled deduction, its payoff progress and history fill in, and your plan and totals use the current figure. If you pay extra, use <em>Update Balance</em>: each later paycheck keeps taking the same amount from the lower balance, so <em>Last payment</em> and <em>Paychecks left</em> move earlier. The card\'s <em>Payoff Date</em> now shows the last scheduled payday, with your plan\'s payoff date under it once you run a plan.'
