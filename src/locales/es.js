@@ -1439,6 +1439,8 @@ export default {
     'debts.tileDueDate': 'Vencimiento',
     'debts.dueDayValue': 'día {day} del mes',
     'debts.tileNextDue': 'Próximo pago',
+    'debts.tileEstPayoff': 'Liquidación est. (mínimos)',
+    'debts.estPayoffNever': 'No se liquida con pagos mínimos',
     'debts.tileOpened': 'Apertura',
     'debts.iptdLabel': 'Intereses pagados hasta la fecha (est.):',
     'debts.iptdSub': 'durante {days} días desde {date}',

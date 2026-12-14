@@ -401,3 +401,33 @@ def test_auto_nw_snapshot_setting_saves(app_page):
     page.evaluate("() => window.app.openSettings({ page: 'advanced' })")
     is_checked = page.is_checked('#settingAutoNwSnapshot')
     assert is_checked, "Auto-capture NW snapshot setting should be saved as checked"
+
+
+@pytest.mark.feature
+def test_reports_calendar_drops_debt_after_payoff(app_page):
+    """#854: the calendar shows the last minimum payment in March 2027 and no
+    debt event once the balance is gone."""
+    from tests.conftest import seed_state, pin_clock
+    page = app_page
+    seed_state(page, {'debts': [{
+        'id': 1, 'name': 'Payoff Card', 'category': '', 'debtType': 'creditCard',
+        'accountBalance': 300, 'originalBalance': 300, 'interestRate': 0,
+        'minimumPayment': 75, 'dueDate': 15, 'balanceAsOf': '2026-12-10', 'archived': False,
+    }]})
+    pin_clock(page, '2026-12-10')
+    page.evaluate("() => window.app.switchPage('reports')")
+    page.wait_for_selector('#reportsCalendar .rpt-cal-month-title', timeout=10000)
+    for _ in range(3):
+        page.click('#rptNextMonth')
+    page.wait_for_function(
+        "() => document.querySelector('#reportsCalendar .rpt-cal-month-title').textContent.includes('March')")
+    page.click('#reportsCalendar [data-cal-day="15"]')
+    page.wait_for_selector('#calendarDayModalBody .rpt-cal-evt--debt-dynamic', timeout=5000)
+    amount = page.text_content('#calendarDayModalBody .rpt-cal-evt--debt-dynamic .rpt-cal-evt-amt')
+    assert '$75.00' in amount, amount
+    page.keyboard.press('Escape')
+    page.wait_for_selector('#calendarDayModalBody .rpt-cal-evt--debt-dynamic', state='hidden', timeout=5000)
+    page.click('#rptNextMonth')
+    page.wait_for_function(
+        "() => document.querySelector('#reportsCalendar .rpt-cal-month-title').textContent.includes('April')")
+    assert page.query_selector('#reportsCalendar .rpt-cal-dot--debt') is None
