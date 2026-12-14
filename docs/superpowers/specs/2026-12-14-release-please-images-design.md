@@ -71,8 +71,9 @@ version in git, so Portainer's git poll is the deploy trigger.
   `pull_policy`: the default (`missing`) pulls a tag the host does not have, so a new pin
   is pulled without *Re-pull image*.
 - New `docker-compose.build.yml` override puts the `build:` sections back and tags the
-  results with local names (`myfinances:dev`, `myfinances-server:dev`,
-  `myfinances-backup:dev`). CI, `tools/ci-local`, `setup.sh`/`setup.ps1` users who build
+  results with the local names CI already uses (`myfinances:latest`,
+  `myfinances-server:latest`, `myfinances-backup:latest`), so `build-images`, Trivy and
+  the docs that name them keep working. CI, `tools/ci-local`, `setup.sh`/`setup.ps1` users who build
   from a checkout, and the dev override documentation use it. `test_backup_service.py`'s
   "deployed compose files bind-mount nothing" list is unchanged; `docker-compose.build.yml`
   is not deployed.
@@ -123,7 +124,7 @@ a repository secret.
 - The What's New check for a minor version stays; it fails on a minor release PR until
   the owner adds the entry, which is the reminder.
 - CI keeps building from source (with `docker-compose.build.yml`) and testing those images;
-  `build-images` saves the `:dev` tags. Trivy keeps scanning its own build.
+  `build-images` saves the same local tags as today. Trivy keeps scanning its own build.
 
 ### Docs and rules
 
@@ -138,10 +139,13 @@ on version bumps: PRs no longer bump versions; releases go through the release P
   work is a `feat:`).
 - Until that release merges, production keeps building, since main's compose file still
   builds. Merging this PR switches the compose file to pins of 8.27.0 images, which must
-  exist first. Call (Claude's): the publish job also has a `workflow_dispatch` input
-  `tag`; before this PR merges, it is run once for `v8.27.0`, which builds the three
-  images from that tag and pushes `8.27.0` (the frontend tag is overwritten with the same
-  tree). The PR is not marked ready until the three tags are on Docker Hub.
+  exist first. `workflow_dispatch` only runs workflows already on `main`, so (Claude's
+  call) this PR carries a temporary `bootstrap-images.yml`, triggered by this PR's own
+  `pull_request` event, that checks out tag `v8.27.0`, builds the three images and pushes
+  `8.27.0` and `latest` (the frontend tags are overwritten with the same tree). Once the
+  six tags are on Docker Hub and GHCR, a last commit deletes the workflow, so it never
+  reaches `main`. The PR is not marked ready before that. The publish workflow still gets
+  a `workflow_dispatch` input `tag` for republishing later releases.
 - Containers keep their names and volumes; the switch from built to pulled images is a
   normal recreate.
 
