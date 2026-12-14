@@ -1,6 +1,7 @@
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { buildIcs } from '../../src/calendarCore.js';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateIcsFromDbRows } from '../src/calendarGenerator.js';
@@ -136,4 +137,28 @@ test('a 401(k) loan is one event per payday of its income with a stable UID and 
     assert.deepEqual(eventDates(again, `debt-${debt.id}`), got, 'stable across runs');
     assert.match(ics, /SUMMARY:Debt - Work Loan/);
     assert.match(ics, /Amount Due: \$100\.00/);
+});
+
+test('a debt that pays off stops its events, and the server feed equals the browser builder (#854)', async () => {
+    const now = new Date(2026, 11, 10, 12);
+    const debt = await post('/api/debts', {
+        name: 'Payoff Card', accountBalance: 300, originalBalance: 300, minimumPayment: 75,
+        interestRate: 12, dueDate: 15, balanceAsOf: '2026-12-10', accountId,
+    });
+    const server = await generateIcsFromDbRows(userId, null, now);
+    const browser = buildIcs({
+        now,
+        accounts: [{ id: accountId, name: 'Checking' }],
+        debts: [{
+            id: debt.id, name: 'Payoff Card', accountBalance: 300, originalBalance: 300, minimumPayment: 75,
+            interestRate: 12, dueDate: 15, balanceAsOf: '2026-12-10', accountId,
+            category: debt.category, archived: false, weekendRule: debt.weekendRule,
+            nextPaymentDue: debt.nextPaymentDue ?? null, promoRate: debt.promoRate ?? null,
+            promoEndDate: debt.promoEndDate ?? null, deferredInterest: debt.deferredInterest ?? false,
+            deferredInterestAccrued: debt.deferredInterestAccrued ?? 0, updatedAt: debt.updatedAt,
+        }],
+    });
+    assert.deepEqual(eventDates(server, `debt-${debt.id}`).filter(d => d >= '20261201'), ['20261215', '20270115', '20270215', '20270315', '20270415']);
+    assert.match(server, /Amount Due: \$5\.15/);
+    assert.equal(server, browser);
 });
