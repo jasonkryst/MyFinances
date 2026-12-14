@@ -18,9 +18,11 @@ conflict, and with strict up-to-date merges each merge forces the others to upda
 
 ## Goals
 
-- Merging release-please's release PR is the only way to release: it bumps every version
-  string, writes the changelog, tags `vX.Y.Z`, creates the GitHub release, and production
-  runs that version within one Portainer poll.
+- Every merge to `main` that carries a `feat:`/`fix:`/`perf:` or breaking commit ships on its
+  own (owner's decision, 2026-12-14, replacing the earlier ship-button design):
+  release-please's release PR bumps every version string, writes the changelog, and merges
+  itself once its images are published and CI is green; the merge tags `vX.Y.Z`, creates
+  the GitHub release, and production runs that version within one Portainer poll.
 - Feature and fix PRs never touch version strings.
 - Production pulls published images; nothing builds on the server.
 - Every published image was built from the exact tree that was released, and exists
@@ -89,13 +91,17 @@ version in git, so Portainer's git poll is the deploy trigger.
    (generic updater, `x-release-please-version` markers): `src/utils.js` `APP_VERSION`,
    `sw.js` `CACHE_NAME`, the three image tags in `docker-compose.yml`, and any other file
    that hard-codes the version (the builder lists them with a grep).
-3. The release PR runs normal CI (needs the token below). For a minor release the owner
-   adds the What's New entry to that PR and edits the drafted CHANGELOG text there.
+3. The release PR runs normal CI (needs the token below). Nobody edits it: the CHANGELOG
+   comes from commit titles, and a `feat:` PR carries its own What's New entry under the
+   next minor version (see guards).
 4. **Pre-merge publish**: a workflow on `pull_request` for the release-please branch
    (`release-please--branches--main`, same-repo only) reads the version from the PR's
    manifest, builds the three images from the PR head and pushes the `X.Y.Z` tags
    (not `latest`). Each new push to the PR rebuilds and overwrites them. Because merges
-   require the branch to be up to date, the merged tree equals the PR head.
+   require the branch to be up to date, the merged tree equals the PR head. The job first
+   turns auto-merge off, and turns it on again (`gh pr merge --auto --merge`, release token)
+   only after all three images are pushed, so the PR can never merge ahead of its images.
+   Requires the repository setting *Allow auto-merge*.
 5. Merging the release PR: `release-please.yml` tags `vX.Y.Z` and creates the GitHub
    release; the same run checks the three `X.Y.Z` images exist and points `latest` at them
    (`docker buildx imagetools create`, no rebuild). `docker-image.yml` is removed; its
@@ -121,8 +127,9 @@ a repository secret.
 - New guard: the three image tags in `docker-compose.yml`, `APP_VERSION`, `CACHE_NAME` and
   the manifest all name the same version, and each image line carries the
   `x-release-please-version` marker.
-- The What's New check for a minor version stays; it fails on a minor release PR until
-  the owner adds the entry, which is the reminder.
+- The What's New check for a minor version stays; a release PR whose minor has no entry
+  fails CI and does not merge. The "newest entry not ahead of APP_VERSION" guard allows
+  one minor ahead, because a `feat:` PR adds the entry for the release it will cause.
 - CI keeps building from source (with `docker-compose.build.yml`) and testing those images;
   `build-images` saves the same local tags as today. Trivy keeps scanning its own build.
 

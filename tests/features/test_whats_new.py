@@ -235,11 +235,28 @@ def test_whats_new_has_no_gaps_vs_changelog():
     )
 
 
+def _entry_within_next_minor(entry, app_version):
+    """An entry may name the minor release the next merge will cause, no further."""
+    major, minor, _ = app_version
+    return entry <= (major, minor + 1, 0)
+
+
 @pytest.mark.feature
 def test_whats_new_entries_descending_and_not_ahead_of_app():
-    """Negative guard: entries must be newest-first and never newer than APP_VERSION."""
+    """Negative guard: entries must be newest-first and at most one minor ahead of APP_VERSION."""
     wn = _whats_new_versions()
     assert wn == sorted(wn, reverse=True), f"WHATS_NEW_ENTRIES out of order: {wn}"
     app_src = (REPO_ROOT / 'src' / 'utils.js').read_text(encoding='utf-8')
     app_version = tuple(int(p) for p in re.search(r"APP_VERSION = '(\d+)\.(\d+)\.(\d+)'", app_src).groups())
-    assert wn[0] <= app_version, f"Newest What's New entry {wn[0]} is ahead of APP_VERSION {app_version}"
+    assert _entry_within_next_minor(wn[0], app_version), (
+        f"Newest What's New entry {wn[0]} is more than one minor ahead of APP_VERSION {app_version}")
+
+
+@pytest.mark.feature
+def test_entry_may_lead_app_version_by_one_minor_only():
+    """Every merge releases (release-please auto-merges), so a feat: PR adds the What's New
+    entry for the minor it will cause: one minor ahead of APP_VERSION, never more."""
+    assert _entry_within_next_minor((8, 28, 0), (8, 27, 3))
+    assert _entry_within_next_minor((8, 27, 0), (8, 27, 0))
+    assert not _entry_within_next_minor((8, 29, 0), (8, 27, 3))
+    assert not _entry_within_next_minor((9, 0, 0), (8, 27, 0))

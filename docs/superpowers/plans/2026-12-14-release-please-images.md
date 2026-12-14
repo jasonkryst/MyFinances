@@ -48,6 +48,7 @@
 - [ ] **Step 2: Run** `pytest tests/features/test_release_pipeline.py tests/features/test_versioning.py -q`. Expected: FAIL (files missing, regex rejects the new heading).
 - [ ] **Step 3: Implement.** Manifest `{".": "8.27.0"}`. Config: the three fields above plus `"include-v-in-tag": true`, `"$schema"` of release-please. Append `// x-release-please-version` to the `APP_VERSION` line and the `CACHE_NAME` line. Widen `CHANGELOG_HEADING_RE` to `^## \[(\d+\.\d+\.\d+)\](?: — \d{4}-\d{2}-\d{2}|\(\S+\) \(\d{4}-\d{2}-\d{2}\))`.
 - [ ] **Step 4: Run** the two files plus `tests/features/test_pwa.py -k cache` and `tests/features/test_ci_shard_coverage.py`. Expected: PASS.
+- [ ] **Step 4b (added for auto-release):** in `test_whats_new.py`, `test_whats_new_entries_descending_and_not_ahead_of_app` allows the newest entry to be at most the next minor (`(major, minor+1, 0)`); add a negative test that an entry two minors ahead fails the same comparison.
 - [ ] **Step 5: Commit** `feat: release-please config and version guards`.
 
 ### Task 2: deployed compose pulls pinned images; builds move to an override
@@ -91,6 +92,7 @@
   - `test_old_release_workflow_is_gone`: `docker-image.yml` does not exist.
   - `test_actions_are_sha_pinned`: every `uses:` in both files matches `@[0-9a-f]{40} # v`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
+- Also `test_publish_enables_auto_merge_only_after_pushing`: the job's first step runs `gh pr merge --disable-auto` and its last step runs `gh pr merge --auto --merge`, both with `GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}` and skipped for `workflow_dispatch`.
 - [ ] **Step 3: Implement.** `release-please.yml`: `on: push: branches [main]`, `permissions: contents: write, pull-requests: write, packages: write`, `concurrency: release-please`. After a release: log in to both registries, `imagetools inspect` each `X.Y.Z` (fail if missing), then `imagetools create -t <name>:latest <name>:X.Y.Z` for the six refs. `release-images.yml`: triggers as tested plus `workflow_dispatch: inputs.tag (required)`; `permissions: contents: read, packages: write`; `concurrency` per head ref with cancel-in-progress. Reuse the login and build-push pins from the deleted `docker-image.yml`.
 - [ ] **Step 4: Run** the guard file and `actionlint` (Docker: `docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:latest`). Expected: PASS, no actionlint errors.
 - [ ] **Step 5: Commit** `feat: release-please workflow and pre-merge image publishing`.
