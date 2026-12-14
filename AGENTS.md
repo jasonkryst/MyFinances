@@ -15,8 +15,9 @@ Operational notes for automated agents (CI bots, Claude Code, Copilot and others
 Since 7.0.0 the app has no browser-only mode, so every Playwright test runs against a real stack (nginx + Node API + PostgreSQL). A static file server is not enough.
 
 ```powershell
-# Start the stack (first time: .\setup.ps1 or ./setup.sh creates `.env` with the generated credentials)
-docker compose up -d
+# Start the stack from this checkout (first time: .\setup.ps1 or ./setup.sh creates `.env` with the generated credentials).
+# Plain `docker compose up -d` runs the pinned release images, not your branch.
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 
 # Credentials of the stack's single user (these are the harness defaults).
 # No user yet? Create it the way CI does (bash / Git Bash):
@@ -46,7 +47,7 @@ pytest tests/ -v
 
 - **Never push to `main` directly.** Work on a branch and open a pull request; direct pushes are rejected.
 - **CI runs only on PRs** (and pushes to `main`). Open a **draft** PR to get CI, then mark it ready once it is green.
-- **Branches must be up to date to merge.** After any merge, every other open PR needs an update from `main` and a fresh green run. Stack PRs that bump the version or add a migration instead of opening them in parallel.
+- **Branches must be up to date to merge.** After any merge, every other open PR needs an update from `main` and a fresh green run. Stack PRs that add a migration instead of opening them in parallel. PRs never bump the version: every merge releases through release-please's self-merging release PR (CLAUDE.md, Versioning), so write commit titles as release notes (`feat:`, `fix:`).
 - **Never use the branch-protection override to merge a PR with a failing or missing required check.** Fix it, or leave it unmerged and report it. Commits land under the owner's identity, so this rule binds agents too.
 - **Adding a job to `.github/workflows/ci.yml`?** Add it to `ci-complete`'s `needs:` list as well, or `tests/features/test_ci_shard_coverage.py` fails. The ruleset requires only `ci-complete`, so an unlisted job could fail without blocking a merge.
 - The owner reviews and merges PRs. Agents merge only when the owner explicitly asks, and then only through the normal merge with every required check green.

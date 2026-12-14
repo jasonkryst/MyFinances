@@ -39,8 +39,12 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ```bash
 ./setup.sh                 # or setup.ps1 on Windows: writes POSTGRES_PASSWORD (and optional SMTP_*) to .env
-docker compose up -d       # http://localhost:32900
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build   # your checkout, http://localhost:32900
 ```
+
+Plain `docker compose up -d` pulls the released images that `docker-compose.yml` pins;
+`docker-compose.build.yml` builds them from your checkout instead (or set
+`COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`).
 
 To edit the frontend without rebuilding the image, use the dev override, which
 bind-mounts `index.html`, `src/`, the stylesheets and the service worker:
@@ -152,13 +156,17 @@ Many of these are enforced by tests, so CI fails if one is missed.
 
 ### Versions and the changelog
 
-Leave the version alone unless the maintainer asks; it is usually bumped when a
-change is merged. When a PR does bump `APP_VERSION` (`src/utils.js`), the same PR
-must also:
+Never change the version yourself. Every merge to `main` is released by
+[release-please](https://github.com/googleapis/release-please): it reads the
+[conventional commit](https://www.conventionalcommits.org/) titles, bumps
+`APP_VERSION`, `sw.js`'s `CACHE_NAME` and the image tags in `docker-compose.yml`,
+writes `CHANGELOG.md`, publishes the images and merges its own release PR.
 
-- add a matching `## [x.y.z] — YYYY-MM-DD` entry at the top of `CHANGELOG.md`;
-- set `sw.js`'s `CACHE_NAME` to the same version; and
-- for a minor version, add a What's New entry (`WHATS_NEW_ENTRIES` in `src/ui.js`).
+- Start each commit title with its type: `feat:` (a minor release), `fix:` or `perf:`
+  (a patch), `feat!:` or a `BREAKING CHANGE:` footer (a major); `docs:`, `test:`,
+  `chore:`, `ci:` and `refactor:` release nothing. The titles become the release notes.
+- A `feat:` PR adds its What's New entry (`WHATS_NEW_ENTRIES` in `src/ui.js`) under
+  the next minor version.
 
 ## Pull requests
 

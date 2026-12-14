@@ -17,7 +17,7 @@ Self-hosted: your data lives in your own PostgreSQL server. MyFinances runs as a
 
 ```bash
 # Run the stack (nginx + API + PostgreSQL); first time: ./setup.sh or .\setup.ps1
-docker compose up -d        # Build and run at http://localhost:32900
+docker compose up -d        # Pull the release images and run at http://localhost:32900
 docker compose down         # Stop
 
 # Frontend development: bind-mount the working tree so edits need only a refresh
