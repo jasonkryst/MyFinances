@@ -283,6 +283,7 @@ jobs:
             tests/features/test_settings_backup.py \
             tests/features/test_validation_modals.py \
             tests/features/test_versioning.py \
+            tests/features/test_release_pipeline.py \
             tests/features/test_boot_landing_only.py \
             tests/features/test_recurring_occurrences.py \
             tests/features/test_income_pay_history.py \
