@@ -153,13 +153,13 @@ export function nextPaidOffOn(debt, previousBalance, todayISO) {
     return debt.paidOffOn ?? null;
 }
 
-// #851: the day a loan's stored balance is accurate as of, after an edit.
+// #851, #854: the day a debt's stored balance is accurate as of, after an edit.
 // Entering a balance (or `confirmed`: Update Balance, which states today's
 // balance even when it is unchanged) dates it today; an edit that leaves the
-// balance alone keeps the old date, so later paydays still deduct from it.
-// null for any other debt.
+// balance alone keeps the old date, so later paydays still deduct from it (a
+// loan) or the payoff schedule keeps counting from it (any debt).
 export function nextBalanceAsOf(debt, previousBalance, todayISO, confirmed = false) {
-    if (!isRetirementLoan(debt)) return null;
+    if (!debt) return null;
     const changed = Math.abs((Number(debt.accountBalance) || 0) - (Number(previousBalance) || 0)) > 0.005;
     return confirmed || changed ? todayISO : (debt.balanceAsOf ?? null);
 }

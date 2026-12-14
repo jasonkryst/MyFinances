@@ -17,6 +17,7 @@ import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formProm
 import { getDebtRateOn } from './promoApr.js';
 import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
+import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
@@ -129,7 +130,8 @@ export async function addDebt(app) {
         ownershipSplit,
         notes,
         nextPaymentDue,
-        updatedAt: todayISO()
+        updatedAt: todayISO(),
+        balanceAsOf: todayISO()
     };
 
     if (debtType === 'retirementLoan') {
@@ -379,8 +381,8 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment) 
     // A 401(k) loan remembers the day its balance reached 0 (its later deductions stop, earlier ones stay).
     if (app.debts[idx].debtType === 'retirementLoan') {
         app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
-        app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO(), true);
     }
+    app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO(), true);
 
     if (newMinPayment !== undefined) {
         if (app.debts[idx].originalMinimumPayment === undefined) {
@@ -447,8 +449,8 @@ export async function saveEdit(app) {
     // Same payoff-date rule as Update Balance and the inline Save.
     if (app.debts[idx].debtType === 'retirementLoan') {
         app.debts[idx].paidOffOn = nextPaidOffOn(app.debts[idx], previousBalance, todayISO());
-        app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO());
     }
+    app.debts[idx].balanceAsOf = nextBalanceAsOf(app.debts[idx], previousBalance, todayISO());
 
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });
@@ -862,6 +864,17 @@ function loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML) {
     return cardHTML;
 }
 
+// #854: when minimum payments alone clear the balance (the same schedule Forecast,
+// Reports, the Ledger and the .ics feed use), or that they never do.
+function estPayoffTileHtml(debt) {
+    if (!(debt.accountBalance > 0) || !(debt.minimumPayment > 0) || !debt.dueDate) return '';
+    const schedule = buildMinimumPayoffSchedule(debt, todayISO());
+    const value = schedule.neverPaysOff || !schedule.paidOffOn
+        ? `<span class="text-muted">${escapeHtml(t('debts.estPayoffNever'))}</span>`
+        : formatShortDate(schedule.paidOffOn);
+    return debtDetailTile(escapeHtml(t('debts.tileEstPayoff')), value, 'debt-est-payoff');
+}
+
 function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
     // #681: the rate in effect today (a promo rate while one runs).
     const currentRate = getDebtRateOn(debt, todayISO());
@@ -897,6 +910,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
             ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
                 <span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`)}
             ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
+            ${estPayoffTileHtml(debt)}
             ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
             ${debt.nextPaymentDue ? debtDetailTile(escapeHtml(t('debts.tileNextDue')), formatShortDate(debt.nextPaymentDue)) : ''}
             ${debt.debtStartDate ? debtDetailTile(escapeHtml(t('debts.tileOpened')), formatShortDate(debt.debtStartDate)) : ''}
@@ -1336,8 +1350,8 @@ export async function saveInlineEdit(app, debtId) {
 
         if (debt.debtType === 'retirementLoan') {
             debt.paidOffOn = nextPaidOffOn(debt, previousBalance, todayISO());
-            debt.balanceAsOf = nextBalanceAsOf(debt, previousBalance, todayISO());
         }
+        debt.balanceAsOf = nextBalanceAsOf(debt, previousBalance, todayISO());
         debt.updatedAt = todayISO();
         pgPatch(app, `/api/debts/${debt.id}`, debt);
         await recordBalanceHistory(app, { kind: 'debt', id: debt.id });

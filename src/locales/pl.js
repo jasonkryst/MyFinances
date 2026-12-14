@@ -1439,6 +1439,8 @@ export default {
     'debts.tileDueDate': 'Termin płatności',
     'debts.dueDayValue': '{day}. dnia miesiąca',
     'debts.tileNextDue': 'Następna płatność',
+    'debts.tileEstPayoff': 'Szac. spłata (minimalne)',
+    'debts.estPayoffNever': 'Nie spłaci się przy ratach minimalnych',
     'debts.tileOpened': 'Otwarty',
     'debts.iptdLabel': 'Szac. odsetki zapłacone do tej pory:',
     'debts.iptdSub': 'w ciągu {days} dni od {date}',

@@ -102,6 +102,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - **Never compare `bonus.date` months directly**; use `getBonusDatesInMonth`. [Recurring annual bonus]
 - `computeMonthlyIncomeForMonth` returns **net** (withholding applied); the stored `amount` stays gross. [Income gross vs. net]
 - Any current-rate display or estimate uses `getDebtRateOn(debt, todayISO())`, never `debt.interestRate`; plan fingerprints include the promo fields. [Promotional APR]
+- Future-month debt payments come from `buildMinimumPayoffSchedule` (`debtPayoffSchedule.js`); never emit `minimumPayment` per future month directly. [Debt payoff projection]
 - **Never read a target-date sinking fund's `monthlyAllocation` for a live figure**; use `getEffectiveMonthlyAllocation(fund, todayISO)`. [Sinking fund target date]
 - `computeAccountBalance` is starting balance plus one month, not cumulative; charts over time use balance history. [Emergency fund balance history]
 - `applyWeekendRule` is the one weekend-shift rule and never leaves the month. [Weekend due-date shift]
