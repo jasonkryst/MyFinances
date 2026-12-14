@@ -151,7 +151,7 @@ def test_negative_relative_bind_mount_is_flagged():
 
 def built_services_without_pull_policy_build(text):
     """Services with a `build:` section but no `pull_policy: build`. Their
-    images exist on no registry, so `docker compose pull` (Portainer's
+    local image names exist on no registry, so `docker compose pull` (Portainer's
     "Re-pull image" redeploy) fails with "pull access denied" unless compose
     is told to build them instead."""
     names = re.findall(r'^  ([\w-]+):\n', text, re.M)

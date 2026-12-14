@@ -4,7 +4,7 @@ services:
       context: .
       dockerfile: Dockerfile
     image: myfinances:latest
-    # Built here, published on no registry: `pull_policy: build` makes
+    # Built here under a local name no registry has: `pull_policy: build` makes
     # `docker compose pull` (Portainer's "Re-pull image") skip it instead of
     # failing with "pull access denied", and `up` rebuild it from the checkout.
     pull_policy: build

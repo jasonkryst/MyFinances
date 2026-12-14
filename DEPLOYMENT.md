@@ -405,8 +405,8 @@ Portainer can watch your GitHub repository and redeploy automatically on every p
 > created on the host for the old mounts are harmless; you can delete them.
 
 > **"pull access denied for myfinances-backup" (before 8.27.1).** The `myfinances`,
-> `myfinances-server` and `myfinances-backup` images are built from the repository, not
-> published on a registry, so a redeploy with **Re-pull image** turned on failed on them. Since
+> `myfinances-server` and `myfinances-backup` images are built from the repository under local
+> names no registry has (the stack does not use the `jasonkryst/myfinances` release image), so a redeploy with **Re-pull image** turned on failed on them. Since
 > 8.27.1 the compose file marks them `pull_policy: build`: a pull skips them (only
 > `postgres:16-alpine` is pulled) and every deploy rebuilds them from the checkout. On an
 > older version, redeploy with Re-pull image turned off.
