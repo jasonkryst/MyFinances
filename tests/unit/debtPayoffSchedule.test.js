@@ -16,6 +16,24 @@ describe('resolveBalanceAnchor', () => {
     });
 });
 
+describe('resolveBalanceAnchor rejects malformed dates', () => {
+    test.each([
+        ['2026-02-30', 'a day the month does not have'],
+        ['2026-13-01', 'month 13'],
+        ['x2026-12-01', 'leading text'],
+        ['2026-12-01x', 'trailing text'],
+        [20261201, 'a number'],
+    ])('%s (%s) falls back to updatedAt', bad => {
+        expect(resolveBalanceAnchor({ balanceAsOf: bad, updatedAt: '2026-11-30' }, TODAY)).toBe('2026-11-30');
+    });
+
+    test('a malformed updatedAt falls back to today; a missing debt too', () => {
+        expect(resolveBalanceAnchor({ updatedAt: '2026-00-10' }, TODAY)).toBe(TODAY);
+        expect(resolveBalanceAnchor(null, TODAY)).toBe(TODAY);
+        expect(resolveBalanceAnchor(undefined, TODAY)).toBe(TODAY);
+    });
+});
+
 describe('buildMinimumPayoffSchedule', () => {
     test('$300 at 0%, $75 due the 15th, anchor 2026-12-10', () => {
         const s = buildMinimumPayoffSchedule(debt(), TODAY);
@@ -102,6 +120,82 @@ describe('buildMinimumPayoffSchedule', () => {
         const deferred = buildMinimumPayoffSchedule(debt({ ...base, deferredInterest: true }), TODAY);
         expect(deferred.paidOffOn).toBe(plain.paidOffOn);
         expect(months(deferred, [[2027, 0], [2027, 6], [2027, 11]])).toEqual(months(plain, [[2027, 0], [2027, 6], [2027, 11]]));
+    });
+
+    // Exact values below were cross-checked against an independent reference
+    // implementation of the same model (daily compounding, promo before
+    // promoEndDate, deferred interest added once after it).
+    test('a non-zero promo rate compounds daily: $1,000 at 12% promo, $500 minimum', () => {
+        const s = buildMinimumPayoffSchedule(debt({ accountBalance: 1000, minimumPayment: 500, promoRate: 12, promoEndDate: '2027-06-01' }), TODAY);
+        expect(months(s, [[2026, 11], [2027, 0], [2027, 1], [2027, 2]])).toEqual([500, 500, 6.85, 0]);
+        expect(s.paidOffOn).toBe('2027-02-15');
+    });
+
+    test('the regular rate takes over after promoEndDate', () => {
+        const s = buildMinimumPayoffSchedule(debt({ accountBalance: 1000, minimumPayment: 100, interestRate: 24, promoRate: 0, promoEndDate: '2027-02-01' }), TODAY);
+        expect(months(s, [[2027, 8], [2027, 9], [2027, 10]])).toEqual([100, 70.23, 0]);
+        expect(s.paidOffOn).toBe('2027-10-15');
+    });
+
+    describe('deferred interest, exact', () => {
+        const base = { accountBalance: 1000, minimumPayment: 100, interestRate: 24, promoRate: 0, deferredInterest: true };
+        const last = s => months(s, [[2027, 9], [2027, 10], [2027, 11]]);
+
+        test('added once, the month after the promo ends', () => {
+            const s = buildMinimumPayoffSchedule(debt({ ...base, promoEndDate: '2027-03-01' }), TODAY);
+            expect(last(s)).toEqual([100, 5.67, 0]);
+            expect(s.paidOffOn).toBe('2027-11-15');
+        });
+
+        test('interest accrued before the anchor is carried in', () => {
+            const s = buildMinimumPayoffSchedule(debt({ ...base, promoEndDate: '2027-03-01', deferredInterestAccrued: 50 }), TODAY);
+            expect(last(s)).toEqual([100, 64.42, 0]);
+        });
+
+        test('a promo ending on a due date is still running that day', () => {
+            const s = buildMinimumPayoffSchedule(debt({ ...base, promoEndDate: '2027-03-15' }), TODAY);
+            expect(last(s)).toEqual([100, 4.54, 0]);
+        });
+
+        test('a promo that ends on the anchor day is already in the balance', () => {
+            const ended = buildMinimumPayoffSchedule(debt({ ...base, promoEndDate: '2026-12-10', deferredInterestAccrued: 150 }), TODAY);
+            const plain = buildMinimumPayoffSchedule(debt({ ...base, promoEndDate: '2026-12-10', deferredInterest: false }), TODAY);
+            expect(last(ended)).toEqual([100, 7.2, 0]);
+            expect(last(plain)).toEqual([100, 7.2, 0]);
+        });
+    });
+
+    test('a due day before the anchor day in the anchor month is not counted (string dates compare padded)', () => {
+        const s = buildMinimumPayoffSchedule(debt({ dueDate: 5 }), TODAY);
+        expect(months(s, [[2026, 11], [2027, 0], [2027, 3], [2027, 4]])).toEqual([75, 75, 75, 0]);
+        expect(s.paidOffOn).toBe('2027-04-05');
+    });
+
+    test('600 payments is the cap: exactly 600 pays off, 601 never does', () => {
+        const at = buildMinimumPayoffSchedule(debt({ accountBalance: 60000, minimumPayment: 100 }), TODAY);
+        expect(at.neverPaysOff).toBe(false);
+        expect(at.paidOffOn).toBe('2076-11-15');
+        expect(at.amountForMonth(2076, 11)).toBe(0);
+        const over = buildMinimumPayoffSchedule(debt({ accountBalance: 60100, minimumPayment: 100 }), TODAY);
+        expect(over.neverPaysOff).toBe(true);
+        expect(over.paidOffOn).toBeNull();
+        expect(over.amountForMonth(2080, 0)).toBe(100);
+    });
+
+    test('without a due day there is no walk: the minimum every month, no payoff date', () => {
+        const s = buildMinimumPayoffSchedule(debt({ dueDate: null }), TODAY);
+        expect(s.paidOffOn).toBeNull();
+        expect(s.neverPaysOff).toBe(false);
+        expect(months(s, [[2027, 0], [2027, 5], [2030, 0]])).toEqual([75, 75, 75]);
+    });
+
+    test('a missing debt is an empty schedule, not a crash', () => {
+        for (const d of [null, undefined]) {
+            const s = buildMinimumPayoffSchedule(d, TODAY);
+            expect(s.anchor).toBe(TODAY);
+            expect(s.paidOffOn).toBeNull();
+            expect(s.amountForMonth(2027, 0)).toBe(0);
+        }
     });
 
     test('build count increments per schedule', () => {
