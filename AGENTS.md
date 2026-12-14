@@ -39,7 +39,7 @@ pytest tests/ -v
 - **Seeding.** Use `seed_state(page, state)` (JSON-export shape, imported through `replaceForPostgres`), and `wait_for_api(page, path, check)` before a reload that must see a fire-and-forget save. Date-dependent tests pin the browser clock with `pin_clock(page, iso)`.
 - **Service worker.** It can serve JS modules past `page.route`; tests that intercept module or API requests use the `app_page_no_sw` fixture.
 - **Guards.** New test files must be added to a CI shard; no element-missing skips, no new fixed `wait_for_timeout` sleeps, no bare `text=` locators in the guarded files. See CLAUDE.md, "Tests".
-- **Frontend edits** show up on refresh with `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d`; without it, rebuild the `myfinances` image.
+- **Frontend edits** show up on refresh with `docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build`; without it, rebuild the `myfinances` image.
 
 ## Branches, pull requests and merging (issue #380)
 

@@ -21,7 +21,7 @@ docker compose up -d        # Pull the release images and run at http://localhos
 docker compose down         # Stop
 
 # Frontend development: bind-mount the working tree so edits need only a refresh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 
 # Open browser and sign in (or create the account on first run)
 http://localhost:32900

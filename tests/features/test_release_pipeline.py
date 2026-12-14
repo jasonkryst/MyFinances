@@ -92,7 +92,7 @@ def test_compose_pins_published_images():
     for service, (image, _, _) in APP_IMAGES.items():
         line = re.search(r'^    image: (\S+)(.*)$', service_block(text, service), re.M)
         assert line, service
-        assert line.group(1) == f'{image}:{version}', service
+        assert line.group(1) == f'{image}:${{MYFINANCES_VERSION:-{version}}}', service
         assert MARKER in line.group(2), service
     assert marked_versions(text) == [version] * 3
 
@@ -199,3 +199,44 @@ def test_publish_enables_auto_merge_only_after_pushing():
     for step in (first, last):
         assert 'GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}' in step
         assert "github.event_name == 'pull_request'" in step
+
+
+# ------------------------------------------------- review fixes (final) ---
+
+def test_release_pr_follows_main_after_any_merge():
+    """Without always-update a docs:/chore: merge leaves the release PR behind main, and
+    strict up-to-date merging then blocks its auto-merge until the next feat:/fix:."""
+    assert json.loads(_read(CONFIG)).get('always-update') is True
+
+
+def test_compose_version_can_be_overridden_for_rollback():
+    """Rollback is a stack variable (MYFINANCES_VERSION), not a PR that breaks the pins."""
+    text, version = _read(COMPOSE), manifest_version()
+    for service, (image, _, _) in APP_IMAGES.items():
+        assert re.search(r'^    image: ' + re.escape(image) + r':\$\{MYFINANCES_VERSION:-' + re.escape(version)
+                         + r'\} # ' + MARKER + r'\s*$', service_block(text, service), re.M), service
+
+
+def test_publish_never_overwrites_a_released_version():
+    """A pull_request run whose version is already tagged (a stray release-please--* branch,
+    or a rebuilt old head) must fail instead of overwriting images production runs."""
+    wf = _read(PUBLISH_WF)
+    assert re.search(r'git ls-remote --exit-code --tags origin "refs/tags/v\$version"', wf)
+
+
+def test_disarm_fails_loudly():
+    """If auto-merge cannot be turned off (expired token), stop: a stale arm would merge
+    the new head with images built from the old one."""
+    wf = _read(PUBLISH_WF)
+    disarm = wf.split('  disarm:', 1)[1].split('\n  publish:', 1)[0]
+    assert '|| true' not in disarm
+    assert 'autoMergeRequest' in disarm
+
+
+def test_documented_dev_override_commands_build_the_checkout():
+    """docker-compose.dev.yml mounts the branch's frontend; without the build override it
+    would sit on the release's server image, hiding server changes."""
+    for rel in ('CLAUDE.md', 'CONTRIBUTING.md', 'DEPLOYMENT.md', 'tests/README.md'):
+        for line in _read(REPO_ROOT / rel).splitlines():
+            if re.search(r'docker compose .*-f docker-compose\.dev\.yml', line):
+                assert 'docker-compose.build.yml' in line, (rel, line)

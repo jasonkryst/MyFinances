@@ -67,7 +67,7 @@ pytest --cov=. --cov-report=html
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build   # this checkout, http://localhost:32900
 # (plain `docker compose up -d` runs the pinned release images, not your branch)
 # frontend edits without rebuilding the image:
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 ```
 
 **Environment variables** (read by `tests/conftest.py`):

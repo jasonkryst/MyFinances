@@ -19,7 +19,7 @@ MyFinances is a privacy-first, self-hosted personal finance tracker (debt payoff
 ```bash
 docker compose up -d                                                # the pinned release images, http://localhost:32900
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build   # build and run this checkout
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # bind-mounts the frontend: edit, then refresh
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build   # bind-mounts the frontend: edit, then refresh
 ```
 `docker-compose.yml` builds nothing: it pulls the published images at the version release-please pins. **To run your changes, add `docker-compose.build.yml`** (or put `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`); CI always does.
 A plain static file server does not work: the app needs the API. The stack needs `POSTGRES_PASSWORD` in `.env` (or the stack variables); `setup.sh`/`setup.ps1` generate it (see `DEPLOYMENT.md`). Since 8.0.0 the credentials (`POSTGRES_PASSWORD`, `SMTP_PASSWORD`) are environment variables, not Docker secret files, and compose refuses to start without `POSTGRES_PASSWORD`. Postgres applies it only when its volume is created; changing it later needs an `ALTER ROLE` first. The dev override bind-mounts the frontend read-only into nginx and has been run live; an edited asset needs a `sw.js` `CACHE_NAME` bump (or an unregistered service worker) to show.

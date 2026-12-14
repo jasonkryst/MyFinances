@@ -29,7 +29,7 @@ container read-only, so an edit needs only a browser refresh instead of an image
 rebuild:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 ```
 
 See [PostgreSQL Server Setup](#postgresql-server-setup-required) below for what
@@ -388,7 +388,9 @@ Every merge to `main` that changes the app is released (release-please): the rel
 images are published first, then the merge that pins them in `docker-compose.yml` lands, so
 the next poll pulls images that already exist. Nothing is built on your host, and
 **Re-pull image** is not needed (a new version tag is pulled because the host lacks it).
-To roll back, pin the previous version's tags (the old images stay published).
+To roll back, set the stack variable `MYFINANCES_VERSION` to the previous version (for
+example `8.27.0`) and redeploy; the old images stay published. Remove it to follow `main`
+again.
 
 1. Portainer → **Stacks** → **Add stack** → **Repository**
 2. **Repository URL**: `https://github.com/jasonkryst/MyFinances`

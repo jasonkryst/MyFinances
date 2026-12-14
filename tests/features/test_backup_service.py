@@ -120,7 +120,7 @@ def test_backup_service_runs_entrypoint_script_from_its_image():
     build = service_block(_read(BUILD_COMPOSE), 'backup')
     assert re.search(r'^\s+dockerfile: server/backup\.Dockerfile\s*$', build, re.M)
     assert re.search(r'^\s+image: myfinances-backup:latest\s*$', build, re.M)
-    assert re.search(r'^\s+image: jasonkryst/myfinances-backup:\d+\.\d+\.\d+ ', block, re.M)
+    assert re.search(r'^\s+image: jasonkryst/myfinances-backup:\$\{MYFINANCES_VERSION:-\d+\.\d+\.\d+\} ', block, re.M)
     copied = backup_image_copies(_read(BACKUP_DOCKERFILE))
     for script in ('backup-entrypoint.sh', 'docker-backup.sh', 'backup-healthcheck.sh'):
         assert f'server/scripts/{script}' in copied, f'backup.Dockerfile does not copy {script}'

@@ -110,7 +110,8 @@ version in git, so Portainer's git poll is the deploy trigger.
    images that already exist. Commits between releases leave the pin alone, so their
    redeploys change nothing.
 
-Rollback: revert the release PR's compose change (or set the old tag in a PR); the old
+Rollback: set the stack variable `MYFINANCES_VERSION` to the old version (the image lines
+read `${MYFINANCES_VERSION:-X.Y.Z}`, and release-please bumps the default); the old
 images are still published.
 
 ### Token

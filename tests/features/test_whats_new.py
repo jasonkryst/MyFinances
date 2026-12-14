@@ -187,7 +187,8 @@ def test_whats_new_modal_exists_in_dom(app_page):
 @pytest.mark.feature
 def test_whats_new_entries_not_stale(app_page):
     """The newest What's New entry must be for the running app's major.minor
-    version (patch releases don't need their own entry), so this list can't
+    version or the release the next merge causes (patch releases don't need their
+    own entry), so this list can't
     silently go stale again — it drifted 7 minor versions behind once (6.41→6.48)."""
     page = app_page
 
@@ -203,7 +204,8 @@ def test_whats_new_entries_not_stale(app_page):
     assert first_heading, "Expected at least one version heading in the What's New modal"
     heading_major_minor = tuple(int(p) for p in first_heading.inner_text().split('—')[0].strip().split('.')[:2])
 
-    assert heading_major_minor == app_major_minor, (
+    # Every merge releases, so a feat: PR's entry names the release it will cause.
+    assert _entry_is_current(heading_major_minor, app_major_minor), (
         f"Newest What's New entry is {heading_major_minor} but the app is {app_major_minor} — "
         f"add a WHATS_NEW_ENTRIES entry in src/ui.js for this release."
     )
@@ -236,9 +238,16 @@ def test_whats_new_has_no_gaps_vs_changelog():
 
 
 def _entry_within_next_minor(entry, app_version):
-    """An entry may name the minor release the next merge will cause, no further."""
+    """An entry may name the release the next merge will cause, no further: the next minor,
+    or the next major for a breaking change."""
     major, minor, _ = app_version
-    return entry <= (major, minor + 1, 0)
+    return entry <= (major, minor + 1, 0) or entry == (major + 1, 0, 0)
+
+
+def _entry_is_current(heading_major_minor, app_major_minor):
+    """The newest entry is the running minor or the release the next merge causes."""
+    return (heading_major_minor >= app_major_minor
+            and _entry_within_next_minor(heading_major_minor + (0,), app_major_minor + (0,)))
 
 
 @pytest.mark.feature
@@ -259,4 +268,17 @@ def test_entry_may_lead_app_version_by_one_minor_only():
     assert _entry_within_next_minor((8, 28, 0), (8, 27, 3))
     assert _entry_within_next_minor((8, 27, 0), (8, 27, 0))
     assert not _entry_within_next_minor((8, 29, 0), (8, 27, 3))
-    assert not _entry_within_next_minor((9, 0, 0), (8, 27, 0))
+    assert _entry_within_next_minor((9, 0, 0), (8, 27, 0))
+    assert not _entry_within_next_minor((9, 1, 0), (8, 27, 0))
+
+
+@pytest.mark.feature
+def test_newest_entry_is_current_or_the_next_release():
+    """The modal's newest entry may be the running minor, or the release the next merge
+    causes (one minor ahead, or the next major for a breaking change); never older."""
+    assert _entry_is_current((8, 27), (8, 27))
+    assert _entry_is_current((8, 28), (8, 27))
+    assert _entry_is_current((9, 0), (8, 27))
+    assert not _entry_is_current((8, 26), (8, 27))
+    assert not _entry_is_current((8, 29), (8, 27))
+    assert _entry_within_next_minor((9, 0, 0), (8, 27, 0))

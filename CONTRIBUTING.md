@@ -50,7 +50,7 @@ To edit the frontend without rebuilding the image, use the dev override, which
 bind-mounts `index.html`, `src/`, the stylesheets and the service worker:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 ```
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for every setting.

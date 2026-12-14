@@ -35,7 +35,13 @@ jobs:
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: gh pr merge "${{ github.event.pull_request.number }}" --disable-auto --repo "${{ github.repository }}" || true
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        # Errors are not swallowed: if this cannot run (an expired token), a stale arm from the previous
+        # head would merge this head on that head's images, so the run stops here instead.
+        run: |
+          armed="$(gh pr view "$PR" --repo "$REPO" --json autoMergeRequest --jq '.autoMergeRequest != null')"
+          if [ "$armed" = "true" ]; then gh pr merge "$PR" --disable-auto --repo "$REPO"; fi
 
   publish:
     needs: disarm
@@ -68,6 +74,12 @@ jobs:
             version="${TAG#v}"
           fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $version"; exit 1; }
+          # A release PR always names an unreleased version. A released one here means a
+          # stray release-please--* branch: never overwrite the images production runs.
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] \
+              && git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version is already released; not overwriting its images"; exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
