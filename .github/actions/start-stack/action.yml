@@ -119,7 +119,7 @@ runs:
         TEST_EMAIL: testuser@example.com
         TEST_PASSWORD: ci-Test-Passphrase-2026!
       run: |
-        if ! printf '%s\n%s\n' "$TEST_EMAIL" "$TEST_PASSWORD" | docker compose run --rm -T server node scripts/create-user.js; then
+        if ! printf '%s\n%s\n' "$TEST_EMAIL" "$TEST_PASSWORD" | docker compose run --pull never --rm -T server node scripts/create-user.js; then
           echo "::error::create-user.js failed; server logs follow"
           docker compose ps -a
           docker compose logs --no-color --tail 200 server

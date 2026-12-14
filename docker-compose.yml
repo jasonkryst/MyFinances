@@ -4,6 +4,10 @@ services:
       context: .
       dockerfile: Dockerfile
     image: myfinances:latest
+    # Built here, published on no registry: `pull_policy: build` makes
+    # `docker compose pull` (Portainer's "Re-pull image") skip it instead of
+    # failing with "pull access denied", and `up` rebuild it from the checkout.
+    pull_policy: build
     container_name: myfinances
     ports:
       - "32900:80"
@@ -83,6 +87,7 @@ services:
       context: .
       dockerfile: server/Dockerfile
     image: myfinances-server:latest
+    pull_policy: build  # built here, like myfinances
     container_name: myfinances-server
     restart: unless-stopped
     # The server drains in-flight requests on SIGTERM (server/src/shutdown.js,
@@ -177,6 +182,7 @@ services:
       context: .
       dockerfile: server/backup.Dockerfile
     image: myfinances-backup:latest
+    pull_policy: build  # built here, like myfinances
     container_name: myfinances-backup
     restart: unless-stopped
     # tini as PID 1: it reaps the background start-up backup when it ends.

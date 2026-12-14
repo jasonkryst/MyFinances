@@ -415,7 +415,7 @@ start_stack() {
         sleep 2
     done
     [ "$web" = "healthy" ] || { echo "ci-local: the server did not become healthy within 120 s" >&2; job_compose "$job" $flag logs --no-color --tail 100; return 1; }
-    if ! env_cjs --user | job_compose "$job" $flag run --rm -T server node scripts/create-user.js; then
+    if ! env_cjs --user | job_compose "$job" $flag run --pull never --rm -T server node scripts/create-user.js; then
         echo "ci-local: create-user.js failed" >&2; job_compose "$job" $flag logs --no-color --tail 100 server; return 1
     fi
 }

@@ -149,6 +149,30 @@ def test_negative_relative_bind_mount_is_flagged():
     assert relative_bind_mounts(named) == []
 
 
+def built_services_without_pull_policy_build(text):
+    """Services with a `build:` section but no `pull_policy: build`. Their
+    images exist on no registry, so `docker compose pull` (Portainer's
+    "Re-pull image" redeploy) fails with "pull access denied" unless compose
+    is told to build them instead."""
+    names = re.findall(r'^  ([\w-]+):\n', text, re.M)
+    return [n for n in names
+            if re.search(r'^    build:', service_block(text, n), re.M)
+            and not re.search(r'^    pull_policy:\s*build\s*(#.*)?$', service_block(text, n), re.M)]
+
+
+@pytest.mark.parametrize('path', DEPLOYED_COMPOSE_FILES, ids=lambda p: p.name)
+def test_built_images_are_never_pulled(path):
+    assert built_services_without_pull_policy_build(_read(path)) == [], (
+        f'{path.name}: add `pull_policy: build` to every service with a build section')
+
+
+def test_negative_built_service_without_pull_policy_is_flagged():
+    built = 'services:\n  a:\n    build:\n      context: .\n    image: a:latest\n  b:\n    image: postgres:16\n'
+    assert built_services_without_pull_policy_build(built) == ['a']
+    fixed = built.replace('    image: a:latest\n', '    image: a:latest\n    pull_policy: build\n')
+    assert built_services_without_pull_policy_build(fixed) == []
+
+
 def test_backup_schedule_follows_tz():
     """BACKUP_SCHEDULE is read in the stack's TZ, like the server's jobs; a .env
     TZ reaches a container only if the service references it."""

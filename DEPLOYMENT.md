@@ -404,6 +404,13 @@ Portainer can watch your GitHub repository and redeploy automatically on every p
 > server image, and the container takes a backup as it starts. Empty directories Docker
 > created on the host for the old mounts are harmless; you can delete them.
 
+> **"pull access denied for myfinances-backup" (before 8.27.1).** The `myfinances`,
+> `myfinances-server` and `myfinances-backup` images are built from the repository, not
+> published on a registry, so a redeploy with **Re-pull image** turned on failed on them. Since
+> 8.27.1 the compose file marks them `pull_policy: build`: a pull skips them (only
+> `postgres:16-alpine` is pulled) and every deploy rebuilds them from the checkout. On an
+> older version, redeploy with Re-pull image turned off.
+
 ### Managed PostgreSQL (Optional)
 
 The default stack runs its own Postgres container. If you would rather use a managed
@@ -508,8 +515,8 @@ Once the stack is running, updates need only a `git pull` (or let Portainer auto
 
 ```sh
 git pull origin main
-docker compose pull                                    # fetch updated images from Docker Hub
-docker compose up -d                                   # restart containers
+docker compose pull                                    # update postgres:16-alpine
+docker compose up -d                                   # rebuild the app images, restart containers
 docker compose run --rm server npm run migrate up      # apply any new migrations
 ```
 

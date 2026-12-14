@@ -4,6 +4,11 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.27.1] — 2026-12-14
+
+### Fixed
+- **Redeploying with "Re-pull image" no longer fails with "pull access denied for myfinances-backup".** The `myfinances`, `myfinances-server` and `myfinances-backup` images are built from the repository and published on no registry, so `docker compose pull` (Portainer's *Re-pull image*) failed on them. `docker-compose.yml` now marks them `pull_policy: build`: a pull skips them and pulls only `postgres:16-alpine`, and every deploy rebuilds them from the checkout. CI, `tools/ci-local`, `tools/check-backup-service.sh` and `tools/backup-drill.sh` run their one-off containers with `docker compose run --pull never`, so they use the images already built instead of rebuilding them. `test_backup_service.py` fails on a deployed compose service that is built but not marked `pull_policy: build`.
+
 ## [8.27.0] — 2026-12-13
 
 ### Changed
