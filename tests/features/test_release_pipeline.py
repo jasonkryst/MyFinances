@@ -120,3 +120,82 @@ def test_ci_compose_file_includes_the_build_override():
 def test_env_example_documents_building_from_a_checkout():
     assert re.search(r'^#\s*COMPOSE_FILE=docker-compose\.yml:docker-compose\.build\.yml\s*$',
                      _read(REPO_ROOT / '.env.example'), re.M)
+
+
+# ---------------------------------------------------------- workflows ---
+
+WORKFLOWS = REPO_ROOT / '.github' / 'workflows'
+RELEASE_WF = WORKFLOWS / 'release-please.yml'
+PUBLISH_WF = WORKFLOWS / 'release-images.yml'
+
+
+def test_publish_runs_only_for_same_repo_release_prs():
+    """Registry credentials reach only release-please's own branch in this repo:
+    a fork PR, even one named release-please--..., never pushes an image."""
+    wf = _read(PUBLISH_WF)
+    types = re.search(r'^  pull_request:\n    branches: \[main\]\n    types: \[([^\]]+)\]', wf, re.M)
+    assert types and {'opened', 'synchronize', 'reopened'} <= {t.strip() for t in types.group(1).split(',')}
+    assert re.search(r'^  workflow_dispatch:\n    inputs:\n      tag:', wf, re.M)
+    cond = re.search(r'^    if: (.+)$', wf, re.M).group(1)
+    assert "startsWith(github.head_ref, 'release-please--')" in cond
+    assert 'github.event.pull_request.head.repo.full_name == github.repository' in cond
+    assert "github.event_name == 'workflow_dispatch'" in cond
+
+
+def test_publish_builds_each_image_with_its_dockerfile():
+    wf = _read(PUBLISH_WF)
+    for _, (image, dockerfile, _) in APP_IMAGES.items():
+        name = image.split('/')[1]
+        assert re.search(rf'- name: {re.escape(name)}\n\s+file: {re.escape(dockerfile)}\n', wf), name
+    block = re.search(r'^( +)tags: \|\n((?:\1  .+\n)+)', wf, re.M).group(2)
+    tags = [line.strip() for line in block.splitlines()]
+    assert sorted(tags) == sorted([
+        'docker.io/jasonkryst/${{ matrix.image.name }}:${{ steps.version.outputs.version }}',
+        'ghcr.io/jasonkryst/${{ matrix.image.name }}:${{ steps.version.outputs.version }}'])
+    assert 'latest' not in wf.split('jobs:', 1)[1].replace('ubuntu-latest', '')
+    assert re.search(r'^\s+APP_VERSION=\$\{\{ steps\.version\.outputs\.version \}\}', wf, re.M)
+
+
+def test_release_uses_the_release_token():
+    wf = _read(RELEASE_WF)
+    assert 'googleapis/release-please-action@' in wf
+    assert re.search(r'^\s+token: \$\{\{ secrets\.RELEASE_PLEASE_TOKEN \}\}\s*$', wf, re.M)
+    assert re.search(r'^\s+config-file: release-please-config\.json\s*$', wf, re.M)
+    assert re.search(r'^\s+manifest-file: \.release-please-manifest\.json\s*$', wf, re.M)
+
+
+def test_latest_moves_only_after_a_release():
+    """A push to main that releases nothing must not move `latest`; a release only
+    retags the images the release PR already published (no rebuild)."""
+    wf = _read(RELEASE_WF)
+    assert re.search(r'^\s+id: release\s*$', wf, re.M)
+    after = wf.split('id: release', 1)[1]
+    steps = re.split(r'\n      - ', after)[1:]
+    assert steps
+    for step in steps:
+        assert "steps.release.outputs.release_created == 'true'" in step, step[:80]
+    assert 'imagetools inspect' in after and 'imagetools create' in after
+    assert 'build-push-action' not in wf
+
+
+def test_old_release_workflow_is_gone():
+    assert not (WORKFLOWS / 'docker-image.yml').exists()
+
+
+def test_actions_are_sha_pinned():
+    for wf in (RELEASE_WF, PUBLISH_WF):
+        for ref in re.findall(r'uses: (\S+.*)$', _read(wf), re.M):
+            assert re.fullmatch(r'[\w./-]+@[0-9a-f]{40} # v[\d.]+', ref.strip()), (wf.name, ref)
+
+
+def test_publish_enables_auto_merge_only_after_pushing():
+    """Every merge releases: the release PR merges itself, but never before its images exist.
+    Auto-merge goes off first (a new push must not merge on the old images) and on last."""
+    wf = _read(PUBLISH_WF)
+    steps = re.split(r'\n      - ', wf.split('steps:', 1)[1])[1:]
+    first, last = steps[0], steps[-1]
+    assert re.search(r'gh pr merge .+ --disable-auto', first)
+    assert re.search(r'gh pr merge .+ --auto --merge', last)
+    for step in (first, last):
+        assert 'GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}' in step
+        assert "github.event_name == 'pull_request'" in step

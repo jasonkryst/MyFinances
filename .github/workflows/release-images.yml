@@ -1,0 +1,108 @@
+name: Release images
+
+# Every merge to main releases (docs/superpowers/specs/2026-12-14-release-please-images-design.md):
+# release-please keeps a release PR open, and this workflow publishes that PR's three
+# images under its version before the PR can merge. It turns the PR's auto-merge off,
+# builds and pushes jasonkryst/<image>:X.Y.Z to Docker Hub and GHCR, then turns
+# auto-merge on, so the PR merges once CI is green and never ahead of its images.
+# release-please.yml moves `latest` after the merge. workflow_dispatch republishes the
+# images of an existing tag.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish again (for example v8.28.0)
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.head_ref || inputs.tag }}
+  cancel-in-progress: true
+
+jobs:
+  disarm:
+    if: (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Turn auto-merge off until the images are pushed
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: gh pr merge "${{ github.event.pull_request.number }}" --disable-auto --repo "${{ github.repository }}" || true
+
+  publish:
+    needs: disarm
+    if: (github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        image:
+          - name: myfinances
+            file: Dockerfile
+          - name: myfinances-server
+            file: server/Dockerfile
+          - name: myfinances-backup
+            file: server/backup.Dockerfile
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.tag }}
+
+      - name: Resolve the version
+        id: version
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            version="$(jq -r '."."' .release-please-manifest.json)"
+          else
+            version="${TAG#v}"
+          fi
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a version: $version"; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.image.file }}
+          push: true
+          # Only the frontend Dockerfile reads it (the version shown in the app).
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
+          tags: |
+            docker.io/jasonkryst/${{ matrix.image.name }}:${{ steps.version.outputs.version }}
+            ghcr.io/jasonkryst/${{ matrix.image.name }}:${{ steps.version.outputs.version }}
+
+  arm:
+    needs: publish
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'release-please--') && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge the release PR once CI is green
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: gh pr merge "${{ github.event.pull_request.number }}" --auto --merge --repo "${{ github.repository }}"
