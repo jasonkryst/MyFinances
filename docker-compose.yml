@@ -1,9 +1,10 @@
+# The app images are published by the release workflow and pinned here to the
+# release version, which release-please bumps (the marker comment on each
+# image line); a deployment pulls them and builds nothing. To run your checkout
+# instead, add docker-compose.build.yml (COMPOSE_FILE in .env.example).
 services:
   myfinances:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: myfinances:latest
+    image: jasonkryst/myfinances:8.27.0 # x-release-please-version
     container_name: myfinances
     ports:
       - "32900:80"
@@ -79,10 +80,7 @@ services:
       retries: 5
 
   server:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    image: myfinances-server:latest
+    image: jasonkryst/myfinances-server:8.27.0 # x-release-please-version
     container_name: myfinances-server
     restart: unless-stopped
     # The server drains in-flight requests on SIGTERM (server/src/shutdown.js,
@@ -168,15 +166,12 @@ services:
       start_period: 5s
 
   backup:
-    # postgres:16-alpine plus the backup scripts, copied in at build time. They
+    # postgres:16-alpine plus the backup scripts (server/backup.Dockerfile). They
     # were bind-mounted from ./server/scripts until 8.25.1, which left a
     # Portainer Repository stack with empty directories in their place: the
     # container restarted forever and never turned healthy. Deployed compose
     # files bind-mount nothing from the checkout (test_backup_service.py).
-    build:
-      context: .
-      dockerfile: server/backup.Dockerfile
-    image: myfinances-backup:latest
+    image: jasonkryst/myfinances-backup:8.27.0 # x-release-please-version
     container_name: myfinances-backup
     restart: unless-stopped
     # tini as PID 1: it reaps the background start-up backup when it ends.

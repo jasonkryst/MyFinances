@@ -117,7 +117,7 @@ echo ""
 echo "Starting containers (this may take a moment on first run)..."
 export ALLOW_SETUP=true
 echo "→ ALLOW_SETUP=true — /auth/register endpoint is open for first-run setup"
-docker compose up -d --build
+docker compose up -d
 
 echo ""
 echo "Waiting for server to be healthy..."

@@ -63,3 +63,60 @@ def test_marked_versions_match_manifest():
 def test_negative_unmarked_line_is_not_counted():
     assert marked_versions("const V = '1.2.3';") == []
     assert marked_versions("const V = '1.2.3'; // x-release-please-version") == ['1.2.3']
+
+
+# ------------------------------------------------------------ compose ---
+
+COMPOSE = REPO_ROOT / 'docker-compose.yml'
+BUILD_COMPOSE = REPO_ROOT / 'docker-compose.build.yml'
+CI_YML = REPO_ROOT / '.github' / 'workflows' / 'ci.yml'
+# service -> (published image, Dockerfile, local build name)
+APP_IMAGES = {
+    'myfinances': ('jasonkryst/myfinances', 'Dockerfile', 'myfinances:latest'),
+    'server': ('jasonkryst/myfinances-server', 'server/Dockerfile', 'myfinances-server:latest'),
+    'backup': ('jasonkryst/myfinances-backup', 'server/backup.Dockerfile', 'myfinances-backup:latest'),
+}
+
+
+def service_block(text, name):
+    m = re.search(rf'^  {re.escape(name)}:\n((?:    .*\n|\s*\n)+)', text, re.M)
+    return m.group(1) if m else ''
+
+
+def test_deployed_compose_builds_nothing():
+    assert not re.search(r'^    build:', _read(COMPOSE), re.M)
+
+
+def test_compose_pins_published_images():
+    text, version = _read(COMPOSE), manifest_version()
+    for service, (image, _, _) in APP_IMAGES.items():
+        line = re.search(r'^    image: (\S+)(.*)$', service_block(text, service), re.M)
+        assert line, service
+        assert line.group(1) == f'{image}:{version}', service
+        assert MARKER in line.group(2), service
+    assert marked_versions(text) == [version] * 3
+
+
+def test_build_override_builds_the_three_images():
+    text = _read(BUILD_COMPOSE)
+    for service, (_, dockerfile, local) in APP_IMAGES.items():
+        block = service_block(text, service)
+        assert re.search(r'^    build:\n      context: \.\n      dockerfile: ' + re.escape(dockerfile) + r'\s*$', block, re.M), service
+        assert re.search(r'^    image: ' + re.escape(local) + r'\s*$', block, re.M), service
+
+
+def test_ci_compose_file_includes_the_build_override():
+    """CI tests the checkout, so every compose call there adds the build override:
+    workflow-wide `env:`, and any job that sets its own COMPOSE_FILE."""
+    ci = _read(CI_YML)
+    top_env = re.search(r'^env:\n((?:  .*\n)+)', ci, re.M)
+    assert top_env and re.search(r'^  COMPOSE_FILE: docker-compose\.yml:docker-compose\.build\.yml\s*$',
+                                 top_env.group(1), re.M)
+    values = re.findall(r'^\s+COMPOSE_FILE:\s*(\S+)\s*$', ci, re.M)
+    assert 'docker-compose.yml:docker-compose.build.yml:docker-compose.mailpit.yml' in values
+    assert all('docker-compose.build.yml' in v for v in values), values
+
+
+def test_env_example_documents_building_from_a_checkout():
+    assert re.search(r'^#\s*COMPOSE_FILE=docker-compose\.yml:docker-compose\.build\.yml\s*$',
+                     _read(REPO_ROOT / '.env.example'), re.M)
