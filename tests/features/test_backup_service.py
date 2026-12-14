@@ -25,9 +25,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILES = [
     REPO_ROOT / 'docker-compose.yml',
     REPO_ROOT / 'docker-compose.dev.yml',
+    REPO_ROOT / 'docker-compose.build.yml',
     REPO_ROOT / 'server' / 'docker-compose.test.yml',
 ]
 COMPOSE = REPO_ROOT / 'docker-compose.yml'
+# Build sections live here; docker-compose.yml pulls the published images.
+BUILD_COMPOSE = REPO_ROOT / 'docker-compose.build.yml'
 # Compose files a deployment runs (docker-compose.dev.yml is for a checkout only).
 DEPLOYED_COMPOSE_FILES = [
     COMPOSE,
@@ -114,8 +117,10 @@ def test_backup_service_runs_entrypoint_script_from_its_image():
     block = service_block(_read(COMPOSE), 'backup')
     assert block, 'docker-compose.yml has no backup service'
     assert 'entrypoint: ["sh", "/usr/local/bin/backup-entrypoint.sh"]' in block
-    assert re.search(r'^\s+dockerfile: server/backup\.Dockerfile\s*$', block, re.M)
-    assert re.search(r'^\s+image: myfinances-backup:latest\s*$', block, re.M)
+    build = service_block(_read(BUILD_COMPOSE), 'backup')
+    assert re.search(r'^\s+dockerfile: server/backup\.Dockerfile\s*$', build, re.M)
+    assert re.search(r'^\s+image: myfinances-backup:latest\s*$', build, re.M)
+    assert re.search(r'^\s+image: jasonkryst/myfinances-backup:\$\{MYFINANCES_VERSION:-\d+\.\d+\.\d+\} ', block, re.M)
     copied = backup_image_copies(_read(BACKUP_DOCKERFILE))
     for script in ('backup-entrypoint.sh', 'docker-backup.sh', 'backup-healthcheck.sh'):
         assert f'server/scripts/{script}' in copied, f'backup.Dockerfile does not copy {script}'

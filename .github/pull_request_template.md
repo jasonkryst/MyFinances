@@ -19,5 +19,6 @@ Closes #
 - [ ] New persisted fields have a sanitizer, a migration and a route `columns` entry
 - [ ] Keyboard and screen-reader use still work (accessible names, focus, contrast)
 - [ ] Docs updated (README, CLAUDE.md and `docs/architecture/`, AGENTS.md, DEPLOYMENT.md) where behaviour changed
-- [ ] If `APP_VERSION` changed: `CHANGELOG.md`, `sw.js` `CACHE_NAME` and, for a minor version, What's New are updated too
+- [ ] Commit titles use conventional prefixes (`feat:`, `fix:`, ...) and read as release notes; the version is untouched (release-please bumps it)
+- [ ] A `feat:` PR adds its What's New entry under the next minor version
 - [ ] No real financial data, passwords or secrets in code, tests or screenshots

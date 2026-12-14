@@ -18,7 +18,9 @@ import pytest
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 APP_VERSION_RE = re.compile(r"""export const APP_VERSION = ['"](\d+\.\d+\.\d+)['"]""")
-CHANGELOG_HEADING_RE = re.compile(r"^## \[(\d+\.\d+\.\d+)\] — \d{4}-\d{2}-\d{2}", re.MULTILINE)
+# Hand-written entries: "## [x.y.z] — YYYY-MM-DD"; release-please: "## [x.y.z](compare-url) (YYYY-MM-DD)".
+CHANGELOG_HEADING_RE = re.compile(
+    r"^## \[(\d+\.\d+\.\d+)\](?: — \d{4}-\d{2}-\d{2}|\(\S+\) \(\d{4}-\d{2}-\d{2}\))", re.MULTILINE)
 
 
 def _read_app_version(utils_js_content):
@@ -158,3 +160,13 @@ def test_detects_out_of_order_changelog_entries():
     assert not (parts(earlier) > parts(later)), (
         "Expected the fabricated out-of-order changelog to fail the descending-order check"
     )
+
+
+@pytest.mark.feature
+def test_release_please_heading_is_accepted():
+    """release-please writes '## [x.y.z](compare-url) (YYYY-MM-DD)'; the hand-written
+    '## [x.y.z] — YYYY-MM-DD' entries before it still count."""
+    generated = ("# Changelog\n\n## [8.28.0](https://github.com/jasonkryst/MyFinances/compare/"
+                 "v8.27.0...v8.28.0) (2026-12-20)\n\n### Features\n- x\n\n## [8.27.0] — 2026-12-13\n")
+    assert CHANGELOG_HEADING_RE.findall(generated) == ['8.28.0', '8.27.0']
+    assert _read_changelog_latest_version(generated) == '8.28.0'

@@ -253,7 +253,7 @@ build_images() {
     register_image "$tags_web"; register_image "$tags_server"; register_image "$tags_backup"
     echo "ci-local: building images $tags_web, $tags_server and $tags_backup"
     docker compose -p "cil-build-$(echo "$RUN_ID" | tr 'A-Z' 'a-z')" --env-file "$(host_path "$RUN_DIR/tree")/.env" \
-        --project-directory "$repo" -f "$repo/docker-compose.yml" -f "$(host_path "$RUN_DIR")/override.yml" \
+        --project-directory "$repo" -f "$repo/docker-compose.yml" -f "$repo/docker-compose.build.yml" -f "$(host_path "$RUN_DIR")/override.yml" \
         build myfinances server backup
 }
 

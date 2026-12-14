@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# docker-compose.yml pulls the published release images; CI tests this checkout,
+# so every compose call builds and runs the images docker-compose.build.yml names.
+env:
+  COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
+
 # Shared Python/Playwright setup used by every browser-test job.
 # Browser install and stack start are composite actions: .github/actions/install-playwright
 # and .github/actions/start-stack. The Python setup and pytest steps are repeated per job.
@@ -283,6 +288,7 @@ jobs:
             tests/features/test_settings_backup.py \
             tests/features/test_validation_modals.py \
             tests/features/test_versioning.py \
+            tests/features/test_release_pipeline.py \
             tests/features/test_boot_landing_only.py \
             tests/features/test_recurring_occurrences.py \
             tests/features/test_income_pay_history.py \
@@ -657,7 +663,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      COMPOSE_FILE: docker-compose.yml:docker-compose.mailpit.yml
+      COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml:docker-compose.mailpit.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
