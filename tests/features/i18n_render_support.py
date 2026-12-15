@@ -157,9 +157,13 @@ LIABILITIES_STATE.update({
         {'id': 7, 'name': '⟦Low Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
          'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 20},
         {'id': 8, 'name': '⟦High Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
-         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 90},
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 90,
+         # #873: over 30% of its limit at the next close.
+         'creditLimit': 1000, 'statementDay': 9},
         {'id': 9, 'name': '⟦Full Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
-         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600},
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600,
+         # #873: a planned payment covers it, from an old balance.
+         'creditLimit': 1000, 'statementDay': 9, 'balanceAsOf': '2020-01-01'},
     ],
     'expenses': [
         {'id': 1, 'name': '⟦Groceries⟧', 'budgetAmount': 250, 'date': _TODAY, 'category': 'Food', 'accountId': 1},

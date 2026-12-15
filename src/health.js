@@ -1,6 +1,6 @@
 import { getDebtRateOn } from './promoApr.js';
 import { engineDebts, engineRequiredPayment, totalMinimumPayment, totalPlannedPayment } from './loanEngineInput.js';
-import { isStatementPaid } from './debtPayoffSchedule.js';
+import { isStatementPaid, computeStatementHint } from './debtPayoffSchedule.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { ledgerBalanceState, surplusWindowFromLedger } from './ledgerStateCore.js';
@@ -130,6 +130,15 @@ function creditUtilizationStatus(pct) {
     return { cls: 'health-status--red', label: pct >= 100 ? 'Maxed' : 'Critical' };
 }
 
+// #873: what to pay before a card's statement closes, as one or two sentences
+// (plain text). Also used by the debt card, so both pages say the same thing.
+export function statementHintText(hint) {
+    const text = hint.status === 'pay'
+        ? t('debts.statementPay', { amount: formatCurrency(hint.amount), date: formatShortDate(hint.closeISO) })
+        : t('debts.statementCovered');
+    return hint.balanceFrom ? `${text} ${t('debts.statementBalanceFrom', { date: formatShortDate(hint.balanceFrom) })}` : text;
+}
+
 // #281: per-card credit utilization breakdown, shown behind a disclosure
 // toggle on the Credit Utilization card (both when the aggregate has data
 // and when it's in its empty state — a card with no limit set still gets
@@ -154,6 +163,7 @@ function renderCardUtilBreakdownHtml(cardRows) {
                             <div class="progress-fill ${statusFillCls(c.st.cls)}" data-progress-width="${Math.min(c.pct, 100)}"></div>
                         </div>
                         <div class="health-card-util-detail-line">${formatCurrency(c.balance)} of ${formatCurrency(c.limit)}</div>
+                        ${c.hint ? `<div class="health-card-util-detail-line">${escapeHtml(statementHintText(c.hint))}</div>` : ''}
                     ` : `<div class="health-card-util-detail-line">${formatCurrency(c.balance)} balance</div>`}
                 </div>`).join('')}
         </div>`;
@@ -1130,7 +1140,7 @@ function computeHealthCredit(app, m) {
         const hasLimit = d.creditLimit != null && d.creditLimit > 0;
         const balance = d.accountBalance || 0;
         const pct = hasLimit ? Math.round((balance / d.creditLimit) * 100) : null;
-        return { name: d.name || 'Credit Card', balance, limit: d.creditLimit, hasLimit, pct, st: hasLimit ? creditUtilizationStatus(pct) : null };
+        return { name: d.name || 'Credit Card', balance, limit: d.creditLimit, hasLimit, pct, st: hasLimit ? creditUtilizationStatus(pct) : null, hint: computeStatementHint(d, todayISO()) };
     });
 
     // ── Per-person utilization + DTI ───────────────────────────────────────────

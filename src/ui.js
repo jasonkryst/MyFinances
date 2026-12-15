@@ -849,10 +849,12 @@ function updatePaymentMethodVisibility() {
     if (!fieldset) return;
     const method = fieldset.querySelector('input[name="debtPaymentMethod"]:checked')?.value || 'minimum';
     fieldset.querySelectorAll('[data-pay-for]').forEach(node => node.classList.toggle('hidden', !node.dataset.payFor.split(' ').includes(method)));
-    const errorEl = document.getElementById('debtPaymentAmountError');
-    errorEl.textContent = '';
-    errorEl.classList.add('hidden');
-    clearFieldInvalid(document.getElementById('debtPaymentAmount'), errorEl);
+    for (const id of ['debtPaymentAmount', 'debtStatementDay']) {
+        const errorEl = document.getElementById(`${id}Error`);
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+        clearFieldInvalid(document.getElementById(id), errorEl);
+    }
 }
 
 export function switchLiabilitiesSubTab(app, subTab) {
