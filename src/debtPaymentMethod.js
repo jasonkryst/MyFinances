@@ -1,0 +1,67 @@
+// "How you pay it" UI for debts: reads the method and amount from the add form
+// and the inline editor, renders the inline fields and the card's planned
+// payment. The rule itself lives in the pure debtPayoffSchedule.js.
+
+import { escapeHtml, formatCurrency, sanitizeFiniteNumber } from './utils.js';
+import { t } from './i18n.js';
+import { PAYMENT_METHODS, isFixedBelowMinimum, isStatementPaid, plannedDebtPayment } from './debtPayoffSchedule.js';
+
+const METHOD_LABEL_KEYS = {
+    minimum: 'debts.payMinimum',
+    fixed: 'debts.payFixed',
+    statement: 'debts.payStatement',
+};
+
+// Returns { fields } or { error } (a translated message). `minimum` is the
+// minimum payment entered beside it: a fixed amount cannot be below it.
+export function readPaymentMethod({ method, amount, minimum }) {
+    if (method !== 'fixed' && method !== 'statement') return { fields: { paymentMethod: 'minimum', paymentAmount: null } };
+    const paymentAmount = sanitizeFiniteNumber(String(amount ?? '').trim() || null, NaN, { min: 0, max: 1e9 });
+    if (!(paymentAmount >= 0.01)) return { error: t('debts.errPayAmount') };
+    if (method === 'fixed' && paymentAmount < minimum) {
+        return { error: t('debts.errPayBelowMin', { amount: formatCurrency(minimum) }) };
+    }
+    return { fields: { paymentMethod: method, paymentAmount } };
+}
+
+export function readFormPaymentMethod(minimum) {
+    return readPaymentMethod({
+        method: document.querySelector('input[name="debtPaymentMethod"]:checked')?.value,
+        amount: document.getElementById('debtPaymentAmount')?.value,
+        minimum,
+    });
+}
+
+// The inline editor's fields for one debt (ids inline-payment-*-<id>).
+export function renderInlinePaymentFields(debt) {
+    const id = debt.id;
+    const current = debt.paymentMethod || 'minimum';
+    return `
+        <div class="debt-detail"><label for="inline-payment-method-${id}"><strong>${escapeHtml(t('debts.payLegend'))}</strong></label>
+            <select id="inline-payment-method-${id}">${PAYMENT_METHODS.map(m => `<option value="${m}"${m === current ? ' selected' : ''}>${escapeHtml(t(METHOD_LABEL_KEYS[m]))}</option>`).join('')}</select></div>
+        <div class="debt-detail${current === 'minimum' ? ' hidden' : ''}" id="inline-payment-amount-group-${id}"><label for="inline-payment-amount-${id}"><strong>${escapeHtml(t('debts.payAmountLabel'))}</strong></label>
+            <input id="inline-payment-amount-${id}" type="number" step="0.01" min="0.01" value="${escapeHtml(String(debt.paymentAmount ?? ''))}"></div>`;
+}
+
+export function wireInlinePaymentFields(card, id) {
+    const select = card.querySelector(`#inline-payment-method-${id}`);
+    select?.addEventListener('change', () => {
+        card.querySelector(`#inline-payment-amount-group-${id}`)?.classList.toggle('hidden', select.value === 'minimum');
+    });
+}
+
+// null when the editor shows no payment method (a loan or a fixed-amount debt).
+export function readInlinePaymentMethod(id, minimum) {
+    const select = document.getElementById(`inline-payment-method-${id}`);
+    if (!select) return null;
+    return readPaymentMethod({ method: select.value, amount: document.getElementById(`inline-payment-amount-${id}`)?.value, minimum });
+}
+
+// The card's "Planned payment" tile; '' for a debt paid the minimum.
+export function renderPlannedPaymentTile(debt, tile) {
+    if (!debt.paymentMethod || debt.paymentMethod === 'minimum') return '';
+    const estimate = isStatementPaid(debt) ? `<span class="amount-secondary">${escapeHtml(t('debts.payEstimate'))}</span>` : '';
+    const below = isFixedBelowMinimum(debt)
+        ? `<span class="amount-secondary">${escapeHtml(t('debts.payBelowMinNote', { amount: formatCurrency(debt.paymentAmount) }))}</span>` : '';
+    return tile(escapeHtml(t('debts.tilePlannedPayment')), `${formatCurrency(plannedDebtPayment(debt, []))} ${estimate}${below}`, 'debt-detail--primary');
+}

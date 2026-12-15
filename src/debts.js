@@ -1,7 +1,7 @@
 // Debt management and calculations
 import { sanitizeWeekendRule, countEntriesMovedByWeekendRule } from './weekendRule.js';
 import { buildWeekendRuleOptionsHtml, weekendRuleLabel } from './weekendRuleUi.js';
-import { formatCurrency, getDayOrdinal, computeInterestPaidToDate, dailyCompoundInterest, normalizeText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, escapeHtml, formatShortDate, formatMonthYear, todayISO, buildPersonPillsHtml } from './utils.js';
+import { formatCurrency, getDayOrdinal, computeInterestPaidToDate, dailyCompoundInterest, normalizeText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, escapeHtml, formatShortDate, formatMonthYear, todayISO, buildPersonPillsHtml, markFieldInvalid } from './utils.js';
 import { recalculatePaymentPlan } from './strategyPlanCalculation.js';
 import { renderBreakEvenBadge } from './debtBreakEven.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
@@ -17,7 +17,8 @@ import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formProm
 import { getDebtRateOn } from './promoApr.js';
 import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
-import { buildPayoffSchedule } from './debtPayoffSchedule.js';
+import { buildPayoffSchedule, plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
+import { readFormPaymentMethod, readInlinePaymentMethod, readPaymentMethod, renderInlinePaymentFields, wireInlinePaymentFields, renderPlannedPaymentTile } from './debtPaymentMethod.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
@@ -97,6 +98,17 @@ function recalculateIfConfigured(app) {
     }
 }
 
+// The message sits under the amount, which gets the focus. Typing clears the
+// field's invalid state; the next submit or a reset clears the text.
+function showPaymentAmountError(message) {
+    const input = document.getElementById('debtPaymentAmount');
+    const errorEl = document.getElementById('debtPaymentAmountError');
+    errorEl.textContent = message;
+    errorEl.classList.remove('hidden');
+    markFieldInvalid(input, errorEl);
+    input.focus();
+}
+
 export async function addDebt(app) {
     const debtType = document.getElementById('debtType').value;
     const name = normalizeText(document.getElementById('debtName').value, 80);
@@ -165,6 +177,10 @@ export async function addDebt(app) {
             return;
         }
 
+        const payment = readFormPaymentMethod(minimumPayment);
+        if (payment.error) { showPaymentAmountError(payment.error); return; }
+        Object.assign(debt, payment.fields);
+
         const creditLimitRaw = document.getElementById('creditLimit').value;
         const creditLimit = creditLimitRaw ? sanitizeFiniteNumber(creditLimitRaw, null, { min: 0 }) : null;
 
@@ -221,6 +237,7 @@ export async function deleteDebt(app, debtId) {
 }
 
 export function isDebtPaidOff(debt) {
+    if (isStatementPaid(debt)) return false; // a $0 balance between statements is not a payoff
     if (debt.debtType === 'fixedAmount') {
         return !!(debt.fixedEndDate && new Date(debt.fixedEndDate) < new Date());
     }
@@ -327,6 +344,11 @@ export function showUpdateBalanceModal(app, debtId) {
     // A 401(k) loan's payment is its paycheck deduction, not a monthly minimum.
     const isLoan = debt.debtType === 'retirementLoan';
     document.getElementById('updateMinPaymentGroup')?.classList.toggle('hidden', isLoan);
+    // A fixed or usual statement amount can be corrected in the same monthly visit.
+    const hasAmount = !isLoan && (debt.paymentMethod === 'fixed' || debt.paymentMethod === 'statement');
+    const amountInput = document.getElementById('updatePaymentAmountInput');
+    amountInput.value = hasAmount ? Number(debt.paymentAmount || 0).toFixed(2) : '';
+    document.getElementById('updatePaymentAmountGroup').classList.toggle('hidden', !hasAmount);
 
     const lastFocused = document.activeElement;
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
@@ -342,7 +364,10 @@ export function showUpdateBalanceModal(app, debtId) {
         if (isNaN(newBal) || newBal < 0) { await showAlertModal(t('debts.errBalance')); return; }
         const newMin = isLoan ? undefined : parseFloat(minInput.value);
         if (!isLoan && (isNaN(newMin) || newMin < 0)) { await showAlertModal(t('debts.errMinPayment')); return; }
-        updateDebtBalance(app, id, newBal, newMin);
+        // No minimum here: a new minimum may rise past the fixed amount, and the card says so.
+        const payment = hasAmount ? readPaymentMethod({ method: debt.paymentMethod, amount: amountInput.value, minimum: 0 }) : null;
+        if (payment?.error) { await showAlertModal(payment.error); return; }
+        updateDebtBalance(app, id, newBal, newMin, payment?.fields.paymentAmount);
         close();
     };
     document.getElementById('cancelUpdateBalanceBtn').onclick = close;
@@ -369,7 +394,7 @@ export function showUpdateBalanceModal(app, debtId) {
     };
 }
 
-export async function updateDebtBalance(app, debtId, newBalance, newMinPayment) {
+export async function updateDebtBalance(app, debtId, newBalance, newMinPayment, newPaymentAmount) {
     const idx = app.debts.findIndex(d => Number(d.id) === Number(debtId));
     if (idx === -1) return;
 
@@ -390,6 +415,7 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment) 
         }
         app.debts[idx].minimumPayment = newMinPayment;
     }
+    if (newPaymentAmount !== undefined) app.debts[idx].paymentAmount = newPaymentAmount;
     app.debts[idx].updatedAt = todayISO();
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });
@@ -785,6 +811,7 @@ function buildDebtEditCard(app, debt, card) {
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editBalance'))}</strong> <input id="inline-balance-${debt.id}" type="number" step="0.01" value="${debt.accountBalance}"></div>
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editInterest'))}</strong> <input id="inline-interest-${debt.id}" type="number" step="0.01" value="${debt.interestRate}">% </div>
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editMinPayment'))}</strong> <input id="inline-min-${debt.id}" type="number" step="0.01" value="${debt.minimumPayment}"></div>
+                ${renderInlinePaymentFields(debt)}
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editDueDate'))}</strong> <input id="inline-due-${debt.id}" type="number" min="1" max="31" value="${debt.dueDate}"></div>
                 <div class="debt-detail"><strong>${escapeHtml(t('weekend.label'))}</strong> <select id="inline-weekend-${debt.id}">${buildWeekendRuleOptionsHtml(debt.weekendRule)}</select></div>
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
@@ -820,6 +847,7 @@ function buildDebtEditCard(app, debt, card) {
         </div>
     `;
     card.innerHTML = editHTML;
+    wireInlinePaymentFields(card, debt.id);
     renderOwnershipControl(app, card.querySelector(`#inline-ownership-${debt.id}`), card.querySelector(`#inline-persons-${debt.id}`), debt.ownershipSplit || null);
 }
 
@@ -864,33 +892,39 @@ function loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML) {
     return cardHTML;
 }
 
-// #854: when minimum payments alone clear the balance (the same schedule Forecast,
-// Reports, the Ledger and the .ics feed use), or that they never do.
+// #854: when the planned payments clear the balance (the same schedule Forecast,
+// Reports, the Ledger and the .ics feed use), or that they never do. A card paid
+// by statement balance is never paid down, so it has no payoff.
 function estPayoffTileHtml(debt) {
-    if (!(debt.accountBalance > 0) || !(debt.minimumPayment > 0) || !debt.dueDate) return '';
+    const planned = plannedDebtPayment(debt, []);
+    if (isStatementPaid(debt) || !(debt.accountBalance > 0) || !(planned > 0) || !debt.dueDate) return '';
+    const aboveMinimum = planned > (Number(debt.minimumPayment) || 0);
     const schedule = buildPayoffSchedule(debt, todayISO());
     const value = schedule.neverPaysOff || !schedule.paidOffOn
-        ? `<span class="text-muted">${escapeHtml(t('debts.estPayoffNever'))}</span>`
+        ? `<span class="text-muted">${escapeHtml(t(aboveMinimum ? 'debts.estPayoffNeverPlanned' : 'debts.estPayoffNever'))}</span>`
         : formatShortDate(schedule.paidOffOn);
-    return debtDetailTile(escapeHtml(t('debts.tileEstPayoff')), value, 'debt-est-payoff');
+    return debtDetailTile(escapeHtml(t(aboveMinimum ? 'debts.tileEstPayoffPlanned' : 'debts.tileEstPayoff')), value, 'debt-est-payoff');
 }
 
 function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
     // #681: the rate in effect today (a promo rate while one runs).
     const currentRate = getDebtRateOn(debt, todayISO());
     const monthlyInterest = dailyCompoundInterest(debt.accountBalance, currentRate, 30);
-    const negAmortRisk = debt.minimumPayment <= monthlyInterest && debt.minimumPayment > 0;
+    // What will really be paid decides the payoff warnings; a card paid in full has none.
+    const statementPaid = isStatementPaid(debt);
+    const planned = plannedDebtPayment(debt, []);
+    const negAmortRisk = !statementPaid && planned <= monthlyInterest && planned > 0;
     const origBal = debt.originalBalance || debt.accountBalance;
 
     const minPayMonths = (() => {
-        const P = debt.accountBalance, r = currentRate / 100 / 12, M = debt.minimumPayment;
-        if (!P || !r || !M || M <= P * r) return null;
+        const P = debt.accountBalance, r = currentRate / 100 / 12, M = planned;
+        if (statementPaid || !P || !r || !M || M <= P * r) return null;
         return Math.ceil(-Math.log(1 - (r * P) / M) / Math.log(1 + r));
     })();
     const minPayTrapMonths = (minPayMonths !== null && minPayMonths > 36) ? minPayMonths : null;
     const minPayTrapInterest = minPayTrapMonths
         ? (() => {
-            const totalPaid = debt.minimumPayment * minPayTrapMonths;
+            const totalPaid = planned * minPayTrapMonths;
             return Math.max(0, totalPaid - debt.accountBalance);
         })()
         : null;
@@ -907,8 +941,9 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
                     ? `<span class="amount-secondary">${escapeHtml(t('debts.originally', { amount: formatCurrency(debt.originalMinimumPayment) }))}</span>`
                     : ''}
                 ${negAmortRisk ? `<span class="neg-amort-badge" title="${escapeHtml(t('debts.negAmortTitle'))}">⚠️ ${escapeHtml(t('debts.negAmortBadge'))}</span>` : ''}`, 'debt-detail--primary')}
+            ${renderPlannedPaymentTile(debt, debtDetailTile)}
             ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
-                <span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`)}
+                ${statementPaid ? '' : `<span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`}`)}
             ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
             ${estPayoffTileHtml(debt)}
             ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
@@ -951,11 +986,11 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
 
     cardHTML += `</div>
         <div class="debt-progress-group">
-        <div class="debt-progress-wrap">
+        ${statementPaid ? '' : `<div class="debt-progress-wrap">
             <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${progressPct}%</span></div>
             <div class="debt-progress-bar"><div class="debt-progress-fill${progressPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${progressPct}"></div></div>
             ${balanceGrowthPct > 0 ? `<div class="debt-progress-note">${escapeHtml(t('debts.balanceUp', { pct: balanceGrowthPct, amount: formatCurrency(origBal) }))}</div>` : ''}
-        </div>${utilHTML}
+        </div>`}${utilHTML}
         </div>`;
     return cardHTML;
 }
@@ -981,7 +1016,7 @@ function debtViewFooterHtml(debt) {
                 : `<button class="btn-edit" data-debt-action="edit" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.editAria', { name: debt.name }))}">${escapeHtml(t('common.edit'))}</button>
                    ${debt.debtType !== 'fixedAmount' ? `<button class="btn btn-secondary btn-small" data-debt-action="update-balance" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.updateBalanceAria', { name: debt.name }))}">${escapeHtml(t('debts.updateBalance'))}</button>` : ''}
                    <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
-                   ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
+                   ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && !isStatementPaid(debt) && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
                    ${isDebtPaidOff(debt) ? `<button class="btn btn-primary btn-small debt-paid-off-btn" data-debt-action="celebrate" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.paidOffAria', { name: debt.name }))}">🎉 ${escapeHtml(t('debts.paidOffBtn'))}</button>` : ''}
                    <button class="btn-delete" data-debt-action="delete" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.deleteAria', { name: debt.name }))}">${escapeHtml(t('common.delete'))}</button>`
             }
@@ -1030,7 +1065,7 @@ function renderDebtCard(app, debt, debtsList, _cardIdCounts) {
     // plan's (possibly earlier) payoff is shown beside it once one has run.
     const loanPayoffHTML = debt.debtType === 'retirementLoan'
         ? renderLoanPayoffTileHtml(app, debt, debtDetailTile, summaryRow?.payoffDate || null) : '';
-    const payoffDetailHTML = loanPayoffHTML || ((summaryRow && summaryRow.payoffDate)
+    const payoffDetailHTML = isStatementPaid(debt) ? '' : loanPayoffHTML || ((summaryRow && summaryRow.payoffDate)
         ? debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, escapeHtml(String(summaryRow.payoffDate)), 'debt-payoff-detail')
         : debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, `<span class="text-muted">${escapeHtml(t('debts.runPlanToSee'))}</span>`, 'debt-payoff-detail debt-payoff-detail--muted'));
 
@@ -1284,6 +1319,10 @@ export async function saveInlineEdit(app, debtId) {
     const promo = debt.debtType !== 'fixedAmount' && promoEls.rateEl ? readPromoInputs(promoEls) : null;
     if (promo?.error) { await showAlertModal(t(promo.error)); return; }
 
+    const inlineMinimum = sanitizeFiniteNumber(document.getElementById(`inline-min-${debtId}`)?.value, 0, { min: 0 });
+    const payment = readInlinePaymentMethod(debtId, inlineMinimum);
+    if (payment?.error) { await showAlertModal(payment.error); return; }
+
     try {
         const previousBalance = debt.accountBalance;
         const nameEl = document.getElementById(`inline-name-${debtId}`);
@@ -1335,6 +1374,7 @@ export async function saveInlineEdit(app, debtId) {
             if (startDateEl) debt.debtStartDate = sanitizeDateISO(startDateEl.value);
             if (limitEl) debt.creditLimit = limitEl.value ? sanitizeFiniteNumber(limitEl.value, null, { min: 0 }) : null;
             if (promo) Object.assign(debt, promo.fields);
+            if (payment) Object.assign(debt, payment.fields);
         }
 
         const notesEl = document.getElementById(`inline-notes-${debtId}`);

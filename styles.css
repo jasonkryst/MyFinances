@@ -3603,6 +3603,20 @@ body.dark-mode .debt-min-trap-warn { background: #422006; color: #fde68a; border
     font-weight: 600;
     padding: 0 4px;
 }
+/* "How you pay it": one tappable row per method. */
+.debt-pay-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    margin: 0;
+    font-weight: 400;
+    cursor: pointer;
+}
+.debt-pay-option input { flex: none; }
+.debt-pay-text { min-width: 0; }
+.debt-pay-name { font-weight: 600; margin-right: 6px; }
+.debt-pay-desc { color: var(--text-secondary); }
 .debt-min-trap-badge {
     display: inline-block;
     font-weight: 700;
