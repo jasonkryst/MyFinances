@@ -4,6 +4,23 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.29.0](https://github.com/jasonkryst/MyFinances/compare/v8.28.1...v8.29.0) (2026-12-15)
+
+
+### Features
+
+* calendar events show the planned payment ([45f10c7](https://github.com/jasonkryst/MyFinances/commit/45f10c7dc1868146da019a0e23569d8b275d3dfb))
+* cash flow and the payoff plan use planned payments ([77d90a6](https://github.com/jasonkryst/MyFinances/commit/77d90a6eb5ec3225dce0f489877efec406e2fd09))
+* choose how each debt is paid on the debt form and card ([e7b3c38](https://github.com/jasonkryst/MyFinances/commit/e7b3c38eacd20f8b8d28996161cbe4486f860363))
+* choose how each debt is paid, so projections match what you really pay ([03e1807](https://github.com/jasonkryst/MyFinances/commit/03e1807197e828c01c9f9206f3c6d8f3f290b861))
+* project the payment each debt will really get ([3745714](https://github.com/jasonkryst/MyFinances/commit/374571498ac5ba9504846fb5a92b2ce226a44da6))
+* record how each debt is paid ([4c1c57c](https://github.com/jasonkryst/MyFinances/commit/4c1c57c3dc9e4fc6da45ff75d96a99e457ed46dc))
+
+
+### Bug Fixes
+
+* payment totals for paid-off, archived and statement-paid debts ([074f51b](https://github.com/jasonkryst/MyFinances/commit/074f51b19ee68b570d56ce7df62638b1b9871339))
+
 ## [8.28.1](https://github.com/jasonkryst/MyFinances/compare/v8.28.0...v8.28.1) (2026-12-15)
 
 
