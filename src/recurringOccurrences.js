@@ -284,6 +284,18 @@ function loanScheduleDates(income, startISO, count) {
     return dates;
 }
 
+// #864: the date of a 401(k) loan's last scheduled deduction (its payoff date),
+// or the stored payoff date for a loan already paid off early. null without a
+// schedule (see resolveLoan) or when the income ends before the last deduction
+// (the loan is not repaid by payroll; as in getLoanPlanSummary).
+export function getLoanPayoffISO(debt, incomes) {
+    const loan = resolveLoan(debt, incomes);
+    if (!loan) return null;
+    if (loan.paidOffISO) return loan.paidOffISO;
+    const dates = loanScheduleDates(loan.income, loan.startISO, loan.rows.length);
+    return dates.length === loan.rows.length && dates.length > 0 ? dates[dates.length - 1] : null;
+}
+
 /**
  * The balance a 401(k) loan's schedule leaves after the deductions dated on or
  * before `iso`: the full principal before the first one, 0 after the last. A

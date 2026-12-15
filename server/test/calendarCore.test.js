@@ -50,6 +50,8 @@ beforeEach(async () => {
     const login = await loginTestUser(baseUrl, user.email, user.password);
     cookies = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     accountId = (await create('/api/accounts', { name: 'Checking; main, joint', type: 'checking', startingBalance: 0, interestRate: 0 })).id;
+    // These tests pin the short descriptions; #864's detailed ones are tested in calendarShared.test.js.
+    assert.equal((await api('PUT', '/api/settings/calendarDetailedDescriptions', { value: false })).status, 200);
 });
 
 async function clientShapedState(extra = {}) {

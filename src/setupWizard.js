@@ -1,7 +1,7 @@
 // First-run setup wizard and the Settings modal that lets users change their
 // choice later. Both are plain static modals following the same
 // show/hide-via-classList pattern as reconcileModal etc. (see reconciliation.js).
-import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, AUTO_POST_CLOSED_MONTHS, ZERO_AMOUNT_POLICY, getZeroAmountPolicy, RETIREMENT_LOAN_RANKING, getRetirementLoanRanking } from './settings.js';
+import { getSetting, setSetting, RECONCILIATION_ADJUSTS_BALANCE, LEDGER_SLIP_LATE_ITEMS, SHOW_ARCHIVED_DEBTS, CALENDAR_DETAILED_DESCRIPTIONS, SHOW_ARCHIVED_RECURRING, AUTO_NW_SNAPSHOT, AUTO_POST_CLOSED_MONTHS, ZERO_AMOUNT_POLICY, getZeroAmountPolicy, RETIREMENT_LOAN_RANKING, getRetirementLoanRanking } from './settings.js';
 import { t, getCurrentLocale, getCurrencyCode, setCurrencyCode } from './i18n.js';
 import { getCsrfCookie, discardBody } from './storage.js';
 import { requestLogin } from './loginGate.js';
@@ -74,6 +74,7 @@ export function initSettingsModal(app) {
     const adjustsCheckbox = document.getElementById('settingReconciliationAdjusts');
     const slipLateCheckbox = document.getElementById('settingLedgerSlipLateItems');
     const showArchivedCheckbox = document.getElementById('settingShowArchivedDebts');
+    const calendarDetailedCheckbox = document.getElementById('settingCalendarDetailed');
     const showArchivedRecurringCheckbox = document.getElementById('settingShowArchivedRecurring');
     const autoNwSnapshotCheckbox = document.getElementById('settingAutoNwSnapshot');
     const autoPostCheckbox = document.getElementById('settingAutoPostClosedMonths');
@@ -132,6 +133,8 @@ export function initSettingsModal(app) {
         adjustsCheckbox.checked = Boolean(getSetting(app, RECONCILIATION_ADJUSTS_BALANCE, false));
         if (slipLateCheckbox) slipLateCheckbox.checked = Boolean(getSetting(app, LEDGER_SLIP_LATE_ITEMS, false));
         if (showArchivedCheckbox) showArchivedCheckbox.checked = Boolean(getSetting(app, SHOW_ARCHIVED_DEBTS, false));
+        // #864: on unless turned off.
+        if (calendarDetailedCheckbox) calendarDetailedCheckbox.checked = getSetting(app, CALENDAR_DETAILED_DESCRIPTIONS, true) !== false;
         if (showArchivedRecurringCheckbox) showArchivedRecurringCheckbox.checked = Boolean(getSetting(app, SHOW_ARCHIVED_RECURRING, false));
         if (autoNwSnapshotCheckbox) autoNwSnapshotCheckbox.checked = Boolean(getSetting(app, AUTO_NW_SNAPSHOT, false));
         if (autoPostCheckbox) autoPostCheckbox.checked = Boolean(getSetting(app, AUTO_POST_CLOSED_MONTHS, false));
@@ -182,6 +185,7 @@ export function initSettingsModal(app) {
     onSetting(adjustsCheckbox, RECONCILIATION_ADJUSTS_BALANCE, el => el.checked);
     onSetting(slipLateCheckbox, LEDGER_SLIP_LATE_ITEMS, el => el.checked);
     onSetting(showArchivedCheckbox, SHOW_ARCHIVED_DEBTS, el => el.checked);
+    onSetting(calendarDetailedCheckbox, CALENDAR_DETAILED_DESCRIPTIONS, el => el.checked);
     onSetting(showArchivedRecurringCheckbox, SHOW_ARCHIVED_RECURRING, el => el.checked);
     onSetting(autoNwSnapshotCheckbox, AUTO_NW_SNAPSHOT, el => el.checked);
     onSetting(autoPostCheckbox, AUTO_POST_CLOSED_MONTHS, el => el.checked);

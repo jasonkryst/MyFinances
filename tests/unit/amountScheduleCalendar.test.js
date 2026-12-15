@@ -33,7 +33,8 @@ test('recurring and payday events use the amount in effect on their date', () =>
     const start = new Date(now.getFullYear(), now.getMonth() - 2, 1);
     const app = {
         accounts: [{ id: 1, name: 'Checking' }],
-        bills: [], debts: [], expenses: [], settings: [],
+        // Short descriptions: detail (#864, on by default) is covered by calendarDetails.test.js.
+        bills: [], debts: [], expenses: [], settings: [{ key: 'calendarDetailedDescriptions', value: false }],
         recurringTemplates: [{
             id: 7, name: 'Netflix', type: 'subscription', amount: 15, frequency: 'monthly', dayOfMonth: 5,
             category: 'Subscriptions', accountId: 1, startDate: iso(start), skippedMonths: [], paidMonths: [],

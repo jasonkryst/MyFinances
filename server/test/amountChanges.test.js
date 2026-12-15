@@ -146,6 +146,8 @@ test('the webcal feed uses the dated amount for recurring and payday events', as
         name: 'Pay', amount: 1000, firstPayDate: iso(new Date(start.getFullYear(), start.getMonth(), 5)),
         frequency: 'monthly', accountId, amountChanges: [{ from: iso(nextMonth1), amount: 1200 }]
     });
+    // The short descriptions carry the amount as "Amount Due" (#864: detail off).
+    await fetch(`${baseUrl}/api/settings/calendarDetailedDescriptions`, { method: 'PUT', headers: headers(), body: JSON.stringify({ value: false }) }).then(r => r.text());
     const ics = await generateIcsFromDbRows(userId, baseUrl);
     const ymd = d => iso(d).replace(/-/g, '');
     assert.match(eventDescription(ics, `recurring-${tmpl.body.id}-${ymd(thisMonth5)}`), /Amount Due: \$15\.00/);

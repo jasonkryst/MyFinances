@@ -105,7 +105,7 @@ def test_ics_contains_bill_event(app_page):
 
     assert 'BEGIN:VEVENT' in content
     assert 'SUMMARY:Bill - Rent' in content
-    assert 'Amount Due: $1200.00' in content
+    assert 'Amount due: $1\\,200.00' in _unfold(content)  # #864 detailed default
 
 
 @pytest.mark.feature
@@ -116,7 +116,7 @@ def test_ics_contains_debt_event(app_page):
     content, _ = _download_ics(page)
 
     assert 'SUMMARY:Debt - Visa Card' in content
-    assert 'Amount Due: $150.00' in content
+    assert 'Minimum due: $150.00' in _unfold(content)
 
 
 @pytest.mark.feature
@@ -127,7 +127,7 @@ def test_ics_contains_recurring_event(app_page):
     content, _ = _download_ics(page)
 
     assert 'SUMMARY:Subscription - Netflix' in content
-    assert 'Amount Due: $15.99' in content
+    assert 'Amount: $15.99' in _unfold(content)
 
 
 @pytest.mark.feature
@@ -168,12 +168,12 @@ def test_ics_description_includes_app_link(app_page):
 
 @pytest.mark.feature
 def test_ics_includes_account_name_in_description(app_page):
-    """Description includes 'Account: <name>' when an account is linked."""
+    """Description names the linked account (#864: 'Paid from: <name>')."""
     page = app_page
     _seed_calendar_data(page)
     content, _ = _download_ics(page)
 
-    assert 'Account: Checking' in content
+    assert 'Paid from: Checking' in _unfold(content)
 
 
 @pytest.mark.feature
@@ -355,7 +355,7 @@ def _unfold(content):
 @pytest.mark.feature
 def test_monthly_payday_appears_in_feed(app_page):
     """A monthly income emits a 'Payday - Name' all-day event on its pay day,
-    with 'Amount:' (not 'Amount Due:') and the linked account in the description."""
+    with 'Amount:' (not 'Amount Due:') and the account it is deposited to."""
     from datetime import date
     today = date.today()
     first = date(today.year - 1, today.month, 5)
@@ -370,8 +370,8 @@ def test_monthly_payday_appears_in_feed(app_page):
     assert f'DTSTART;VALUE=DATE:{this_month}' in content
     assert 'SUMMARY:Payday - Acme Salary' in content
     unfolded = _unfold(content)
-    assert 'Amount: $2500.00' in unfolded
-    assert 'Account: Payroll Checking' in unfolded
+    assert 'Amount: $2\\,500.00' in unfolded
+    assert 'Deposited to: Payroll Checking' in unfolded
     assert 'Amount Due: $2500.00' not in unfolded
 
 
@@ -573,3 +573,48 @@ def test_a_token_network_error_does_not_break_the_dialog(app_page):
     with page.expect_download() as dl_info:
         page.click('#calendarDownloadBtn')
     assert dl_info.value.suggested_filename.endswith('.ics')
+
+
+# ─── #864: detailed descriptions setting ─────────────────────────────────────
+
+@pytest.mark.feature
+def test_detailed_descriptions_toggle_defaults_on_and_saves(app_page):
+    """Settings > Advanced: the toggle is on with no stored value, saves on change and survives a reload."""
+    from tests.conftest import open_settings_page, close_settings, wait_for_api
+    page = app_page
+    open_settings_page(page, 'advanced')
+    assert page.is_checked('#settingCalendarDetailed')
+    page.uncheck('#settingCalendarDetailed')
+    wait_for_api(page, '/api/settings', lambda rows: any(
+        r['key'] == 'calendarDetailedDescriptions' and r['value'] is False for r in rows))
+    close_settings(page)
+    page.reload()
+    page.wait_for_function("() => document.documentElement.dataset.appReady === 'true' && window.app")
+    open_settings_page(page, 'advanced')
+    assert not page.is_checked('#settingCalendarDetailed')
+
+
+@pytest.mark.feature
+def test_download_follows_the_detailed_setting(app_page):
+    """The .ics download is detailed by default and short once the setting is off."""
+    from tests.conftest import open_settings_page, close_settings, wait_for_api
+    page = app_page
+    seed_state(page, {
+        'accounts': [{'id': 1, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 1000}],
+        'debts': [{'id': 2, 'name': 'Card', 'accountBalance': 900, 'minimumPayment': 100, 'interestRate': 10,
+                   'dueDate': 15, 'debtType': 'creditCard', 'category': 'Credit Card', 'accountId': 1}],
+    })
+    detailed = _unfold(_download_ics(page)[0])
+    assert 'Minimum due: $100.00' in detailed
+    assert 'Interest rate: 10% APR' in detailed
+    page.keyboard.press('Escape')
+    page.wait_for_selector('#calendarFeedModal', state='hidden')
+    open_settings_page(page, 'advanced')
+    page.uncheck('#settingCalendarDetailed')
+    wait_for_api(page, '/api/settings', lambda rows: any(
+        r['key'] == 'calendarDetailedDescriptions' and r['value'] is False for r in rows))
+    close_settings(page)
+    short = _unfold(_download_ics(page)[0])
+    assert 'Amount Due: $100.00' in short
+    assert 'Minimum due' not in short
+    assert_no_errors(page)

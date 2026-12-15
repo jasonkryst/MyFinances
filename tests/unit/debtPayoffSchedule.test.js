@@ -204,3 +204,41 @@ describe('buildMinimumPayoffSchedule', () => {
         expect(getPayoffScheduleBuildCount()).toBe(before + 1);
     });
 });
+
+describe('balances (#864)', () => {
+    test('balanceAfterMonth follows the walk at 0%', () => {
+        const s = buildMinimumPayoffSchedule(debt(), TODAY); // 300 at 75/mo, due 15th, anchor 2026-12-10
+        expect(s.balanceAfterMonth(2026, 11)).toBe(225);
+        expect(s.balanceAfterMonth(2027, 2)).toBe(0);
+        expect(s.balanceAfterMonth(2027, 3)).toBe(0);
+        expect(s.balanceAfterMonth(2026, 10)).toBeNull(); // before the anchor
+    });
+
+    test('balanceAfterMonth includes interest', () => {
+        const s = buildMinimumPayoffSchedule(debt({ interestRate: 12, accountBalance: 1000, minimumPayment: 100 }), TODAY);
+        const first = s.balanceAfterMonth(2026, 11);
+        expect(first).toBe(901.64); // 5 days of 12% interest on 1000 (anchor 12-10, due 12-15), less 100
+        expect(s.balanceOn('2026-12-15')).toBe(first);
+    });
+
+    test('balanceOn uses payments dated on or before the day', () => {
+        const s = buildMinimumPayoffSchedule(debt(), TODAY);
+        expect(s.balanceOn('2026-12-14')).toBe(300);
+        expect(s.balanceOn('2026-12-15')).toBe(225);
+        expect(s.balanceOn('2027-01-20')).toBe(150);
+        expect(s.balanceOn('2028-01-01')).toBe(0);
+    });
+
+    test('no walk: balanceOn is the stored balance, balanceAfterMonth is null', () => {
+        const s = buildMinimumPayoffSchedule(debt({ minimumPayment: 0 }), TODAY);
+        expect(s.balanceOn(TODAY)).toBe(300);
+        expect(s.balanceAfterMonth(2027, 0)).toBeNull();
+    });
+
+    test('never pays off: balanceAfterMonth is null past the walk', () => {
+        const s = buildMinimumPayoffSchedule(debt({ interestRate: 400, minimumPayment: 1 }), TODAY);
+        expect(s.neverPaysOff).toBe(true);
+        expect(s.balanceAfterMonth(2027, 5)).toBeNull();
+        expect(s.balanceOn('2027-06-01')).toBe(300);
+    });
+});

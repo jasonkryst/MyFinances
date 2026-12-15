@@ -293,6 +293,8 @@ export default {
     'notifyPage.retry': 'Reintentar',
     'notifyPage.noMatch': 'Ninguna alerta coincide con estos filtros.',
     'settings.showArchivedDebtsHelp': 'Si está activado, las deudas que hayas archivado (totalmente pagadas) se mostrarán en la página de Pasivos. Las deudas archivadas se excluyen de todos los cálculos y del calendario, salvo que esté activado.',
+    'settings.calendarDetailed': 'Descripciones detalladas en el calendario',
+    'settings.calendarDetailedHelp': 'Añade saldos, tasas de interés, titulares y notas a los eventos del canal de calendario. Se copian en cualquier servicio de calendario que se suscriba a tu canal.',
     'settings.ledgerSlipLateHelp': 'Si está activado, un elemento sin pagar cuya fecha programada ya pasó se cuenta desde hoy en el Libro mayor, de modo que los saldos y la proyección reflejan que aún no ha ocurrido. Si está desactivado, permanece en su fecha programada.',
     'settings.showArchivedRecurringHelp': 'Si está activado, las plantillas recurrentes que hayas archivado se mostrarán en la página de Recurrentes. Las plantillas archivadas se excluyen de las transacciones del libro mayor, del resumen de flujo de caja y del calendario.',
     'settings.autoNwSnapshotHelp': 'Si está activado, se guardará automáticamente una instantánea del patrimonio neto una vez al mes, en la primera carga de la aplicación de ese mes.',

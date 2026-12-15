@@ -8,6 +8,7 @@
     "src/bankImportPlan.js": 82,
     "src/bankMatchCore.js": 88,
     "src/budgetRollover.js": 94,
+    "src/calendarDetails.js": 78,
     "src/categoryBudgets.js": 94,
     "src/changeHistoryCore.js": 75,
     "src/concurrency.js": 92,

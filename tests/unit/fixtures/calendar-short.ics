@@ -1,0 +1,1391 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//MyFinances//MyFinances Calendar Feed//EN
+CALSCALE:GREGORIAN
+METHOD:PUBLISH
+X-WR-CALNAME:MyFinances
+BEGIN:VEVENT
+UID:bill-11-20251115@myfinances
+DTSTART;VALUE=DATE:20251115
+DTEND;VALUE=DATE:20251116
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20251112@myfinances
+DTSTART;VALUE=DATE:20251112
+DTEND;VALUE=DATE:20251113
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20251215@myfinances
+DTSTART;VALUE=DATE:20251215
+DTEND;VALUE=DATE:20251216
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20251212@myfinances
+DTSTART;VALUE=DATE:20251212
+DTEND;VALUE=DATE:20251213
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260115@myfinances
+DTSTART;VALUE=DATE:20260115
+DTEND;VALUE=DATE:20260116
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260112@myfinances
+DTSTART;VALUE=DATE:20260112
+DTEND;VALUE=DATE:20260113
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260102@myfinances
+DTSTART;VALUE=DATE:20260102
+DTEND;VALUE=DATE:20260103
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260116@myfinances
+DTSTART;VALUE=DATE:20260116
+DTEND;VALUE=DATE:20260117
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260130@myfinances
+DTSTART;VALUE=DATE:20260130
+DTEND;VALUE=DATE:20260131
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260105@myfinances
+DTSTART;VALUE=DATE:20260105
+DTEND;VALUE=DATE:20260106
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260120@myfinances
+DTSTART;VALUE=DATE:20260120
+DTEND;VALUE=DATE:20260121
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260102@myfinances
+DTSTART;VALUE=DATE:20260102
+DTEND;VALUE=DATE:20260103
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260116@myfinances
+DTSTART;VALUE=DATE:20260116
+DTEND;VALUE=DATE:20260117
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260130@myfinances
+DTSTART;VALUE=DATE:20260130
+DTEND;VALUE=DATE:20260131
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260215@myfinances
+DTSTART;VALUE=DATE:20260215
+DTEND;VALUE=DATE:20260216
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260212@myfinances
+DTSTART;VALUE=DATE:20260212
+DTEND;VALUE=DATE:20260213
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260213@myfinances
+DTSTART;VALUE=DATE:20260213
+DTEND;VALUE=DATE:20260214
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260227@myfinances
+DTSTART;VALUE=DATE:20260227
+DTEND;VALUE=DATE:20260228
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260205@myfinances
+DTSTART;VALUE=DATE:20260205
+DTEND;VALUE=DATE:20260206
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260220@myfinances
+DTSTART;VALUE=DATE:20260220
+DTEND;VALUE=DATE:20260221
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260213@myfinances
+DTSTART;VALUE=DATE:20260213
+DTEND;VALUE=DATE:20260214
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260227@myfinances
+DTSTART;VALUE=DATE:20260227
+DTEND;VALUE=DATE:20260228
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260315@myfinances
+DTSTART;VALUE=DATE:20260315
+DTEND;VALUE=DATE:20260316
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260312@myfinances
+DTSTART;VALUE=DATE:20260312
+DTEND;VALUE=DATE:20260313
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260313@myfinances
+DTSTART;VALUE=DATE:20260313
+DTEND;VALUE=DATE:20260314
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260327@myfinances
+DTSTART;VALUE=DATE:20260327
+DTEND;VALUE=DATE:20260328
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260305@myfinances
+DTSTART;VALUE=DATE:20260305
+DTEND;VALUE=DATE:20260306
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260320@myfinances
+DTSTART;VALUE=DATE:20260320
+DTEND;VALUE=DATE:20260321
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260313@myfinances
+DTSTART;VALUE=DATE:20260313
+DTEND;VALUE=DATE:20260314
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260327@myfinances
+DTSTART;VALUE=DATE:20260327
+DTEND;VALUE=DATE:20260328
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260415@myfinances
+DTSTART;VALUE=DATE:20260415
+DTEND;VALUE=DATE:20260416
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260412@myfinances
+DTSTART;VALUE=DATE:20260412
+DTEND;VALUE=DATE:20260413
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260410@myfinances
+DTSTART;VALUE=DATE:20260410
+DTEND;VALUE=DATE:20260411
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260424@myfinances
+DTSTART;VALUE=DATE:20260424
+DTEND;VALUE=DATE:20260425
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260405@myfinances
+DTSTART;VALUE=DATE:20260405
+DTEND;VALUE=DATE:20260406
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260420@myfinances
+DTSTART;VALUE=DATE:20260420
+DTEND;VALUE=DATE:20260421
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260410@myfinances
+DTSTART;VALUE=DATE:20260410
+DTEND;VALUE=DATE:20260411
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260424@myfinances
+DTSTART;VALUE=DATE:20260424
+DTEND;VALUE=DATE:20260425
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260515@myfinances
+DTSTART;VALUE=DATE:20260515
+DTEND;VALUE=DATE:20260516
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260512@myfinances
+DTSTART;VALUE=DATE:20260512
+DTEND;VALUE=DATE:20260513
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260508@myfinances
+DTSTART;VALUE=DATE:20260508
+DTEND;VALUE=DATE:20260509
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260522@myfinances
+DTSTART;VALUE=DATE:20260522
+DTEND;VALUE=DATE:20260523
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260505@myfinances
+DTSTART;VALUE=DATE:20260505
+DTEND;VALUE=DATE:20260506
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260520@myfinances
+DTSTART;VALUE=DATE:20260520
+DTEND;VALUE=DATE:20260521
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260508@myfinances
+DTSTART;VALUE=DATE:20260508
+DTEND;VALUE=DATE:20260509
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260522@myfinances
+DTSTART;VALUE=DATE:20260522
+DTEND;VALUE=DATE:20260523
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260615@myfinances
+DTSTART;VALUE=DATE:20260615
+DTEND;VALUE=DATE:20260616
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260612@myfinances
+DTSTART;VALUE=DATE:20260612
+DTEND;VALUE=DATE:20260613
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260605@myfinances
+DTSTART;VALUE=DATE:20260605
+DTEND;VALUE=DATE:20260606
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260619@myfinances
+DTSTART;VALUE=DATE:20260619
+DTEND;VALUE=DATE:20260620
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260605@myfinances
+DTSTART;VALUE=DATE:20260605
+DTEND;VALUE=DATE:20260606
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260620@myfinances
+DTSTART;VALUE=DATE:20260620
+DTEND;VALUE=DATE:20260621
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260605@myfinances
+DTSTART;VALUE=DATE:20260605
+DTEND;VALUE=DATE:20260606
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260619@myfinances
+DTSTART;VALUE=DATE:20260619
+DTEND;VALUE=DATE:20260620
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260715@myfinances
+DTSTART;VALUE=DATE:20260715
+DTEND;VALUE=DATE:20260716
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260712@myfinances
+DTSTART;VALUE=DATE:20260712
+DTEND;VALUE=DATE:20260713
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260703@myfinances
+DTSTART;VALUE=DATE:20260703
+DTEND;VALUE=DATE:20260704
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260717@myfinances
+DTSTART;VALUE=DATE:20260717
+DTEND;VALUE=DATE:20260718
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260731@myfinances
+DTSTART;VALUE=DATE:20260731
+DTEND;VALUE=DATE:20260801
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260705@myfinances
+DTSTART;VALUE=DATE:20260705
+DTEND;VALUE=DATE:20260706
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260720@myfinances
+DTSTART;VALUE=DATE:20260720
+DTEND;VALUE=DATE:20260721
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260703@myfinances
+DTSTART;VALUE=DATE:20260703
+DTEND;VALUE=DATE:20260704
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260717@myfinances
+DTSTART;VALUE=DATE:20260717
+DTEND;VALUE=DATE:20260718
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260731@myfinances
+DTSTART;VALUE=DATE:20260731
+DTEND;VALUE=DATE:20260801
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260815@myfinances
+DTSTART;VALUE=DATE:20260815
+DTEND;VALUE=DATE:20260816
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260812@myfinances
+DTSTART;VALUE=DATE:20260812
+DTEND;VALUE=DATE:20260813
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260814@myfinances
+DTSTART;VALUE=DATE:20260814
+DTEND;VALUE=DATE:20260815
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260828@myfinances
+DTSTART;VALUE=DATE:20260828
+DTEND;VALUE=DATE:20260829
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260805@myfinances
+DTSTART;VALUE=DATE:20260805
+DTEND;VALUE=DATE:20260806
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260820@myfinances
+DTSTART;VALUE=DATE:20260820
+DTEND;VALUE=DATE:20260821
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260814@myfinances
+DTSTART;VALUE=DATE:20260814
+DTEND;VALUE=DATE:20260815
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260828@myfinances
+DTSTART;VALUE=DATE:20260828
+DTEND;VALUE=DATE:20260829
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20260915@myfinances
+DTSTART;VALUE=DATE:20260915
+DTEND;VALUE=DATE:20260916
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20260912@myfinances
+DTSTART;VALUE=DATE:20260912
+DTEND;VALUE=DATE:20260913
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260911@myfinances
+DTSTART;VALUE=DATE:20260911
+DTEND;VALUE=DATE:20260912
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20260925@myfinances
+DTSTART;VALUE=DATE:20260925
+DTEND;VALUE=DATE:20260926
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20260905@myfinances
+DTSTART;VALUE=DATE:20260905
+DTEND;VALUE=DATE:20260906
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20260920@myfinances
+DTSTART;VALUE=DATE:20260920
+DTEND;VALUE=DATE:20260921
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260911@myfinances
+DTSTART;VALUE=DATE:20260911
+DTEND;VALUE=DATE:20260912
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20260925@myfinances
+DTSTART;VALUE=DATE:20260925
+DTEND;VALUE=DATE:20260926
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20261015@myfinances
+DTSTART;VALUE=DATE:20261015
+DTEND;VALUE=DATE:20261016
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20261012@myfinances
+DTSTART;VALUE=DATE:20261012
+DTEND;VALUE=DATE:20261013
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261009@myfinances
+DTSTART;VALUE=DATE:20261009
+DTEND;VALUE=DATE:20261010
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261023@myfinances
+DTSTART;VALUE=DATE:20261023
+DTEND;VALUE=DATE:20261024
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20261005@myfinances
+DTSTART;VALUE=DATE:20261005
+DTEND;VALUE=DATE:20261006
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20261020@myfinances
+DTSTART;VALUE=DATE:20261020
+DTEND;VALUE=DATE:20261021
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261009@myfinances
+DTSTART;VALUE=DATE:20261009
+DTEND;VALUE=DATE:20261010
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261023@myfinances
+DTSTART;VALUE=DATE:20261023
+DTEND;VALUE=DATE:20261024
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20261115@myfinances
+DTSTART;VALUE=DATE:20261115
+DTEND;VALUE=DATE:20261116
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20261112@myfinances
+DTSTART;VALUE=DATE:20261112
+DTEND;VALUE=DATE:20261113
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261106@myfinances
+DTSTART;VALUE=DATE:20261106
+DTEND;VALUE=DATE:20261107
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261120@myfinances
+DTSTART;VALUE=DATE:20261120
+DTEND;VALUE=DATE:20261121
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20261105@myfinances
+DTSTART;VALUE=DATE:20261105
+DTEND;VALUE=DATE:20261106
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20261120@myfinances
+DTSTART;VALUE=DATE:20261120
+DTEND;VALUE=DATE:20261121
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261106@myfinances
+DTSTART;VALUE=DATE:20261106
+DTEND;VALUE=DATE:20261107
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261120@myfinances
+DTSTART;VALUE=DATE:20261120
+DTEND;VALUE=DATE:20261121
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20261215@myfinances
+DTSTART;VALUE=DATE:20261215
+DTEND;VALUE=DATE:20261216
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20261212@myfinances
+DTSTART;VALUE=DATE:20261212
+DTEND;VALUE=DATE:20261213
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261204@myfinances
+DTSTART;VALUE=DATE:20261204
+DTEND;VALUE=DATE:20261205
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $100.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-22-20261218@myfinances
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261219
+SUMMARY:Debt - Loan
+DESCRIPTION:Amount Due: $155.38\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20261205@myfinances
+DTSTART;VALUE=DATE:20261205
+DTEND;VALUE=DATE:20261206
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $15.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20261220@myfinances
+DTSTART;VALUE=DATE:20261220
+DTEND;VALUE=DATE:20261221
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261204@myfinances
+DTSTART;VALUE=DATE:20261204
+DTEND;VALUE=DATE:20261205
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20261218@myfinances
+DTSTART;VALUE=DATE:20261218
+DTEND;VALUE=DATE:20261219
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:expense-51-20261210@myfinances
+DTSTART;VALUE=DATE:20261210
+DTEND;VALUE=DATE:20261211
+SUMMARY:Expense - Gift
+DESCRIPTION:Amount Due: $250.00\nCategory: Gifts\nAccount: Checking\; main\
+ , joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270115@myfinances
+DTSTART;VALUE=DATE:20270115
+DTEND;VALUE=DATE:20270116
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270112@myfinances
+DTSTART;VALUE=DATE:20270112
+DTEND;VALUE=DATE:20270113
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270105@myfinances
+DTSTART;VALUE=DATE:20270105
+DTEND;VALUE=DATE:20270106
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270120@myfinances
+DTSTART;VALUE=DATE:20270120
+DTEND;VALUE=DATE:20270121
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270101@myfinances
+DTSTART;VALUE=DATE:20270101
+DTEND;VALUE=DATE:20270102
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270115@myfinances
+DTSTART;VALUE=DATE:20270115
+DTEND;VALUE=DATE:20270116
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270129@myfinances
+DTSTART;VALUE=DATE:20270129
+DTEND;VALUE=DATE:20270130
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270215@myfinances
+DTSTART;VALUE=DATE:20270215
+DTEND;VALUE=DATE:20270216
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270212@myfinances
+DTSTART;VALUE=DATE:20270212
+DTEND;VALUE=DATE:20270213
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270205@myfinances
+DTSTART;VALUE=DATE:20270205
+DTEND;VALUE=DATE:20270206
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270220@myfinances
+DTSTART;VALUE=DATE:20270220
+DTEND;VALUE=DATE:20270221
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270212@myfinances
+DTSTART;VALUE=DATE:20270212
+DTEND;VALUE=DATE:20270213
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270226@myfinances
+DTSTART;VALUE=DATE:20270226
+DTEND;VALUE=DATE:20270227
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270315@myfinances
+DTSTART;VALUE=DATE:20270315
+DTEND;VALUE=DATE:20270316
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270312@myfinances
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270313
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270305@myfinances
+DTSTART;VALUE=DATE:20270305
+DTEND;VALUE=DATE:20270306
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270320@myfinances
+DTSTART;VALUE=DATE:20270320
+DTEND;VALUE=DATE:20270321
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270312@myfinances
+DTSTART;VALUE=DATE:20270312
+DTEND;VALUE=DATE:20270313
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270326@myfinances
+DTSTART;VALUE=DATE:20270326
+DTEND;VALUE=DATE:20270327
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270415@myfinances
+DTSTART;VALUE=DATE:20270415
+DTEND;VALUE=DATE:20270416
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270412@myfinances
+DTSTART;VALUE=DATE:20270412
+DTEND;VALUE=DATE:20270413
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270405@myfinances
+DTSTART;VALUE=DATE:20270405
+DTEND;VALUE=DATE:20270406
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270420@myfinances
+DTSTART;VALUE=DATE:20270420
+DTEND;VALUE=DATE:20270421
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270409@myfinances
+DTSTART;VALUE=DATE:20270409
+DTEND;VALUE=DATE:20270410
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270423@myfinances
+DTSTART;VALUE=DATE:20270423
+DTEND;VALUE=DATE:20270424
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270515@myfinances
+DTSTART;VALUE=DATE:20270515
+DTEND;VALUE=DATE:20270516
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270512@myfinances
+DTSTART;VALUE=DATE:20270512
+DTEND;VALUE=DATE:20270513
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270505@myfinances
+DTSTART;VALUE=DATE:20270505
+DTEND;VALUE=DATE:20270506
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270520@myfinances
+DTSTART;VALUE=DATE:20270520
+DTEND;VALUE=DATE:20270521
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270507@myfinances
+DTSTART;VALUE=DATE:20270507
+DTEND;VALUE=DATE:20270508
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270521@myfinances
+DTSTART;VALUE=DATE:20270521
+DTEND;VALUE=DATE:20270522
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270615@myfinances
+DTSTART;VALUE=DATE:20270615
+DTEND;VALUE=DATE:20270616
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270612@myfinances
+DTSTART;VALUE=DATE:20270612
+DTEND;VALUE=DATE:20270613
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270605@myfinances
+DTSTART;VALUE=DATE:20270605
+DTEND;VALUE=DATE:20270606
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270620@myfinances
+DTSTART;VALUE=DATE:20270620
+DTEND;VALUE=DATE:20270621
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270604@myfinances
+DTSTART;VALUE=DATE:20270604
+DTEND;VALUE=DATE:20270605
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270618@myfinances
+DTSTART;VALUE=DATE:20270618
+DTEND;VALUE=DATE:20270619
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270715@myfinances
+DTSTART;VALUE=DATE:20270715
+DTEND;VALUE=DATE:20270716
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270712@myfinances
+DTSTART;VALUE=DATE:20270712
+DTEND;VALUE=DATE:20270713
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270705@myfinances
+DTSTART;VALUE=DATE:20270705
+DTEND;VALUE=DATE:20270706
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270720@myfinances
+DTSTART;VALUE=DATE:20270720
+DTEND;VALUE=DATE:20270721
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270702@myfinances
+DTSTART;VALUE=DATE:20270702
+DTEND;VALUE=DATE:20270703
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270716@myfinances
+DTSTART;VALUE=DATE:20270716
+DTEND;VALUE=DATE:20270717
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270730@myfinances
+DTSTART;VALUE=DATE:20270730
+DTEND;VALUE=DATE:20270731
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270815@myfinances
+DTSTART;VALUE=DATE:20270815
+DTEND;VALUE=DATE:20270816
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270812@myfinances
+DTSTART;VALUE=DATE:20270812
+DTEND;VALUE=DATE:20270813
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270805@myfinances
+DTSTART;VALUE=DATE:20270805
+DTEND;VALUE=DATE:20270806
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270820@myfinances
+DTSTART;VALUE=DATE:20270820
+DTEND;VALUE=DATE:20270821
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270813@myfinances
+DTSTART;VALUE=DATE:20270813
+DTEND;VALUE=DATE:20270814
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270827@myfinances
+DTSTART;VALUE=DATE:20270827
+DTEND;VALUE=DATE:20270828
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20270915@myfinances
+DTSTART;VALUE=DATE:20270915
+DTEND;VALUE=DATE:20270916
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20270912@myfinances
+DTSTART;VALUE=DATE:20270912
+DTEND;VALUE=DATE:20270913
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20270905@myfinances
+DTSTART;VALUE=DATE:20270905
+DTEND;VALUE=DATE:20270906
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20270920@myfinances
+DTSTART;VALUE=DATE:20270920
+DTEND;VALUE=DATE:20270921
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270910@myfinances
+DTSTART;VALUE=DATE:20270910
+DTEND;VALUE=DATE:20270911
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20270924@myfinances
+DTSTART;VALUE=DATE:20270924
+DTEND;VALUE=DATE:20270925
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20271015@myfinances
+DTSTART;VALUE=DATE:20271015
+DTEND;VALUE=DATE:20271016
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20271012@myfinances
+DTSTART;VALUE=DATE:20271012
+DTEND;VALUE=DATE:20271013
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20271005@myfinances
+DTSTART;VALUE=DATE:20271005
+DTEND;VALUE=DATE:20271006
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20271020@myfinances
+DTSTART;VALUE=DATE:20271020
+DTEND;VALUE=DATE:20271021
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20271008@myfinances
+DTSTART;VALUE=DATE:20271008
+DTEND;VALUE=DATE:20271009
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20271022@myfinances
+DTSTART;VALUE=DATE:20271022
+DTEND;VALUE=DATE:20271023
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:bill-11-20271115@myfinances
+DTSTART;VALUE=DATE:20271115
+DTEND;VALUE=DATE:20271116
+SUMMARY:Bill - Power
+DESCRIPTION:Amount Due: $80.00\nCategory: Utilities\nAccount: Checking\; ma
+ in\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:debt-21-20271112@myfinances
+DTSTART;VALUE=DATE:20271112
+DTEND;VALUE=DATE:20271113
+SUMMARY:Debt - Card
+DESCRIPTION:Amount Due: $35.00\nCategory: Credit Card\nAccount: Checking\; 
+ main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-41-20271105@myfinances
+DTSTART;VALUE=DATE:20271105
+DTEND;VALUE=DATE:20271106
+SUMMARY:Subscription - Stream
+DESCRIPTION:Amount Due: $18.00\nCategory: Subscriptions\nAccount: Checking\
+ ; main\, joint\nView in MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:recurring-42-20271120@myfinances
+DTSTART;VALUE=DATE:20271120
+DTEND;VALUE=DATE:20271121
+SUMMARY:Transfer - Save
+DESCRIPTION:Amount Due: $200.00\nAccount: Checking\; main\, joint\nView in 
+ MyFinances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20271105@myfinances
+DTSTART;VALUE=DATE:20271105
+DTEND;VALUE=DATE:20271106
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+BEGIN:VEVENT
+UID:income-31-20271119@myfinances
+DTSTART;VALUE=DATE:20271119
+DTEND;VALUE=DATE:20271120
+SUMMARY:Payday - Salary
+DESCRIPTION:Amount: $2000.00\nAccount: Checking\; main\, joint\nView in MyF
+ inances: https://finances.example
+END:VEVENT
+END:VCALENDAR

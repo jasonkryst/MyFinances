@@ -293,6 +293,8 @@ export default {
     'notifyPage.retry': 'Ponów',
     'notifyPage.noMatch': 'Żaden alert nie pasuje do tych filtrów.',
     'settings.showArchivedDebtsHelp': 'Gdy włączone, zarchiwizowane długi (całkowicie spłacone) będą widoczne na stronie Zobowiązań. Zarchiwizowane długi są wyłączone ze wszystkich obliczeń oraz z kanału kalendarza, chyba że ta opcja jest włączona.',
+    'settings.calendarDetailed': 'Szczegółowe opisy w kalendarzu',
+    'settings.calendarDetailedHelp': 'Dodaje salda, oprocentowanie, właścicieli i notatki do wydarzeń kanału kalendarza. Są one kopiowane do każdej usługi kalendarza, która subskrybuje Twój kanał.',
     'settings.ledgerSlipLateHelp': 'Gdy włączone, niezapłacona pozycja, której termin już minął, jest liczona od dziś w Księdze, więc salda i prognoza uwzględniają, że jeszcze się nie wydarzyła. Gdy wyłączone, pozostaje w zaplanowanym dniu.',
     'settings.showArchivedRecurringHelp': 'Gdy włączone, zarchiwizowane szablony cykliczne będą widoczne na stronie Cykliczne. Zarchiwizowane szablony są wyłączone z transakcji księgi, podsumowania przepływów pieniężnych i kanału kalendarza.',
     'settings.autoNwSnapshotHelp': 'Gdy włączone, migawka wartości netto jest zapisywana automatycznie raz w miesiącu, przy pierwszym uruchomieniu aplikacji w danym miesiącu.',

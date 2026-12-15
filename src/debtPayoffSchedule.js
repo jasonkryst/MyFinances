@@ -54,13 +54,18 @@ export function resolveBalanceAnchor(debt, todayISO) {
  * @param {object} debt
  * @param {string} todayISO YYYY-MM-DD
  * @returns {{anchor: string, paidOffOn: string|null, neverPaysOff: boolean,
- *   amountForMonth: (year: number, month0: number) => number}}
+ *   amountForMonth: (year: number, month0: number) => number,
+ *   balanceAfterMonth: (year: number, month0: number) => number|null,
+ *   balanceOn: (iso: string) => number}}
  */
 export function buildMinimumPayoffSchedule(debt, todayISO) {
     payoffScheduleBuildCount += 1;
     const anchor = resolveBalanceAnchor(debt, todayISO);
     const minimum = Number(debt?.minimumPayment) || 0;
     const amounts = new Map();
+    // #864: the balance after each scheduled payment, by month and in date order.
+    const balances = new Map();
+    const paidDates = [];
     let paidOffOn = null;
     let neverPaysOff = minimum <= 0;
 
@@ -103,6 +108,8 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
                     deferredAdded = true;
                 }
                 amounts.set(monthKey(year, month0), round2(payment));
+                balances.set(monthKey(year, month0), balance);
+                paidDates.push([dueISO, balance]);
                 prevDay = dueDay;
                 if (balance <= PAID_EPSILON) paidOffOn = dueISO;
             }
@@ -119,5 +126,25 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
         return amounts.get(monthKey(year, month0)) ?? 0;
     }
 
-    return { anchor, paidOffOn, neverPaysOff, amountForMonth };
+    // The balance after that month's payment: null at or before the anchor or
+    // where the walk did not reach (no minimum, never pays off); 0 once paid off.
+    function balanceAfterMonth(year, month0) {
+        const key = monthKey(year, month0);
+        if (balances.has(key)) return balances.get(key);
+        if (paidOffOn !== null && toISO(getDebtDueDateInMonth(debt, year, month0)) > paidOffOn) return 0;
+        return null;
+    }
+
+    // The balance after the last scheduled payment dated on or before `iso`;
+    // the stored balance before the first one.
+    function balanceOn(iso) {
+        let result = round2(Number(debt?.accountBalance) || 0);
+        for (const [dueISO, after] of paidDates) {
+            if (dueISO > iso) break;
+            result = after;
+        }
+        return result;
+    }
+
+    return { anchor, paidOffOn, neverPaysOff, amountForMonth, balanceAfterMonth, balanceOn };
 }

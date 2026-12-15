@@ -1430,6 +1430,12 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.28.0 — 2026-12-14',
+        items: [
+            '<strong>Calendar reminders now carry the details.</strong> Events in your calendar feed used to show only the amount, category and account. Now a debt payment also shows today\'s balance and the balance after the payment, the interest rate (and when a promo rate ends), the estimated payoff date, how much is paid off, who owns it and its notes. Bills, recurring items, paydays and budgeted expenses show what matters for each, including the account\'s balance after the event. Your calendar app picks this up at its next refresh. The details are copied to whatever calendar service subscribes to your feed, so you can turn them off in <em>Settings &rsaquo; Advanced &rsaquo; Detailed calendar descriptions</em>.'
+        ]
+    },
+    {
         version: '8.27.0 — 2026-12-13',
         items: [
             '<strong>Debts stop showing up once they would be paid off.</strong> Reports, Forecast, the Ledger and your calendar feed used to show a debt\'s minimum payment every month forever. Now they count the balance down from the last time you updated it, interest included, and stop when it would reach $0; the last month shows just what\'s left. Each debt card also shows <em>Est. payoff (minimums)</em>, the date minimum payments alone would clear it. Paying extra? Use <em>Update Balance</em> and the dates move earlier.'

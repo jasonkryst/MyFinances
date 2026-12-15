@@ -9,6 +9,8 @@ export const RECONCILIATION_ADJUSTS_BALANCE = 'reconciliationAdjustsBalance';
 // Ledger: show an uncleared row up to 14 days late on today (off by default).
 export const LEDGER_SLIP_LATE_ITEMS = 'ledgerSlipLateItems';
 export const SHOW_ARCHIVED_DEBTS = 'showArchivedDebts';
+// #864: balances, rates, owners and notes in calendar feed events (absent = on).
+export const CALENDAR_DETAILED_DESCRIPTIONS = 'calendarDetailedDescriptions';
 export const SHOW_ARCHIVED_RECURRING = 'showArchivedRecurring';
 export const SHOW_ARCHIVED_ACCOUNTS = 'showArchivedAccounts';
 export const SHOW_ARCHIVED_SINKING_FUNDS = 'showArchivedSinkingFunds';
@@ -106,6 +108,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [RECONCILIATION_ADJUSTS_BALANCE]: isBool,
     [LEDGER_SLIP_LATE_ITEMS]: isBool,
     [SHOW_ARCHIVED_DEBTS]: isBool,
+    [CALENDAR_DETAILED_DESCRIPTIONS]: isBool,
     [SHOW_ARCHIVED_RECURRING]: isBool,
     [SHOW_ARCHIVED_ACCOUNTS]: isBool,
     [SHOW_ARCHIVED_SINKING_FUNDS]: isBool,
