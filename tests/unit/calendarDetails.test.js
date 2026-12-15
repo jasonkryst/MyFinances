@@ -171,6 +171,12 @@ describe('getLoanPayoffISO', () => {
         expect(getLoanPayoffISO(loan, [income])).toBe('2026-01-30');
         expect(getLoanPayoffISO(loan, [])).toBeNull();
     });
+
+    test('null when the income ends before the loan is repaid', () => {
+        const income = { id: 7, frequency: 'biweekly', firstPayDate: '2026-01-02', endDate: '2026-01-20', accountId: 1 };
+        const loan = { debtType: 'retirementLoan', accountBalance: 300, originalBalance: 300, interestRate: 0, incomeId: 7, loanPayments: 3, paycheckPayment: 100, debtStartDate: '2026-01-01' };
+        expect(getLoanPayoffISO(loan, [income])).toBeNull();
+    });
 });
 
 describe('bill, recurring, income and expense (#864 task 3)', () => {
@@ -254,18 +260,67 @@ describe('bill, recurring, income and expense (#864 task 3)', () => {
         expect(balanceAfterDay(map, 9, '2026-12-01', todayISO)).toBeNull();
     });
 
-    test('buildAccountDayBalances agrees with computeBalanceToday', () => {
+});
+
+// Final review fix: "<account> after this" is the Ledger's running balance.
+describe('buildAccountDayBalances matches the Ledger (#864 review)', () => {
+    const { buildAccountDayBalances, balanceAfterDay } = require('../../src/calendarDetails.js');
+    const { getLedgerTransactions } = require('../../src/ledgerTransactions.js');
+    const { dateToISO } = require('../../src/utils.js');
+
+    const appWith = (extra = {}) => ({
+        accounts: [{ id: 9, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
+        recurringTemplates: [{ id: 3, name: 'Gym', type: 'subscription', amount: 100, frequency: 'monthly', dayOfMonth: 5, accountId: 9, startDate: '2025-01-01' }],
+        debts: [], incomes: [], bills: [], expenses: [], transfers: [], manualTransactions: [], postedTransactions: [],
+        reconciliations: [], settings: [], ledgerAmountOverrides: {}, ledgerClearedTransactions: {},
+        ...extra,
+    });
+
+    test('startingBalance seeds last month, as in the Ledger', () => {
         const now = new Date(2026, 11, 14, 12);
-        const app = {
-            accounts: [{ id: 9, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
-            recurringTemplates: [{ id: 3, name: 'Gym', type: 'subscription', amount: 40, frequency: 'monthly', dayOfMonth: 5, accountId: 9, startDate: '2026-01-01' },
-                { id: 4, name: 'Phone', type: 'subscription', amount: 60, frequency: 'monthly', dayOfMonth: 20, accountId: 9, startDate: '2026-01-01' }],
-            debts: [], incomes: [], bills: [], expenses: [], transfers: [], manualTransactions: [], settings: [],
-            ledgerAmountOverrides: {}, ledgerClearedTransactions: {},
-        };
+        const day = buildAccountDayBalances(appWith(), now);
+        // Nov 5 -> 900, Dec 5 -> 800, Jan 5 -> 700.
+        expect(balanceAfterDay(day, 9, '2027-01-05', '2026-12-14')).toBe(700);
+        expect(balanceAfterDay(day, 9, '2026-12-14', '2026-12-14')).toBe(800);
+    });
+
+    test('the window still reaches twelve months ahead', () => {
+        const now = new Date(2026, 11, 14, 12);
+        const day = buildAccountDayBalances(appWith(), now);
+        expect(balanceAfterDay(day, 9, '2027-12-05', '2026-12-14')).toBe(-400);
+    });
+
+    test('a reconciliation snaps to the statement balance when the setting is on', () => {
+        const now = new Date(2026, 11, 14, 12);
+        const recon = { id: 1, accountId: 9, date: '2026-12-10', previousBalance: 800, statementBalance: 5000, difference: 4200 };
+        const on = buildAccountDayBalances(appWith({ reconciliations: [recon], settings: [{ key: 'reconciliationAdjustsBalance', value: true }] }), now);
+        const off = buildAccountDayBalances(appWith({ reconciliations: [recon] }), now);
+        expect(balanceAfterDay(on, 9, '2027-01-05', '2026-12-14')).toBe(4900);
+        expect(balanceAfterDay(off, 9, '2027-01-05', '2026-12-14')).toBe(700);
+    });
+
+    test('every future Ledger row has the same end-of-day balance', () => {
+        const now = new Date();
+        const todayISO = dateToISO(now);
+        const app = appWith({
+            incomes: [{ id: 7, name: 'Pay', amount: 1500, frequency: 'biweekly', firstPayDate: '2025-01-03', accountId: 9 }],
+            bills: [{ id: 11, name: 'Power', amount: 80, dueDay: 20, accountId: 9 }],
+        });
         const day = buildAccountDayBalances(app, now);
-        const txs = buildProjectedAccountTransactions(app, 2026, 11, 13, now)[9].txs;
-        expect(balanceAfterDay(day, 9, todayISO, todayISO)).toBe(computeBalanceToday(app, app.accounts[0], txs, now));
-        expect(balanceAfterDay(day, 9, '2026-12-20', todayISO)).toBe(balanceAfterDay(day, 9, todayISO, todayISO) - 60);
+        // End of day = the day's last row in computation order (_seq), not display order.
+        const endOfDay = new Map();
+        const lastSeq = new Map();
+        for (const row of getLedgerTransactions(app)) {
+            if (row.type === 'rollover' || String(row.accountId) !== '9') continue;
+            const iso = row.date instanceof Date ? dateToISO(row.date) : String(row.date).slice(0, 10);
+            if (lastSeq.has(iso) && lastSeq.get(iso) > row._seq) continue;
+            lastSeq.set(iso, row._seq);
+            endOfDay.set(iso, row.balance);
+        }
+        const future = [...endOfDay].filter(([iso]) => iso >= todayISO);
+        expect(future.length).toBeGreaterThan(10);
+        for (const [iso, balance] of future) {
+            expect([iso, balanceAfterDay(day, 9, iso, todayISO)]).toEqual([iso, Math.round(balance * 100) / 100]);
+        }
     });
 });

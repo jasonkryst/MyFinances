@@ -14,6 +14,7 @@ import { getLoanBalanceOn, getLoanPayoffISO } from './recurringOccurrences.js';
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount } from './ledgerStateCore.js';
 import { computeNetIncomeAmount, getNextIncomePayDates, dateToISO } from './utils.js';
+import { RECONCILIATION_ADJUSTS_BALANCE } from './settingsSchema.js';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -131,12 +132,17 @@ export function recurringTypeLabel(type) {
         : type === 'transfer' ? 'Transfer' : 'Subscription';
 }
 
-// End-of-day projected balance per account, from the first of this month
-// (where startingBalance applies, as in notificationsCore's computeBalanceToday)
-// through 13 months: Map<accountId, [[iso, balance], ...]> in date order, the
-// first pair ['0000-00-00', startingBalance]. Run it inside withProjectionCache.
+// End-of-day balance per account, the Ledger's running balance
+// (getLedgerTransactions in ledgerTransactions.js, which this pure module cannot
+// import): startingBalance seeds the first of LAST month, and with "Reconciliation
+// adjusts balance" on a reconciliation row snaps to its statement balance. The
+// window runs 14 months so it reaches the feed's 12 months ahead.
+// Map<accountId, [[iso, balance], ...]> in date order, the first pair
+// ['0000-00-00', startingBalance]. Run it inside withProjectionCache.
 export function buildAccountDayBalances(app, now) {
-    const accountMap = buildProjectedAccountTransactions(app, now.getFullYear(), now.getMonth(), 13, now);
+    const start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const accountMap = buildProjectedAccountTransactions(app, start.getFullYear(), start.getMonth(), 14, now);
+    const adjustsBalance = (app.settings || []).find(s => s.key === RECONCILIATION_ADJUSTS_BALANCE)?.value === true;
     const result = new Map();
     for (const account of app.accounts || []) {
         const entry = accountMap[account.id];
@@ -144,7 +150,9 @@ export function buildAccountDayBalances(app, now) {
         let balance = Number(account.startingBalance) || 0;
         const days = [['0000-00-00', Math.round(balance * 100) / 100]];
         for (const tx of entry.txs) {
-            balance += getEffectiveAmount(app, tx);
+            balance += tx.type === 'reconciliation' && tx.meta && adjustsBalance
+                ? tx.meta.statementBalance - balance
+                : getEffectiveAmount(app, tx);
             const iso = dateToISO(tx.date);
             const rounded = Math.round(balance * 100) / 100;
             if (days[days.length - 1][0] === iso) days[days.length - 1][1] = rounded;
