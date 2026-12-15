@@ -86,20 +86,23 @@ export function resolveBalanceAnchor(debt, todayISO) {
  * @param {object} debt
  * @param {string} todayISO YYYY-MM-DD
  * @returns {{anchor: string, paidOffOn: string|null, neverPaysOff: boolean,
- *   amountForMonth: (year: number, month0: number) => number,
+ *   revolving: boolean, amountForMonth: (year: number, month0: number) => number,
  *   balanceAfterMonth: (year: number, month0: number) => number|null,
  *   balanceOn: (iso: string) => number}}
  */
-export function buildMinimumPayoffSchedule(debt, todayISO) {
+export function buildPayoffSchedule(debt, todayISO) {
     payoffScheduleBuildCount += 1;
     const anchor = resolveBalanceAnchor(debt, todayISO);
-    const minimum = Number(debt?.minimumPayment) || 0;
+    const planned = plannedDebtPayment(debt, []);
+    // A statement-paid card: new purchases replace what was paid, so the usual
+    // amount repeats every month and the stored balance is never walked down.
+    const revolving = isStatementPaid(debt);
     const amounts = new Map();
     // #864: the balance after each scheduled payment, by month and in date order.
     const balances = new Map();
     const paidDates = [];
     let paidOffOn = null;
-    let neverPaysOff = minimum <= 0;
+    let neverPaysOff = !revolving && planned <= 0;
 
     const regularRate = (Number(debt?.interestRate) || 0) / 100 / 365;
     const promo = hasPromo(debt);
@@ -109,7 +112,7 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
     const deferred = promo && debt.deferredInterest === true && promoEnd > dayNumber(anchor);
 
     let balance = round2(Number(debt?.accountBalance) || 0);
-    const walkable = Boolean(debt?.dueDate) && minimum > 0;
+    const walkable = !revolving && Boolean(debt?.dueDate) && planned > 0;
 
     if (walkable && balance > PAID_EPSILON) {
         let deferredAccrued = deferred ? (Number(debt.deferredInterestAccrued) || 0) : 0;
@@ -132,8 +135,8 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
                 if (deferred && promoDays > 0) {
                     deferredAccrued += balance * (Math.pow(1 + regularRate, promoDays) - 1);
                 }
-                if (minimum <= interest) { neverPaysOff = true; break; }
-                const payment = Math.min(minimum, balance + interest);
+                if (planned <= interest) { neverPaysOff = true; break; }
+                const payment = Math.min(planned, balance + interest);
                 balance = round2(balance + interest - payment);
                 if (deferred && !deferredAdded && dueDay > promoEnd && balance > PAID_EPSILON) {
                     balance = round2(balance + deferredAccrued);
@@ -151,15 +154,15 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
     }
 
     function amountForMonth(year, month0) {
-        if (!debt?.dueDate || minimum <= 0) return minimum || 0;
-        if (neverPaysOff) return minimum;
+        if (!debt?.dueDate || planned <= 0) return planned;
+        if (revolving || neverPaysOff) return planned;
         const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
-        if (dueISO <= anchor) return minimum;
+        if (dueISO <= anchor) return planned;
         return amounts.get(monthKey(year, month0)) ?? 0;
     }
 
     // The balance after that month's payment: null at or before the anchor or
-    // where the walk did not reach (no minimum, never pays off); 0 once paid off.
+    // where the walk did not reach (no payment, never pays off, statement-paid); 0 once paid off.
     function balanceAfterMonth(year, month0) {
         const key = monthKey(year, month0);
         if (balances.has(key)) return balances.get(key);
@@ -178,5 +181,5 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
         return result;
     }
 
-    return { anchor, paidOffOn, neverPaysOff, amountForMonth, balanceAfterMonth, balanceOn };
+    return { anchor, paidOffOn, neverPaysOff, revolving, amountForMonth, balanceAfterMonth, balanceOn };
 }

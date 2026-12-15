@@ -2,7 +2,7 @@
 const {
     formatUsd, formatMonthYear, formatRate, ownerLine, describeDebt, describeRetirementLoan,
 } = require('../../src/calendarDetails.js');
-const { buildMinimumPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
+const { buildPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
 const { getLoanBalanceOn, getLoanPayoffISO } = require('../../src/recurringOccurrences.js');
 
 const todayISO = '2026-12-14';
@@ -13,7 +13,7 @@ const mortgage = {
     ownershipSplit: { 1: 0.6, 2: 0.4 }, category: 'Mortgage', notes: 'Escrow, taxes; insurance',
 };
 const ctx = (debt, extra = {}) => ({
-    eventISO: '2027-01-15', todayISO, payment: 1450, schedule: buildMinimumPayoffSchedule(debt, todayISO),
+    eventISO: '2027-01-15', todayISO, payment: 1450, schedule: buildPayoffSchedule(debt, todayISO),
     accountName: 'Checking', persons, ...extra,
 });
 const labels = lines => lines.map(l => l.slice(0, l.indexOf(':')));
@@ -95,7 +95,7 @@ describe('describeDebt', () => {
             dueDate: 15, interestRate: 0, balanceAsOf: '2026-12-01',
         };
         const on = (debt, today, eventISO) => describeDebt(debt, ctx(debt, {
-            eventISO, todayISO: today, payment: 100, schedule: buildMinimumPayoffSchedule(debt, today),
+            eventISO, todayISO: today, payment: 100, schedule: buildPayoffSchedule(debt, today),
         }));
 
         test("today's payment is not taken off the balance today", () => {

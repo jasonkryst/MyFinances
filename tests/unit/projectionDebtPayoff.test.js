@@ -68,4 +68,19 @@ describe('debt payments in the projection stop at payoff', () => {
         const r = rows(makeApp([debt()], { postedTransactions: [postedRow] }));
         expect(r).toEqual([[202612, -75], [202701, -75], [202702, -75], [202703, -75], [202704, -75]]);
     });
+
+    test('a statement debt projects its usual amount every month, with no balance or minimum', () => {
+        const r = rows(makeApp([debt({ accountBalance: 0, minimumPayment: 0, paymentMethod: 'statement', paymentAmount: 800 })]), [2026, 11], 24);
+        expect(r).toHaveLength(24);
+        expect(r.every(([, amt]) => amt === -800)).toBe(true);
+    });
+
+    test('a fixed debt projects its amount until payoff', () => {
+        expect(rows(makeApp([debt({ paymentMethod: 'fixed', paymentAmount: 200 })]))).toEqual([[202612, -200], [202701, -100]]);
+    });
+
+    test('the minimum method projects exactly what a debt without one does', () => {
+        const plain = rows(makeApp([debt({ interestRate: 12 })]));
+        expect(rows(makeApp([debt({ interestRate: 12, paymentMethod: 'minimum', paymentAmount: null })]))).toEqual(plain);
+    });
 });

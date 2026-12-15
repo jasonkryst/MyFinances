@@ -17,7 +17,7 @@ import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formProm
 import { getDebtRateOn } from './promoApr.js';
 import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
-import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
+import { buildPayoffSchedule } from './debtPayoffSchedule.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
@@ -868,7 +868,7 @@ function loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML) {
 // Reports, the Ledger and the .ics feed use), or that they never do.
 function estPayoffTileHtml(debt) {
     if (!(debt.accountBalance > 0) || !(debt.minimumPayment > 0) || !debt.dueDate) return '';
-    const schedule = buildMinimumPayoffSchedule(debt, todayISO());
+    const schedule = buildPayoffSchedule(debt, todayISO());
     const value = schedule.neverPaysOff || !schedule.paidOffOn
         ? `<span class="text-muted">${escapeHtml(t('debts.estPayoffNever'))}</span>`
         : formatShortDate(schedule.paidOffOn);
