@@ -215,7 +215,7 @@ describe('projection builds (issue #518)', () => {
         const app = auditApp();
         withProjectionCache(app, () => {
             const before = computeAccountBalance(app, 'a2', 2026, 5);
-            app.debts.push({ id: 'dNew', name: 'New', dueDate: 3, minimumPayment: 40, accountId: 'a2' });
+            app.debts.push({ id: 'dNew', name: 'New', dueDate: 3, minimumPayment: 40, accountBalance: 1000, balanceAsOf: '2026-01-01', accountId: 'a2' });
             // Stale on purpose: nothing has invalidated yet.
             expect(computeAccountBalance(app, 'a2', 2026, 5)).toBe(before);
             invalidateProjectionCache();

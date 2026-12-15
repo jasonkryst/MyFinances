@@ -1,0 +1,67 @@
+name: Release
+
+# Every merge to main runs release-please (docs/superpowers/specs/2026-12-14-release-please-images-design.md).
+# A merge with releasable commits (feat:, fix:, perf:, breaking) opens or updates the
+# release PR, which bumps every version string and writes CHANGELOG.md; release-images.yml
+# publishes its images and lets it merge itself. When that PR merges, this run tags
+# vX.Y.Z, creates the GitHub release, and points `latest` at the images already
+# published, without rebuilding them. docker-compose.yml names X.Y.Z, so production
+# (Portainer polling main) pulls images that exist before the pin lands.
+#
+# RELEASE_PLEASE_TOKEN: a PR opened with GITHUB_TOKEN gets no CI and could never pass
+# the required checks.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@668c1de704f17c706ec89857d41bc761a4835d9a # v5.0.2
+        id: release
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.release.outputs.release_created == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: steps.release.outputs.release_created == 'true'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: steps.release.outputs.release_created == 'true'
+
+      - name: Point latest at the released images
+        if: steps.release.outputs.release_created == 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          for registry in docker.io/jasonkryst ghcr.io/jasonkryst; do
+            for name in myfinances myfinances-server myfinances-backup; do
+              ref="$registry/$name"
+              docker buildx imagetools inspect "$ref:$VERSION" > /dev/null \
+                || { echo "::error::$ref:$VERSION was not published by the release PR"; exit 1; }
+              docker buildx imagetools create -t "$ref:latest" "$ref:$VERSION"
+            done
+          done

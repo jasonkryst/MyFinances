@@ -3,7 +3,7 @@
 [![CI](https://github.com/jasonkryst/MyFinances/actions/workflows/ci.yml/badge.svg)](https://github.com/jasonkryst/MyFinances/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/jasonkryst/MyFinances/actions/workflows/codeql.yml/badge.svg)](https://github.com/jasonkryst/MyFinances/actions/workflows/codeql.yml)
 [![Copilot](https://github.com/jasonkryst/MyFinances/actions/workflows/agents/copilot-pull-request-reviewer/badge.svg)](https://github.com/jasonkryst/MyFinances/actions/workflows/agents/copilot-pull-request-reviewer)
-[![Docker Release](https://github.com/jasonkryst/MyFinances/actions/workflows/docker-image.yml/badge.svg)](https://github.com/jasonkryst/MyFinances/actions/workflows/docker-image.yml)
+[![Release](https://github.com/jasonkryst/MyFinances/actions/workflows/release-please.yml/badge.svg)](https://github.com/jasonkryst/MyFinances/actions/workflows/release-please.yml)
 
 _A modern, privacy-first web app to track accounts, debts, income, and spending, helping you plan and visualize your path to financial freedom._
 
@@ -17,11 +17,11 @@ Self-hosted: your data lives in your own PostgreSQL server. MyFinances runs as a
 
 ```bash
 # Run the stack (nginx + API + PostgreSQL); first time: ./setup.sh or .\setup.ps1
-docker compose up -d        # Build and run at http://localhost:32900
+docker compose up -d        # Pull the release images and run at http://localhost:32900
 docker compose down         # Stop
 
 # Frontend development: bind-mount the working tree so edits need only a refresh
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 
 # Open browser and sign in (or create the account on first run)
 http://localhost:32900
