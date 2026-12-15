@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.28.1](https://github.com/jasonkryst/MyFinances/compare/v8.28.0...v8.28.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* calendar "Balance today" no longer includes the payment due today ([9583499](https://github.com/jasonkryst/MyFinances/commit/958349970708d686165ac44735a63f9a9b64087e))
+* calendar "Balance today" no longer includes the payment due today ([#870](https://github.com/jasonkryst/MyFinances/issues/870)) ([f67e6ab](https://github.com/jasonkryst/MyFinances/commit/f67e6abeb76fcfee97efebe649c0162335caf1f4))
+
 ## [8.28.0](https://github.com/jasonkryst/MyFinances/compare/v8.27.0...v8.28.0) (2026-12-15)
 
 
