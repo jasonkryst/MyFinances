@@ -46,8 +46,8 @@ pytest tests/ -v
 `main` is protected by rulesets; see [SECURITY.md](SECURITY.md#repository--ci-governance).
 
 - **Never push to `main` directly.** Work on a branch and open a pull request; direct pushes are rejected.
-- **CI runs only on PRs** (and pushes to `main`). Open a **draft** PR to get CI, then mark it ready once it is green.
+- **CI runs only on PRs.** The push to `main` runs only `mutation-testing` (#868). Open a **draft** PR to get CI, then mark it ready once it is green.
 - **Branches must be up to date to merge.** After any merge, every other open PR needs an update from `main` and a fresh green run. Stack PRs that add a migration instead of opening them in parallel. PRs never bump the version: every merge releases through release-please's self-merging release PR (CLAUDE.md, Versioning), so write commit titles as release notes (`feat:`, `fix:`).
 - **Never use the branch-protection override to merge a PR with a failing or missing required check.** Fix it, or leave it unmerged and report it. Commits land under the owner's identity, so this rule binds agents too.
-- **Adding a job to `.github/workflows/ci.yml`?** Add it to `ci-complete`'s `needs:` list as well, or `tests/features/test_ci_shard_coverage.py` fails. The ruleset requires only `ci-complete`, so an unlisted job could fail without blocking a merge.
+- **Adding a job to `.github/workflows/ci.yml`?** Add it to `ci-complete`'s `needs:` list as well, or `tests/features/test_ci_shard_coverage.py` fails. The ruleset requires only `ci-complete`, so an unlisted job could fail without blocking a merge. Give it `if: github.event_name == 'pull_request'` too, or the same test fails (#868).
 - The owner reviews and merges PRs. Agents merge only when the owner explicitly asks, and then only through the normal merge with every required check green.

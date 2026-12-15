@@ -163,7 +163,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 
 - **Rulesets on `main`.** No force-push or deletion. Every change goes through a PR; the admin bypass is pull-request only. Required checks: `ci-complete`, `Analyze JavaScript`, `trivy`, `dependency-review`, plus the code-scanning gate (high or above). Branches must be **up to date** before merging, so every merge reruns CI on the other open PRs. Details are in `SECURITY.md`.
 - **Never use the override to merge a red PR, or one with a missing required check.** Fix it or leave it unmerged. Commits land under the owner's identity, so this binds every session.
-- **`ci-complete` is the only required `ci.yml` check.** A new job must be added to its `needs:` (`test_ci_shard_coverage.py`); a job that can never run on a PR goes in that test's `NOT_GATING` set.
+- **`ci-complete` is the only required `ci.yml` check.** A new job must be added to its `needs:` (`test_ci_shard_coverage.py`); a job that can never run on a PR goes in that test's `NOT_GATING` set. **Every other job carries `if: github.event_name == 'pull_request'`**: the push to `main` runs only `mutation-testing` (#868).
 - **Don't merge PRs yourself** unless the owner asks; open them and mark them ready once CI is green.
 
 ## Community files
