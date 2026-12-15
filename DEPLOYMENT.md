@@ -13,8 +13,15 @@ PostgreSQL) instead:
 
 ```bash
 ./setup.sh            # first time only (Windows: .\setup.ps1): secrets, migrations, admin user
-docker compose up -d  # http://localhost:32900
+docker compose up -d  # pulls the release images, http://localhost:32900
 ```
+
+`docker-compose.yml` builds nothing: it names the published images
+(`jasonkryst/myfinances`, `jasonkryst/myfinances-server`, `jasonkryst/myfinances-backup`,
+also on `ghcr.io/jasonkryst/`) at the release version, which changes with each release.
+To build and run a checkout instead (development), add `docker-compose.build.yml`:
+`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`, or set
+`COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`.
 
 For frontend work, add the dev override. It bind-mounts `index.html`, `guide.html`,
 `src/`, the stylesheets, `sw.js`, `manifest.json` and `icons/` into the nginx
@@ -22,7 +29,7 @@ container read-only, so an edit needs only a browser refresh instead of an image
 rebuild:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build
 ```
 
 See [PostgreSQL Server Setup](#postgresql-server-setup-required) below for what
@@ -377,6 +384,13 @@ for the browser to send them. For production:
 ### Portainer GitOps (Automated Deploys on Push)
 
 Portainer can watch your GitHub repository and redeploy automatically on every push to `main`.
+Every merge to `main` that changes the app is released (release-please): the release's
+images are published first, then the merge that pins them in `docker-compose.yml` lands, so
+the next poll pulls images that already exist. Nothing is built on your host, and
+**Re-pull image** is not needed (a new version tag is pulled because the host lacks it).
+To roll back, set the stack variable `MYFINANCES_VERSION` to the previous version (for
+example `8.27.0`) and redeploy; the old images stay published. Remove it to follow `main`
+again.
 
 1. Portainer → **Stacks** → **Add stack** → **Repository**
 2. **Repository URL**: `https://github.com/jasonkryst/MyFinances`
@@ -392,16 +406,16 @@ Portainer can watch your GitHub repository and redeploy automatically on every p
    - For email, `SMTP_PASSWORD` with the other `SMTP_*` values; see Email Notifications below.
 
 > **One-time vs. ongoing:** `setup.sh` only needs to run once to generate the password and
-> create the admin user. After that, Portainer handles all future deploys automatically —
-> push to `main`, and the stack redeploys within minutes.
+> create the admin user. After that, Portainer handles all future deploys automatically:
+> each release lands on `main`, and the stack pulls it on the next poll.
 
 > **Backup container restarting or never healthy under Portainer (before 8.25.1).** The
 > `backup` service used to bind-mount its scripts from `./server/scripts`. A Repository stack
 > resolves that path inside Portainer's own copy of the repository, which the Docker host does
 > not have, so Docker mounted empty directories instead. The container then restarted
 > forever with nothing in its log and never turned healthy. Since 8.25.1 the scripts are built
-> into the `myfinances-backup` image, which the next redeploy builds the same way it builds the
-> server image, and the container takes a backup as it starts. Empty directories Docker
+> into the `myfinances-backup` image (published with each release, from 8.27.0 on), and the
+> container takes a backup as it starts. Empty directories Docker
 > created on the host for the old mounts are harmless; you can delete them.
 
 ### Managed PostgreSQL (Optional)
@@ -504,12 +518,13 @@ registration and try to create a user.
 
 ### Updating After Initial Setup
 
-Once the stack is running, updates need only a `git pull` (or let Portainer auto-deploy):
+Once the stack is running, an update is the new release's `docker-compose.yml` (or let
+Portainer auto-deploy):
 
 ```sh
 git pull origin main
-docker compose pull                                    # fetch updated images from Docker Hub
-docker compose up -d                                   # restart containers
+docker compose pull                                    # fetch the release's images
+docker compose up -d                                   # restart containers on them
 docker compose run --rm server npm run migrate up      # apply any new migrations
 ```
 
@@ -615,7 +630,7 @@ losing it loses everything. Root-level scripts wrap
          postgres: { container_name: mfdrill-postgres }
          backup: { container_name: mfdrill-backup }
        ```
-    2. Start it: `docker compose up -d --build`, and wait for `docker compose ps` to show it healthy.
+    2. Start it: `docker compose up -d`, and wait for `docker compose ps` to show it healthy.
     3. Create the test user: `printf '%s\n%s\n' drill@example.com 'a-long-Drill-Passphrase-2026!' |
        docker compose run --rm -T server node scripts/create-user.js`.
     4. Run `TEST_EMAIL=drill@example.com TEST_PASSWORD='a-long-Drill-Passphrase-2026!' bash tools/backup-drill.sh`;

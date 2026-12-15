@@ -104,7 +104,7 @@ Write-Host ""
 Write-Host "Starting containers (this may take a moment on first run)..."
 $env:ALLOW_SETUP = 'true'
 Write-Host "-> ALLOW_SETUP=true -- /auth/register endpoint is open for first-run setup"
-docker compose up -d --build
+docker compose up -d
 
 Write-Host ""
 Write-Host "Waiting for server to be healthy..."

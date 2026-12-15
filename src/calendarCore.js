@@ -11,6 +11,7 @@ import { applyWeekendRule } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
+import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
 
 export const WINDOW_MONTHS = 12;
 
@@ -109,6 +110,12 @@ export function buildIcs(data = {}) {
     const acctName = id => (id ? accountMap[id] : null);
     const activeTemplates = (recurringTemplates || []).filter(t => !t.archived);
     const events = [];
+    // One payoff schedule per debt per call (#854); today is the local date of `now`.
+    const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const schedules = new Map();
+    for (const debt of debts || []) {
+        if (debt.debtType !== 'retirementLoan') schedules.set(debt, buildMinimumPayoffSchedule(debt, todayISO));
+    }
 
     for (let delta = -WINDOW_MONTHS; delta <= WINDOW_MONTHS; delta++) {
         const ref = new Date(now.getFullYear(), now.getMonth() + delta, 1);
@@ -158,11 +165,14 @@ export function buildIcs(data = {}) {
             } else {
                 continue;
             }
+            // #854: no event once the schedule says the balance is gone.
+            const payment = schedules.get(debt).amountForMonth(y, mo);
+            if (payment <= 0 && Number(debt.minimumPayment) > 0) continue;
             events.push(vevent(
                 `debt-${debt.id}-${dateStr}@myfinances`,
                 `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
                 dateStr,
-                buildDesc(debt.minimumPayment, debt.category, acctName(debt.accountId), appUrl)
+                buildDesc(payment, debt.category, acctName(debt.accountId), appUrl)
             ));
         }
 

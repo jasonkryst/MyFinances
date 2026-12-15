@@ -6,7 +6,7 @@ Tests debt CRUD operations and calculations.
 
 import pytest
 
-from tests.conftest import expect_alert_and_dismiss, wait_for_api, create_debt, seed_state, open_debt_form, submit_account_form, submit_debt_form
+from tests.conftest import expect_alert_and_dismiss, wait_for_api, create_debt, seed_state, open_debt_form, submit_account_form, submit_debt_form, pin_clock
 
 BASE_URL = "http://localhost:32900/"
 
@@ -1254,3 +1254,52 @@ def test_debt_group_by_sort_applies_within_groups(app_page):
     }""", chase_header)
     assert names_in_order == ['Chase - Sapphire', 'Chase - Freedom'], \
         f"Expected Sapphire ($700) before Freedom ($300) within the Chase group, got {names_in_order}"
+
+
+def _payoff_debt(**overrides):
+    debt = {
+        'id': 1, 'name': 'Payoff Card', 'category': '', 'debtType': 'creditCard',
+        'accountBalance': 300, 'originalBalance': 300, 'interestRate': 0,
+        'minimumPayment': 75, 'dueDate': 15, 'balanceAsOf': '2026-12-10',
+        'archived': False,
+    }
+    debt.update(overrides)
+    return debt
+
+
+def _est_payoff_text(page, debt_name):
+    page.evaluate("() => window.app.switchPage('liabilities')")
+    page.wait_for_selector('#debtsList .debt-card', timeout=5000)
+    return page.evaluate("""(name) => {
+        const card = [...document.querySelectorAll('#debtsList .debt-card')]
+            .find(c => c.textContent.includes(name));
+        const tile = card && card.querySelector('.debt-est-payoff');
+        return tile ? { label: tile.querySelector('.debt-detail-label').textContent.trim(),
+                        value: tile.querySelector('.debt-detail-value').textContent.trim() } : null;
+    }""", debt_name)
+
+
+@pytest.mark.feature
+def test_debt_card_shows_estimated_payoff(app_page):
+    """#854: the card shows when minimum payments alone pay the debt off."""
+    page = app_page
+    seed_state(page, {'debts': [_payoff_debt()]})
+    pin_clock(page, '2026-12-10')
+    tile = _est_payoff_text(page, 'Payoff Card')
+    assert tile is not None, 'Est. payoff tile missing'
+    assert tile['label'] == 'Est. payoff (minimums)'
+    expected = page.evaluate("async () => (await import('./src/utils.js')).formatShortDate('2027-03-15')")
+    assert tile['value'] == expected
+
+
+@pytest.mark.feature
+def test_debt_card_never_paid_off_at_minimums(app_page):
+    """#854: a minimum that never covers the interest says so instead of a date."""
+    page = app_page
+    seed_state(page, {'debts': [_payoff_debt(name='Trap Card', accountBalance=10000,
+                                             originalBalance=10000, interestRate=24,
+                                             minimumPayment=150)]})
+    pin_clock(page, '2026-12-10')
+    tile = _est_payoff_text(page, 'Trap Card')
+    assert tile is not None, 'Est. payoff tile missing'
+    assert tile['value'] == 'Not paid off at minimums'

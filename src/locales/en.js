@@ -1456,6 +1456,8 @@ export default {
     'debts.tileDueDate': 'Due Date',
     'debts.dueDayValue': '{day} of month',
     'debts.tileNextDue': 'Next Payment Due',
+    'debts.tileEstPayoff': 'Est. payoff (minimums)',
+    'debts.estPayoffNever': 'Not paid off at minimums',
     'debts.tileOpened': 'Opened',
     'debts.iptdLabel': 'Est. interest paid to date:',
     'debts.iptdSub': 'over {days} days since {date}',

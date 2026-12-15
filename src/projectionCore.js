@@ -9,6 +9,7 @@
 import { getIncomePaydaysInMonth, dateToISO, computeNetIncomeAmount, isRecurringInflow, getBonusDatesInMonth } from './utils.js';
 import { t } from './i18n.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
+import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
@@ -251,7 +252,7 @@ function addIncomeAndBonusTxs(app, addTx, year, month) {
     }
 }
 
-function addDebtBillAndExpenseTxs(app, addTx, year, month) {
+function addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, todayISO) {
     for (const debt of (app.debts || []).filter(d => !d.archived)) {
         if (debt.debtType === 'retirementLoan') {
             // A 401(k) loan is a payroll deduction on each payday of its
@@ -268,12 +269,21 @@ function addDebtBillAndExpenseTxs(app, addTx, year, month) {
                 });
             }
         } else if (debt.dueDate && debt.minimumPayment) {
+            // #854: the payment stops once the minimum-payment schedule pays the
+            // debt off (the last one is partial). One schedule per debt per build.
+            let schedule = payoffSchedules.get(debt.id);
+            if (!schedule) {
+                schedule = buildMinimumPayoffSchedule(debt, todayISO);
+                payoffSchedules.set(debt.id, schedule);
+            }
+            const payment = schedule.amountForMonth(year, month);
+            if (!payment) continue;
             const due = getDebtDueDateInMonth(debt, year, month);
             addTx({
                 accountId: debt.accountId,
                 date: due,
                 name: debt.name || t('ledger.txDebtPayment'),
-                amount: -Math.abs(Number(debt.minimumPayment)),
+                amount: -Math.abs(payment),
                 type: 'debt',
                 sourceId: debt.id,
                 category: debt.name || 'Debt'
@@ -529,6 +539,8 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
     projectionBuildCount++;
     const { accountMap, interestBalances, needsLeadPass, addTx, settlePostedForMonth, setLeadPass } =
         createProjectionState(app, startYear, startMonth);
+    const payoffSchedules = new Map(); // debt id -> schedule, built lazily once per build (#854)
+    const todayISO = dateToISO(now || new Date());
 
     for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
         const leadPass = m < 0;
@@ -546,7 +558,7 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
         }
 
         addIncomeAndBonusTxs(app, addTx, year, month);
-        addDebtBillAndExpenseTxs(app, addTx, year, month);
+        addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, todayISO);
         addTransferAndManualTxs(app, addTx, year, month);
         addRecurringTemplateTxs(app, addTx, year, month);
         addSavingsTxs(app, addTx, year, month);

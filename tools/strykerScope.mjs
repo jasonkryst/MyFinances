@@ -84,6 +84,8 @@ export const MUTATE_SCOPE = {
     'src/netWorthEstimate.js': true,
     // #211: bill-due and balance alert rules (browser + server notifications job).
     'src/notificationsCore.js': true,
+    // #854: minimum-payment payoff schedule for a debt (debt card, projection, .ics).
+    'src/debtPayoffSchedule.js': true,
     // #681: promotional APR helpers shared with the server.
     'src/promoApr.js': true,
     // #312: Plan History per-debt comparison.
