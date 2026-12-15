@@ -172,3 +172,100 @@ describe('getLoanPayoffISO', () => {
         expect(getLoanPayoffISO(loan, [])).toBeNull();
     });
 });
+
+describe('bill, recurring, income and expense (#864 task 3)', () => {
+    const {
+        describeBill, describeRecurring, describeIncome, describeExpense, buildAccountDayBalances, balanceAfterDay,
+        recurringTypeLabel,
+    } = require('../../src/calendarDetails.js');
+    const { computeBalanceToday } = require('../../src/notificationsCore.js');
+    const { buildProjectedAccountTransactions } = require('../../src/projectionCore.js');
+
+    const accountsById = new Map([[9, { id: 9, name: 'Checking' }], [10, { id: 10, name: 'Savings' }]]);
+    const base = (extra = {}) => ({ eventISO: '2027-01-15', todayISO, accountsById, persons, dayBalances: new Map(), ...extra });
+
+    test('bill lines and balance after', () => {
+        const lines = describeBill({ id: 1, name: 'Power', amount: 80, dueDay: 15, category: 'Utilities', accountId: 9 },
+            base({ amount: 80, dayBalances: new Map([[9, [['0000-00-00', 1000], ['2027-01-15', 920]]]]) }));
+        expect(lines).toEqual(['Amount due: $80.00', 'Due: day 15 of each month', 'Paid from: Checking',
+            'Category: Utilities', 'Checking after this bill: $920.00']);
+    });
+
+    test('deleted account: no account or balance lines', () => {
+        const lines = describeBill({ id: 1, name: 'Power', amount: 80, dueDay: 15, accountId: 404 }, base({ amount: 80 }));
+        expect(lines.join('\n')).not.toMatch(/Paid from|after this|undefined/);
+    });
+
+    test('past bill: no balance line', () => {
+        const lines = describeBill({ id: 1, amount: 80, dueDay: 15, accountId: 9 },
+            base({ eventISO: '2026-11-15', amount: 80, dayBalances: new Map([[9, [['0000-00-00', 1000]]]]) }));
+        expect(lines.some(l => l.includes('after this'))).toBe(false);
+    });
+
+    test('recurring transfer names both accounts and the next change', () => {
+        const t = { id: 3, name: 'Save', type: 'transfer', amount: 15, frequency: 'monthly', accountId: 9, targetAccountId: 10,
+            category: 'Savings', endDate: '2028-01-05', amountChanges: [{ from: '2026-06-01', amount: 12 }, { from: '2027-03-01', amount: 18 }] };
+        const lines = describeRecurring(t, base({ eventISO: '2027-01-05', amount: 15, dayBalances: new Map([[9, [['0000-00-00', 500]]]]) }));
+        expect(lines).toEqual(['Amount: $15.00', 'Type: Transfer', 'Frequency: Monthly', 'From: Checking', 'To: Savings',
+            'Category: Savings', 'Ends: 2028-01-05', 'Changes to: $18.00 from 2027-03-01', 'Checking after this: $500.00']);
+    });
+
+    test('recurring subscription: one account line, no change line when none is ahead', () => {
+        const t = { id: 4, name: 'Stream', type: 'subscription', amount: 15, frequency: 'yearly', accountId: 9, amountChanges: [{ from: '2026-01-01', amount: 15 }] };
+        const lines = describeRecurring(t, base({ amount: 15 }));
+        expect(lines).toEqual(['Amount: $15.00', 'Type: Subscription', 'Frequency: Yearly', 'Account: Checking']);
+    });
+
+    test('frequency labels', () => {
+        const freq = f => describeRecurring({ id: 1, type: 'subscription', frequency: f }, base({ amount: 1 })).find(l => l.startsWith('Frequency'));
+        expect(freq('biweekly')).toBe('Frequency: Every 2 weeks');
+        expect(freq('biennial')).toBe('Frequency: Every 2 years');
+        expect(freq('quarterly')).toBe('Frequency: Quarterly');
+        expect(recurringTypeLabel('reimbursement')).toBe('Reimbursement');
+    });
+
+    test('income shows net and gross with withholding, and the next payday', () => {
+        const inc = { id: 7, name: 'Salary', amount: 1000, frequency: 'monthly', firstPayDate: '2026-01-15', accountId: 9, personId: 2, withholdingPercent: 20 };
+        const lines = describeIncome(inc, base({ amount: 1000, dayBalances: new Map([[9, [['0000-00-00', 100], ['2027-01-15', 900]]]]) }));
+        expect(lines).toEqual(['Net pay: $800.00', 'Gross pay: $1,000.00', 'Frequency: Monthly', 'Deposited to: Checking',
+            'Owner: Sam', 'Next payday: 2027-02-15', 'Checking after this deposit: $900.00']);
+    });
+
+    test('income without withholding shows one amount; twice monthly label', () => {
+        const inc = { id: 8, name: 'Side', amount: 300, frequency: 'twice_monthly', firstPayDate: '2026-01-01', accountId: 9 };
+        const lines = describeIncome(inc, base({ eventISO: '2027-01-01', amount: 300 }));
+        expect(lines[0]).toBe('Amount: $300.00');
+        expect(lines).toContain('Frequency: Twice a month');
+        expect(lines.some(l => l.startsWith('Gross'))).toBe(false);
+    });
+
+    test('expense lines', () => {
+        const lines = describeExpense({ id: 2, name: 'Gift', budgetAmount: 250, date: '2027-02-10', category: 'Gifts', accountId: 9 },
+            base({ eventISO: '2027-02-10', amount: 250, dayBalances: new Map([[9, [['0000-00-00', 1000], ['2027-02-10', 750]]]]) }));
+        expect(lines).toEqual(['Budget: $250.00', 'Date: 2027-02-10', 'Paid from: Checking', 'Category: Gifts', 'Checking after this expense: $750.00']);
+    });
+
+    test('balanceAfterDay: last entry on or before the day, null for unknown or past', () => {
+        const map = new Map([[9, [['0000-00-00', 1000], ['2027-01-10', 900], ['2027-01-20', 800]]]]);
+        expect(balanceAfterDay(map, 9, '2027-01-09', todayISO)).toBe(1000);
+        expect(balanceAfterDay(map, 9, '2027-01-10', todayISO)).toBe(900);
+        expect(balanceAfterDay(map, 9, '2027-01-25', todayISO)).toBe(800);
+        expect(balanceAfterDay(map, 404, '2027-01-25', todayISO)).toBeNull();
+        expect(balanceAfterDay(map, 9, '2026-12-01', todayISO)).toBeNull();
+    });
+
+    test('buildAccountDayBalances agrees with computeBalanceToday', () => {
+        const now = new Date(2026, 11, 14, 12);
+        const app = {
+            accounts: [{ id: 9, name: 'Checking', type: 'Checking', startingBalance: 1000 }],
+            recurringTemplates: [{ id: 3, name: 'Gym', type: 'subscription', amount: 40, frequency: 'monthly', dayOfMonth: 5, accountId: 9, startDate: '2026-01-01' },
+                { id: 4, name: 'Phone', type: 'subscription', amount: 60, frequency: 'monthly', dayOfMonth: 20, accountId: 9, startDate: '2026-01-01' }],
+            debts: [], incomes: [], bills: [], expenses: [], transfers: [], manualTransactions: [], settings: [],
+            ledgerAmountOverrides: {}, ledgerClearedTransactions: {},
+        };
+        const day = buildAccountDayBalances(app, now);
+        const txs = buildProjectedAccountTransactions(app, 2026, 11, 13, now)[9].txs;
+        expect(balanceAfterDay(day, 9, todayISO, todayISO)).toBe(computeBalanceToday(app, app.accounts[0], txs, now));
+        expect(balanceAfterDay(day, 9, '2026-12-20', todayISO)).toBe(balanceAfterDay(day, 9, todayISO, todayISO) - 60);
+    });
+});

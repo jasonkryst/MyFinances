@@ -11,6 +11,9 @@
 
 import { hasPromo, isPromoActive, getDebtRateOn } from './promoApr.js';
 import { getLoanBalanceOn, getLoanPayoffISO } from './recurringOccurrences.js';
+import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
+import { getEffectiveAmount } from './ledgerStateCore.js';
+import { computeNetIncomeAmount, getNextIncomePayDates, dateToISO } from './utils.js';
 
 const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -110,4 +113,128 @@ export function describeRetirementLoan(debt, ctx) {
     lines.push(line('Deducted from', income?.name));
     lines.push(line('Notes', debt.notes));
     return lines.filter(Boolean);
+}
+
+// Stored frequency values (incomes and recurring templates) in words.
+const FREQUENCY_LABELS = {
+    weekly: 'Weekly', biweekly: 'Every 2 weeks', 'bi-weekly': 'Every 2 weeks', twice_monthly: 'Twice a month',
+    monthly: 'Monthly', quarterly: 'Quarterly', yearly: 'Yearly', biennial: 'Every 2 years',
+};
+
+function frequencyLine(frequency) {
+    return line('Frequency', FREQUENCY_LABELS[frequency] || (typeof frequency === 'string' ? frequency : null));
+}
+
+export function recurringTypeLabel(type) {
+    return type === 'reimbursement' ? 'Reimbursement'
+        : type === 'income' ? 'Income'
+        : type === 'transfer' ? 'Transfer' : 'Subscription';
+}
+
+// End-of-day projected balance per account, from the first of this month
+// (where startingBalance applies, as in notificationsCore's computeBalanceToday)
+// through 13 months: Map<accountId, [[iso, balance], ...]> in date order, the
+// first pair ['0000-00-00', startingBalance]. Run it inside withProjectionCache.
+export function buildAccountDayBalances(app, now) {
+    const accountMap = buildProjectedAccountTransactions(app, now.getFullYear(), now.getMonth(), 13, now);
+    const result = new Map();
+    for (const account of app.accounts || []) {
+        const entry = accountMap[account.id];
+        if (!entry || account.id === UNLINKED_KEY) continue;
+        let balance = Number(account.startingBalance) || 0;
+        const days = [['0000-00-00', Math.round(balance * 100) / 100]];
+        for (const tx of entry.txs) {
+            balance += getEffectiveAmount(app, tx);
+            const iso = dateToISO(tx.date);
+            const rounded = Math.round(balance * 100) / 100;
+            if (days[days.length - 1][0] === iso) days[days.length - 1][1] = rounded;
+            else days.push([iso, rounded]);
+        }
+        result.set(account.id, days);
+    }
+    return result;
+}
+
+// The account's balance at the end of `iso`; null for an unknown account or a
+// day before today.
+export function balanceAfterDay(dayBalances, accountId, iso, todayISO) {
+    if (iso < todayISO) return null;
+    const days = dayBalances?.get(accountId);
+    if (!days) return null;
+    let result = null;
+    for (const [day, balance] of days) {
+        if (day > iso) break;
+        result = balance;
+    }
+    return result;
+}
+
+function accountName(ctx, id) {
+    const account = ctx.accountsById?.get(id);
+    return account && hasText(account.name) ? account.name.trim() : null;
+}
+
+function afterLine(ctx, accountId, suffix) {
+    const name = accountName(ctx, accountId);
+    const balance = name ? balanceAfterDay(ctx.dayBalances, accountId, ctx.eventISO, ctx.todayISO) : null;
+    return balance === null ? null : `${name} after ${suffix}: ${formatUsd(balance)}`;
+}
+
+function amountLine(label, amount) {
+    return Number(amount) > 0 ? `${label}: ${formatUsd(amount)}` : null;
+}
+
+// ctx (bill, recurring, income, expense): { eventISO, todayISO, amount, accountsById, persons, dayBalances }
+export function describeBill(bill, ctx) {
+    return [
+        amountLine('Amount due', ctx.amount),
+        Number(bill.dueDay) > 0 ? `Due: day ${Number(bill.dueDay)} of each month` : null,
+        line('Paid from', accountName(ctx, bill.accountId)),
+        line('Category', bill.category),
+        afterLine(ctx, bill.accountId, 'this bill'),
+    ].filter(Boolean);
+}
+
+export function describeRecurring(template, ctx) {
+    const transfer = template.type === 'transfer';
+    // amount-read-ok: an amount-change entry, not the template's own amount
+    const next = (Array.isArray(template.amountChanges) ? template.amountChanges : [])
+        .filter(c => typeof c?.from === 'string' && c.from > ctx.eventISO)
+        .sort((a, b) => (a.from < b.from ? -1 : 1))[0];
+    return [
+        amountLine('Amount', ctx.amount),
+        `Type: ${recurringTypeLabel(template.type)}`,
+        frequencyLine(template.frequency),
+        line(transfer ? 'From' : 'Account', accountName(ctx, template.accountId)),
+        transfer ? line('To', accountName(ctx, template.targetAccountId)) : null,
+        line('Category', template.category),
+        line('Ends', template.endDate),
+        next ? `Changes to: ${formatUsd(next.amount)} from ${next.from}` : null, // amount-read-ok: amount-change entry
+        afterLine(ctx, template.accountId, 'this'),
+    ].filter(Boolean);
+}
+
+export function describeIncome(income, ctx) {
+    const withheld = Number(income.withholdingPercent) > 0;
+    const [y, m, d] = ctx.eventISO.split('-').map(Number);
+    const next = getNextIncomePayDates(income, 1, new Date(y, m - 1, d + 1, 12))[0];
+    return [
+        withheld ? amountLine('Net pay', computeNetIncomeAmount(income, ctx.eventISO)) : amountLine('Amount', ctx.amount),
+        withheld ? amountLine('Gross pay', ctx.amount) : null,
+        frequencyLine(income.frequency),
+        line('Deposited to', accountName(ctx, income.accountId)),
+        ownerLine(income.personId === null || income.personId === undefined ? [] : [income.personId], null, ctx.persons),
+        next ? `Next payday: ${dateToISO(next)}` : null,
+        afterLine(ctx, income.accountId, 'this deposit'),
+    ].filter(Boolean);
+}
+
+export function describeExpense(expense, ctx) {
+    return [
+        amountLine('Budget', ctx.amount),
+        `Date: ${ctx.eventISO}`,
+        line('Paid from', accountName(ctx, expense.accountId)),
+        line('Category', expense.category),
+        afterLine(ctx, expense.accountId, 'this expense'),
+    ].filter(Boolean);
 }
