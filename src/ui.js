@@ -1448,6 +1448,14 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.30.0 — 2026-12-15',
+        items: [
+            '<strong>See when a card\'s statement closes, and what to pay first.</strong> Enter the closing day on a credit card and its card shows the next closing date and when a purchase made today is due. If the card also has a credit limit and would report more than 30% of it, you see about how much more to pay before then. Payments you already plan are counted first.',
+            '<strong>A reminder only when there is something to do.</strong> Up to five days before a statement closes, you are told about a card that needs an extra payment. Turn it off under Settings → Notifications.',
+            'Closing dates are in your calendar download and live feed. Banks can move them by a day or so, so they are marked approximate.'
+        ]
+    },
+    {
         version: '8.29.0 — 2026-12-15',
         items: [
             '<strong>Say how you pay each debt.</strong> A debt now has a "How you pay it" choice: Minimum Balance (the minimum), Fixed Amount (the same amount every month, at or above the minimum) or Statement Balance (a card you pay in full, with the amount it is usually about). The Ledger, Forecast, Reports, Budget cash flow, Health, low-balance alerts and your calendar feed then use what you will really pay, while debt-to-income keeps using the true minimum. Existing debts stay on the minimum until you change them.',

@@ -64,6 +64,8 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 - **Payoff Analysis badge** — each credit-card debt card shows a break-even comparison: your plan payment vs. minimum-only, with months saved and interest saved; no-plan state shows minimum-only estimate with a clear banner; toggle between Fixed and % of Balance minimum-payment mode
 - **Accelerate modal** — "Accelerate this debt →" button opens a live-preview modal: type an extra monthly payment and instantly see updated payoff date and interest saved; "Apply to Plan" wires the total into the Strategy page
 - **Promotional APR** — a debt can have an intro rate and an inclusive end date. The payoff plan uses the promo rate until that date and the regular rate after it, and the card shows "0% until Jun 2027 (then 24.99%)". An optional deferred-interest amount adds the interest that accrued during the promo if a balance remains when it ends. A notification fires within 60 days of the end date
+- **How you pay it** — each debt is paid its minimum, a fixed amount, or (a card paid in full) its statement balance with a usual monthly amount. Projections and cash flow use what you will really pay; debt-to-income uses the minimum, and cards paid by statement balance stay out of the payoff plan
+- **Statement closing day** — an optional day on a credit card. The card shows the next closing date, when a purchase made today is due, and, with a credit limit, about how much more to pay before the close to report 30% of the limit or less. Planned payments count first, and the dates are approximate
 - **Shared debts** — a debt can belong to more than one person (see People) with an ownership split; the default is an equal share
 - **Weekend due-date shift** — debts and recurring templates can keep a weekend due date, or move it to the Friday before or the Monday after (never out of the month)
 - **Refinancing what-if** — a collapsible panel on the Plan page re-runs the plan with a new APR (and optional intro rate) on one debt and shows the interest and months saved or added
@@ -119,7 +121,7 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 
 ### Notifications
 - **Bell and page** — the bell in the header lists alerts with an unread count; *View all* opens the Notifications page, which filters by type, status, account and date range and groups alerts by day. The bell follows the page's saved Type, Status and Account filters
-- **Alert types** — bill due soon or today (debts and recurring outflows that aren't Cleared), low balance (a threshold you set per account), overdrawn account, projected low balance, promotional rate ending, and sinking fund behind or past due
+- **Alert types** — bill due soon or today (debts and recurring outflows that aren't Cleared), low balance (a threshold you set per account), overdrawn account, projected low balance, promotional rate ending, a card that needs an extra payment before its statement closes, and sinking fund behind or past due
 - **Delivery** — in-app, email, or both, as one email per alert or a digest; email needs SMTP settings on the server (see [DEPLOYMENT.md](../DEPLOYMENT.md)). Each alert type and the *days ahead* window are set under Settings → Notifications, and an account can be muted for balance alerts
 - **Keyboard** — j/k/x/e/Enter work on the Notifications page and are listed in the keyboard shortcuts panel
 
