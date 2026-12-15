@@ -4,6 +4,24 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.28.0](https://github.com/jasonkryst/MyFinances/compare/v8.27.0...v8.28.0) (2026-12-15)
+
+
+### Features
+
+* bill, recurring, income and expense details for calendar events ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([775780c](https://github.com/jasonkryst/MyFinances/commit/775780cf52f3fe098b2574fd5ef22fbd04f3e793))
+* calendar events show balances, rates, payoff, owners and notes ([8752231](https://github.com/jasonkryst/MyFinances/commit/875223106542693201c8186b03ae877ec2bba1b9))
+* calendar feed builds detailed descriptions when asked ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([4d08956](https://github.com/jasonkryst/MyFinances/commit/4d089565a3d395f7281ef18d50cd1b114be7a00b))
+* debt details for calendar events ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([4a07ffe](https://github.com/jasonkryst/MyFinances/commit/4a07ffeefc5f530c5ab64f631bb907478fdf6cd1))
+* detailed calendar descriptions setting, on by default ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([2953ea0](https://github.com/jasonkryst/MyFinances/commit/2953ea019d36373f472a5644a9c8e44fc07e7d5a))
+* payoff schedule reports the balance after each payment ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([d364458](https://github.com/jasonkryst/MyFinances/commit/d364458af0da23f06cf80aace6e0dfe169f41002))
+* webcal feed reads the same state as the app ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([6af4880](https://github.com/jasonkryst/MyFinances/commit/6af4880588b670b0f6d5e61938002f360aac253c))
+
+
+### Bug Fixes
+
+* calendar balances match the Ledger; no payoff date for a loan that outlives its income ([#864](https://github.com/jasonkryst/MyFinances/issues/864)) ([186f58e](https://github.com/jasonkryst/MyFinances/commit/186f58ed4edd21829c304be0ce3981ba3e9cf869))
+
 ## [8.27.0] — 2026-12-13
 
 ### Changed
