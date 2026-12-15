@@ -19,6 +19,11 @@ updates:
   # npm — Node.js backend server
   - package-ecosystem: "npm"
     directory: "/server"
+    # Ships in a published image: fix(deps): releases a patch (chore: releases nothing).
+    commit-message:
+      prefix: "fix"
+      prefix-development: "chore"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:
@@ -35,6 +40,10 @@ updates:
   # Docker — frontend nginx image (Dockerfile at repo root)
   - package-ecosystem: "docker"
     directory: "/"
+    # Ships in a published image: fix(deps): releases a patch (chore: releases nothing).
+    commit-message:
+      prefix: "fix"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:
@@ -47,6 +56,10 @@ updates:
   # Docker — backend Node.js image (server/Dockerfile)
   - package-ecosystem: "docker"
     directory: "/server"
+    # Ships in a published image: fix(deps): releases a patch (chore: releases nothing).
+    commit-message:
+      prefix: "fix"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:
