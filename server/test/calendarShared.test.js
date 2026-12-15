@@ -196,6 +196,8 @@ test('turning the setting off restores the short descriptions', async () => {
 test('the feed equals buildIcs over the loaded state (both feeds read the same inputs)', async () => {
     const person = await post('/api/persons', { name: 'Alex' });
     await post('/api/debts', { name: 'Card', accountBalance: 900, originalBalance: 1200, minimumPayment: 35, interestRate: 20, dueDate: 15, accountId, personIds: [person.id] });
+    await post('/api/debts', { name: 'Fixed', accountBalance: 900, minimumPayment: 35, interestRate: 20, dueDate: 16, accountId, paymentMethod: 'fixed', paymentAmount: 150 });
+    await post('/api/debts', { name: 'Full', accountBalance: 0, minimumPayment: 0, interestRate: 20, dueDate: 17, accountId, paymentMethod: 'statement', paymentAmount: 800 });
     await post('/api/bills', { name: 'Power', amount: 80, dueDay: 20, category: 'Utilities', accountId });
     await post('/api/incomes', { name: 'Salary', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId, personId: person.id, withholdingPercent: 20 });
     const now = new Date(2026, 11, 10, 12);
@@ -209,6 +211,8 @@ test('the feed equals buildIcs over the loaded state (both feeds read the same i
     assert.equal(ics, expected);
     const flat = ics.replace(/\r\n /g, '');
     assert.match(flat, /Owner: Alex/);
+    assert.match(flat, /Planned payment: \$150\.00\\nMinimum due: \$35\.00/);
+    assert.match(flat, /Planned payment: \$800\.00 \(estimate\)/);
     assert.match(flat, /Checking after this bill: /);
     assert.match(flat, /Net pay: \$1\\,600\.00\\nGross pay: \$2\\,000\.00/);
 });

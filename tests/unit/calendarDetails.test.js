@@ -2,7 +2,7 @@
 const {
     formatUsd, formatMonthYear, formatRate, ownerLine, describeDebt, describeRetirementLoan,
 } = require('../../src/calendarDetails.js');
-const { buildMinimumPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
+const { buildPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
 const { getLoanBalanceOn, getLoanPayoffISO } = require('../../src/recurringOccurrences.js');
 
 const todayISO = '2026-12-14';
@@ -13,7 +13,7 @@ const mortgage = {
     ownershipSplit: { 1: 0.6, 2: 0.4 }, category: 'Mortgage', notes: 'Escrow, taxes; insurance',
 };
 const ctx = (debt, extra = {}) => ({
-    eventISO: '2027-01-15', todayISO, payment: 1450, schedule: buildMinimumPayoffSchedule(debt, todayISO),
+    eventISO: '2027-01-15', todayISO, payment: 1450, schedule: buildPayoffSchedule(debt, todayISO),
     accountName: 'Checking', persons, ...extra,
 });
 const labels = lines => lines.map(l => l.slice(0, l.indexOf(':')));
@@ -95,7 +95,7 @@ describe('describeDebt', () => {
             dueDate: 15, interestRate: 0, balanceAsOf: '2026-12-01',
         };
         const on = (debt, today, eventISO) => describeDebt(debt, ctx(debt, {
-            eventISO, todayISO: today, payment: 100, schedule: buildMinimumPayoffSchedule(debt, today),
+            eventISO, todayISO: today, payment: 100, schedule: buildPayoffSchedule(debt, today),
         }));
 
         test("today's payment is not taken off the balance today", () => {
@@ -377,5 +377,51 @@ describe('buildAccountDayBalances matches the Ledger (#864 review)', () => {
         for (const [iso, balance] of future) {
             expect([iso, balanceAfterDay(day, 9, iso, todayISO)]).toEqual([iso, Math.round(balance * 100) / 100]);
         }
+    });
+});
+
+describe('describeDebt: how the debt is paid', () => {
+    const card = (o) => ({
+        id: 6, name: 'Card', accountBalance: 1000, originalBalance: 2000, minimumPayment: 35, dueDate: 15,
+        interestRate: 0, balanceAsOf: '2026-12-10', ...o,
+    });
+    const describeOn = (debt, eventISO) => {
+        const schedule = buildPayoffSchedule(debt, todayISO);
+        const [y, m] = eventISO.split('-').map(Number);
+        return describeDebt(debt, { eventISO, todayISO, payment: schedule.amountForMonth(y, m - 1), schedule, persons });
+    };
+
+    test('a fixed amount shows the planned payment, the minimum and its own payoff', () => {
+        const lines = describeOn(card({ paymentMethod: 'fixed', paymentAmount: 150 }), '2027-01-15');
+        expect(lines.slice(0, 2)).toEqual(['Planned payment: $150.00', 'Minimum due: $35.00']);
+        expect(lines).toContain('Balance after this payment: $700.00');
+        expect(lines).toContain('Est. payoff: Jun 2027');
+    });
+
+    test('the last, partial fixed payment caps the minimum too', () => {
+        const lines = describeOn(card({ accountBalance: 170, paymentMethod: 'fixed', paymentAmount: 150 }), '2027-01-15');
+        expect(lines.slice(0, 2)).toEqual(['Planned payment: $20.00', 'Minimum due: $20.00']);
+    });
+
+    test('a fixed amount that never clears the interest says so', () => {
+        const lines = describeOn(card({ accountBalance: 100000, interestRate: 24, paymentMethod: 'fixed', paymentAmount: 150 }), '2027-01-15');
+        expect(lines).toContain('Est. payoff: never at this payment');
+    });
+
+    test('a statement payment is an estimate with no payoff or balance after', () => {
+        const lines = describeOn(card({ paymentMethod: 'statement', paymentAmount: 800 }), '2027-01-15');
+        expect(lines.slice(0, 3)).toEqual(['Planned payment: $800.00 (estimate)', 'Minimum due: $35.00', 'Balance today: $1,000.00']);
+        expect(lines.filter(l => /^(Balance after|Est\. payoff|Paid off so far)/.test(l))).toEqual([]);
+    });
+
+    test('no minimum: no minimum line', () => {
+        const lines = describeOn(card({ minimumPayment: 0, paymentMethod: 'statement', paymentAmount: 800 }), '2027-01-15');
+        expect(lines.some(l => l.startsWith('Minimum due'))).toBe(false);
+    });
+
+    test('a fixed amount at or below the minimum reads like the minimum', () => {
+        const plain = describeOn(card(), '2027-01-15');
+        expect(describeOn(card({ paymentMethod: 'fixed', paymentAmount: 35 }), '2027-01-15')).toEqual(plain);
+        expect(describeOn(card({ paymentMethod: 'fixed', paymentAmount: 20 }), '2027-01-15')).toEqual(plain);
     });
 });

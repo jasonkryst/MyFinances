@@ -11,7 +11,7 @@ import { applyWeekendRule } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
-import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
+import { buildPayoffSchedule, plannedDebtPayment } from './debtPayoffSchedule.js';
 import { withProjectionCache } from './projectionCache.js';
 import {
     recurringTypeLabel, describeDebt, describeRetirementLoan, describeBill, describeRecurring,
@@ -138,7 +138,7 @@ function buildIcsText(data, state) {
         eventISO: dateStrToIso(eventDateStr), todayISO, accountsById, persons, dayBalances, incomes, ...extra,
     });
     for (const debt of debts || []) {
-        if (debt.debtType !== 'retirementLoan') schedules.set(debt, buildMinimumPayoffSchedule(debt, todayISO));
+        if (debt.debtType !== 'retirementLoan') schedules.set(debt, buildPayoffSchedule(debt, todayISO));
     }
 
     for (let delta = -WINDOW_MONTHS; delta <= WINDOW_MONTHS; delta++) {
@@ -193,7 +193,7 @@ function buildIcsText(data, state) {
             }
             // #854: no event once the schedule says the balance is gone.
             const payment = schedules.get(debt).amountForMonth(y, mo);
-            if (payment <= 0 && Number(debt.minimumPayment) > 0) continue;
+            if (payment <= 0 && plannedDebtPayment(debt, incomes) > 0) continue;
             events.push(vevent(
                 `debt-${debt.id}-${dateStr}@myfinances`,
                 `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,

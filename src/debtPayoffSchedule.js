@@ -1,11 +1,51 @@
-// Minimum-payment payoff schedule for a debt (#854). Pure: the server's .ics
-// feed imports it by relative path, so it may import only promoApr.js and
-// weekendRule.js. It walks the debt's due dates after the balance anchor,
+// How each debt is paid, and the payoff schedule that follows from it (#854).
+// Pure: the server's .ics feed imports it by relative path, so it may import
+// only promoApr.js, weekendRule.js and retirementLoan.js.
+//
+// Projections and cash flow read plannedDebtPayment(); debt-to-income and any
+// figure labelled "minimum" keep reading debtMinimumPayment().
+//
+// The schedule walks the debt's due dates after the balance anchor,
 // compounding daily like the payoff engine (debtCalculator.js), and says what
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
+import { debtMinimumPayment } from './retirementLoan.js';
+
+// 'minimum': the minimum due. 'fixed': the same amount every month, at or above
+// the minimum. 'statement': the whole statement, so the debt is never paid down.
+export const PAYMENT_METHODS = Object.freeze(['minimum', 'fixed', 'statement']);
+
+// Only an ordinary debt has a method: a 401(k) loan is a payroll deduction and
+// a fixed-amount debt already states its payment.
+function methodOf(debt) {
+    if (!debt || (debt.debtType && debt.debtType !== 'creditCard')) return 'minimum';
+    return debt.paymentMethod || 'minimum';
+}
+
+export function isStatementPaid(debt) {
+    return methodOf(debt) === 'statement';
+}
+
+// What will be paid each month. Never less than the minimum, which a monthly
+// update can raise past a fixed amount entered earlier.
+export function plannedDebtPayment(debt, incomes) {
+    const minimum = debtMinimumPayment(debt, incomes);
+    return methodOf(debt) === 'minimum' ? minimum : Math.max(minimum, Number(debt.paymentAmount) || 0);
+}
+
+// What it costs from here on (cash flow totals and the plan). A fixed debt with
+// nothing left to pay owes only its minimum, as buildPayoffSchedule's months
+// after the payoff do; plannedDebtPayment still says what past months cost.
+export function currentPlannedPayment(debt, incomes) {
+    const paidOff = methodOf(debt) === 'fixed' && !(Number(debt.accountBalance) > PAID_EPSILON);
+    return paidOff ? debtMinimumPayment(debt, incomes) : plannedDebtPayment(debt, incomes);
+}
+
+export function isFixedBelowMinimum(debt) {
+    return methodOf(debt) === 'fixed' && (Number(debt.paymentAmount) || 0) < (Number(debt.minimumPayment) || 0);
+}
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PERIODS = 600;
@@ -54,20 +94,23 @@ export function resolveBalanceAnchor(debt, todayISO) {
  * @param {object} debt
  * @param {string} todayISO YYYY-MM-DD
  * @returns {{anchor: string, paidOffOn: string|null, neverPaysOff: boolean,
- *   amountForMonth: (year: number, month0: number) => number,
+ *   revolving: boolean, amountForMonth: (year: number, month0: number) => number,
  *   balanceAfterMonth: (year: number, month0: number) => number|null,
  *   balanceOn: (iso: string) => number}}
  */
-export function buildMinimumPayoffSchedule(debt, todayISO) {
+export function buildPayoffSchedule(debt, todayISO) {
     payoffScheduleBuildCount += 1;
     const anchor = resolveBalanceAnchor(debt, todayISO);
-    const minimum = Number(debt?.minimumPayment) || 0;
+    const planned = plannedDebtPayment(debt, []);
+    // A statement-paid card: new purchases replace what was paid, so the usual
+    // amount repeats every month and the stored balance is never walked down.
+    const revolving = isStatementPaid(debt);
     const amounts = new Map();
     // #864: the balance after each scheduled payment, by month and in date order.
     const balances = new Map();
     const paidDates = [];
     let paidOffOn = null;
-    let neverPaysOff = minimum <= 0;
+    let neverPaysOff = !revolving && planned <= 0;
 
     const regularRate = (Number(debt?.interestRate) || 0) / 100 / 365;
     const promo = hasPromo(debt);
@@ -77,7 +120,7 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
     const deferred = promo && debt.deferredInterest === true && promoEnd > dayNumber(anchor);
 
     let balance = round2(Number(debt?.accountBalance) || 0);
-    const walkable = Boolean(debt?.dueDate) && minimum > 0;
+    const walkable = !revolving && Boolean(debt?.dueDate) && planned > 0;
 
     if (walkable && balance > PAID_EPSILON) {
         let deferredAccrued = deferred ? (Number(debt.deferredInterestAccrued) || 0) : 0;
@@ -100,8 +143,8 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
                 if (deferred && promoDays > 0) {
                     deferredAccrued += balance * (Math.pow(1 + regularRate, promoDays) - 1);
                 }
-                if (minimum <= interest) { neverPaysOff = true; break; }
-                const payment = Math.min(minimum, balance + interest);
+                if (planned <= interest) { neverPaysOff = true; break; }
+                const payment = Math.min(planned, balance + interest);
                 balance = round2(balance + interest - payment);
                 if (deferred && !deferredAdded && dueDay > promoEnd && balance > PAID_EPSILON) {
                     balance = round2(balance + deferredAccrued);
@@ -119,15 +162,15 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
     }
 
     function amountForMonth(year, month0) {
-        if (!debt?.dueDate || minimum <= 0) return minimum || 0;
-        if (neverPaysOff) return minimum;
+        if (!debt?.dueDate || planned <= 0) return planned;
+        if (revolving || neverPaysOff) return planned;
         const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
-        if (dueISO <= anchor) return minimum;
+        if (dueISO <= anchor) return planned;
         return amounts.get(monthKey(year, month0)) ?? 0;
     }
 
     // The balance after that month's payment: null at or before the anchor or
-    // where the walk did not reach (no minimum, never pays off); 0 once paid off.
+    // where the walk did not reach (no payment, never pays off, statement-paid); 0 once paid off.
     function balanceAfterMonth(year, month0) {
         const key = monthKey(year, month0);
         if (balances.has(key)) return balances.get(key);
@@ -146,5 +189,5 @@ export function buildMinimumPayoffSchedule(debt, todayISO) {
         return result;
     }
 
-    return { anchor, paidOffOn, neverPaysOff, amountForMonth, balanceAfterMonth, balanceOn };
+    return { anchor, paidOffOn, neverPaysOff, revolving, amountForMonth, balanceAfterMonth, balanceOn };
 }

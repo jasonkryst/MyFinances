@@ -11,7 +11,7 @@ import {
 } from './utils.js';
 import { t, plural } from './i18n.js';
 import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
-import { totalMinimumPayment, includedLoanNote } from './loanEngineInput.js';
+import { totalMinimumPayment, totalPlannedPayment, includedLoanNote, statementPaidNote } from './loanEngineInput.js';
 
 function isPlanStale(app) {
     if (!app.lastPaymentPlan || !app._planFingerprint) return false;
@@ -59,7 +59,7 @@ export function displayPaymentPlan(app) {
     // The plan pays a 401(k) loan off, so the total includes it; say so.
     const loanNote = document.getElementById('totalDebtLoanNote');
     if (loanNote) {
-        const note = includedLoanNote(app);
+        const note = [includedLoanNote(app), statementPaidNote(app)].filter(Boolean).join('. ');
         loanNote.textContent = note;
         loanNote.classList.toggle('hidden', !note);
     }
@@ -94,10 +94,10 @@ export function displayPaymentPlan(app) {
 export function suggestMonthlyPayment(app) {
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtMin = totalMinimumPayment(app);
+    const totalDebtPaid = totalPlannedPayment(app);
     const totalBills = (app.bills || []).reduce((s, b) => s + (b.amount || 0), 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount || 0), 0);
-    const suggested = Math.max(0, monthlyTotal - totalBills - totalExpenses - totalDebtMin);
+    const suggested = Math.max(0, monthlyTotal - totalBills - totalExpenses - totalDebtPaid);
     const input = document.getElementById('monthlyPayment');
     if (input) {
         input.value = suggested > 0 ? suggested.toFixed(2) : '';
@@ -127,14 +127,15 @@ export function renderStrategyIncomeWidget(app) {
     const totalBills = (app.bills || []).reduce((s, b) => s + b.amount, 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + e.budgetAmount, 0);
     const bonusThisMonth = computeMonthlyBonusesForMonth(app.bonuses, now.getFullYear(), now.getMonth());
-    const netAfterAll = monthlyTotal - totalDebtMin - totalBills - totalExpenses;
+    const totalDebtPaid = totalPlannedPayment(app); // the ratio above uses the minimums
+    const netAfterAll = monthlyTotal - totalDebtPaid - totalBills - totalExpenses;
 
     let netHtml = '';
     if (totalBills > 0 || totalExpenses > 0) {
         const netClass = netAfterAll >= 0 ? 'strategy-net--positive' : 'strategy-net--negative';
         const breakdown = t(bonusThisMonth > 0 ? 'strategy.netBreakdownBonus' : 'strategy.netBreakdown', {
             bills: formatCurrency(totalBills), expenses: formatCurrency(totalExpenses),
-            mins: formatCurrency(totalDebtMin), bonus: formatCurrency(bonusThisMonth)
+            mins: formatCurrency(totalDebtPaid), bonus: formatCurrency(bonusThisMonth)
         });
         netHtml = `<div class="strategy-net ${netClass}">
             ${escapeHtml(t('strategy.netAfter', { amount: formatCurrency(netAfterAll) }))}

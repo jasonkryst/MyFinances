@@ -1,7 +1,7 @@
 ﻿﻿﻿// UI helpers, event listeners, theming
 import { installAmountChangeListeners } from './amountChangeUi.js';
 import { lazyFeature, getResolvedModule, loadAppFeatures } from './lazyModules.js';
-import { APP_VERSION, renderLazyLoadError, escapeHtml, isCollapsibleOpen, withBusy, setCollapsibleOpen, refreshFilterDisclosureCounts, discardBody, isTextEntryElement } from './utils.js';
+import { APP_VERSION, renderLazyLoadError, escapeHtml, isCollapsibleOpen, withBusy, setCollapsibleOpen, refreshFilterDisclosureCounts, discardBody, isTextEntryElement, clearFieldInvalid } from './utils.js';
 import { getZeroAmountPolicy, THEMES } from './settings.js';
 export { THEMES };
 import { initCommandPalette } from './commandPalette.js';
@@ -196,6 +196,9 @@ function initDebtAndListFilterListeners(app) {
     if (debtType) {
         debtType.addEventListener('change', () => { app.updateFormVisibility(); refreshLoanForm(app); });
     }
+    document.getElementById('debtPaymentMethodFieldset')?.addEventListener('change', (event) => {
+        if (event.target?.name === 'debtPaymentMethod') app.updateFormVisibility();
+    });
     // The 401(k) loan section recalculates the payment and dates as it is filled in.
     if (debtForm) {
         const onLoanInput = (event) => {
@@ -837,6 +840,19 @@ export function updateFormVisibility() {
         if (isLoan) { node.classList.add('hidden'); node.classList.remove('visible'); }
         else if (!node.classList.contains('credit-card-field')) node.classList.remove('hidden');
     });
+    updatePaymentMethodVisibility();
+}
+
+// "How you pay it": the amount and its label follow the chosen method.
+function updatePaymentMethodVisibility() {
+    const fieldset = document.getElementById('debtPaymentMethodFieldset');
+    if (!fieldset) return;
+    const method = fieldset.querySelector('input[name="debtPaymentMethod"]:checked')?.value || 'minimum';
+    fieldset.querySelectorAll('[data-pay-for]').forEach(node => node.classList.toggle('hidden', !node.dataset.payFor.split(' ').includes(method)));
+    const errorEl = document.getElementById('debtPaymentAmountError');
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+    clearFieldInvalid(document.getElementById('debtPaymentAmount'), errorEl);
 }
 
 export function switchLiabilitiesSubTab(app, subTab) {
@@ -1429,6 +1445,14 @@ function _buildWhatsNewHtml() {
 // tests/features/test_whats_new.py fails if the newest entry's major.minor
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
+    {
+        version: '8.29.0 — 2026-12-15',
+        items: [
+            '<strong>Say how you pay each debt.</strong> A debt now has a "How you pay it" choice: Minimum Balance (the minimum), Fixed Amount (the same amount every month, at or above the minimum) or Statement Balance (a card you pay in full, with the amount it is usually about). The Ledger, Forecast, Reports, Budget cash flow, Health, low-balance alerts and your calendar feed then use what you will really pay, while debt-to-income keeps using the true minimum. Existing debts stay on the minimum until you change them.',
+            '<strong>If you typed a higher amount as the minimum,</strong> edit the debt, enter the real minimum, choose Fixed Amount and type what you pay. You can correct that amount in Update Balance, too.',
+            '<strong>Cards paid by statement balance are left out of the payoff plan</strong> and its debt-free date, because they are a monthly expense rather than a debt being cleared. They still count in total debt, net worth and credit utilization. If your plan\'s monthly payment covered such a card, you may want to lower it.'
+        ]
+    },
     {
         version: '8.28.0 — 2026-12-14',
         items: [

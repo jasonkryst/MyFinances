@@ -9,7 +9,7 @@
 import { getIncomePaydaysInMonth, dateToISO, computeNetIncomeAmount, isRecurringInflow, getBonusDatesInMonth } from './utils.js';
 import { t } from './i18n.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
-import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
+import { buildPayoffSchedule, plannedDebtPayment } from './debtPayoffSchedule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
@@ -268,12 +268,12 @@ function addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, toda
                     category: debt.name || 'Debt'
                 });
             }
-        } else if (debt.dueDate && debt.minimumPayment) {
-            // #854: the payment stops once the minimum-payment schedule pays the
-            // debt off (the last one is partial). One schedule per debt per build.
+        } else if (debt.dueDate && plannedDebtPayment(debt, app.incomes)) {
+            // #854: the planned payment stops once the payoff schedule pays the
+            // debt off; a statement-paid card's never does (the last one is partial). One schedule per debt per build.
             let schedule = payoffSchedules.get(debt.id);
             if (!schedule) {
-                schedule = buildMinimumPayoffSchedule(debt, todayISO);
+                schedule = buildPayoffSchedule(debt, todayISO);
                 payoffSchedules.set(debt.id, schedule);
             }
             const payment = schedule.amountForMonth(year, month);

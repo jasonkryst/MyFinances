@@ -10,6 +10,7 @@
 // ahead, payoff) appear only on events dated today or later.
 
 import { hasPromo, isPromoActive, getDebtRateOn } from './promoApr.js';
+import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { getLoanBalanceOn, getLoanPayoffISO, getLoanSyncUpdate } from './recurringOccurrences.js';
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount } from './ledgerStateCore.js';
@@ -71,8 +72,17 @@ export function describeDebt(debt, ctx) {
     const { eventISO, todayISO, payment, schedule, accountName, persons } = ctx;
     const ahead = eventISO >= todayISO;
     const minimum = Number(debt.minimumPayment) || 0;
+    const planned = plannedDebtPayment(debt, []);
+    const aboveMinimum = planned > minimum;
+    const statementPaid = isStatementPaid(debt);
     const lines = [];
-    if (Number(payment) > 0) lines.push(`Minimum due: ${formatUsd(payment)}`);
+    if (Number(payment) > 0 && aboveMinimum) {
+        lines.push(`Planned payment: ${formatUsd(payment)}${statementPaid ? ' (estimate)' : ''}`);
+        // A last, partial payment can be smaller than the minimum.
+        if (minimum > 0) lines.push(`Minimum due: ${formatUsd(Math.min(minimum, payment))}`);
+    } else if (Number(payment) > 0) {
+        lines.push(`Minimum due: ${formatUsd(payment)}`);
+    }
     let balanceToday = null;
     if (ahead && schedule) {
         balanceToday = schedule.balanceOn(dayBefore(todayISO));
@@ -83,12 +93,13 @@ export function describeDebt(debt, ctx) {
     }
     lines.push(`Interest rate: ${formatRate(getDebtRateOn(debt, eventISO))}`);
     lines.push(promoLine(debt, eventISO));
-    if (ahead && schedule && minimum > 0) {
-        if (schedule.neverPaysOff) lines.push('Est. payoff (minimums): never at minimums');
-        else if (schedule.paidOffOn) lines.push(`Est. payoff (minimums): ${formatMonthYear(schedule.paidOffOn)}`);
+    if (ahead && schedule && planned > 0) {
+        const label = aboveMinimum ? 'Est. payoff' : 'Est. payoff (minimums)';
+        if (schedule.neverPaysOff) lines.push(`${label}: never at ${aboveMinimum ? 'this payment' : 'minimums'}`);
+        else if (schedule.paidOffOn) lines.push(`${label}: ${formatMonthYear(schedule.paidOffOn)}`);
     }
     const original = Number(debt.originalBalance);
-    if (balanceToday !== null && original > 0 && original > balanceToday) {
+    if (!statementPaid && balanceToday !== null && original > 0 && original > balanceToday) {
         const pct = Math.round(((original - balanceToday) / original) * 100);
         lines.push(`Paid off so far: ${pct}% of ${formatUsd(original)}`);
     }

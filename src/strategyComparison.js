@@ -9,6 +9,7 @@ import {
 } from './utils.js';
 import { hasPromo } from './promoApr.js';
 import { engineDebts } from './loanEngineInput.js';
+import { isStatementPaid } from './debtPayoffSchedule.js';
 import { t, plural } from './i18n.js';
 import { strategyLabel } from './strategy.js';
 
@@ -93,7 +94,7 @@ export function parseRefinanceApr(raw) {
  */
 export function computeRefinanceScenario(app, basePayment, strategy, debtId, newApr, promo = null) {
     const activeDebts = (app.debts || []).filter(d => !d.archived);
-    const target = activeDebts.find(d => String(d.id) === String(debtId) && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan');
+    const target = activeDebts.find(d => String(d.id) === String(debtId) && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan' && !isStatementPaid(d));
     if (!target) throw new Error(t('strategy.refiPickError'));
     const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
     const run = (debts) => {
@@ -230,7 +231,7 @@ export function displayWhatIfSimulator(app, basePayment, strategy) {
 
     const sliderMax = Math.min(1000, Math.max(200, Math.round(basePayment)));
     const refiOptions = (app.debts || [])
-        .filter(d => !d.archived && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan') // a 401(k) loan is not refinanced
+        .filter(d => !d.archived && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan' && !isStatementPaid(d)) // neither a 401(k) loan nor a card paid in full is refinanced
         .map(d => `<option value="${escapeHtml(String(d.id))}">${escapeHtml(t('strategy.refiOption', { name: d.name, rate: String(d.interestRate || 0) }))}</option>`)
         .join('');
 

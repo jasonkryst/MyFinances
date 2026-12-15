@@ -122,7 +122,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the Docker stack, secrets, reverse proxy,
 > Increase your monthly payment, switch to Avalanche strategy, or use the What-If slider to see required payment increase.
 
 **Payment is less than minimum required.**
-> The app will show an error. Your total monthly budget must cover every debt's minimum payment.
+> The app will show an error. Your total monthly budget must cover what every debt in the plan needs: its minimum payment, or its fixed amount if you chose one.
 
 **A debt shows a ⚠️ neg-amort badge.**
 > Your minimum payment is too low to cover monthly interest. Increase the payment or reduce the APR (e.g. balance transfer).

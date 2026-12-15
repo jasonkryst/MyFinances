@@ -125,6 +125,10 @@ export async function calculatePaymentPlanFromInputs(app) {
         await showAlertModal(t('strategy.alertNoDebts'));
         return;
     }
+    if (!engineDebts(app, activeDebts).length) {
+        await showAlertModal(t('strategy.alertOnlyStatementDebts'));
+        return;
+    }
 
     const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0
         ? app.perMonthStimulus

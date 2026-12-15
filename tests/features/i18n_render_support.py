@@ -153,6 +153,13 @@ LIABILITIES_STATE.update({
          'minimumPayment': 0, 'interestRate': 5, 'dueDate': 3, 'archived': True},
         {'id': 6, 'name': '⟦Paid Card⟧', 'debtType': 'creditCard', 'accountBalance': 0, 'originalBalance': 300,
          'minimumPayment': 0, 'interestRate': 5, 'dueDate': 9},
+        # How each debt is paid: a fixed amount below the minimum (note) and above it, and a statement balance.
+        {'id': 7, 'name': '⟦Low Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 20},
+        {'id': 8, 'name': '⟦High Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 90},
+        {'id': 9, 'name': '⟦Full Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600},
     ],
     'expenses': [
         {'id': 1, 'name': '⟦Groceries⟧', 'budgetAmount': 250, 'date': _TODAY, 'category': 'Food', 'accountId': 1},
@@ -213,6 +220,8 @@ PLAN_STATE.update({
          'debtStartDate': '2024-01-01'},
         {'id': 2, 'name': '⟦Car Loan⟧', 'debtType': 'creditCard', 'accountBalance': 9000, 'originalBalance': 9000,
          'minimumPayment': 200, 'interestRate': 8, 'dueDate': 3},
+        {'id': 4, 'name': '⟦Full Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600},
         {'id': 3, 'name': '⟦Daycare⟧', 'debtType': 'fixedAmount', 'fixedAmount': 300,
          'fixedStartDate': '2025-01-01', 'fixedEndDate': _PLAN_FIXED_END},
     ],

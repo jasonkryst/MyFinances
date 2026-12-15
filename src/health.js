@@ -1,5 +1,6 @@
 import { getDebtRateOn } from './promoApr.js';
-import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
+import { engineDebts, engineRequiredPayment, totalMinimumPayment, totalPlannedPayment } from './loanEngineInput.js';
+import { isStatementPaid } from './debtPayoffSchedule.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { ledgerBalanceState, surplusWindowFromLedger } from './ledgerStateCore.js';
@@ -982,13 +983,15 @@ function computeHealthCore(app) {
     const activeDebts   = (app.debts || []).filter(d => !d.archived);
     const totalBills    = (app.bills    || []).reduce((s, b) => s + (b.amount        || 0), 0);
     const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount  || 0), 0);
+    // Debt-to-income uses the minimums; cash flow uses what will really be paid.
     const totalDebtMin  = totalMinimumPayment(app, activeDebts); // includes a 401(k) loan's repayment
+    const totalDebtPaid = totalPlannedPayment(app, activeDebts);
     // #252: recurring templates (subscriptions out; income/reimbursements in) feed the
     // cash-flow side only. monthlyIncome (salary + bonuses) stays the DTI basis.
     const recurringCf   = computeRecurringCashFlowForMonth(app, year, month);
     const totalRecurringOut = recurringCf.outflow;
     const cashFlowIncome = monthlyIncome + recurringCf.inflow;
-    const totalOutflow  = totalBills + totalExpenses + totalDebtMin + totalRecurringOut;
+    const totalOutflow  = totalBills + totalExpenses + totalDebtPaid + totalRecurringOut;
     const net           = cashFlowIncome - totalOutflow;
 
     // ── DTI ────────────────────────────────────────────────────────────────────
@@ -1026,24 +1029,27 @@ function computeHealthCore(app) {
     const prevNet         = prevInflow > 0
         ? prevInflow - (totalOutflow - totalRecurringOut + prevRecurringCf.outflow)
         : null;
-    return { hasAnyData, staleness, now, year, month, monthlyIncome, activeDebts, totalBills, totalExpenses, totalDebtMin, recurringCf, totalRecurringOut, cashFlowIncome, totalOutflow, net, dtiRatio, dtiPct, dtiSt, dtiUsesNetIncome, dtiIncomeBasisText, housingDebtMin, totalSavingsContrib, savingsRatio, savingsPct, savingsSt, prevYear, prevMonth, prevMonthlyIncome, prevDtiPct, prevSavingsPct, prevRecurringCf, prevInflow, prevNet };
+    return { hasAnyData, staleness, now, year, month, monthlyIncome, activeDebts, totalBills, totalExpenses, totalDebtMin, totalDebtPaid, recurringCf, totalRecurringOut, cashFlowIncome, totalOutflow, net, dtiRatio, dtiPct, dtiSt, dtiUsesNetIncome, dtiIncomeBasisText, housingDebtMin, totalSavingsContrib, savingsRatio, savingsPct, savingsSt, prevYear, prevMonth, prevMonthlyIncome, prevDtiPct, prevSavingsPct, prevRecurringCf, prevInflow, prevNet };
 }
 
 function computeHealthDebtAndBudget(app, m) {
-    const { monthlyIncome, activeDebts, totalDebtMin, totalRecurringOut, cashFlowIncome, net } = m;
+    const { monthlyIncome, activeDebts, totalDebtPaid, totalRecurringOut, cashFlowIncome, net } = m;
     // ── Emergency Fund Coverage ────────────────────────────────────────────────
     const emergencyFunds = app.emergencyFunds || [];
 
     // ── Debt Payoff Timeline ───────────────────────────────────────────────────
+    // Cards paid by statement balance are never paid down, so with nothing else
+    // there is no timeline, not even from a plan made before they were switched.
     const hasDebts = activeDebts.length > 0;
+    const timelineDebts = engineDebts(app, activeDebts);
     let debtTimeline = null;
-    if (hasDebts) {
+    if (timelineDebts.length > 0) {
         if (app.lastSummary && typeof app.lastSummary.monthsToPayOff === 'number') {
             debtTimeline = app.lastSummary;
         } else {
             try {
-                const payment = Math.max(totalDebtMin, 1);
-                const result  = DebtCalculator.calculatePaymentPlan(engineDebts(app, activeDebts), payment, 'avalanche');
+                const payment = Math.max(engineRequiredPayment(app, activeDebts), 1);
+                const result  = DebtCalculator.calculatePaymentPlan(timelineDebts, payment, 'avalanche');
                 debtTimeline  = DebtCalculator.generateSummary(result.workingDebts, result.paymentPlan);
             } catch (_) { /* silent */ }
         }
@@ -1094,14 +1100,14 @@ function computeHealthDebtAndBudget(app, m) {
         });
         budgetCategories.sort((a, b) => b.total - a.total);
     }
-    if (totalDebtMin > 0) {
+    if (totalDebtPaid > 0) {
         budgetCategories.unshift({
-            cat: t('health.debtPaymentsCategory'), total: totalDebtMin,
-            pct: cashFlowIncome > 0 ? totalDebtMin / cashFlowIncome : 0,
+            cat: t('health.debtPaymentsCategory'), total: totalDebtPaid,
+            pct: cashFlowIncome > 0 ? totalDebtPaid / cashFlowIncome : 0,
             isDebt: true
         });
     }
-    return { emergencyFunds, hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, totalDebtOriginal, debtProgress, cashFlowSt, otherLabel, billCatMap, expCatMap, allCats, budgetCategories };
+    return { emergencyFunds, hasDebts, onlyStatementDebts: hasDebts && timelineDebts.length === 0, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, totalDebtOriginal, debtProgress, cashFlowSt, otherLabel, billCatMap, expCatMap, allCats, budgetCategories };
 }
 
 function computeHealthCredit(app, m) {
@@ -1152,6 +1158,7 @@ function computeHealthWealthAndAdvice(app, m) {
     const { now, year, month, monthlyIncome, activeDebts, totalBills, totalExpenses, totalOutflow, net, dtiPct, dtiSt, savingsPct, savingsSt, emergencyFunds, hasDebts, debtTimeline, timelineMonths, timelineSt, cashFlowSt, rawUtilPct, utilSt, hasUtilData } = m;
     // ── Interest Burden Rate ───────────────────────────────────────────────────
     const monthlyInterest = activeDebts.reduce((s, d) => {
+        if (isStatementPaid(d)) return s; // paid in full: no interest is charged
         const bal = d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
         // #681: a promo rate while one runs.
         return s + bal * (getDebtRateOn(d, todayISO()) / 100 / 12);
@@ -1196,7 +1203,7 @@ function computeHealthWealthAndAdvice(app, m) {
     // ── Recommendations (#254) ────────────────────────────────────────────────
     const todayIso = todayISO();
     const highestAprDebt = activeDebts
-        .filter(d => d.debtType !== 'fixedAmount' && getDebtRateOn(d, todayIso) > 0)
+        .filter(d => d.debtType !== 'fixedAmount' && !isStatementPaid(d) && getDebtRateOn(d, todayIso) > 0)
         .map(d => ({ ...d, interestRate: getDebtRateOn(d, todayIso) })) // #681: rate in effect today
         .sort((a, b) => b.interestRate - a.interestRate)[0] || null;
 
@@ -1355,7 +1362,7 @@ function healthEmergencyFundCardHtml(app, m) {
 }
 
 function healthTimelineCardHtml(app, m) {
-    const { hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, debtProgress } = m;
+    const { hasDebts, onlyStatementDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, debtProgress } = m;
     return `
             <!-- Debt Payoff Timeline -->
             <div class="health-metric-card" data-card-nav="strategy">
@@ -1387,7 +1394,7 @@ function healthTimelineCardHtml(app, m) {
                     </div>
                 ` : `
                     <div class="health-empty-state">
-                        <span class="health-empty-sub">${t('health.unableToCalculate')}</span>
+                        <span class="health-empty-sub">${t(onlyStatementDebts ? 'health.onlyStatementDebts' : 'health.unableToCalculate')}</span>
                     </div>
                 `}
                 <a href="#" class="health-link" data-health-nav="strategy">${t('health.goToPlan')} &rarr;</a>
@@ -1396,7 +1403,7 @@ function healthTimelineCardHtml(app, m) {
 }
 
 function healthCashFlowCardHtml(app, m) {
-    const { monthlyIncome, totalBills, totalExpenses, totalDebtMin, recurringCf, totalRecurringOut, net, prevNet, cashFlowSt } = m;
+    const { monthlyIncome, totalBills, totalExpenses, totalDebtPaid, recurringCf, totalRecurringOut, net, prevNet, cashFlowSt } = m;
     return `
             <!-- Monthly Cash Flow -->
             <div class="health-metric-card" data-card-nav="income">
@@ -1423,9 +1430,9 @@ function healthCashFlowCardHtml(app, m) {
                         <span>${t('health.recurring')}</span>
                         <span class="health-cf-out">&minus;${formatCurrency(totalRecurringOut)}</span>
                     </div>` : ''}
-                    ${totalDebtMin > 0 ? `<div class="health-cashflow-row">
+                    ${totalDebtPaid > 0 ? `<div class="health-cashflow-row">
                         <span>${t('health.debtPayments')}</span>
-                        <span class="health-cf-out">&minus;${formatCurrency(totalDebtMin)}</span>
+                        <span class="health-cf-out">&minus;${formatCurrency(totalDebtPaid)}</span>
                     </div>` : ''}
                     ${totalBills > 0 ? `<div class="health-cashflow-row">
                         <span>${t('health.bills')}</span>

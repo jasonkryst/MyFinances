@@ -518,6 +518,22 @@
                                     </div>
                                 </div>
 
+                                <fieldset class="debt-promo-fieldset credit-card-field" id="debtPaymentMethodFieldset" data-loan-hide>
+                                    <legend data-i18n="debts.payLegend">How you pay it</legend>
+                                    <label class="debt-pay-option"><input type="radio" name="debtPaymentMethod" id="debtPayMinimum" value="minimum" checked>
+                                        <span class="debt-pay-text"><span class="debt-pay-name" data-i18n="debts.payMinimum">Minimum Balance</span> <span class="debt-pay-desc" data-i18n="debts.payMinimumDesc">Minimum monthly payment amount</span></span></label>
+                                    <label class="debt-pay-option"><input type="radio" name="debtPaymentMethod" id="debtPayFixed" value="fixed">
+                                        <span class="debt-pay-text"><span class="debt-pay-name" data-i18n="debts.payFixed">Fixed Amount</span> <span class="debt-pay-desc" data-i18n="debts.payFixedDesc">A fixed amount at or above minimum</span></span></label>
+                                    <label class="debt-pay-option"><input type="radio" name="debtPaymentMethod" id="debtPayStatement" value="statement">
+                                        <span class="debt-pay-text"><span class="debt-pay-name" data-i18n="debts.payStatement">Statement Balance</span> <span class="debt-pay-desc" data-i18n="debts.payStatementDesc">Paid statement balance</span></span></label>
+                                    <div class="form-group hidden" data-pay-for="fixed statement">
+                                        <label for="debtPaymentAmount"><span data-pay-for="fixed" class="hidden" data-i18n="debts.payFixedAmountLabel">Fixed monthly amount ($) *</span><span data-pay-for="statement" class="hidden" data-i18n="debts.payUsualAmountLabel">Usual monthly amount ($) *</span></label>
+                                        <input type="number" id="debtPaymentAmount" placeholder="0.00" step="any" min="0">
+                                        <p id="debtPaymentAmountError" class="recon-range-error hidden" role="alert"></p>
+                                        <p class="form-hint hidden" data-pay-for="statement" data-i18n="debts.payDoubleCountHint">If you also enter this card's purchases as bills or expenses paid from the same account, they will be counted twice.</p>
+                                    </div>
+                                </fieldset>
+
                                 <div class="form-group credit-card-field" data-loan-hide>
                                     <label for="debtWeekendRule" data-i18n="weekend.label">If due on a weekend</label>
                                     <select id="debtWeekendRule">
@@ -1614,6 +1630,10 @@
                     <label for="updateMinPaymentInput" data-i18n="debts.updateNewMin">New Minimum Due ($)</label>
                     <div class="modal-helper-text"><span data-i18n="debts.updateOriginal">Original:</span> <span id="updateMinPaymentOriginal"></span></div>
                     <input type="number" id="updateMinPaymentInput" step="0.01" min="0" placeholder="0.00">
+                </div>
+                <div class="form-group hidden" id="updatePaymentAmountGroup">
+                    <label for="updatePaymentAmountInput" data-i18n="debts.updatePayAmount">Planned Monthly Payment ($)</label>
+                    <input type="number" id="updatePaymentAmountInput" step="0.01" min="0" placeholder="0.00">
                 </div>
             </div>
             <div class="modal-actions">

@@ -132,11 +132,16 @@ export function loanFingerprint(d) {
     return d.debtType === 'retirementLoan' ? `|loan:${d.paycheckPayment ?? ''}|${d.loanPayments ?? ''}` : '';
 }
 
+// A debt paid the minimum adds nothing, so plans saved before payment methods stay current.
+function paymentMethodFingerprint(d) {
+    return d.paymentMethod && d.paymentMethod !== 'minimum' ? `|pay:${d.paymentMethod}|${d.paymentAmount ?? ''}` : '';
+}
+
 export function computeDebtFingerprint(debts) {
     return (debts || [])
         .filter(d => !d.archived)
         .sort((a, b) => a.id - b.id)
         // #681: a promo change makes the saved plan stale too.
-        .map(d => `${d.id}|${d.accountBalance}|${d.interestRate}|${d.minimumPayment}|${d.promoRate ?? ''}|${d.promoEndDate ?? ''}|${d.deferredInterest === true}|${d.deferredInterestAccrued || 0}${loanFingerprint(d)}`)
+        .map(d => `${d.id}|${d.accountBalance}|${d.interestRate}|${d.minimumPayment}|${d.promoRate ?? ''}|${d.promoEndDate ?? ''}|${d.deferredInterest === true}|${d.deferredInterestAccrued || 0}${loanFingerprint(d)}${paymentMethodFingerprint(d)}`)
         .join(',');
 }
