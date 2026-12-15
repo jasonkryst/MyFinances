@@ -89,6 +89,40 @@ describe('describeDebt', () => {
         expect(lines.some(l => l.startsWith('Balance today'))).toBe(true);
     });
 
+    describe('on the due date', () => {
+        const card = {
+            id: 6, name: 'Card', accountBalance: 1000, originalBalance: 2000, minimumPayment: 100,
+            dueDate: 15, interestRate: 0, balanceAsOf: '2026-12-01',
+        };
+        const on = (debt, today, eventISO) => describeDebt(debt, ctx(debt, {
+            eventISO, todayISO: today, payment: 100, schedule: buildMinimumPayoffSchedule(debt, today),
+        }));
+
+        test("today's payment is not taken off the balance today", () => {
+            const lines = on(card, '2026-12-15', '2026-12-15');
+            expect(lines).toContain('Balance today: $1,000.00');
+            expect(lines).toContain('Balance after this payment: $900.00');
+            expect(lines).toContain('Paid off so far: 50% of $2,000.00');
+        });
+        test('a later event shows the same balance today', () => {
+            const lines = on(card, '2026-12-15', '2027-01-15');
+            expect(lines).toContain('Balance today: $1,000.00');
+            expect(lines).toContain('Balance after this payment: $800.00');
+        });
+        test('the day after, the payment is counted', () => {
+            expect(on(card, '2026-12-16', '2027-01-15')).toContain('Balance today: $900.00');
+        });
+        test('a payment due on the last day of a month is counted on the 1st', () => {
+            const d = { ...card, dueDate: 31 };
+            expect(on(d, '2027-01-01', '2027-01-31')).toContain('Balance today: $900.00');
+        });
+        test('a balance updated today already includes the payment: no after line', () => {
+            const lines = on({ ...card, balanceAsOf: '2026-12-15' }, '2026-12-15', '2026-12-15');
+            expect(lines).toContain('Balance today: $1,000.00');
+            expect(lines.some(l => l.startsWith('Balance after'))).toBe(false);
+        });
+    });
+
     test('no minimum and no due date: no minimum, no payoff line, no crash', () => {
         const d = { ...mortgage, minimumPayment: 0, dueDate: null };
         const lines = describeDebt(d, ctx(d, { payment: 0, accountName: null }));
@@ -150,6 +184,27 @@ describe('describeRetirementLoan', () => {
         expect(lines).toContain('Owner: Alex');
         expect(lines).toContain('Deducted from: Salary');
         expect(lines).toContain('Notes: Hardship loan');
+    });
+
+    test("on a payday, today's deduction is not taken off the balance today", () => {
+        const lines = describeRetirementLoan(loan, lctx({ eventISO: '2026-01-16', todayISO: '2026-01-16' }));
+        expect(lines).toContain('Balance today: $2,500.00');
+        expect(lines).toContain('Balance after this payment: $2,400.00');
+    });
+
+    test('an extra payment: balance today is the stored balance, not the original schedule', () => {
+        const extra = { ...loan, accountBalance: 1000, balanceAsOf: '2026-01-20' };
+        const lines = describeRetirementLoan(extra, lctx({ eventISO: '2026-01-30', todayISO: '2026-01-30' }));
+        expect(lines).toContain('Balance today: $1,000.00');
+        expect(lines).toContain('Balance after this payment: $900.00');
+    });
+
+    test('a loan synced today already includes the deduction: no after line', () => {
+        const synced = { ...loan, accountBalance: 900, balanceAsOf: '2026-01-30' };
+        const at = eventISO => describeRetirementLoan(synced, lctx({ eventISO, todayISO: '2026-01-30' }));
+        expect(at('2026-01-30')).toContain('Balance today: $900.00');
+        expect(at('2026-01-30').some(l => l.startsWith('Balance after'))).toBe(false);
+        expect(at('2026-02-13')).toContain('Balance after this payment: $800.00');
     });
 
     test('past deduction: static lines only', () => {

@@ -10,7 +10,7 @@
 // ahead, payoff) appear only on events dated today or later.
 
 import { hasPromo, isPromoActive, getDebtRateOn } from './promoApr.js';
-import { getLoanBalanceOn, getLoanPayoffISO } from './recurringOccurrences.js';
+import { getLoanBalanceOn, getLoanPayoffISO, getLoanSyncUpdate } from './recurringOccurrences.js';
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount } from './ledgerStateCore.js';
 import { computeNetIncomeAmount, getNextIncomePayDates, dateToISO } from './utils.js';
@@ -59,6 +59,13 @@ function promoLine(debt, eventISO) {
     return `Promo rate: ${formatRate(debt.promoRate).replace(' APR', '')} until ${debt.promoEndDate}, then ${formatRate(debt.interestRate)}${deferred}`;
 }
 
+// #870: "Balance today" is the balance before any payment due today, so on a
+// due date it differs from "Balance after this payment".
+function dayBefore(iso) {
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10);
+}
+
 // ctx: { eventISO, todayISO, payment, schedule, accountName, persons }
 export function describeDebt(debt, ctx) {
     const { eventISO, todayISO, payment, schedule, accountName, persons } = ctx;
@@ -68,7 +75,7 @@ export function describeDebt(debt, ctx) {
     if (Number(payment) > 0) lines.push(`Minimum due: ${formatUsd(payment)}`);
     let balanceToday = null;
     if (ahead && schedule) {
-        balanceToday = schedule.balanceOn(todayISO);
+        balanceToday = schedule.balanceOn(dayBefore(todayISO));
         lines.push(`Balance today: ${formatUsd(balanceToday)}`);
         const [y, m] = eventISO.split('-').map(Number);
         const after = schedule.balanceAfterMonth(y, m - 1);
@@ -100,10 +107,16 @@ export function describeRetirementLoan(debt, ctx) {
     const lines = [];
     if (Number(payment) > 0) lines.push(`Payment: ${formatUsd(payment)}`);
     if (ahead) {
-        const today = getLoanBalanceOn(debt, incomes, todayISO);
-        if (today !== null) lines.push(`Balance today: ${formatUsd(today)}`);
         const after = getLoanBalanceOn(debt, incomes, eventISO);
-        if (after !== null) lines.push(`Balance after this payment: ${formatUsd(after)}`);
+        if (after !== null) {
+            // The stored balance less the deductions since it was entered or
+            // synced: the schedule's own rows ignore extra payments (#870).
+            const synced = getLoanSyncUpdate(debt, incomes, dayBefore(todayISO));
+            lines.push(`Balance today: ${formatUsd(synced ? synced.accountBalance : debt.accountBalance)}`);
+            // A balance as of the event's date already includes its deduction.
+            const included = hasText(debt.balanceAsOf) && eventISO <= debt.balanceAsOf;
+            if (!included) lines.push(`Balance after this payment: ${formatUsd(after)}`);
+        }
     }
     lines.push(`Interest rate: ${formatRate(getDebtRateOn(debt, eventISO))}`);
     if (ahead) {
