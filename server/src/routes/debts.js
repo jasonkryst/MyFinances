@@ -72,6 +72,8 @@ export default createCrudResource({
         promoRate: 'promo_rate',
         promoEndDate: 'promo_end_date',
         deferredInterest: 'deferred_interest',
-        deferredInterestAccrued: 'deferred_interest_accrued'
+        deferredInterestAccrued: 'deferred_interest_accrued',
+        paymentMethod: 'payment_method',
+        paymentAmount: 'payment_amount'
     }
 });

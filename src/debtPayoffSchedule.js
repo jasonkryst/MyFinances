@@ -1,11 +1,43 @@
-// Minimum-payment payoff schedule for a debt (#854). Pure: the server's .ics
-// feed imports it by relative path, so it may import only promoApr.js and
-// weekendRule.js. It walks the debt's due dates after the balance anchor,
+// How each debt is paid, and the payoff schedule that follows from it (#854).
+// Pure: the server's .ics feed imports it by relative path, so it may import
+// only promoApr.js, weekendRule.js and retirementLoan.js.
+//
+// Projections and cash flow read plannedDebtPayment(); debt-to-income and any
+// figure labelled "minimum" keep reading debtMinimumPayment().
+//
+// The schedule walks the debt's due dates after the balance anchor,
 // compounding daily like the payoff engine (debtCalculator.js), and says what
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
+import { debtMinimumPayment } from './retirementLoan.js';
+
+// 'minimum': the minimum due. 'fixed': the same amount every month, at or above
+// the minimum. 'statement': the whole statement, so the debt is never paid down.
+export const PAYMENT_METHODS = Object.freeze(['minimum', 'fixed', 'statement']);
+
+// Only an ordinary debt has a method: a 401(k) loan is a payroll deduction and
+// a fixed-amount debt already states its payment.
+function methodOf(debt) {
+    if (!debt || (debt.debtType && debt.debtType !== 'creditCard')) return 'minimum';
+    return debt.paymentMethod || 'minimum';
+}
+
+export function isStatementPaid(debt) {
+    return methodOf(debt) === 'statement';
+}
+
+// What will be paid each month. Never less than the minimum, which a monthly
+// update can raise past a fixed amount entered earlier.
+export function plannedDebtPayment(debt, incomes) {
+    const minimum = debtMinimumPayment(debt, incomes);
+    return methodOf(debt) === 'minimum' ? minimum : Math.max(minimum, Number(debt.paymentAmount) || 0);
+}
+
+export function isFixedBelowMinimum(debt) {
+    return methodOf(debt) === 'fixed' && (Number(debt.paymentAmount) || 0) < (Number(debt.minimumPayment) || 0);
+}
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_PERIODS = 600;

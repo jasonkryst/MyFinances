@@ -8,6 +8,7 @@ import { MANUAL_SPLIT_MIN, MANUAL_SPLIT_MAX, toCents } from './manualSplits.js';
 import { isValidIsoDate } from './sinkingFundSchedule.js';
 import { sanitizePostedDate } from './ledgerEffectiveDate.js';
 import { isValidRolloverMode, isValidRolloverStart } from './budgetRollover.js';
+import { PAYMENT_METHODS } from './debtPayoffSchedule.js';
 
 const RETIREMENT_SUBTYPES = ['401k', 'Traditional IRA', 'Roth IRA', 'HSA', 'Pension', 'Other'];
 
@@ -268,6 +269,13 @@ export function sanitizeDebt(record, idFallback) {
     const hasPromo = debtType === 'creditCard' && promoRate !== null && promoEndDate !== null;
     const deferredInterest = hasPromo && record?.deferredInterest === true;
 
+    // How an ordinary debt is paid: a method other than the minimum needs an amount
+    // above 0, and the minimum carries none. An amount below the minimum is kept:
+    // a later minimum can rise past it (plannedDebtPayment uses the larger).
+    const rawPaymentAmount = Math.round(sanitizeFiniteNumber(record?.paymentAmount, 0, { min: 0, max: 1e9 }) * 100) / 100;
+    const hasPaymentMethod = debtType === 'creditCard' && rawPaymentAmount > 0
+        && record?.paymentMethod !== 'minimum' && PAYMENT_METHODS.includes(record?.paymentMethod);
+
     return {
         id: sanitizeInteger(record?.id, idFallback),
         name: normalizeText(record?.name, 80),
@@ -308,7 +316,9 @@ export function sanitizeDebt(record, idFallback) {
         deferredInterest,
         deferredInterestAccrued: deferredInterest
             ? sanitizeFiniteNumber(record?.deferredInterestAccrued, 0, { min: 0, max: 1e9 })
-            : 0
+            : 0,
+        paymentMethod: hasPaymentMethod ? record.paymentMethod : 'minimum',
+        paymentAmount: hasPaymentMethod ? rawPaymentAmount : null
     };
 }
 

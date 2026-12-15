@@ -179,7 +179,7 @@ describe('sanitizeDebt', () => {
             'accountBalance', 'accountId', 'archived', 'balanceAsOf', 'category', 'creditLimit', 'debtStartDate', 'debtType',
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
-            'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'personIds', 'priority',
+            'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'paymentAmount', 'paymentMethod', 'personIds', 'priority',
             'promoEndDate', 'promoRate', 'retirementAccountId', 'updatedAt', 'weekendRule',
         ]);
     });
@@ -1238,6 +1238,7 @@ describe('sanitizeDebt retirementLoan', () => {
         // balanceAsOf applies to every debt (#854); with no input it is null.
         expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
+            paymentMethod: 'minimum', paymentAmount: null,
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
             dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,
