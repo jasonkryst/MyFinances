@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# The push to main runs only mutation-testing (#868). Every other job has
+# `if: github.event_name == 'pull_request'`: a PR must be up to date with main
+# to merge, so its run already tested the tree that lands, and release-please's
+# PR tests it again with the version bump. test_ci_shard_coverage.py enforces it.
+
 # docker-compose.yml pulls the published release images; CI tests this checkout,
 # so every compose call builds and runs the images docker-compose.build.yml names.
 env:
@@ -22,6 +27,7 @@ jobs:
   # .github/actions/start-stack instead of rebuilding.
   # ---------------------------------------------------------------------------
   build-images:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -53,6 +59,7 @@ jobs:
   # (#551); the per-test 120 s timeout comes from pytest.ini (pytest-timeout).
   # ---------------------------------------------------------------------------
   test-features-a:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -90,6 +97,7 @@ jobs:
 
   # test_ledger: 18 slow tests (~25s each in CI), plus test_notifications (#211) and test_notifications_page (#643), both short.
   test-features-f:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -114,6 +122,7 @@ jobs:
   # their own shard so shard A stays under 20 min.
   # test_balance_history (24 tests) is fast and bin-packed here.
   test-features-e:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -156,6 +165,7 @@ jobs:
   # files and were moved here after the deletion-with-replacement feature
   # pushed shard A past the 20-min timeout.
   test-features-d:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -190,6 +200,7 @@ jobs:
             -v
 
   test-features-b:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -226,6 +237,7 @@ jobs:
             -v
 
   test-features-c:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -263,6 +275,7 @@ jobs:
             -v
 
   test-features-h:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -306,6 +319,7 @@ jobs:
 
   # J/K: files that were never listed in any shard until #415 (~82 / ~71 tests).
   test-features-j:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -354,6 +368,7 @@ jobs:
   # and test_async_submit_guard.py, a static scan for account/debt Submit clicks with no wait (#592),
   # and test_ci_fail_fast.py (#551/#469: --maxfail, job timeouts, pytest-timeout, start-stack diagnostics).
   test-features-k:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -412,6 +427,7 @@ jobs:
   # M also holds test_notification_bell_filters.py (#649, short; kept off F, which runs the other
   # notifications files, so the POST /check rate limit isn't shared).
   test-features-l:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -432,6 +448,7 @@ jobs:
       - run: pytest tests/features/test_i18n_render_guard.py --maxfail=15 -v
 
   test-features-m:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -455,6 +472,7 @@ jobs:
   # Integration
   # ---------------------------------------------------------------------------
   test-integration:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -492,6 +510,7 @@ jobs:
   # cut-off dump and one that fails part-way must change nothing. It wipes the
   # database, so it has a stack of its own.
   test-backup-restore:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -505,6 +524,7 @@ jobs:
   # UI — 4 parallel shards (a-d), balanced by measured pytest seconds like the feature shards
   # ---------------------------------------------------------------------------
   test-ui-a:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -537,6 +557,7 @@ jobs:
             -v
 
   test-ui-b:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -580,6 +601,7 @@ jobs:
             -v
 
   test-ui-c:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -622,6 +644,7 @@ jobs:
 
   # D: UI files that were never listed in any shard until #415 (~36 tests).
   test-ui-d:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -659,6 +682,7 @@ jobs:
   # Postgres (full stack; ~2 min of pytest, so it gets the same 15 min as every Playwright job)
   # ---------------------------------------------------------------------------
   test-postgres:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -686,6 +710,7 @@ jobs:
   # service container — never mocked (see server/README.md "Tests").
   # ---------------------------------------------------------------------------
   test-server:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -729,6 +754,7 @@ jobs:
   # while the slow Stryker run only gates merges to main
   # ---------------------------------------------------------------------------
   test-unit:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -845,6 +871,7 @@ jobs:
   # Docker image build smoke-test
   # ---------------------------------------------------------------------------
   docker-build:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -859,6 +886,7 @@ jobs:
   # Lighthouse performance audit
   # ---------------------------------------------------------------------------
   lighthouse:
+    if: github.event_name == 'pull_request'
     needs: build-images
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -889,7 +917,8 @@ jobs:
   # fails CI if any job in this file is missing from `needs`.
   # `if: always()` makes it run and report even when a dependency fails; a
   # skipped dependency counts as success. mutation-testing is deliberately
-  # excluded: it only runs after merge to main, so it can't gate a PR.
+  # excluded: it only runs after merge to main, so it can't gate a PR. On the
+  # push to main every job in `needs` is skipped (#868), so this reports success.
   # ---------------------------------------------------------------------------
   ci-complete:
     runs-on: ubuntu-latest

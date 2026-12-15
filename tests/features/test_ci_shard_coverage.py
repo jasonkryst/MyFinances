@@ -163,6 +163,29 @@ def test_not_gating_exemptions_are_still_post_merge_only():
             f'{job} now runs on PRs, so it must be added to `{AGGREGATOR}.needs`')
 
 
+# ── Test jobs run on pull requests only (#868) ───────────────────────────────
+# A PR must be up to date with main before it merges, so its run already tested
+# the tree that lands; release-please's PR then tests it again with the version
+# bump. Re-running every job on the push to main only burned runner time. The
+# exempt jobs: `mutation-testing` writes the main baseline and the report floors
+# come from, and `ci-complete` reports success when everything it needs skipped.
+PUSH_JOBS = NOT_GATING | {AGGREGATOR}
+
+
+@pytest.mark.feature
+def test_test_jobs_run_on_pull_requests_only():
+    text = CI_YML.read_text(encoding='utf-8')
+    on_push = []
+    for job in sorted(set(_ci_jobs()) - PUSH_JOBS):
+        block = re.search(rf'^  {job}:\s*\n(.*?)(?=^  \S|\Z)', text, re.MULTILINE | re.DOTALL).group(1)
+        cond = re.search(r'^    if: (.*)$', block, re.MULTILINE)
+        if not cond or "github.event_name == 'pull_request'" not in cond.group(1):
+            on_push.append(job)
+    assert not on_push, (
+        "These ci.yml jobs also run on the push to main, repeating the PR run; give them "
+        "`if: github.event_name == 'pull_request'`:\n  " + '\n  '.join(on_push))
+
+
 # ── Playwright install without a hard apt dependency ─────────────────────────
 # `playwright install --with-deps` runs apt on every job, so an Ubuntu mirror
 # outage failed all 19 Playwright jobs before a test ran (2026-11-11).
