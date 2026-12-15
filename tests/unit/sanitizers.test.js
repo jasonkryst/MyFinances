@@ -180,12 +180,18 @@ describe('sanitizeDebt', () => {
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
             'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'paymentAmount', 'paymentMethod', 'personIds', 'priority',
-            'promoEndDate', 'promoRate', 'retirementAccountId', 'updatedAt', 'weekendRule',
+            'promoEndDate', 'promoRate', 'retirementAccountId', 'statementDay', 'updatedAt', 'weekendRule',
         ]);
     });
 
     test('ownershipSplit defaults to null (equal share) for legacy records', () => {
         expect(sanitizeDebt({ personIds: [1, 2] }, 1).ownershipSplit).toBeNull();
+    });
+
+    test('statementDay keeps a whole day from 1 to 31 on an ordinary debt only (#873)', () => {
+        for (const [raw, day] of [[1, 1], [31, 31], ['15', 15]]) expect(sanitizeDebt({ statementDay: raw }, 1).statementDay).toBe(day);
+        for (const raw of [0, 32, -3, 2.5, '2.5', '', ' ', 'x', null, undefined, true, [5]]) expect(sanitizeDebt({ statementDay: raw }, 1).statementDay).toBeNull();
+        for (const debtType of ['retirementLoan', 'fixedAmount']) expect(sanitizeDebt({ debtType, statementDay: 9 }, 1).statementDay).toBeNull();
     });
 
     test('passes through a valid creditLimit', () => {
@@ -1238,7 +1244,7 @@ describe('sanitizeDebt retirementLoan', () => {
         // balanceAsOf applies to every debt (#854); with no input it is null.
         expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
-            paymentMethod: 'minimum', paymentAmount: null,
+            paymentMethod: 'minimum', paymentAmount: null, statementDay: null,
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
             dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,

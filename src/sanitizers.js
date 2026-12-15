@@ -2,7 +2,7 @@
 
 import { normalizeText, normalizeMultilineText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, sanitizeTimestampISO, todayISO } from './utils.js';
 import { isAllowedSetting } from './settingsSchema.js';
-import { sanitizeWeekendRule } from './weekendRule.js';
+import { sanitizeWeekendRule, parseStatementDay } from './weekendRule.js';
 import { sanitizeAmountChanges } from './amountSchedule.js';
 import { MANUAL_SPLIT_MIN, MANUAL_SPLIT_MAX, toCents } from './manualSplits.js';
 import { isValidIsoDate } from './sinkingFundSchedule.js';
@@ -318,7 +318,9 @@ export function sanitizeDebt(record, idFallback) {
             ? sanitizeFiniteNumber(record?.deferredInterestAccrued, 0, { min: 0, max: 1e9 })
             : 0,
         paymentMethod: hasPaymentMethod ? record.paymentMethod : 'minimum',
-        paymentAmount: hasPaymentMethod ? rawPaymentAmount : null
+        paymentAmount: hasPaymentMethod ? rawPaymentAmount : null,
+        // #873: a day out of range is dropped, not clamped to a date nobody entered.
+        statementDay: debtType === 'creditCard' ? parseStatementDay(record?.statementDay) : null
     };
 }
 
