@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { up, down } from '../migrations/1755600000066_add-debt-statement-day.js';
+import { buildIcs } from '../../src/calendarCore.js';
+import { generateIcsFromDbRows } from '../src/calendarGenerator.js';
+import { loadUserState } from '../src/jobs/loadUserState.js';
+import { checkNotificationsForUser } from '../src/jobs/notifications.js';
 import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
 
 // #873: the day of the month a card's statement closes.
 
-let server, baseUrl, cookies, accountId;
+let server, baseUrl, cookies, accountId, userId;
+const quietLog = { error() {}, log() {}, warn() {}, info() {} };
 
 before(() => {
     server = createApp().listen(0);
@@ -32,6 +37,7 @@ async function api(method, path, body) {
 beforeEach(async () => {
     await resetDb();
     const user = await createTestUser();
+    userId = user.id;
     const login = await loginTestUser(baseUrl, user.email, user.password);
     cookies = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     accountId = (await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking', startingBalance: 5000, interestRate: 0 })).body.id;
@@ -65,6 +71,37 @@ test('an import keeps the closing day', async () => {
 test('the database CHECK rejects a day written directly (negative)', async () => {
     const id = (await api('POST', '/api/debts', debt())).body.id;
     await assert.rejects(pool.query('UPDATE debts SET statement_day = 32 WHERE id = $1', [id]), /debts_statement_day_check/);
+});
+
+const closingCard = { name: 'Visa', accountBalance: 1920, creditLimit: 5000, interestRate: 0, minimumPayment: 0, statementDay: 20, balanceAsOf: '2026-11-15' };
+const alerts = async () => (await pool.query("SELECT dedupe_key, params FROM notifications WHERE user_id = $1 AND type = 'statementClosing'", [userId])).rows;
+
+test('the notifications job raises one alert per statement, only for a card that needs a payment', async () => {
+    await api('POST', '/api/debts', debt(closingCard));
+    await api('POST', '/api/debts', debt({ ...closingCard, name: 'Fine', accountBalance: 1000 }));
+    for (let i = 0; i < 2; i++) await checkNotificationsForUser(userId, new Date(2026, 10, 15, 12), quietLog);
+    const rows = await alerts();
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].dedupe_key, /^statementClosing\|\d+\|2026-11-20$/);
+    assert.equal(rows[0].params.amount, 420);
+    const listed = await api('GET', '/api/notifications?type=statement&status=all');
+    assert.deepEqual(listed.body.notifications.map(n => n.type), ['statementClosing']);
+});
+
+test('notifyStatementClosing false turns the alert off', async () => {
+    assert.ok((await api('PUT', '/api/settings/notifyStatementClosing', { value: false })).status < 300);
+    await api('POST', '/api/debts', debt(closingCard));
+    await checkNotificationsForUser(userId, new Date(2026, 10, 15, 12), quietLog);
+    assert.equal((await alerts()).length, 0);
+});
+
+test('the server feed has the same closing dates as the browser one', async () => {
+    const id = (await api('POST', '/api/debts', debt({ ...closingCard, statementDay: 31 }))).body.id;
+    const dates = ics => [...ics.matchAll(new RegExp(`UID:statement-${id}-(\\d{8})@myfinances`, 'g'))].map(m => m[1]);
+    const server = dates(await generateIcsFromDbRows(userId, 'http://localhost'));
+    const browser = dates(buildIcs({ now: new Date(), debts: (await loadUserState(userId)).debts }));
+    assert.equal(server.length, 25);
+    assert.deepEqual(server, browser);
 });
 
 test('migration 066 is idempotent and its down() reverses it (inside a rolled-back transaction)', async () => {

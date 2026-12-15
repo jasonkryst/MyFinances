@@ -128,6 +128,12 @@ export function notificationMessage(type, params = {}) {
             rate: `${Number(p.regularRate) || 0}%`,
             balance: formatCurrency(Number(p.balance) || 0),
         });
+    case 'statementClosing':
+        return t('notify.msg.statementClosing', {
+            name: p.name || t('notify.unknownDebt'),
+            date: dateText(p.closeDate),
+            amount: formatCurrency(Number(p.amount) || 0),
+        });
     case 'sinkingBehind': {
         const name = p.name || t('notify.unknownFund');
         if (p.kind === 'pastDue') {
@@ -151,11 +157,11 @@ export function notificationMessage(type, params = {}) {
     }
 }
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', sinkingBehind: '🎯', backupStale: '💾' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', backupStale: '💾' };
 
 // Where clicking an alert goes: bills to the Ledger, balances to Accounts.
 export function notificationTargetPage(type) {
-    if (type === 'promoEnding') return 'liabilities';
+    if (type === 'promoEnding' || type === 'statementClosing') return 'liabilities';
     if (type === 'sinkingBehind') return 'savings';
     if (type === 'backupStale') return 'settings';
     return type === 'billDueToday' || type === 'billDueSoon' ? 'ledger' : 'accounts';

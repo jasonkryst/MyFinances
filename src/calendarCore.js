@@ -7,7 +7,7 @@
 // Never import ui.js, postgresSync.js, settings.js, storage.js or any DOM or
 // network module here.
 
-import { applyWeekendRule } from './weekendRule.js';
+import { applyWeekendRule, getStatementCloseInMonth } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
@@ -163,6 +163,17 @@ function buildIcsText(data, state) {
 
         for (const debt of debts || []) {
             if (debt.archived && !showArchived) continue;
+            // #873: approximate, so no amount that could look like a bill.
+            const closeISO = debt.debtType === 'retirementLoan' || debt.debtType === 'fixedAmount' ? null : getStatementCloseInMonth(debt, y, mo);
+            if (closeISO) {
+                const closeStr = closeISO.replace(/-/g, '');
+                events.push(vevent(
+                    `statement-${debt.id}-${closeStr}@myfinances`,
+                    `Statement closes (approx.) - ${debt.name}${debt.archived ? ' (Archived)' : ''}`,
+                    closeStr,
+                    ['Closing dates can shift by a day or so.', appUrl ? `View in MyFinances: ${appUrl}` : null].filter(Boolean).join('\n')
+                ));
+            }
             if (debt.debtType === 'retirementLoan') {
                 // One event per payday of the loan's income (Task 10).
                 for (const ded of getLoanDeductionsInMonth({ ...debt, archived: false }, incomes, y, mo)) {
