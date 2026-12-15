@@ -211,12 +211,50 @@ def test_all_statement_debts_plan_message(app_page):
     page.on('pageerror', lambda e: errors.append(str(e)))
     seed_state(page, _state({'name': 'Full Card', 'paymentMethod': 'statement', 'paymentAmount': 800}))
     page.click('button[data-page="health"]')
-    page.locator('#healthSection .health-metric-card').first.wait_for(timeout=10000)
+    timeline = page.locator('#healthSection .health-metric-card[data-card-nav="strategy"]').first
+    timeline.get_by_text('Your active debts are all paid by statement balance, so there is nothing to pay off.').wait_for(timeout=10000)
+    assert 'Unable to calculate' not in timeline.inner_text()
     page.click('button[data-page="strategy"]')
     page.fill('#monthlyPayment', '300')
     page.click('#calculateBtn')
     expect_alert_and_dismiss(page, 'Every active debt is paid by statement balance, so there is nothing to plan.')
     assert errors == []
+
+
+@pytest.mark.feature
+def test_archived_statement_card_leaves_the_budget(app_page):
+    page = app_page
+    seed_state(page, _state(
+        {'name': 'Closed Card', 'paymentMethod': 'statement', 'paymentAmount': 800, 'archived': True}, {'name': 'Open Card'}))
+    page.click('button[data-page="liabilities"]')
+    page.click('[data-liabilities-subtab="expenses"]')
+    flow = page.locator('#cashFlowSummary')
+    flow.get_by_text('Debt payments').first.wait_for(timeout=10000)
+    text = flow.inner_text()
+    assert 'Open Card' in text and '$35.00' in text
+    assert 'Closed Card' not in text and '$800.00' not in text and '$835.00' not in text
+
+
+@pytest.mark.feature
+def test_inline_editor_explains_each_method(app_page):
+    page = app_page
+    seed_state(page, _state({'name': 'Plain Card'}))
+    _go_debts(page)
+    debt_id = _debt_id(page, 'Plain Card')
+    card = _card(page, 'Plain Card')
+    card.locator('[data-debt-action="edit"]').click()
+    method = f'#inline-payment-method-{debt_id}'
+    page.wait_for_selector(method)
+    editor = page.locator('#debtsList .debt-card').first
+    assert 'Minimum monthly payment amount' in editor.inner_text()
+    page.select_option(method, 'fixed')
+    assert 'A fixed amount at or above minimum' in editor.inner_text()
+    assert 'Fixed monthly amount' in editor.inner_text()
+    assert 'counted twice' not in editor.inner_text()
+    page.select_option(method, 'statement')
+    assert 'Usual monthly amount' in editor.inner_text()
+    assert 'they will be counted twice' in editor.inner_text()
+    assert 'Fixed monthly amount' not in editor.inner_text()
 
 
 @pytest.mark.feature

@@ -5,7 +5,8 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showAlertModal } from './ui.js';
 import { renderCategoryBudgetsPanel } from './categoryBudgets.js';
 import { t, categoryLabel, getIntlLocale, plural } from './i18n.js';
-import { plannedDebtPayment } from './debtPayoffSchedule.js';
+import { currentPlannedPayment } from './debtPayoffSchedule.js';
+import { activeDebts, totalPlannedPayment } from './loanEngineInput.js';
 
 
 // Render the full Budget page: bill cards, expense cards, cashflow summary.
@@ -159,7 +160,7 @@ export function renderCashFlowSummary(app) {
     const totalBills = app.bills.reduce((s, b) => s + b.amount, 0);
     const totalExpenses = filteredExpenses.reduce((s, e) => s + e.budgetAmount, 0);
     // What will really be paid, not the minimums: this is cash flow.
-    const totalDebtPaid = app.debts.reduce((s, d) => s + plannedDebtPayment(d, app.incomes), 0);
+    const totalDebtPaid = totalPlannedPayment(app);
     const totalOutflow = totalBills + totalExpenses + totalDebtPaid;
     const net = monthlyIncome - totalOutflow;
     const netClass = net >= 0 ? 'cashflow-net--positive' : 'cashflow-net--negative';
@@ -201,10 +202,10 @@ export function renderCashFlowSummary(app) {
 
     let debtSubRows = '';
     if (totalDebtPaid > 0) {
-        debtSubRows = app.debts
-            .filter(d => plannedDebtPayment(d, app.incomes) > 0)
-            .sort((a, b) => plannedDebtPayment(b, app.incomes) - plannedDebtPayment(a, app.incomes))
-            .map(d => subRow(d.name, plannedDebtPayment(d, app.incomes), 'cashflow-subrow--debt'))
+        debtSubRows = activeDebts(app)
+            .filter(d => currentPlannedPayment(d, app.incomes) > 0)
+            .sort((a, b) => currentPlannedPayment(b, app.incomes) - currentPlannedPayment(a, app.incomes))
+            .map(d => subRow(d.name, currentPlannedPayment(d, app.incomes), 'cashflow-subrow--debt'))
             .join('');
     }
 
@@ -308,9 +309,9 @@ export function renderCashFlowCharts(app, monthlyIncome, totalDebtPaid, totalBil
         const values = [];
         const colors = [];
 
-        app.debts.filter(d => plannedDebtPayment(d, app.incomes) > 0)
-            .sort((a, b) => plannedDebtPayment(b, app.incomes) - plannedDebtPayment(a, app.incomes))
-            .forEach(d => { labels.push(d.name); values.push(plannedDebtPayment(d, app.incomes)); colors.push('#ef4444'); });
+        activeDebts(app).filter(d => currentPlannedPayment(d, app.incomes) > 0)
+            .sort((a, b) => currentPlannedPayment(b, app.incomes) - currentPlannedPayment(a, app.incomes))
+            .forEach(d => { labels.push(d.name); values.push(currentPlannedPayment(d, app.incomes)); colors.push('#ef4444'); });
 
         const billCats = {};
         for (const b of app.bills) { const c = b.category || 'Other'; billCats[c] = (billCats[c] || 0) + b.amount; }

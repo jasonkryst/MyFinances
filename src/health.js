@@ -1038,15 +1038,18 @@ function computeHealthDebtAndBudget(app, m) {
     const emergencyFunds = app.emergencyFunds || [];
 
     // ── Debt Payoff Timeline ───────────────────────────────────────────────────
+    // Cards paid by statement balance are never paid down, so with nothing else
+    // there is no timeline, not even from a plan made before they were switched.
     const hasDebts = activeDebts.length > 0;
+    const timelineDebts = engineDebts(app, activeDebts);
     let debtTimeline = null;
-    if (hasDebts) {
+    if (timelineDebts.length > 0) {
         if (app.lastSummary && typeof app.lastSummary.monthsToPayOff === 'number') {
             debtTimeline = app.lastSummary;
         } else {
             try {
                 const payment = Math.max(engineRequiredPayment(app, activeDebts), 1);
-                const result  = DebtCalculator.calculatePaymentPlan(engineDebts(app, activeDebts), payment, 'avalanche');
+                const result  = DebtCalculator.calculatePaymentPlan(timelineDebts, payment, 'avalanche');
                 debtTimeline  = DebtCalculator.generateSummary(result.workingDebts, result.paymentPlan);
             } catch (_) { /* silent */ }
         }
@@ -1104,7 +1107,7 @@ function computeHealthDebtAndBudget(app, m) {
             isDebt: true
         });
     }
-    return { emergencyFunds, hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, totalDebtOriginal, debtProgress, cashFlowSt, otherLabel, billCatMap, expCatMap, allCats, budgetCategories };
+    return { emergencyFunds, hasDebts, onlyStatementDebts: hasDebts && timelineDebts.length === 0, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, totalDebtOriginal, debtProgress, cashFlowSt, otherLabel, billCatMap, expCatMap, allCats, budgetCategories };
 }
 
 function computeHealthCredit(app, m) {
@@ -1359,7 +1362,7 @@ function healthEmergencyFundCardHtml(app, m) {
 }
 
 function healthTimelineCardHtml(app, m) {
-    const { hasDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, debtProgress } = m;
+    const { hasDebts, onlyStatementDebts, debtTimeline, timelineMonths, timelineYears, timelineSt, payoffDate, totalDebtBalance, debtProgress } = m;
     return `
             <!-- Debt Payoff Timeline -->
             <div class="health-metric-card" data-card-nav="strategy">
@@ -1391,7 +1394,7 @@ function healthTimelineCardHtml(app, m) {
                     </div>
                 ` : `
                     <div class="health-empty-state">
-                        <span class="health-empty-sub">${t('health.unableToCalculate')}</span>
+                        <span class="health-empty-sub">${t(onlyStatementDebts ? 'health.onlyStatementDebts' : 'health.unableToCalculate')}</span>
                     </div>
                 `}
                 <a href="#" class="health-link" data-health-nav="strategy">${t('health.goToPlan')} &rarr;</a>

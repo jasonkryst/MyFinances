@@ -1,7 +1,8 @@
 // Charts and visualizations
 import { computeMonthlyIncomeForMonth, formatCurrency, formatCurrencyAxis, formatMonthYear, formatPlanMonth, renderChartDataTable } from './utils.js';
 import { t } from './i18n.js';
-import { plannedDebtPayment } from './debtPayoffSchedule.js';
+import { currentPlannedPayment } from './debtPayoffSchedule.js';
+import { activeDebts } from './loanEngineInput.js';
 import { includedLoanNote } from './loanEngineInput.js';
 
 // Shared per-debt color assignment for every chart on the Plan page's
@@ -374,8 +375,9 @@ export function renderDebtDistributionChart(app) {
             }
         }
     } else {
-        labels = app.debts.map(d => d.name);
-        data = app.debts.map(d => parseFloat(plannedDebtPayment(d, app.incomes).toFixed(2)));
+        const debts = activeDebts(app);
+        labels = debts.map(d => d.name);
+        data = debts.map(d => parseFloat(currentPlannedPayment(d, app.incomes).toFixed(2)));
     }
 
     if (data.length === 0) return;

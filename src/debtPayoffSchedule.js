@@ -35,6 +35,14 @@ export function plannedDebtPayment(debt, incomes) {
     return methodOf(debt) === 'minimum' ? minimum : Math.max(minimum, Number(debt.paymentAmount) || 0);
 }
 
+// What it costs from here on (cash flow totals and the plan). A fixed debt with
+// nothing left to pay owes only its minimum, as buildPayoffSchedule's months
+// after the payoff do; plannedDebtPayment still says what past months cost.
+export function currentPlannedPayment(debt, incomes) {
+    const paidOff = methodOf(debt) === 'fixed' && !(Number(debt.accountBalance) > PAID_EPSILON);
+    return paidOff ? debtMinimumPayment(debt, incomes) : plannedDebtPayment(debt, incomes);
+}
+
 export function isFixedBelowMinimum(debt) {
     return methodOf(debt) === 'fixed' && (Number(debt.paymentAmount) || 0) < (Number(debt.minimumPayment) || 0);
 }

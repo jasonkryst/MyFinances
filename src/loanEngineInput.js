@@ -3,7 +3,7 @@
 // short ranking label a loan carries wherever debts are ranked.
 
 import { prepareDebtsForEngine, debtMinimumPayment, getRankingBasis, includedLoanPrincipal, LOAN_BASIS_LABEL_KEYS } from './retirementLoan.js';
-import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
+import { currentPlannedPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { getRetirementLoanRanking } from './settings.js';
 import { getDebtRateOn } from './promoApr.js';
 import { todayISO } from './utils.js';
@@ -17,7 +17,7 @@ import { formatCurrency } from './utils.js';
 export function engineDebts(app, debts = app.debts) {
     const today = todayISO();
     const planned = (debts || []).filter(d => !isStatementPaid(d)).map(d => {
-        const payment = plannedDebtPayment(d, app.incomes);
+        const payment = currentPlannedPayment(d, app.incomes);
         return d.debtType === 'retirementLoan' || payment === (Number(d.minimumPayment) || 0) ? d : { ...d, minimumPayment: payment };
     });
     return prepareDebtsForEngine(planned, {
@@ -28,19 +28,24 @@ export function engineDebts(app, debts = app.debts) {
     });
 }
 
+// Archiving a debt is how its payment stops.
+export function activeDebts(app) {
+    return (app.debts || []).filter(d => !d.archived);
+}
+
 // The monthly minimum of one debt (derived for a 401(k) loan).
 export function minPaymentOf(app, debt) {
     return debtMinimumPayment(debt, app.incomes);
 }
 
-// The sum of the monthly minimums of `debts` (default: all of them).
-export function totalMinimumPayment(app, debts = app.debts) {
+// The sum of the monthly minimums of `debts` (default: the active ones).
+export function totalMinimumPayment(app, debts = activeDebts(app)) {
     return (debts || []).reduce((s, d) => s + minPaymentOf(app, d), 0);
 }
 
 // What will really be paid each month for `debts`: cash flow, never debt-to-income.
-export function totalPlannedPayment(app, debts = app.debts) {
-    return (debts || []).reduce((s, d) => s + plannedDebtPayment(d, app.incomes), 0);
+export function totalPlannedPayment(app, debts = activeDebts(app)) {
+    return (debts || []).reduce((s, d) => s + currentPlannedPayment(d, app.incomes), 0);
 }
 
 // The least a payoff plan over `debts` accepts as its monthly payment.
@@ -49,7 +54,7 @@ export function engineRequiredPayment(app, debts = app.debts) {
 }
 
 export function statementPaidCount(app) {
-    return (app.debts || []).filter(d => !d.archived && isStatementPaid(d)).length;
+    return activeDebts(app).filter(isStatementPaid).length;
 }
 
 // "1 card paid by statement balance is not in this plan.", or '' with none.

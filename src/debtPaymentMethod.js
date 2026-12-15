@@ -4,7 +4,7 @@
 
 import { escapeHtml, formatCurrency, sanitizeFiniteNumber } from './utils.js';
 import { t } from './i18n.js';
-import { PAYMENT_METHODS, isFixedBelowMinimum, isStatementPaid, plannedDebtPayment } from './debtPayoffSchedule.js';
+import { PAYMENT_METHODS, currentPlannedPayment, isFixedBelowMinimum, isStatementPaid } from './debtPayoffSchedule.js';
 
 const METHOD_LABEL_KEYS = {
     minimum: 'debts.payMinimum',
@@ -36,17 +36,20 @@ export function readFormPaymentMethod(minimum) {
 export function renderInlinePaymentFields(debt) {
     const id = debt.id;
     const current = debt.paymentMethod || 'minimum';
+    const only = (methods, html, cls = '') => `<span class="${cls}${methods.split(' ').includes(current) ? '' : ' hidden'}" data-pay-for="${methods}">${escapeHtml(html)}</span>`;
     return `
         <div class="debt-detail"><label for="inline-payment-method-${id}"><strong>${escapeHtml(t('debts.payLegend'))}</strong></label>
-            <select id="inline-payment-method-${id}">${PAYMENT_METHODS.map(m => `<option value="${m}"${m === current ? ' selected' : ''}>${escapeHtml(t(METHOD_LABEL_KEYS[m]))}</option>`).join('')}</select></div>
-        <div class="debt-detail${current === 'minimum' ? ' hidden' : ''}" id="inline-payment-amount-group-${id}"><label for="inline-payment-amount-${id}"><strong>${escapeHtml(t('debts.payAmountLabel'))}</strong></label>
-            <input id="inline-payment-amount-${id}" type="number" step="0.01" min="0.01" value="${escapeHtml(String(debt.paymentAmount ?? ''))}"></div>`;
+            <select id="inline-payment-method-${id}">${PAYMENT_METHODS.map(m => `<option value="${m}"${m === current ? ' selected' : ''}>${escapeHtml(t(METHOD_LABEL_KEYS[m]))}</option>`).join('')}</select>
+            ${PAYMENT_METHODS.map(m => only(m, t(`${METHOD_LABEL_KEYS[m]}Desc`), 'debt-pay-desc')).join('')}</div>
+        <div class="debt-detail${current === 'minimum' ? ' hidden' : ''}" data-pay-for="fixed statement"><label for="inline-payment-amount-${id}"><strong>${only('fixed', t('debts.payFixedAmountLabel'))}${only('statement', t('debts.payUsualAmountLabel'))}</strong></label>
+            <input id="inline-payment-amount-${id}" type="number" step="0.01" min="0.01" value="${escapeHtml(String(debt.paymentAmount ?? ''))}">
+            ${only('statement', t('debts.payDoubleCountHint'), 'form-hint')}</div>`;
 }
 
 export function wireInlinePaymentFields(card, id) {
     const select = card.querySelector(`#inline-payment-method-${id}`);
     select?.addEventListener('change', () => {
-        card.querySelector(`#inline-payment-amount-group-${id}`)?.classList.toggle('hidden', select.value === 'minimum');
+        card.querySelectorAll('[data-pay-for]').forEach(node => node.classList.toggle('hidden', !node.dataset.payFor.split(' ').includes(select.value)));
     });
 }
 
@@ -63,5 +66,5 @@ export function renderPlannedPaymentTile(debt, tile) {
     const estimate = isStatementPaid(debt) ? `<span class="amount-secondary">${escapeHtml(t('debts.payEstimate'))}</span>` : '';
     const below = isFixedBelowMinimum(debt)
         ? `<span class="amount-secondary">${escapeHtml(t('debts.payBelowMinNote', { amount: formatCurrency(debt.paymentAmount) }))}</span>` : '';
-    return tile(escapeHtml(t('debts.tilePlannedPayment')), `${formatCurrency(plannedDebtPayment(debt, []))} ${estimate}${below}`, 'debt-detail--primary');
+    return tile(escapeHtml(t('debts.tilePlannedPayment')), `${formatCurrency(currentPlannedPayment(debt, []))} ${estimate}${below}`, 'debt-detail--primary');
 }

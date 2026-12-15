@@ -3,6 +3,7 @@
 const {
     engineDebts, engineRequiredPayment, totalMinimumPayment, totalPlannedPayment, statementPaidCount, statementPaidNote,
 } = require('../../src/loanEngineInput.js');
+const { currentPlannedPayment, plannedDebtPayment, buildPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
 const { computeDebtFingerprint } = require('../../src/planHistoryCompare.js');
 
 const base = { debtType: 'creditCard', accountBalance: 1000, interestRate: 10, dueDate: 15 };
@@ -42,6 +43,31 @@ describe('totals by payment method', () => {
         expect(statementPaidNote(app([minimum]))).toBe('');
         expect(statementPaidNote(app([statement]))).toBe('1 card paid by statement balance is not in this plan.');
         expect(statementPaidNote(app([statement, { ...statement, id: 4 }]))).toBe('2 cards paid by statement balance are not in this plan.');
+    });
+});
+
+describe('a debt that costs nothing more', () => {
+    const paidOff = { ...fixed, accountBalance: 0, minimumPayment: 0 };
+
+    test('a paid-off fixed debt costs its minimum, as in the Ledger, and the engine asks nothing for it', () => {
+        const a = app([minimum, paidOff]);
+        expect(currentPlannedPayment(paidOff, [])).toBe(0);
+        expect(buildPayoffSchedule({ ...paidOff, balanceAsOf: '2026-01-10' }, '2026-01-10').amountForMonth(2026, 1)).toBe(0);
+        expect(totalPlannedPayment(a)).toBe(50);
+        expect(engineRequiredPayment(a)).toBe(50);
+        expect(currentPlannedPayment({ ...paidOff, minimumPayment: 35 }, [])).toBe(35);
+    });
+
+    test('past months keep the fixed amount, and a statement card repeats at a $0 balance', () => {
+        expect(plannedDebtPayment(paidOff, [])).toBe(150);
+        expect(currentPlannedPayment({ ...statement, accountBalance: 0 }, [])).toBe(800);
+        expect(currentPlannedPayment(fixed, [])).toBe(150);
+    });
+
+    test('an archived debt is in neither monthly total', () => {
+        const a = app([minimum, { ...statement, archived: true }]);
+        expect(totalPlannedPayment(a)).toBe(50);
+        expect(totalMinimumPayment(a)).toBe(50);
     });
 });
 
