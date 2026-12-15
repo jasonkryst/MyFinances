@@ -1446,6 +1446,14 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.29.0 — 2026-12-15',
+        items: [
+            '<strong>Say how you pay each debt.</strong> A debt now has a "How you pay it" choice: Minimum Balance (the minimum), Fixed Amount (the same amount every month, at or above the minimum) or Statement Balance (a card you pay in full, with the amount it is usually about). The Ledger, Forecast, Reports, Budget cash flow, Health, low-balance alerts and your calendar feed then use what you will really pay, while debt-to-income keeps using the true minimum. Existing debts stay on the minimum until you change them.',
+            '<strong>If you typed a higher amount as the minimum,</strong> edit the debt, enter the real minimum, choose Fixed Amount and type what you pay. You can correct that amount in Update Balance, too.',
+            '<strong>Cards paid by statement balance are left out of the payoff plan</strong> and its debt-free date, because they are a monthly expense rather than a debt being cleared. They still count in total debt, net worth and credit utilization. If your plan\'s monthly payment covered such a card, you may want to lower it.'
+        ]
+    },
+    {
         version: '8.28.0 — 2026-12-14',
         items: [
             '<strong>Calendar reminders now carry the details.</strong> Events in your calendar feed used to show only the amount, category and account. Now a debt payment also shows today\'s balance and the balance after the payment, the interest rate (and when a promo rate ends), the estimated payoff date, how much is paid off, who owns it and its notes. Bills, recurring items, paydays and budgeted expenses show what matters for each, including the account\'s balance after the event. Your calendar app picks this up at its next refresh. The details are copied to whatever calendar service subscribes to your feed, so you can turn them off in <em>Settings &rsaquo; Advanced &rsaquo; Detailed calendar descriptions</em>.'
