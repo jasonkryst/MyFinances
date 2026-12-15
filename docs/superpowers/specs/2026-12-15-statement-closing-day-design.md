@@ -54,8 +54,9 @@ hint and the reminder also need a credit limit above 0.
 - **Today's purchases:** they belong to the next close (today included). Their
   due date is the first due day at least 14 days after that close, with the
   debt's weekend rule applied. Fourteen days skips a due day that belongs to the
-  previous statement; real grace periods are about 21 days or more, less what a
-  short month takes away.
+  previous statement; real grace periods are about 21 days or more. The gap is
+  counted over a 30-day month, so February follows the same pattern, and a due
+  day past the end of a month is its last day.
 
 ## The hint
 

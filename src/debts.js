@@ -318,8 +318,9 @@ function setDebtArchived(app, debtId, archived, { offer = true } = {}) {
     const debt = app.debts.find(d => d.id === debtId);
     if (!debt) return false;
     debt.archived = archived;
+    debt.balanceAsOf = nextBalanceAsOf(debt, debt.accountBalance, todayISO());
     debt.updatedAt = todayISO();
-    pgPatch(app, `/api/debts/${debtId}`, { archived, updatedAt: debt.updatedAt });
+    pgPatch(app, `/api/debts/${debtId}`, { archived, balanceAsOf: debt.balanceAsOf, updatedAt: debt.updatedAt });
     recalculateIfConfigured(app);
     app.updateUI();
     if (offer) {

@@ -157,11 +157,14 @@ export function nextPaidOffOn(debt, previousBalance, todayISO) {
 // Entering a balance (or `confirmed`: Update Balance, which states today's
 // balance even when it is unchanged) dates it today; an edit that leaves the
 // balance alone keeps the old date, so later paydays still deduct from it (a
-// loan) or the payoff schedule keeps counting from it (any debt).
+// loan) or the payoff schedule keeps counting from it (any debt). An ordinary
+// debt with no date yet is as old as its last update: record that before the
+// edit overwrites updatedAt, or the old balance would pass for today's (#873).
 export function nextBalanceAsOf(debt, previousBalance, todayISO, confirmed = false) {
     if (!debt) return null;
     const changed = Math.abs((Number(debt.accountBalance) || 0) - (Number(previousBalance) || 0)) > 0.005;
-    return confirmed || changed ? todayISO : (debt.balanceAsOf ?? null);
+    if (confirmed || changed) return todayISO;
+    return debt.balanceAsOf ?? (isRetirementLoan(debt) ? null : debt.updatedAt ?? null);
 }
 
 // The monthly minimum of any debt: derived for a loan, stored otherwise.

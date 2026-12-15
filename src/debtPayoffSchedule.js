@@ -11,7 +11,7 @@
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
-import { getDebtDueDateInMonth, getNextStatementClose, getPreviousStatementClose } from './weekendRule.js';
+import { getDebtDueDateInMonth, getNextStatementClose, getPreviousStatementClose, getStatementDueInMonth } from './weekendRule.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
 // 'minimum': the minimum due. 'fixed': the same amount every month, at or above
@@ -208,7 +208,7 @@ function expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) {
     const from = anchor > previousISO ? anchor : previousISO;
     const [y, m] = closeISO.split('-').map(Number);
     const paysInCycle = [m - 2, m - 1].some(month0 => {
-        const dueISO = toISO(getDebtDueDateInMonth(debt, y, month0));
+        const dueISO = getStatementDueInMonth(debt, y, month0);
         return dueISO > from && dueISO <= closeISO;
     });
     return paysInCycle ? Math.max(0, balance - plannedDebtPayment(debt, [])) : balance;

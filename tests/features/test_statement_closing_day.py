@@ -150,6 +150,25 @@ def test_hint_follows_the_planned_payment_balance_date_and_limit(app_page):
 
 
 @pytest.mark.feature
+def test_adding_a_day_does_not_make_an_old_balance_look_current(app_page):
+    page = app_page
+    old = {'balanceAsOf': None, 'updatedAt': '2026-11-20'}
+    _open(page, {'name': 'Visa', 'statementDay': None, **old}, {'name': 'Closed', 'archived': True, **old})
+    debt_id = page.evaluate("() => window.app.debts.find(d => d.name === 'Visa').id")
+    _card(page, 'Visa').locator('[data-debt-action="edit"]').click()
+    page.wait_for_selector(f'#inline-statement-day-{debt_id}')
+    page.fill(f'#inline-statement-day-{debt_id}', '9')
+    page.click('[data-debt-action="save-inline"]')
+    wait_for_api(page, '/api/debts', lambda ds: any(d['id'] == debt_id and d['statementDay'] == 9 and d['balanceAsOf'] == '2026-11-20' for d in ds))
+    assert 'based on your balance from nov 20, 2026' in _text(_card(page, 'Visa'))
+
+    # Bringing a card back from the archive changes the last-updated date too.
+    other = page.evaluate("() => window.app.debts.find(d => d.name === 'Closed').id")
+    page.evaluate('id => window.app.unarchiveDebt(id)', other)
+    wait_for_api(page, '/api/debts', lambda ds: any(d['id'] == other and not d['archived'] and d['balanceAsOf'] == '2026-11-20' for d in ds))
+
+
+@pytest.mark.feature
 def test_health_breakdown_shows_the_same_hint(app_page):
     page = app_page
     _open(page, {'name': 'Visa'}, {'name': 'Fine', 'accountBalance': 100})

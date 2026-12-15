@@ -86,16 +86,25 @@ export function getPreviousStatementClose(debt, todayISO) {
 // periods are about 21 days, less what a short month takes away.
 const MIN_GRACE_DAYS = 14;
 
+// The due date (ISO) that pays a statement. A due day past the end of the month
+// is its last day, as in the calendar feed, never a date in the next month.
+export function getStatementDueInMonth(debt, year, month0) {
+    const dim = new Date(year, month0 + 1, 0).getDate();
+    return isoLocal(getDebtDueDateInMonth({ ...debt, dueDate: Math.min(debt.dueDate, dim) }, year, month0));
+}
+
 // When something bought today is due: it lands on the next statement, which is
-// paid on the first due day at least MIN_GRACE_DAYS after that close.
+// paid on the first due day at least MIN_GRACE_DAYS after that close. The days are
+// counted over a 30-day month, so a card keeps the same pattern in February.
 export function getPurchaseDueDate(debt, todayISO) {
     const close = getNextStatementClose(debt, todayISO);
     if (close === null || !debt.dueDate) return null;
-    const [y, m, d] = close.split('-').map(Number);
-    const earliest = isoLocal(new Date(y, m - 1, d + MIN_GRACE_DAYS));
+    const [y, m] = close.split('-').map(Number);
+    const closeDay = parseStatementDay(debt.statementDay);
     let month0 = m - 1;
-    while (isoLocal(getDebtDueDateInMonth({ dueDate: debt.dueDate }, y, month0)) < earliest) month0 += 1;
-    return isoLocal(getDebtDueDateInMonth(debt, y, month0));
+    let gap = debt.dueDate - closeDay;
+    while (gap < MIN_GRACE_DAYS) { gap += 30; month0 += 1; }
+    return getStatementDueInMonth(debt, y, month0);
 }
 
 // #624: how many distinct dates of an item's Cleared / amount-override Ledger

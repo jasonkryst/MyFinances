@@ -44,6 +44,13 @@ describe('getPurchaseDueDate', () => {
         expect(getPurchaseDueDate(debt, TODAY)).toBe(expected);
     });
 
+    test.each([
+        ['a due day past the end of February is its last day', { statementDay: 5, dueDate: 30 }, '2027-02-03', '2027-02-28'],
+        ['a short February does not skip a month', { statementDay: 20, dueDate: 5 }, '2027-02-10', '2027-03-05'],
+        ['the same card in a long month', { statementDay: 20, dueDate: 5 }, '2027-01-10', '2027-02-05'],
+        ['both on the last day', { statementDay: 31, dueDate: 31 }, '2027-02-10', '2027-03-31'],
+    ])('%s', (_name, debt, today, expected) => expect(getPurchaseDueDate(debt, today)).toBe(expected));
+
     test('a short February still leaves the normal due date, and no due day gives null', () => {
         expect(getPurchaseDueDate({ statementDay: 9, dueDate: 1 }, '2027-02-05')).toBe('2027-03-01');
         expect(getPurchaseDueDate({ statementDay: 9 }, TODAY)).toBeNull();
@@ -84,6 +91,17 @@ describe('computeStatementHint', () => {
         expect(hint({ ...statement(100), balanceAsOf: '2026-09-01' })).toEqual(pay(320, '2026-09-01'));
         expect(hint({ balanceAsOf: '2026-12-09' })).toEqual(pay(420));
         expect(hint({ balanceAsOf: '2026-12-08' })).toEqual(pay(420, '2026-12-08'));
+    });
+
+    test('February: a due day of 31 is paid on the 28th, in time for a close on the 31st', () => {
+        const february = { ...statement(1000, 31), statementDay: 31, balanceAsOf: '2027-02-10' };
+        expect(hint(february, '2027-02-10')).toMatchObject({ status: 'covered', closeISO: '2027-02-28' });
+    });
+
+    test('a weekend rule that moves the payment past the close leaves the gap', () => {
+        // Jan 9, 2027 is a Saturday: due and closing that day.
+        expect(hint({ ...statement(1000, 9), weekendRule: 'after' })).toEqual(pay(420));
+        expect(hint({ ...statement(1000, 9), weekendRule: 'before' })).toEqual(covered);
     });
 
     test('a payment already in the balance is not counted again', () => {
