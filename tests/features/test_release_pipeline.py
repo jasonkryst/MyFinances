@@ -240,3 +240,41 @@ def test_documented_dev_override_commands_build_the_checkout():
         for line in _read(REPO_ROOT / rel).splitlines():
             if re.search(r'docker compose .*-f docker-compose\.dev\.yml', line):
                 assert 'docker-compose.build.yml' in line, (rel, line)
+
+
+DEPENDABOT = REPO_ROOT / '.github' / 'dependabot.yml'
+# What ends up in a published image releases (fix: = patch); tooling stays chore:.
+SHIPPED_UPDATES = {('npm', '/server'), ('docker', '/'), ('docker', '/server')}
+
+
+def dependabot_updates(text):
+    """{(ecosystem, directory): block text} for each entry under `updates:`."""
+    updates = {}
+    for block in text.split('  - package-ecosystem: ')[1:]:
+        eco = block.split('\n', 1)[0].strip().strip('"')
+        directory = re.search(r'directory: "([^"]+)"', block).group(1)
+        updates[(eco, directory)] = block
+    return updates
+
+
+def commit_prefix(block):
+    m = re.search(r'commit-message:\s*\n\s+prefix: "([^"]+)"', block)
+    return m.group(1) if m else None
+
+
+def test_shipped_dependency_bumps_release_as_fixes():
+    """release-please releases nothing for chore:, so a bump that changes a published image
+    must be titled fix(deps): or it waits, unreleased, for the next unrelated fix."""
+    updates = dependabot_updates(_read(DEPENDABOT))
+    assert SHIPPED_UPDATES <= set(updates)
+    for key, block in updates.items():
+        expected = 'fix' if key in SHIPPED_UPDATES else None
+        assert commit_prefix(block) == expected, key
+        if key == ('npm', '/server'):
+            assert re.search(r'prefix-development: "chore"', block), 'server devDependencies ship nothing'
+
+
+def test_negative_commit_prefix_reads_only_the_commit_message_key():
+    block = '"npm"\n    directory: "/x"\n    commit-message:\n      prefix: "fix"\n'
+    assert commit_prefix(block) == 'fix'
+    assert commit_prefix('"npm"\n    directory: "/x"\n    labels:\n      - "fix"\n') is None
