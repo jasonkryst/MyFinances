@@ -109,8 +109,8 @@ async def test_feed_includes_monthly_payday(pg_page, base_url, credentials):
     assert f"UID:income-{inc['id']}-{this_month}@myfinances" in body
     assert 'SUMMARY:Payday - PgSalary' in body
     unfolded = body.replace('\r\n ', '')
-    assert 'Amount: $2500.00' in unfolded
-    assert 'Account: PgPayroll' in unfolded
+    assert 'Amount: $2\\,500.00' in unfolded  # #864 detailed default
+    assert 'Deposited to: PgPayroll' in unfolded
 
 
 async def test_feed_has_no_paydays_before_first_pay_date(pg_page, base_url, credentials):

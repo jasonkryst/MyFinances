@@ -295,6 +295,8 @@ export default {
     'notifyPage.retry': 'Retry',
     'notifyPage.noMatch': 'No alerts match these filters.',
     'settings.showArchivedDebtsHelp': 'When on, debts you have archived (fully paid off) will be shown on the Liabilities page. Archived debts are excluded from all calculations, and from the calendar feed unless this is on.',
+    'settings.calendarDetailed': 'Detailed calendar descriptions',
+    'settings.calendarDetailedHelp': 'Adds balances, rates, owners and notes to calendar feed events. They are copied to any calendar service that subscribes to your feed.',
     'settings.ledgerSlipLateHelp': 'When on, an unpaid item whose scheduled day has passed is counted from today in the Ledger, so balances and the projection reflect that it has not happened yet. When off, it stays on its scheduled day.',
     'settings.showArchivedRecurringHelp': 'When on, recurring templates you have archived will be shown on the Recurring page. Archived templates are excluded from ledger transactions, the cash flow summary, and the calendar feed.',
     'settings.autoNwSnapshotHelp': 'When on, a net worth snapshot will be automatically captured once per calendar month on the first app load of that month.',

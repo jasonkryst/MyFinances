@@ -3,7 +3,7 @@
 // webcal feed (#526).
 
 import { getCsrfCookie } from './storage.js';
-import { getSetting, SHOW_ARCHIVED_DEBTS } from './settings.js';
+import { getSetting, SHOW_ARCHIVED_DEBTS, CALENDAR_DETAILED_DESCRIPTIONS } from './settings.js';
 import { discardBody } from './utils.js';
 import { t, applyStaticTranslations } from './i18n.js';
 import { buildIcs } from './calendarCore.js';
@@ -20,6 +20,9 @@ export function generateIcs(app, now = new Date()) {
         // Mirrors the Liabilities page: archived debts only appear when the
         // "Show archived debts" setting is on, and are then labeled as such.
         showArchived: Boolean(getSetting(app, SHOW_ARCHIVED_DEBTS, false)),
+        // #864: balances, rates, owners and notes unless the user turned them off.
+        detailed: getSetting(app, CALENDAR_DETAILED_DESCRIPTIONS, true) !== false,
+        state: app,
         appUrl: window.location.origin,
         now,
     });
