@@ -86,6 +86,18 @@ describe('buildIcs debt payoff schedule', () => {
         expect(block).toContain('Amount Due: $5.15');
         expect(ics).not.toContain('UID:debt-7-20270515@myfinances');
     });
+
+    test('a statement card keeps its events with no balance or minimum', () => {
+        const ics = buildIcs({ now: payoffNow, debts: [payoffDebt({ accountBalance: 0, minimumPayment: 0, paymentMethod: 'statement', paymentAmount: 800 })] });
+        expect(ics).toContain('UID:debt-7-20271115@myfinances');
+        expect(ics).toContain('Amount Due: $800.00');
+    });
+
+    test('a fixed debt with no minimum stops at payoff', () => {
+        const ics = buildIcs({ now: payoffNow, debts: [payoffDebt({ minimumPayment: 0, paymentMethod: 'fixed', paymentAmount: 150 })] });
+        expect(ics).toContain('UID:debt-7-20270115@myfinances');
+        expect(ics).not.toContain('UID:debt-7-20270215@myfinances');
+    });
 });
 
 // #864: detailed descriptions behind `detailed`; off is byte-identical to before.
