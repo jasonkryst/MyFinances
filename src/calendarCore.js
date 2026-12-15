@@ -12,6 +12,13 @@ import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recu
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
 import { buildMinimumPayoffSchedule } from './debtPayoffSchedule.js';
+import { withProjectionCache } from './projectionCache.js';
+import {
+    recurringTypeLabel, describeDebt, describeRetirementLoan, describeBill, describeRecurring,
+    describeIncome, describeExpense, buildAccountDayBalances,
+} from './calendarDetails.js';
+
+export { recurringTypeLabel };
 
 export const WINDOW_MONTHS = 12;
 
@@ -25,12 +32,15 @@ export function icsEscape(text) {
 }
 
 // RFC 5545 line folding: max 75 characters per physical line, CRLF + space.
+// A fold never splits a surrogate pair (an emoji in a note, #864).
 export function icsFold(line) {
     if (line.length <= 75) return line + '\r\n';
     let out = '';
     let pos = 0;
     while (pos < line.length) {
-        const len = pos === 0 ? 75 : 74;
+        let len = pos === 0 ? 75 : 74;
+        const last = line.charCodeAt(pos + len - 1);
+        if (pos + len < line.length && last >= 0xD800 && last <= 0xDBFF) len -= 1;
         out += (pos === 0 ? '' : ' ') + line.slice(pos, pos + len) + '\r\n';
         pos += len;
     }
@@ -80,12 +90,6 @@ export function vevent(uid, summary, dateStr, description) {
     return lines.map(icsFold).join('');
 }
 
-export function recurringTypeLabel(type) {
-    return type === 'reimbursement' ? 'Reimbursement'
-        : type === 'income' ? 'Income'
-        : type === 'transfer' ? 'Transfer' : 'Subscription';
-}
-
 // 'YYYY-MM-DD' (or a Date) -> YYYYMMDD, or null when it is not a date.
 function compactDate(value) {
     if (!value) return null;
@@ -98,9 +102,18 @@ function compactDate(value) {
 
 // Build the whole VCALENDAR text. `data` uses the app's record shapes
 // (camelCase): { accounts, bills, debts, recurringTemplates, incomes, expenses,
-// showArchived, appUrl, now }. `now` (a Date) is injectable so two callers can
-// be compared byte for byte. Archived recurring templates are skipped.
+// showArchived, appUrl, now, detailed, state }. `now` (a Date) is injectable so
+// two callers can be compared byte for byte. Archived recurring templates are
+// skipped. #864: `detailed` (default false; both feeds pass the user's setting)
+// swaps each event's short description for its per-type lines; `state` is the
+// whole app-shaped object (persons, and the account projection behind the
+// "<account> after this" lines).
 export function buildIcs(data = {}) {
+    const state = data.state && typeof data.state === 'object' ? data.state : null;
+    return state ? withProjectionCache(state, () => buildIcsText(data, state)) : buildIcsText(data, null);
+}
+
+function buildIcsText(data, state) {
     const {
         accounts = [], bills = [], debts = [], recurringTemplates = [],
         incomes = [], expenses = [], showArchived = false, appUrl = null,
@@ -108,11 +121,22 @@ export function buildIcs(data = {}) {
     const now = data.now instanceof Date ? data.now : new Date();
     const accountMap = Object.fromEntries((accounts || []).map(a => [a.id, a.name]));
     const acctName = id => (id ? accountMap[id] : null);
+    const detailed = data.detailed === true;
+    const accountsById = new Map((accounts || []).map(a => [a.id, a]));
+    const persons = state?.persons || [];
+    const dayBalances = detailed && state && now instanceof Date ? buildAccountDayBalances(state, now) : new Map();
+    // The DESCRIPTION: the per-type lines plus the link, or today's short form.
+    const describe = (lines, shortForm) => (detailed
+        ? [...lines, appUrl ? `View in MyFinances: ${appUrl}` : null].filter(Boolean).join('\n')
+        : shortForm());
     const activeTemplates = (recurringTemplates || []).filter(t => !t.archived);
     const events = [];
     // One payoff schedule per debt per call (#854); today is the local date of `now`.
     const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const schedules = new Map();
+    const ctx = (eventDateStr, extra) => ({
+        eventISO: dateStrToIso(eventDateStr), todayISO, accountsById, persons, dayBalances, incomes, ...extra,
+    });
     for (const debt of debts || []) {
         if (debt.debtType !== 'retirementLoan') schedules.set(debt, buildMinimumPayoffSchedule(debt, todayISO));
     }
@@ -132,7 +156,8 @@ export function buildIcs(data = {}) {
                 `bill-${bill.id}-${dateStr}@myfinances`,
                 `Bill - ${bill.name}`,
                 dateStr,
-                buildDesc(bill.amount, bill.category, acctName(bill.accountId), appUrl)
+                describe(describeBill(bill, ctx(dateStr, { amount: bill.amount })),
+                    () => buildDesc(bill.amount, bill.category, acctName(bill.accountId), appUrl))
             ));
         }
 
@@ -146,7 +171,8 @@ export function buildIcs(data = {}) {
                         `debt-${debt.id}-${dedStr}@myfinances`,
                         `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
                         dedStr,
-                        buildDesc(ded.amount, debt.category, acctName(ded.accountId), appUrl)
+                        describe(describeRetirementLoan(debt, ctx(dedStr, { payment: ded.amount })),
+                            () => buildDesc(ded.amount, debt.category, acctName(ded.accountId), appUrl))
                     ));
                 }
                 continue;
@@ -172,7 +198,8 @@ export function buildIcs(data = {}) {
                 `debt-${debt.id}-${dateStr}@myfinances`,
                 `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
                 dateStr,
-                buildDesc(payment, debt.category, acctName(debt.accountId), appUrl)
+                describe(describeDebt(debt, ctx(dateStr, { payment, schedule: schedules.get(debt), accountName: acctName(debt.accountId) })),
+                    () => buildDesc(payment, debt.category, acctName(debt.accountId), appUrl))
             ));
         }
 
@@ -186,7 +213,8 @@ export function buildIcs(data = {}) {
                     `${typeLabel} - ${t.name}`,
                     dateStr,
                     // #678: the amount in effect on this occurrence.
-                    buildDesc(getAmountOn(t, dateStrToIso(dateStr)), t.category, acctName(t.accountId), appUrl)
+                    describe(describeRecurring(t, ctx(dateStr, { amount: getAmountOn(t, dateStrToIso(dateStr)) })),
+                        () => buildDesc(getAmountOn(t, dateStrToIso(dateStr)), t.category, acctName(t.accountId), appUrl))
                 ));
             }
         }
@@ -198,7 +226,8 @@ export function buildIcs(data = {}) {
                     `income-${inc.id}-${dateStr}@myfinances`,
                     `Payday - ${inc.name}`,
                     dateStr,
-                    buildDesc(getAmountOn(inc, dateStrToIso(dateStr)), null, acctName(inc.accountId), appUrl, 'Amount')
+                    describe(describeIncome(inc, ctx(dateStr, { amount: getAmountOn(inc, dateStrToIso(dateStr)) })),
+                        () => buildDesc(getAmountOn(inc, dateStrToIso(dateStr)), null, acctName(inc.accountId), appUrl, 'Amount'))
                 ));
             }
         }
@@ -215,7 +244,8 @@ export function buildIcs(data = {}) {
                 `expense-${exp.id}-${dateStr}@myfinances`,
                 `Expense - ${exp.name}`,
                 dateStr,
-                buildDesc(exp.budgetAmount, exp.category, acctName(exp.accountId), appUrl)
+                describe(describeExpense(exp, ctx(dateStr, { amount: exp.budgetAmount })),
+                    () => buildDesc(exp.budgetAmount, exp.category, acctName(exp.accountId), appUrl))
             ));
         }
     }

@@ -87,3 +87,63 @@ describe('buildIcs debt payoff schedule', () => {
         expect(ics).not.toContain('UID:debt-7-20270515@myfinances');
     });
 });
+
+// #864: detailed descriptions behind `detailed`; off is byte-identical to before.
+describe('buildIcs detailed descriptions', () => {
+    const { readFileSync } = require('fs');
+    const path = require('path');
+    const { STATE, icsData } = require('./fixtures/calendarFixture.js');
+    const GOLDEN = path.join(__dirname, 'fixtures', 'calendar-short.ics');
+    const unfold = s => s.replace(/\r\n /g, '');
+    const block = (ics, uid) => unfold(ics).split('BEGIN:VEVENT').find(b => b.includes(`UID:${uid}@myfinances`));
+
+    test('detailed:false (and the default) is byte-identical to before', () => {
+        const golden = readFileSync(GOLDEN, 'utf8');
+        expect(buildIcs(icsData({ detailed: false, state: STATE }))).toBe(golden);
+        expect(buildIcs(icsData())).toBe(golden);
+    });
+
+    test('detailed:true gives each type its own lines and keeps the link last', () => {
+        const ics = buildIcs(icsData({ detailed: true, state: STATE }));
+        expect(block(ics, 'debt-21-20261212')).toMatch(/DESCRIPTION:Minimum due: \$35\.00\\nBalance today: \$(?:\d|\\,)+\.\d\d\\n/);
+        expect(block(ics, 'debt-21-20261212')).toContain('Owners: Alex 70% / Sam 30%');
+        expect(block(ics, 'debt-21-20261212')).toContain('Notes: Autopay on\\, 2nd card');
+        expect(block(ics, 'bill-11-20261215')).toContain('DESCRIPTION:Amount due: $80.00\\nDue: day 15 of each month\\nPaid from: Checking\\; main\\, joint');
+        expect(block(ics, 'bill-11-20261215')).toMatch(/Checking\\; main\\, joint after this bill: \$(?:\d|\\,)+\.\d\d/); // RFC 5545 escapes the thousands comma
+        expect(block(ics, 'recurring-41-20261205')).toContain('Changes to: $18.00 from 2027-01-01');
+        expect(block(ics, 'recurring-42-20261220')).toContain('From: Checking\\; main\\, joint\\nTo: Savings');
+        expect(block(ics, 'expense-51-20261210')).toContain('Budget: $250.00\\nDate: 2026-12-10');
+        const payday = unfold(ics).split('BEGIN:VEVENT').find(b => /UID:income-31-202612\d\d@/.test(b));
+        expect(payday).toContain('Net pay: $1\\,600.00\\nGross pay: $2\\,000.00');
+        const loan = unfold(ics).split('BEGIN:VEVENT').find(b => /UID:debt-22-202612\d\d@/.test(b));
+        expect(loan).toContain('Payment: $100.00');
+        expect(loan).toContain('Deducted from: Salary');
+        for (const b of unfold(ics).split('BEGIN:VEVENT').slice(1)) {
+            expect(b).toMatch(/\\nView in MyFinances: https:\/\/finances\.example\r\nEND:VEVENT/);
+        }
+        expect(ics).not.toMatch(/undefined|NaN|null/);
+    });
+
+    test('detailed:true without a state still builds (no balances after)', () => {
+        const ics = buildIcs(icsData({ detailed: true }));
+        expect(ics).toContain('Minimum due: $35.00');
+        expect(ics).not.toContain('after this bill');
+        expect(ics).not.toMatch(/undefined|NaN/);
+    });
+
+    test('UIDs, titles and dates do not change with detail', () => {
+        const pick = s => s.split('\r\n').filter(l => /^(UID|SUMMARY|DTSTART|DTEND):?/.test(l) || l.startsWith('DTSTART') || l.startsWith('DTEND')).join('\n');
+        expect(pick(buildIcs(icsData({ detailed: true, state: STATE })))).toBe(pick(buildIcs(icsData())));
+    });
+
+    test('icsFold never splits a surrogate pair', () => {
+        for (let pad = 0; pad < 4; pad++) {
+            const folded = icsFold('DESCRIPTION:' + 'a'.repeat(60 + pad) + '😀'.repeat(40));
+            for (const part of folded.split('\r\n')) {
+                expect(part).not.toMatch(/[\uD800-\uDBFF]$/);
+                expect(part).not.toMatch(/^ ?[\uDC00-\uDFFF]/);
+            }
+            expect(folded.replace(/\r\n /g, '').replace(/\r\n$/, '')).toBe('DESCRIPTION:' + 'a'.repeat(60 + pad) + '😀'.repeat(40));
+        }
+    });
+});
