@@ -7,7 +7,7 @@ import { dailyCompoundInterest, formatCurrency, escapeHtml, sanitizeFiniteNumber
 import { showAlertModal } from './ui.js';
 import { t } from './i18n.js';
 import { LOAN_BASIS_LABEL_KEYS } from './retirementLoan.js';
-import { engineDebts, totalMinimumPayment } from './loanEngineInput.js';
+import { engineDebts, engineRequiredPayment } from './loanEngineInput.js';
 
 /**
  * Pure calculation — no DOM/app access.
@@ -184,9 +184,9 @@ export async function showBonusAdvice(app) {
 }
 
 function getConfiguredMonthlyPayment(app) {
-    const totalMinimum = totalMinimumPayment(app);
+    const required = engineRequiredPayment(app);
     const configured = parseFloat(document.getElementById('monthlyPayment')?.value);
-    return (configured && configured >= totalMinimum) ? configured : totalMinimum;
+    return (configured && configured >= required) ? configured : required;
 }
 
 function getAccountRate(app, accountId) {

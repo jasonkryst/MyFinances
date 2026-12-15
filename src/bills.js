@@ -5,7 +5,7 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showAlertModal } from './ui.js';
 import { renderCategoryBudgetsPanel } from './categoryBudgets.js';
 import { t, categoryLabel, getIntlLocale, plural } from './i18n.js';
-import { debtMinimumPayment } from './retirementLoan.js';
+import { plannedDebtPayment } from './debtPayoffSchedule.js';
 
 
 // Render the full Budget page: bill cards, expense cards, cashflow summary.
@@ -158,8 +158,9 @@ export function renderCashFlowSummary(app) {
     const { monthlyTotal: monthlyIncome } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
     const totalBills = app.bills.reduce((s, b) => s + b.amount, 0);
     const totalExpenses = filteredExpenses.reduce((s, e) => s + e.budgetAmount, 0);
-    const totalDebtMin = app.debts.reduce((s, d) => s + debtMinimumPayment(d, app.incomes), 0);
-    const totalOutflow = totalBills + totalExpenses + totalDebtMin;
+    // What will really be paid, not the minimums: this is cash flow.
+    const totalDebtPaid = app.debts.reduce((s, d) => s + plannedDebtPayment(d, app.incomes), 0);
+    const totalOutflow = totalBills + totalExpenses + totalDebtPaid;
     const net = monthlyIncome - totalOutflow;
     const netClass = net >= 0 ? 'cashflow-net--positive' : 'cashflow-net--negative';
 
@@ -199,11 +200,11 @@ export function renderCashFlowSummary(app) {
     }
 
     let debtSubRows = '';
-    if (totalDebtMin > 0) {
+    if (totalDebtPaid > 0) {
         debtSubRows = app.debts
-            .filter(d => debtMinimumPayment(d, app.incomes) > 0)
-            .sort((a, b) => debtMinimumPayment(b, app.incomes) - debtMinimumPayment(a, app.incomes))
-            .map(d => subRow(d.name, debtMinimumPayment(d, app.incomes), 'cashflow-subrow--debt'))
+            .filter(d => plannedDebtPayment(d, app.incomes) > 0)
+            .sort((a, b) => plannedDebtPayment(b, app.incomes) - plannedDebtPayment(a, app.incomes))
+            .map(d => subRow(d.name, plannedDebtPayment(d, app.incomes), 'cashflow-subrow--debt'))
             .join('');
     }
 
@@ -222,7 +223,7 @@ export function renderCashFlowSummary(app) {
                 </div>
                 <div class="cashflow-outflow">
                     <div class="cashflow-section-title">${escapeHtml(t('cashflow.outflows'))}</div>
-                    ${totalDebtMin > 0 ? row(t('cashflow.debtMinimums'), totalDebtMin, 'cashflow-row--debt') + debtSubRows : ''}
+                    ${totalDebtPaid > 0 ? row(t('cashflow.debtMinimums'), totalDebtPaid, 'cashflow-row--debt') + debtSubRows : ''}
                     ${totalBills > 0 ? row(t('cashflow.bills'), totalBills, 'cashflow-row--bills') + billCatRows : ''}
                     ${totalExpenses > 0 ? row(t('cashflow.budgetedExpenses'), totalExpenses, 'cashflow-row--expenses') + expCatRows : ''}
                     ${row(t('cashflow.totalOutflow'), totalOutflow, 'cashflow-row--total')}
@@ -261,20 +262,20 @@ export function renderCashFlowSummary(app) {
             btn.setAttribute('aria-pressed', 'true');
             el.querySelector(`#cashflowPanel${btn.dataset.tab.charAt(0).toUpperCase() + btn.dataset.tab.slice(1)}`).classList.add('cashflow-tab-panel--active');
             if (btn.dataset.tab === 'charts') {
-                renderCashFlowCharts(app, monthlyIncome, totalDebtMin, totalBills, totalExpenses, net, filteredExpenses);
+                renderCashFlowCharts(app, monthlyIncome, totalDebtPaid, totalBills, totalExpenses, net, filteredExpenses);
             }
         });
     });
 }
 
-export function renderCashFlowCharts(app, monthlyIncome, totalDebtMin, totalBills, totalExpenses, net, filteredExpenses) {
+export function renderCashFlowCharts(app, monthlyIncome, totalDebtPaid, totalBills, totalExpenses, net, filteredExpenses) {
     const donutCanvas = document.getElementById('cashflowDonutChart');
     if (donutCanvas) {
         if (app._cashflowDonutChart) { app._cashflowDonutChart.destroy(); app._cashflowDonutChart = null; }
         const donutData = [];
         const donutLabels = [];
         const donutColors = [];
-        if (totalDebtMin > 0) { donutData.push(totalDebtMin); donutLabels.push(t('cashflow.debtMinimumsChart')); donutColors.push('#ef4444'); }
+        if (totalDebtPaid > 0) { donutData.push(totalDebtPaid); donutLabels.push(t('cashflow.debtMinimumsChart')); donutColors.push('#ef4444'); }
         if (totalBills > 0)   { donutData.push(totalBills);   donutLabels.push(t('cashflow.bills'));          donutColors.push('#f59e0b'); }
         if (totalExpenses > 0){ donutData.push(totalExpenses);donutLabels.push(t('cashflow.expenses'));        donutColors.push('#8b5cf6'); }
         if (net > 0)          { donutData.push(net);          donutLabels.push(t('cashflow.netRemainingShort'));   donutColors.push('#10b981'); }
@@ -307,9 +308,9 @@ export function renderCashFlowCharts(app, monthlyIncome, totalDebtMin, totalBill
         const values = [];
         const colors = [];
 
-        app.debts.filter(d => debtMinimumPayment(d, app.incomes) > 0)
-            .sort((a, b) => debtMinimumPayment(b, app.incomes) - debtMinimumPayment(a, app.incomes))
-            .forEach(d => { labels.push(d.name); values.push(debtMinimumPayment(d, app.incomes)); colors.push('#ef4444'); });
+        app.debts.filter(d => plannedDebtPayment(d, app.incomes) > 0)
+            .sort((a, b) => plannedDebtPayment(b, app.incomes) - plannedDebtPayment(a, app.incomes))
+            .forEach(d => { labels.push(d.name); values.push(plannedDebtPayment(d, app.incomes)); colors.push('#ef4444'); });
 
         const billCats = {};
         for (const b of app.bills) { const c = b.category || 'Other'; billCats[c] = (billCats[c] || 0) + b.amount; }

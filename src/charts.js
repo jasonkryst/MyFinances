@@ -1,7 +1,7 @@
 // Charts and visualizations
 import { computeMonthlyIncomeForMonth, formatCurrency, formatCurrencyAxis, formatMonthYear, formatPlanMonth, renderChartDataTable } from './utils.js';
 import { t } from './i18n.js';
-import { debtMinimumPayment } from './retirementLoan.js';
+import { plannedDebtPayment } from './debtPayoffSchedule.js';
 import { includedLoanNote } from './loanEngineInput.js';
 
 // Shared per-debt color assignment for every chart on the Plan page's
@@ -375,7 +375,7 @@ export function renderDebtDistributionChart(app) {
         }
     } else {
         labels = app.debts.map(d => d.name);
-        data = app.debts.map(d => parseFloat(debtMinimumPayment(d, app.incomes).toFixed(2)));
+        data = app.debts.map(d => parseFloat(plannedDebtPayment(d, app.incomes).toFixed(2)));
     }
 
     if (data.length === 0) return;

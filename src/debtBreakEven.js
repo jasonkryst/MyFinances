@@ -1,10 +1,11 @@
 // Debt break-even analysis: badge rendering, mini chart, and the accelerate-debt modal
 import { formatCurrency, formatCurrencyAxis, escapeHtml, renderChartDataTable } from './utils.js';
 import { computeBreakEven } from './breakEven.js';
+import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { t, plural } from './i18n.js';
 
 export function renderBreakEvenBadge(app, debt, container) {
-    if (debt.debtType === 'retirementLoan') return; // no break-even for a 401(k) loan
+    if (debt.debtType === 'retirementLoan' || isStatementPaid(debt)) return; // no break-even for a 401(k) loan or a card paid in full
     const summaryRow = app._debtSummaryRows?.find(r => r.name === debt.name);
     const planPayment = summaryRow
         ? (app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === debt.name)?.payment || debt.minimumPayment)
@@ -35,7 +36,7 @@ export function renderBreakEvenBadge(app, debt, container) {
         return;
     }
 
-    const opts = { minType, minPct, planPayment: planPayment || debt.minimumPayment };
+    const opts = { minType, minPct, planPayment: planPayment || plannedDebtPayment(debt, app.incomes) };
     const result = computeBreakEven(debt, opts);
 
     container.querySelector('.break-even-section')?.remove();
@@ -142,15 +143,15 @@ function _renderBreakEvenChart(app, chartId, result, hasPlan) {
 
 export function showAccelerateModal(app, debtId) {
     const debt = app.debts.find(d => Number(d.id) === Number(debtId));
-    if (!debt || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan') return;
+    if (!debt || debt.debtType === 'fixedAmount' || debt.debtType === 'retirementLoan' || isStatementPaid(debt)) return;
 
     const modal = document.getElementById('accelerateDebtModal');
     if (!modal) return;
 
     const summaryRow = app._debtSummaryRows?.find(r => r.name === debt.name);
     const basePay = summaryRow
-        ? (app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === debt.name)?.payment || debt.minimumPayment)
-        : debt.minimumPayment;
+        ? (app.lastPaymentPlan?.[0]?.payments?.find(p => p.debtName === debt.name)?.payment || plannedDebtPayment(debt, app.incomes))
+        : plannedDebtPayment(debt, app.incomes);
 
     document.getElementById('accelerateDebtTitle').textContent = t('breakEven.accelerateTitle', { name: debt.name });
     document.getElementById('accelerateBasePay').textContent = formatCurrency(basePay);
