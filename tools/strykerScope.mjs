@@ -88,6 +88,8 @@ export const MUTATE_SCOPE = {
     'src/debtPayoffSchedule.js': true,
     // #681: promotional APR helpers shared with the server.
     'src/promoApr.js': true,
+    // #864: detailed calendar event descriptions (browser download + server feed).
+    'src/calendarDetails.js': true,
     // #312: Plan History per-debt comparison.
     'src/planHistoryCompare.js': true,
     // #577: Undo's Ledger-key move for a re-created record.
