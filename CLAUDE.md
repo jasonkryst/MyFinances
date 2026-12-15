@@ -17,9 +17,11 @@ MyFinances is a privacy-first, self-hosted personal finance tracker (debt payoff
 
 ### Run the app locally
 ```bash
-docker compose up -d                                                # http://localhost:32900
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d   # bind-mounts the frontend: edit, then refresh
+docker compose up -d                                                # the pinned release images, http://localhost:32900
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build   # build and run this checkout
+docker compose -f docker-compose.yml -f docker-compose.build.yml -f docker-compose.dev.yml up -d --build   # bind-mounts the frontend: edit, then refresh
 ```
+`docker-compose.yml` builds nothing: it pulls the published images at the version release-please pins. **To run your changes, add `docker-compose.build.yml`** (or put `COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml` in `.env`); CI always does.
 A plain static file server does not work: the app needs the API. The stack needs `POSTGRES_PASSWORD` in `.env` (or the stack variables); `setup.sh`/`setup.ps1` generate it (see `DEPLOYMENT.md`). Since 8.0.0 the credentials (`POSTGRES_PASSWORD`, `SMTP_PASSWORD`) are environment variables, not Docker secret files, and compose refuses to start without `POSTGRES_PASSWORD`. Postgres applies it only when its volume is created; changing it later needs an `ALTER ROLE` first. The dev override bind-mounts the frontend read-only into nginx and has been run live; an edited asset needs a `sw.js` `CACHE_NAME` bump (or an unregistered service worker) to show.
 
 ### Tests
@@ -86,7 +88,7 @@ Top-level pages are `data-page` buttons in `index.html`. `switchPage(app, pageNa
 - A `NOT VALID` CHECK re-checks legacy rows on any UPDATE (including FK `SET NULL`); see the transfers entry in the feature reference.
 
 ### Versioning
-`APP_VERSION` (`src/utils.js`) is the single version source. **Every bump needs a matching `## [x.y.z] — YYYY-MM-DD` entry at the top of `CHANGELOG.md`** (descending order) **and the same version in `sw.js` `CACHE_NAME`**. Every **minor** bump also needs a user-facing entry at the top of `WHATS_NEW_ENTRIES` (`src/ui.js`). `test_versioning.py`, `test_pwa.py` and `test_whats_new.py` enforce this.
+**Every merge to `main` releases; PRs never bump the version.** release-please (`release-please-config.json`, `.release-please-manifest.json`, `.github/workflows/release-please.yml`) reads the conventional commit titles (`feat:` minor, `fix:`/`perf:` patch, `!` or `BREAKING CHANGE:` major; `chore:`/`docs:`/`test:`/`ci:`/`refactor:` release nothing) and keeps a release PR that bumps `APP_VERSION` (`src/utils.js`, the version the app reads), `sw.js` `CACHE_NAME`, the three image tags in `docker-compose.yml` (all marked `x-release-please-version`) and writes `CHANGELOG.md`. `release-images.yml` publishes that PR's images (`jasonkryst/myfinances`, `-server`, `-backup` on Docker Hub and GHCR) and then lets it merge itself once CI is green; the merge tags `vX.Y.Z` and moves `latest`. Commit titles are the release notes, so write them for users. **A `feat:` PR adds its user-facing What's New entry** at the top of `WHATS_NEW_ENTRIES` (`src/ui.js`) under the next minor version; a release PR whose minor has none fails CI and does not merge. `test_versioning.py`, `test_pwa.py`, `test_whats_new.py` and `test_release_pipeline.py` enforce this. [Releases and published images]
 
 ### Calculation engine
 `src/debtCalculator.js` is pure and side-effect free (daily-compounding interest, four strategies, stimulus, target-date back-calculation). Keep DOM and state access out of it; rendering is in `strategy.js`. Its promo-APR helpers duplicate `src/promoApr.js`: keep both in step.
@@ -102,6 +104,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - **Never compare `bonus.date` months directly**; use `getBonusDatesInMonth`. [Recurring annual bonus]
 - `computeMonthlyIncomeForMonth` returns **net** (withholding applied); the stored `amount` stays gross. [Income gross vs. net]
 - Any current-rate display or estimate uses `getDebtRateOn(debt, todayISO())`, never `debt.interestRate`; plan fingerprints include the promo fields. [Promotional APR]
+- Future-month debt payments come from `buildMinimumPayoffSchedule` (`debtPayoffSchedule.js`); never emit `minimumPayment` per future month directly. [Debt payoff projection]
 - **Never read a target-date sinking fund's `monthlyAllocation` for a live figure**; use `getEffectiveMonthlyAllocation(fund, todayISO)`. [Sinking fund target date]
 - `computeAccountBalance` is starting balance plus one month, not cumulative; charts over time use balance history. [Emergency fund balance history]
 - `applyWeekendRule` is the one weekend-shift rule and never leaves the month. [Weekend due-date shift]

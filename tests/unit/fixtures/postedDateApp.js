@@ -20,7 +20,7 @@ function makePostedDateApp(extra = {}) {
             accountId: 1, targetAccountId: 2, startDate: '2026-01-01', skippedMonths: [], paidMonths: [], category: 'Transfer'
         }],
         debts: [
-            { id: 40, name: 'Card', balance: 3000, interestRate: 20, minimumPayment: 75, dueDate: 6, accountId: 1 },
+            { id: 40, name: 'Card', accountBalance: 3000, interestRate: 20, minimumPayment: 75, dueDate: 6, accountId: 1 },
             {
                 id: 41, name: '401k loan', debtType: 'retirementLoan', accountBalance: 4000, interestRate: 6,
                 minimumPayment: 0, retirementAccountId: 3, incomeId: 10, paycheckPayment: 45, loanPayments: 100,

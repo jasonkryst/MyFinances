@@ -1,0 +1,23 @@
+# Builds the three app images from this checkout instead of pulling the
+# release that docker-compose.yml pins. CI and tools/ci-local always add it;
+# for local work set COMPOSE_FILE=docker-compose.yml:docker-compose.build.yml
+# in .env (or pass both with -f), then `docker compose up -d --build`.
+# The local names are the ones CI saves, scans and loads.
+services:
+  myfinances:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: myfinances:latest
+
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    image: myfinances-server:latest
+
+  backup:
+    build:
+      context: .
+      dockerfile: server/backup.Dockerfile
+    image: myfinances-backup:latest

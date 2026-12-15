@@ -56,8 +56,34 @@ test('buildIcs: empty data is a valid empty calendar; archived templates and uns
 });
 
 test('buildIcs uses a debt\'s typed next-payment date in its month', () => {
-    const ics = buildIcs({ now: NOW, debts: [{ id: 9, name: 'D', dueDate: 28, nextPaymentDue: '2026-12-09', minimumPayment: 5 }] });
+    const ics = buildIcs({ now: NOW, debts: [{ id: 9, name: 'D', dueDate: 28, nextPaymentDue: '2026-12-09', minimumPayment: 5, accountBalance: 1000 }] });
     expect(ics).toContain('UID:debt-9-20261209@myfinances');
     expect(ics).toContain('UID:debt-9-20261128@myfinances');
     expect(ics).not.toContain('UID:debt-9-20261228@myfinances');
+});
+
+// #854: a debt's events stop at payoff and the last one shows the partial payment.
+describe('buildIcs debt payoff schedule', () => {
+    const payoffNow = new Date(2026, 11, 10, 12);
+    const payoffDebt = (o = {}) => ({
+        id: 7, name: 'Card', dueDate: 15, minimumPayment: 75, accountBalance: 300,
+        interestRate: 0, balanceAsOf: '2026-12-10', ...o,
+    });
+
+    test('events end at payoff', () => {
+        const ics = buildIcs({ now: payoffNow, debts: [payoffDebt()] });
+        for (const d of ['20261215', '20270115', '20270215', '20270315']) {
+            expect(ics).toContain(`UID:debt-7-${d}@myfinances`);
+        }
+        expect(ics).not.toContain('UID:debt-7-20270415@myfinances');
+        expect(ics).not.toContain('UID:debt-7-20271115@myfinances');
+        expect(ics).toContain('UID:debt-7-20261115@myfinances');
+    });
+
+    test('the last event shows the partial payment', () => {
+        const ics = buildIcs({ now: payoffNow, debts: [payoffDebt({ interestRate: 12 })] });
+        const block = ics.split('BEGIN:VEVENT').find(b => b.includes('UID:debt-7-20270415@myfinances'));
+        expect(block).toContain('Amount Due: $5.15');
+        expect(ics).not.toContain('UID:debt-7-20270515@myfinances');
+    });
 });

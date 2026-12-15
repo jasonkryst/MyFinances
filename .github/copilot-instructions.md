@@ -12,7 +12,7 @@ MyFinances is a **privacy-first, self-hosted** personal finance tracker (debt pa
 
 ### Serve locally
 ```bash
-docker compose up -d   # http://localhost:32900
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build   # this checkout, http://localhost:32900
 ```
 A plain static file server no longer works: the app needs the API. See `DEPLOYMENT.md` and `setup.sh`/`setup.ps1` for the required secrets.
 
