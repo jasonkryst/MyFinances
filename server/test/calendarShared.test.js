@@ -5,6 +5,7 @@ import { buildIcs } from '../../src/calendarCore.js';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { generateIcsFromDbRows } from '../src/calendarGenerator.js';
+import { loadUserState } from '../src/jobs/loadUserState.js';
 import { getRecurringOccurrencesInMonth } from '../../src/recurringOccurrences.js';
 import { getIncomePaydaysInMonth, dateToISO } from '../../src/utils.js';
 import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
@@ -43,6 +44,12 @@ beforeEach(async () => {
     cookies = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     accountId = (await post('/api/accounts', { name: 'Checking', type: 'Checking', startingBalance: 0, interestRate: 0 })).id;
 });
+
+async function setDetailed(value) {
+    const res = await fetch(`${baseUrl}/api/settings/calendarDetailedDescriptions`, { method: 'PUT', headers: headers(), body: JSON.stringify({ value }) });
+    await res.text();
+    assert.equal(res.status, 200);
+}
 
 const compact = d => dateToISO(d).replace(/-/g, '');
 
@@ -109,6 +116,7 @@ test('payday events in the feed are exactly the shared payday dates', async () =
 });
 
 test('a 401(k) loan is one event per payday of its income with a stable UID and the installment', async () => {
+    await setDetailed(false); // pins the short description (#864)
     const retAccount = await post('/api/accounts', { name: 'Work 401k', type: 'Retirement', retirementSubtype: '401k', startingBalance: 1000, interestRate: 0 });
     const income = await post('/api/incomes', { name: 'Job', amount: 2000, frequency: 'biweekly', firstPayDate: '2025-01-03', accountId });
     const debt = await post('/api/debts', {
@@ -140,6 +148,7 @@ test('a 401(k) loan is one event per payday of its income with a stable UID and 
 });
 
 test('a debt that pays off stops its events, and the server feed equals the browser builder (#854)', async () => {
+    await setDetailed(false); // pins the short description (#864)
     const now = new Date(2026, 11, 10, 12);
     const debt = await post('/api/debts', {
         name: 'Payoff Card', accountBalance: 300, originalBalance: 300, minimumPayment: 75,
@@ -161,4 +170,45 @@ test('a debt that pays off stops its events, and the server feed equals the brow
     assert.deepEqual(eventDates(server, `debt-${debt.id}`).filter(d => d >= '20261201'), ['20261215', '20270115', '20270215', '20270315', '20270415']);
     assert.match(server, /Amount Due: \$5\.15/);
     assert.equal(server, browser);
+});
+
+// #864: detailed descriptions, on unless the user turned them off.
+test('the feed has detailed descriptions by default', async () => {
+    await post('/api/debts', { name: 'Card', accountBalance: 900, originalBalance: 1200, minimumPayment: 35, interestRate: 20, dueDate: 15, accountId, notes: 'Autopay, on' });
+    const ics = (await generateIcsFromDbRows(userId, 'https://f.example')).replace(/\r\n /g, '');
+    assert.match(ics, /DESCRIPTION:Minimum due: \$35\.00\\n/);
+    assert.match(ics, /Paid from: Checking/);
+    assert.match(ics, /Notes: Autopay\\, on/);
+    assert.match(ics, /\\nView in MyFinances: https:\/\/f\.example\r\n/);
+    assert.doesNotMatch(ics, /Amount Due/);
+});
+
+test('turning the setting off restores the short descriptions', async () => {
+    await post('/api/debts', { name: 'Card', accountBalance: 900, minimumPayment: 35, interestRate: 20, dueDate: 15, accountId });
+    await setDetailed(false);
+    const ics = await generateIcsFromDbRows(userId, null);
+    assert.match(ics, /Amount Due: \$35\.00/);
+    assert.doesNotMatch(ics, /Minimum due/);
+    await setDetailed(true);
+    assert.match(await generateIcsFromDbRows(userId, null), /Minimum due: \$35\.00/);
+});
+
+test('the feed equals buildIcs over the loaded state (both feeds read the same inputs)', async () => {
+    const person = await post('/api/persons', { name: 'Alex' });
+    await post('/api/debts', { name: 'Card', accountBalance: 900, originalBalance: 1200, minimumPayment: 35, interestRate: 20, dueDate: 15, accountId, personIds: [person.id] });
+    await post('/api/bills', { name: 'Power', amount: 80, dueDay: 20, category: 'Utilities', accountId });
+    await post('/api/incomes', { name: 'Salary', amount: 2000, frequency: 'biweekly', firstPayDate: '2026-01-02', accountId, personId: person.id, withholdingPercent: 20 });
+    const now = new Date(2026, 11, 10, 12);
+    const state = await loadUserState(userId);
+    const expected = buildIcs({
+        accounts: state.accounts, bills: state.bills, debts: state.debts, recurringTemplates: state.recurringTemplates,
+        incomes: state.incomes, expenses: state.expenses, showArchived: false, appUrl: 'https://f.example', now,
+        detailed: true, state,
+    });
+    const ics = await generateIcsFromDbRows(userId, 'https://f.example', now);
+    assert.equal(ics, expected);
+    const flat = ics.replace(/\r\n /g, '');
+    assert.match(flat, /Owner: Alex/);
+    assert.match(flat, /Checking after this bill: /);
+    assert.match(flat, /Net pay: \$1\\,600\.00\\nGross pay: \$2\\,000\.00/);
 });
