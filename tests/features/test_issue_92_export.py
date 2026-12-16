@@ -101,15 +101,13 @@ def test_import_restores_per_month_stimulus(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'backup.json',
                               { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({
-                perMonthStimulus: app.perMonthStimulus
-            }), 400);
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: () => {}
         });
+        return {
+            perMonthStimulus: app.perMonthStimulus
+        };
     }""")
 
     assert result['perMonthStimulus'] == [200, 150, 0, 75], \
@@ -141,13 +139,11 @@ def test_import_per_month_stimulus_roundtrip(app_page):
         app.perMonthStimulus = [];
 
         const file = new File([exportedText], 'roundtrip.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({ perMonthStimulus: app.perMonthStimulus }), 400);
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: () => {}
         });
+        return { perMonthStimulus: app.perMonthStimulus };
     }""")
 
     assert result['perMonthStimulus'] == [300, 0, 150], \
@@ -167,18 +163,16 @@ def test_import_accepts_accounts_only_file(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'accounts-only.json',
                               { type: 'application/json' });
-        return new Promise(resolve => {
-            let noDataCalled = false;
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onNoData: () => { noDataCalled = true; },
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({
-                noDataCalled,
-                accountsLength: app.accounts.length
-            }), 400);
+        let noDataCalled = false;
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onNoData: () => { noDataCalled = true; },
+            onImported: () => {}
         });
+        return {
+            noDataCalled,
+            accountsLength: app.accounts.length
+        };
     }""")
 
     assert not result['noDataCalled'], \
@@ -214,15 +208,13 @@ def test_merge_mode_deduplicates_accounts_by_name(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'merge.json',
                               { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => false,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({
-                accountNames: app.accounts.map(a => a.name)
-            }), 400);
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => false,
+            onImported: () => {}
         });
+        return {
+            accountNames: app.accounts.map(a => a.name)
+        };
     }""")
 
     checking_count = result['accountNames'].count('Checking')
@@ -253,13 +245,11 @@ def test_import_missing_per_month_stimulus_defaults_to_empty(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'no-stimulus.json',
                               { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({ perMonthStimulus: app.perMonthStimulus }), 400);
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: () => {}
         });
+        return { perMonthStimulus: app.perMonthStimulus };
     }""")
 
     assert result['perMonthStimulus'] == [], \
@@ -276,14 +266,12 @@ def test_import_truly_empty_file_triggers_no_data(app_page):
         const payload = { version: '4.25.0', exportedAt: '2026-08-30T00:00:00Z' };
         const file = new File([JSON.stringify(payload)], 'empty.json',
                               { type: 'application/json' });
-        return new Promise(resolve => {
-            let noDataCalled = false;
-            mod.importAllJSON(window.app, file, {
-                requestImportMode: () => true,
-                onNoData: () => { noDataCalled = true; }
-            });
-            setTimeout(() => resolve({ noDataCalled }), 400);
+        let noDataCalled = false;
+        await importAndWait(mod, window.app, file, {
+            requestImportMode: () => true,
+            onNoData: () => { noDataCalled = true; }
         });
+        return { noDataCalled };
     }""")
 
     assert result['noDataCalled'], \
@@ -301,15 +289,13 @@ def test_import_oversized_file_triggers_too_large(app_page):
         const mod = await import('/src/dataExport.js');
         const bigContent = 'x'.repeat(2 * 1024 * 1024 + 1);
         const file = new File([bigContent], 'huge.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let tooLargeCalled = false;
-            mod.importAllJSON(app, file, {
-                onTooLarge: () => { tooLargeCalled = true; },
-                requestImportMode: () => true,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({ tooLargeCalled, debtsLen: app.debts.length }), 300);
+        let tooLargeCalled = false;
+        await importAndWait(mod, app, file, {
+            onTooLarge: () => { tooLargeCalled = true; },
+            requestImportMode: () => true,
+            onImported: () => {}
         });
+        return { tooLargeCalled, debtsLen: app.debts.length };
     }""")
 
     assert result['tooLargeCalled'], "Oversized file should trigger onTooLarge"

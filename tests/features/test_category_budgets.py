@@ -193,10 +193,8 @@ IMPORT_JS = """async ({ payload, replace }) => {
     const app = window.app;
     const mod = await import('/src/dataExport.js');
     const file = new File([JSON.stringify(payload)], 'b.json', { type: 'application/json' });
-    return new Promise(resolve => {
-        mod.importAllJSON(app, file, { requestImportMode: async () => replace });
-        setTimeout(() => resolve(app.budgetCategories), 400);
-    });
+    await importAndWait(mod, app, file, { requestImportMode: async () => replace });
+    return app.budgetCategories;
 }"""
 
 

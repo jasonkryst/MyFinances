@@ -154,10 +154,8 @@ def test_export_import_round_trip_preserves_settings(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'backup.json', { type: 'application/json' });
 
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {});
-            setTimeout(() => resolve({ settings: app.settings }), 300);
-        });
+        await importAndWait(mod, app, file, {});
+        return { settings: app.settings };
     }""")
 
     assert result['settings'] == [{'key': 'reconciliationAdjustsBalance', 'value': True}]
@@ -185,13 +183,11 @@ def test_legacy_import_without_settings_key_defaults_cleanly(app_page):
         };
         const file = new File([JSON.stringify(payload)], 'legacy.json', { type: 'application/json' });
 
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {});
-            setTimeout(() => resolve({
-                settings: app.settings,
-                adjustsBalance: app.getSetting('reconciliationAdjustsBalance', false)
-            }), 300);
-        });
+        await importAndWait(mod, app, file, {});
+        return {
+            settings: app.settings,
+            adjustsBalance: app.getSetting('reconciliationAdjustsBalance', false)
+        };
     }""")
 
     assert result['settings'] == []

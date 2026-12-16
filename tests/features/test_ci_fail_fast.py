@@ -318,3 +318,16 @@ def test_start_stack_raises_the_per_user_api_limit():
     compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     assert 'API_RATE_LIMIT_PER_MINUTE: "${API_RATE_LIMIT_PER_MINUTE:-600}"' in compose, (
         "docker-compose.yml must pass API_RATE_LIMIT_PER_MINUTE through to the server, defaulting to 600")
+
+
+# ── Lighthouse reports (#881) ────────────────────────────────────────────────
+
+def test_lighthouse_reports_are_kept_even_when_the_check_fails():
+    """LHCI's public links expire. `.lighthouseci` is a dot folder, which
+    upload-artifact leaves out unless it is told to include hidden files."""
+    job = split_jobs(CI_YML.read_text(encoding='utf-8'))['lighthouse']
+    steps = re.split(r'^      - ', job, flags=re.MULTILINE)
+    upload = next((s for s in steps if 'actions/upload-artifact@' in s), '')
+    assert 'path: .lighthouseci' in upload
+    assert 'include-hidden-files: true' in upload
+    assert 'if: always()' in upload
