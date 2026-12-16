@@ -7,7 +7,7 @@ COPY tools/minify/package.json tools/minify/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY tools/minify/minify.mjs ./
 COPY src/ /app/src/
-COPY styles.css styles-csp-classes.css guide.css /app/
+COPY styles.css styles-pages.css styles-csp-classes.css guide.css /app/
 RUN node minify.mjs /app
 
 FROM nginx:1.31-alpine AS production

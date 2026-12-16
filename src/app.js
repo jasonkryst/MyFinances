@@ -9,7 +9,7 @@ import {
 } from './strategyPlanCalculation.js';
 import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal } from './ui.js';
 import { registerServiceWorker } from './serviceWorker.js';
-import { initRouter, applyLocation, applySettingsFromLocation } from './router.js';
+import { parseLocation, initRouter, applyLocation, applySettingsFromLocation } from './router.js';
 import { APP_VERSION, renderLazyLoadError } from './utils.js';
 import {
     loadRetirementModule,
@@ -22,6 +22,7 @@ import {
     loadReportsSubModules,
     loadAppFeatures,
     installLazyChart,
+    loadPageStyles,
     getAppFeatures,
     lazyFeature
 } from './lazyModules.js';
@@ -242,6 +243,12 @@ export class DebtTrackerApp {
         // means nothing now; drop it unconditionally.
         try { localStorage.removeItem('debtTrackerStorageBackend'); } catch (_) { /* storage blocked */ }
 
+        // #881: styles-pages.css waits for the first paint, unless the address opens
+        // another page, which must not show without it.
+        const pageStyles = () => loadPageStyles().catch(err => console.error(err));
+        const opensOnHealth = parseLocation(location.pathname, location.search).page === 'health';
+        if (!opensOnHealth) pageStyles();
+
         // §5 steps 1-3: probe, sign in if needed, load. Any failure shows the
         // "Can't reach your server" gate; its Retry resolves once the server
         // answers again and the whole sequence re-runs. Nothing is rendered
@@ -323,6 +330,7 @@ export class DebtTrackerApp {
         // then the landing page) and render only the landing page. Hidden
         // pages render on their first visit (switchPage -> renderPageData).
         await nextFrame();
+        if (!opensOnHealth) await pageStyles();
         this.updateUI({ deferHiddenPages: true });
         this.updateFormVisibility();
         await nextFrame();
@@ -334,12 +342,12 @@ export class DebtTrackerApp {
         // second frame starts after the first one, with the page in it, has painted.
         await nextFrame();
         await nextFrame();
-        await this._finishBoot();
+        await this._finishBoot(pageStyles());
     }
 
     // The second half of boot (#713), run once the landing page has painted
     // and the feature modules (appFeatures.js) are in.
-    async _finishBoot() {
+    async _finishBoot(stylesIn) {
         try {
             await loadAppFeatures();
         } catch (err) {
@@ -347,6 +355,7 @@ export class DebtTrackerApp {
             renderLazyLoadError('healthSection', 'the rest of the app');
             return;
         }
+        await stylesIn; // Settings may open below
         // Auto-capture monthly net worth snapshot if enabled
         // Skipped while there is nothing to measure: a $0 snapshot would hide
         // the live point the Net Worth report shows for an empty history (#574).

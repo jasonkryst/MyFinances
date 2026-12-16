@@ -12,6 +12,8 @@
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>MyFinances - Track Your Money</title>
     <link rel="stylesheet" href="styles.css">
+    <!-- Not downloaded until loadPageStyles() enables it; its place here keeps the cascade order (#881). -->
+    <link rel="stylesheet" href="styles-pages.css" id="pageStyles" disabled>
     <link rel="stylesheet" href="styles-csp-classes.css">
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icons/favicon-32.png">
@@ -219,7 +221,7 @@
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- Financial Health Dashboard                                  -->
             <!-- ═══════════════════════════════════════════════════════════ -->
-            <section class="health-section page-section" id="healthSection"></section>
+            <section class="health-section page-section active" id="healthSection"></section>
 
             <!-- ═══════════════════════════════════════════════════════════ -->
             <!-- Accounts Section                                            -->
@@ -794,7 +796,7 @@
             </section>
 
             <!-- Income Section -->
-            <section class="income-section page-section active" id="incomeSection">
+            <section class="income-section page-section" id="incomeSection">
                 <div class="page-header-row page-header">
                     <h2>💰 <span data-i18n="income.pageTitle">Income Sources</span></h2>
                     <button type="button" class="page-print-btn" id="incomePrintBtn" title="Print this page" aria-label="Print the Income page" data-i18n-attr="title:common.printTitle,aria-label:income.printAria">🖨️ <span data-i18n="common.print">Print</span></button>

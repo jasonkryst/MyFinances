@@ -28,7 +28,7 @@ import os
 import pytest
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STYLESHEETS = ['styles.css', 'styles-csp-classes.css', 'guide.css']
+STYLESHEETS = ['styles.css', 'styles-pages.css', 'styles-csp-classes.css', 'guide.css']
 
 # At-rules whose block holds rules rather than declarations.
 GROUPING_AT_RULES = {'media', 'supports', 'container', 'layer', 'document', 'scope', 'starting-style'}

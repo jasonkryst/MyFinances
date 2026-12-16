@@ -113,7 +113,8 @@ Many of these are enforced by tests, so CI fails if one is missed.
 - **Feature-module pattern.** Put logic in a module function `featureFn(app, ...)`
   and add a one-line delegating method on `DebtTrackerApp` in `src/app.js`.
 - **Strict CSP.** No inline `<script>`, no `style="..."`, no `eval`. Style through
-  CSS classes (`styles-csp-classes.css`) toggled with `classList`.
+  CSS classes (`styles-csp-classes.css`) toggled with `classList`. Rules for Health, the page frame and the
+  sign-in screens go in `styles.css`; rules for other pages and dialogs go in `styles-pages.css`.
 - **Escape user data.** Anything user-supplied that goes into `innerHTML` passes
   through `escapeHtml()`; prefer `textContent`.
 - **New persisted field.** It needs an entry in its `sanitizeX()` function in

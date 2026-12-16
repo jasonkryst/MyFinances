@@ -11,7 +11,7 @@ const CDN_URL = 'https://cdn.jsdelivr.net/npm/chart.js';
 // to glob these. tests/features/test_pwa.py::test_sw_precache_list_includes_every_src_js_file
 // fails CI if a new src/*.js file is added here without updating this list.
 const PRECACHE_URLS = [
-    '/', '/index.html', '/styles.css', '/styles-csp-classes.css',
+    '/', '/index.html', '/styles.css', '/styles-pages.css', '/styles-csp-classes.css',
     '/guide.html', '/guide.css', '/manifest.json',
     '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png', '/icons/favicon-32.png',
     '/src/accounts.js', '/src/analytics.js', '/src/app.js', '/src/bills.js', '/src/bonusAdvisor.js',

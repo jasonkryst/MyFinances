@@ -8,7 +8,7 @@ The frontend has no build step, so the repository root holds the app itself.
 
 ```
 index.html, guide.html      — App shell (with the CSP meta tag) and the in-app usage guide
-styles.css, styles-csp-classes.css, guide.css — Stylesheets (no inline styles, for the CSP)
+styles.css (first page), styles-pages.css (other pages, loaded after it), styles-csp-classes.css, guide.css — Stylesheets (no inline styles, for the CSP)
 manifest.json, sw.js, icons/ — PWA manifest, service worker and generated icon set
 env-config.js               — Placeholder for the optional analytics setting (the Docker image generates the real one)
 src/                        — Frontend ES modules, one per feature, plus src/locales/ (en, es, pl)

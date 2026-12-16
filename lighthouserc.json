@@ -14,6 +14,7 @@
       "assertMatrix": [
         {
           "matchingUrlPattern": "^http://localhost:32900/$",
+          "aggregationMethod": "median",
           "assertions": {
             "categories:performance": [
               "error",
@@ -43,6 +44,7 @@
         },
         {
           "matchingUrlPattern": "guide\\.html$",
+          "aggregationMethod": "median",
           "assertions": {
             "categories:performance": [
               "error",

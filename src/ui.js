@@ -1,6 +1,6 @@
 ﻿﻿﻿// UI helpers, event listeners, theming
 import { installAmountChangeListeners } from './amountChangeUi.js';
-import { lazyFeature, getResolvedModule, loadAppFeatures, loadWhatsNewModule } from './lazyModules.js';
+import { loadPageStyles, lazyFeature, getResolvedModule, loadAppFeatures, loadWhatsNewModule } from './lazyModules.js';
 import { APP_VERSION, renderLazyLoadError, escapeHtml, isCollapsibleOpen, withBusy, setCollapsibleOpen, refreshFilterDisclosureCounts, discardBody, isTextEntryElement, clearFieldInvalid } from './utils.js';
 import { getZeroAmountPolicy, THEMES } from './settings.js';
 export { THEMES };
@@ -1175,6 +1175,9 @@ export function switchPage(app, pageName, { subTab = null, resetToDefaults = tru
         const el = document.getElementById(id);
         if (el) el.classList.add('active');
     }
+
+    // Already on its way after boot; this retries a failed download (#881).
+    if (pageName !== 'health') loadPageStyles().catch(err => console.error(err));
 
     app._currentPage = pageName;
     try {
