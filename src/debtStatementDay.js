@@ -38,7 +38,7 @@ export function showStatementField(debt) {
     const next = isStatementPaid(debt) ? getStatementToEnter(debt, todayISO()) : null;
     document.getElementById('updateStatementGroup').classList.toggle('hidden', next === null);
     const recorded = getRecordedStatement(debt);
-    const saved = next !== null && recorded?.closeISO === next.closeISO;
+    const saved = next !== null && recorded?.dueISO === next.dueISO;
     input.value = saved ? Number(recorded.amount).toFixed(2) : '';
     document.getElementById('updateStatementHint').textContent = next === null ? ''
         : t('debts.updateStatementHint', { close: formatShortDate(next.closeISO), due: formatShortDate(next.dueISO) });

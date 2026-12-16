@@ -75,6 +75,12 @@ export function getNextStatementClose(debt, todayISO) {
     return close === null || close >= todayISO ? close : getStatementCloseInMonth(debt, y, m);
 }
 
+// The latest close, today included.
+export function getLatestStatementClose(debt, todayISO) {
+    const next = getNextStatementClose(debt, todayISO);
+    return next === todayISO ? next : getPreviousStatementClose(debt, todayISO);
+}
+
 // The last close before today.
 export function getPreviousStatementClose(debt, todayISO) {
     const [y, m] = todayISO.split('-').map(Number);
@@ -95,11 +101,14 @@ export function getStatementDueInMonth(debt, year, month0) {
 
 // When the statement that closed on closeISO is paid: the first due day at least
 // MIN_GRACE_DAYS after that close. The days are counted over a 30-day month, so a
-// card keeps the same pattern in February.
+// card keeps the same pattern in February. A close that is not on the card's
+// closing day was recorded before the day was corrected: its own day counts, or
+// the correction would move a bill that is already known to another month.
 export function getStatementDueDate(debt, closeISO) {
-    const closeDay = parseStatementDay(debt?.statementDay);
-    if (!closeISO || closeDay === null || !debt.dueDate) return null;
-    const [y, m] = closeISO.split('-').map(Number);
+    const statementDay = parseStatementDay(debt?.statementDay);
+    if (!closeISO || statementDay === null || !debt.dueDate) return null;
+    const [y, m, d] = closeISO.split('-').map(Number);
+    const closeDay = getStatementCloseInMonth(debt, y, m - 1) === closeISO ? statementDay : d;
     let month0 = m - 1;
     let gap = debt.dueDate - closeDay;
     while (gap < MIN_GRACE_DAYS) { gap += 30; month0 += 1; }
@@ -116,7 +125,7 @@ export function getPurchaseDueDate(debt, todayISO) {
 // bank can close a day or so before the closing day.
 export function getStatementToEnter(debt, todayISO) {
     const next = getNextStatementClose(debt, todayISO);
-    const latest = next === todayISO ? next : getPreviousStatementClose(debt, todayISO);
+    const latest = getLatestStatementClose(debt, todayISO);
     const dueISO = getStatementDueDate(debt, latest);
     if (dueISO === null) return null;
     return dueISO >= todayISO ? { closeISO: latest, dueISO } : { closeISO: next, dueISO: getStatementDueDate(debt, next) };

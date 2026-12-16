@@ -84,6 +84,11 @@ describe('debt payments in the projection stop at payoff', () => {
         test('of $0 leaves no payment that month', () => {
             expect(rows(makeApp([recorded(0)]), [2026, 11], 3)).toEqual([[202612, -800], [202702, -800]]);
         });
+        test('of $0 keeps a payment edited in the Ledger', () => {
+            const app = makeApp([recorded(0)], { ledgerAmountOverrides: { 'debt|1|1|2027-01-15': { amount: -200 } } });
+            const tx = buildProjectedAccountTransactions(app, 2026, 11, 3, NOW)[1].txs.find(t => t.transactionId === 'debt|1|1|2027-01-15');
+            expect(tx && getEffectiveAmount(app, tx)).toBe(-200);
+        });
         test('does not replace an amount edited in the Ledger', () => {
             const app = makeApp([recorded(812.4)], { ledgerAmountOverrides: { 'debt|1|1|2027-01-15': { amount: -500 } } });
             const tx = buildProjectedAccountTransactions(app, 2026, 11, 3, NOW)[1].txs.find(t => t.transactionId === 'debt|1|1|2027-01-15');

@@ -45,6 +45,8 @@ def _text(page, name='Visa'):
 def _open_window(page, name='Visa'):
     _card(page, name).locator('[data-debt-action="update-balance"]').click()
     page.wait_for_selector('#updateBalanceModal:not(.hidden)')
+    # The window focuses its first field just after opening; typing before that lands there.
+    page.wait_for_selector('#updateBalanceInput:focus')
 
 
 def _save(page):
@@ -109,6 +111,18 @@ def test_saved_statement_can_be_kept_changed_and_cleared(app_page):
     wait_for_api(page, '/api/debts', _saved(None, None))
     text = _text(page)
     assert '(estimate)' in text and 'nothing to pay' not in text
+
+
+@pytest.mark.feature
+def test_statement_survives_a_corrected_closing_day(app_page):
+    page = app_page
+    _open(page, {'name': 'Visa', **DECEMBER, 'statementDay': 10})
+    assert WILL_PAY in _text(page)
+    _open_window(page)
+    assert page.input_value('#updateStatementInput') == '812.40'
+    page.fill('#updateStatementInput', '')
+    _save(page)
+    wait_for_api(page, '/api/debts', _saved(None, None))
 
 
 @pytest.mark.feature

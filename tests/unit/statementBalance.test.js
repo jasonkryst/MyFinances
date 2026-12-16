@@ -76,6 +76,23 @@ describe('getStatementStatus', () => {
     });
 });
 
+describe('a closing day corrected while a statement is pending', () => {
+    test.each([
+        ['9 to 10', { statementDay: 10 }, '2027-01-05'],
+        ['30 to 1, across the month end', { statementDay: 1, dueDate: 25, statementClosedOn: '2026-11-30' }, '2026-12-25'],
+        ['1 to 30, across the month end', { statementDay: 30, dueDate: 25, statementClosedOn: '2026-12-01' }, '2026-12-25'],
+        ['9 to 22', { statementDay: 22 }, '2027-01-05'],
+        ['31 in a short month is not a correction', { statementDay: 31, dueDate: 15, statementClosedOn: '2027-02-28' }, '2027-03-15'],
+    ])('%s keeps the due date', (_name, extra, dueISO) => {
+        expect(getRecordedStatement(card(extra)).dueISO).toBe(dueISO);
+    });
+    test('the card does not ask for a statement already entered', () => {
+        const corrected = card({ statementDay: 10 });
+        for (const today of ['2027-01-06', '2027-01-09']) expect(getStatementStatus(corrected, today)).toBeNull();
+        expect(getStatementStatus(corrected, '2027-01-10')).toEqual({ status: 'enter', closeISO: '2027-01-10', dueISO: '2027-02-05' });
+    });
+});
+
 describe('the payment it covers', () => {
     const pays = (extra) => {
         const schedule = buildPayoffSchedule(card(extra), TODAY);

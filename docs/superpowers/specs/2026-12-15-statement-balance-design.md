@@ -55,6 +55,9 @@ Sanitizer, idempotent migration, route `columns`.
   next close, because banks can close a day or so early.
 - The window says which one it is, so a wrong guess is visible before saving.
 
+- **A corrected closing day** doesn't move a statement already entered: its due
+  date is counted from the closing date it was saved with.
+
 ## What uses it
 
 | Place | Behavior |
@@ -84,8 +87,9 @@ Archived debts show none of this.
 ## Known limit
 
 Entering a new statement replaces the last one. If last month's payment was
-neither Cleared nor edited, its Ledger row goes back to the usual amount. #880
-fixes this.
+neither Cleared nor edited, its Ledger row goes back to the usual amount. On a
+card due 1 to 13 days after its closing day, the replaced payment can still be
+ahead. #880 fixes this.
 
 ## Left to the builder
 

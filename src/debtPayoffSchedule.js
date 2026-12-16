@@ -11,7 +11,7 @@
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
-import { getDebtDueDateInMonth, getNextStatementClose, getPreviousStatementClose, getStatementDueDate, getStatementDueInMonth, getStatementToEnter } from './weekendRule.js';
+import { getDebtDueDateInMonth, getLatestStatementClose, getNextStatementClose, getPreviousStatementClose, getStatementDueDate, getStatementDueInMonth, getStatementToEnter } from './weekendRule.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
 // 'minimum': the minimum due. 'fixed': the same amount every month, at or above
@@ -51,8 +51,9 @@ export function getStatementStatus(debt, todayISO) {
     const recorded = debt?.archived ? null : getRecordedStatement(debt);
     if (recorded === null) return null;
     if (recorded.dueISO >= todayISO) return { status: 'due', ...recorded };
-    const next = getStatementToEnter(debt, todayISO);
-    return getPreviousStatementClose(debt, todayISO) > recorded.closeISO || next.closeISO === todayISO ? { status: 'enter', ...next } : null;
+    // Statements are told apart by due date: a corrected closing day moves the close, not the bill.
+    const latestDueISO = getStatementDueDate(debt, getLatestStatementClose(debt, todayISO));
+    return latestDueISO > recorded.dueISO ? { status: 'enter', ...getStatementToEnter(debt, todayISO) } : null;
 }
 
 // What it costs from here on (cash flow totals and the plan). A fixed debt with
