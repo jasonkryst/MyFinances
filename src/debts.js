@@ -19,7 +19,7 @@ import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
 import { buildPayoffSchedule, plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { readFormPaymentMethod, readInlinePaymentMethod, readPaymentMethod, renderInlinePaymentFields, wireInlinePaymentFields, renderPlannedPaymentTile } from './debtPaymentMethod.js';
-import { readStatementDay, renderInlineStatementDay, renderStatementCloseTile, renderStatementNotes } from './debtStatementDay.js';
+import { readStatementDay, renderInlineStatementDay, renderStatementCloseTile, renderStatementNotes, showStatementField } from './debtStatementDay.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
@@ -355,6 +355,7 @@ export function showUpdateBalanceModal(app, debtId) {
     const amountInput = document.getElementById('updatePaymentAmountInput');
     amountInput.value = hasAmount ? Number(debt.paymentAmount || 0).toFixed(2) : '';
     document.getElementById('updatePaymentAmountGroup').classList.toggle('hidden', !hasAmount);
+    const readStatement = showStatementField(debt);
 
     const lastFocused = document.activeElement;
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
@@ -373,7 +374,9 @@ export function showUpdateBalanceModal(app, debtId) {
         // No minimum here: a new minimum may rise past the fixed amount, and the card says so.
         const payment = hasAmount ? readPaymentMethod({ method: debt.paymentMethod, amount: amountInput.value, minimum: 0 }) : null;
         if (payment?.error) { await showAlertModal(payment.error); return; }
-        updateDebtBalance(app, id, newBal, newMin, payment?.fields.paymentAmount);
+        const statement = readStatement();
+        if (statement.error) { await showAlertModal(statement.error); return; }
+        updateDebtBalance(app, id, newBal, newMin, payment?.fields.paymentAmount, statement.fields);
         close();
     };
     document.getElementById('cancelUpdateBalanceBtn').onclick = close;
@@ -400,7 +403,7 @@ export function showUpdateBalanceModal(app, debtId) {
     };
 }
 
-export async function updateDebtBalance(app, debtId, newBalance, newMinPayment, newPaymentAmount) {
+export async function updateDebtBalance(app, debtId, newBalance, newMinPayment, newPaymentAmount, statement) {
     const idx = app.debts.findIndex(d => Number(d.id) === Number(debtId));
     if (idx === -1) return;
 
@@ -422,6 +425,7 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment, 
         app.debts[idx].minimumPayment = newMinPayment;
     }
     if (newPaymentAmount !== undefined) app.debts[idx].paymentAmount = newPaymentAmount;
+    if (statement) Object.assign(app.debts[idx], statement); // #874
     app.debts[idx].updatedAt = todayISO();
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });

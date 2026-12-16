@@ -276,6 +276,15 @@ export function sanitizeDebt(record, idFallback) {
     const hasPaymentMethod = debtType === 'creditCard' && rawPaymentAmount > 0
         && record?.paymentMethod !== 'minimum' && PAYMENT_METHODS.includes(record?.paymentMethod);
 
+    // #873: a day out of range is dropped, not clamped to a date nobody entered.
+    const statementDay = debtType === 'creditCard' ? parseStatementDay(record?.statementDay) : null;
+    // #874: the latest statement needs its balance (0 counts), the closing date it
+    // belongs to, and a card paid by statement balance; anything partial clears it.
+    const statementBalance = sanitizeFiniteNumber(record?.statementBalance, -1, { max: 1e9 });
+    const statementClosedOn = sanitizeDateISO(record?.statementClosedOn);
+    const hasStatement = hasPaymentMethod && record.paymentMethod === 'statement' && statementDay !== null
+        && statementBalance >= 0 && Boolean(statementClosedOn);
+
     return {
         id: sanitizeInteger(record?.id, idFallback),
         name: normalizeText(record?.name, 80),
@@ -319,8 +328,9 @@ export function sanitizeDebt(record, idFallback) {
             : 0,
         paymentMethod: hasPaymentMethod ? record.paymentMethod : 'minimum',
         paymentAmount: hasPaymentMethod ? rawPaymentAmount : null,
-        // #873: a day out of range is dropped, not clamped to a date nobody entered.
-        statementDay: debtType === 'creditCard' ? parseStatementDay(record?.statementDay) : null
+        statementDay,
+        statementBalance: hasStatement ? Math.round(statementBalance * 100) / 100 : null,
+        statementClosedOn: hasStatement ? statementClosedOn : null
     };
 }
 

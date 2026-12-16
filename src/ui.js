@@ -1448,6 +1448,14 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.31.0 — 2026-12-15',
+        items: [
+            '<strong>Enter the real bill for a card you pay in full.</strong> When a statement arrives, put its balance in Update Balance. The Ledger, forecast and calendar use it for that one payment, and your usual amount for every other month.',
+            'The card shows how much will be paid and when. After the next closing date, it asks for the new statement.',
+            'This is for cards paid by Statement Balance that have a closing day and a due day.'
+        ]
+    },
+    {
         version: '8.30.0 — 2026-12-15',
         items: [
             '<strong>See when a card\'s statement closes, and what to pay first.</strong> Enter the closing day on a credit card and its card shows the next closing date and when a purchase made today is due. If the card also has a credit limit and would report more than 30% of it, you see about how much more to pay before then. Payments you already plan are counted first.',

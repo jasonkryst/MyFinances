@@ -163,7 +163,15 @@ LIABILITIES_STATE.update({
         {'id': 9, 'name': '⟦Full Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
          'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600,
          # #873: a planned payment covers it, from an old balance.
-         'creditLimit': 1000, 'statementDay': 9, 'balanceAsOf': '2020-01-01'},
+         'creditLimit': 1000, 'statementDay': 9, 'balanceAsOf': '2020-01-01',
+         # #874: an old statement, so the card asks for the new one; the next two are still to be paid.
+         'statementBalance': 500, 'statementClosedOn': '2020-01-09'},
+        {'id': 10, 'name': '⟦Billed Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600,
+         'statementDay': 9, 'statementBalance': 500, 'statementClosedOn': '2099-01-09'},
+        {'id': 11, 'name': '⟦Nothing Billed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600,
+         'statementDay': 9, 'statementBalance': 0, 'statementClosedOn': '2099-01-09'},
     ],
     'expenses': [
         {'id': 1, 'name': '⟦Groceries⟧', 'budgetAmount': 250, 'date': _TODAY, 'category': 'Food', 'accountId': 1},
@@ -1244,7 +1252,7 @@ TRANSLATED_PAGES = {
         """async () => {
 """ + _DEBT_NEEDED + """
             window.app.switchPage('liabilities');
-            window.app.showUpdateBalanceModal(window.app.debts.find(d => d.debtType !== 'fixedAmount').id);
+            window.app.showUpdateBalanceModal((window.app.debts.find(d => d.paymentMethod === 'statement' && d.statementDay) || window.app.debts.find(d => d.debtType !== 'fixedAmount')).id);
         }""",
     ),
     'liabilities-accelerate': (

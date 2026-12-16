@@ -75,6 +75,8 @@ export default createCrudResource({
         deferredInterestAccrued: 'deferred_interest_accrued',
         paymentMethod: 'payment_method',
         paymentAmount: 'payment_amount',
-        statementDay: 'statement_day'
+        statementDay: 'statement_day',
+        statementBalance: 'statement_balance',
+        statementClosedOn: 'statement_closed_on'
     }
 });

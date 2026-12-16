@@ -2,9 +2,9 @@
 // and the inline editor, renders the inline fields and the card's planned
 // payment. The rule itself lives in the pure debtPayoffSchedule.js.
 
-import { escapeHtml, formatCurrency, sanitizeFiniteNumber } from './utils.js';
+import { escapeHtml, formatCurrency, sanitizeFiniteNumber, todayISO } from './utils.js';
 import { t } from './i18n.js';
-import { PAYMENT_METHODS, currentPlannedPayment, isFixedBelowMinimum, isStatementPaid } from './debtPayoffSchedule.js';
+import { PAYMENT_METHODS, currentPlannedPayment, getStatementStatus, isFixedBelowMinimum, isStatementPaid } from './debtPayoffSchedule.js';
 
 const METHOD_LABEL_KEYS = {
     minimum: 'debts.payMinimum',
@@ -63,8 +63,11 @@ export function readInlinePaymentMethod(id, minimum) {
 // The card's "Planned payment" tile; '' for a debt paid the minimum.
 export function renderPlannedPaymentTile(debt, tile) {
     if (!debt.paymentMethod || debt.paymentMethod === 'minimum') return '';
-    const estimate = isStatementPaid(debt) ? `<span class="amount-secondary">${escapeHtml(t('debts.payEstimate'))}</span>` : '';
+    // #874: until it is paid, the statement entered is the real amount.
+    const statement = getStatementStatus(debt, todayISO());
+    const billed = statement?.status === 'due';
+    const estimate = isStatementPaid(debt) && !billed ? `<span class="amount-secondary">${escapeHtml(t('debts.payEstimate'))}</span>` : '';
     const below = isFixedBelowMinimum(debt)
         ? `<span class="amount-secondary">${escapeHtml(t('debts.payBelowMinNote', { amount: formatCurrency(debt.paymentAmount) }))}</span>` : '';
-    return tile(escapeHtml(t('debts.tilePlannedPayment')), `${formatCurrency(currentPlannedPayment(debt, []))} ${estimate}${below}`, 'debt-detail--primary');
+    return tile(escapeHtml(t('debts.tilePlannedPayment')), `${formatCurrency(billed ? statement.amount : currentPlannedPayment(debt, []))} ${estimate}${below}`, 'debt-detail--primary');
 }

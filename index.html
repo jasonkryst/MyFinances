@@ -1643,6 +1643,11 @@
                     <label for="updatePaymentAmountInput" data-i18n="debts.updatePayAmount">Planned Monthly Payment ($)</label>
                     <input type="number" id="updatePaymentAmountInput" step="0.01" min="0" placeholder="0.00">
                 </div>
+                <div class="form-group hidden" id="updateStatementGroup">
+                    <label for="updateStatementInput" data-i18n="debts.updateStatement">Statement Balance ($, optional)</label>
+                    <div class="modal-helper-text" id="updateStatementHint"></div>
+                    <input type="number" id="updateStatementInput" step="0.01" min="0" aria-describedby="updateStatementHint">
+                </div>
             </div>
             <div class="modal-actions">
                 <button id="confirmUpdateBalance" class="btn btn-success" data-i18n="debts.updateConfirm">Update &amp; Recalculate</button>

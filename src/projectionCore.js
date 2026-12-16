@@ -135,7 +135,7 @@ function createProjectionState(app, startYear, startMonth) {
         accountMap[row.accountId].txs.push(postedRowToTx(row));
     }
 
-    function addTx({ accountId, date, name, amount, type, sourceId, category, isTransferLeg, counterpartAccountId, splits }) {
+    function addTx({ accountId, date, name, amount, type, sourceId, category, isTransferLeg, counterpartAccountId, splits, onlyIfEdited }) {
         const key = accountId && accountMap[accountId] ? accountId : UNLINKED_KEY;
         const txDate = new Date(date);
         const tx = {
@@ -163,6 +163,7 @@ function createProjectionState(app, startYear, startMonth) {
             return;
         }
         if (leadPass) return;
+        if (onlyIfEdited && getOverrideAmount(app, tx.transactionId) === null) return;
         accountMap[key].txs.push(tx);
     }
 
@@ -277,7 +278,9 @@ function addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, toda
                 payoffSchedules.set(debt.id, schedule);
             }
             const payment = schedule.amountForMonth(year, month);
-            if (!payment) continue;
+            // #874: a $0 statement has no payment, unless the owner edited that row.
+            const nothingBilled = schedule.revolving && payment === 0;
+            if (!payment && !nothingBilled) continue;
             const due = getDebtDueDateInMonth(debt, year, month);
             addTx({
                 accountId: debt.accountId,
@@ -286,7 +289,8 @@ function addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, toda
                 amount: -Math.abs(payment),
                 type: 'debt',
                 sourceId: debt.id,
-                category: debt.name || 'Debt'
+                category: debt.name || 'Debt',
+                onlyIfEdited: nothingBilled
             });
         }
     }

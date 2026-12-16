@@ -11,7 +11,7 @@
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
-import { getDebtDueDateInMonth, getNextStatementClose, getPreviousStatementClose, getStatementDueInMonth } from './weekendRule.js';
+import { getDebtDueDateInMonth, getLatestStatementClose, getNextStatementClose, getPreviousStatementClose, getStatementDueDate, getStatementDueInMonth, getStatementToEnter } from './weekendRule.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
 // 'minimum': the minimum due. 'fixed': the same amount every month, at or above
@@ -34,6 +34,26 @@ export function isStatementPaid(debt) {
 export function plannedDebtPayment(debt, incomes) {
     const minimum = debtMinimumPayment(debt, incomes);
     return methodOf(debt) === 'minimum' ? minimum : Math.max(minimum, Number(debt.paymentAmount) || 0);
+}
+
+// #874: the latest statement entered on a card paid by statement balance, and the
+// due date it is paid on. Checked here too, because an edit to the card can leave
+// a statement behind that no longer applies.
+export function getRecordedStatement(debt) {
+    if (!isStatementPaid(debt) || debt.statementBalance == null || !debt.statementClosedOn) return null;
+    const dueISO = getStatementDueDate(debt, debt.statementClosedOn);
+    return dueISO === null ? null : { closeISO: debt.statementClosedOn, dueISO, amount: debt.statementBalance };
+}
+
+// What the card says about its statement: 'due' until it is paid, 'enter' once a
+// later statement has closed. null in between, or when none was ever entered.
+export function getStatementStatus(debt, todayISO) {
+    const recorded = debt?.archived ? null : getRecordedStatement(debt);
+    if (recorded === null) return null;
+    if (recorded.dueISO >= todayISO) return { status: 'due', ...recorded };
+    // Statements are told apart by due date: a corrected closing day moves the close, not the bill.
+    const latestDueISO = getStatementDueDate(debt, getLatestStatementClose(debt, todayISO));
+    return latestDueISO > recorded.dueISO ? { status: 'enter', ...getStatementToEnter(debt, todayISO) } : null;
 }
 
 // What it costs from here on (cash flow totals and the plan). A fixed debt with
@@ -106,6 +126,7 @@ export function buildPayoffSchedule(debt, todayISO) {
     // A statement-paid card: new purchases replace what was paid, so the usual
     // amount repeats every month and the stored balance is never walked down.
     const revolving = isStatementPaid(debt);
+    const recorded = getRecordedStatement(debt);
     const amounts = new Map();
     // #864: the balance after each scheduled payment, by month and in date order.
     const balances = new Map();
@@ -164,6 +185,7 @@ export function buildPayoffSchedule(debt, todayISO) {
 
     function amountForMonth(year, month0) {
         if (!debt?.dueDate || planned <= 0) return planned;
+        if (recorded !== null && recorded.dueISO.startsWith(monthKey(year, month0))) return recorded.amount;
         if (revolving || neverPaysOff) return planned;
         const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
         if (dueISO <= anchor) return planned;
@@ -207,11 +229,12 @@ function expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) {
     if (!debt.dueDate) return balance;
     const from = anchor > previousISO ? anchor : previousISO;
     const [y, m] = closeISO.split('-').map(Number);
-    const paysInCycle = [m - 2, m - 1].some(month0 => {
-        const dueISO = getStatementDueInMonth(debt, y, month0);
-        return dueISO > from && dueISO <= closeISO;
-    });
-    return paysInCycle ? Math.max(0, balance - plannedDebtPayment(debt, [])) : balance;
+    const paidOn = [m - 2, m - 1].map(month0 => getStatementDueInMonth(debt, y, month0))
+        .find(dueISO => dueISO > from && dueISO <= closeISO);
+    if (!paidOn) return balance;
+    const recorded = getRecordedStatement(debt);
+    const payment = recorded?.dueISO === paidOn ? recorded.amount : plannedDebtPayment(debt, []);
+    return Math.max(0, balance - payment);
 }
 
 /**

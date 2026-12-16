@@ -82,6 +82,7 @@ jobs:
             tests/features/test_debts.py \
             tests/features/test_debt_payment_method.py \
             tests/features/test_statement_closing_day.py \
+            tests/features/test_statement_balance.py \
             tests/features/test_strategy.py \
             tests/features/test_plan_history.py \
             tests/features/test_filter_sort.py \
