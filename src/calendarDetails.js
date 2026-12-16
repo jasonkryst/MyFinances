@@ -10,7 +10,7 @@
 // ahead, payoff) appear only on events dated today or later.
 
 import { hasPromo, isPromoActive, getDebtRateOn } from './promoApr.js';
-import { plannedDebtPayment, isStatementPaid, getRecordedStatement } from './debtPayoffSchedule.js';
+import { plannedDebtPayment, isStatementPaid, getRecordedStatements } from './debtPayoffSchedule.js';
 import { getLoanBalanceOn, getLoanPayoffISO, getLoanSyncUpdate } from './recurringOccurrences.js';
 import { buildProjectedAccountTransactions, UNLINKED_KEY } from './projectionCore.js';
 import { getEffectiveAmount } from './ledgerStateCore.js';
@@ -75,8 +75,8 @@ export function describeDebt(debt, ctx) {
     const planned = plannedDebtPayment(debt, []);
     const aboveMinimum = planned > minimum;
     const statementPaid = isStatementPaid(debt);
-    // #874: the month the latest statement is paid shows the real bill.
-    const billed = getRecordedStatement(debt)?.dueISO.slice(0, 7) === eventISO.slice(0, 7);
+    // #874: a month with a statement entered for it shows the real bill.
+    const billed = getRecordedStatements(debt).some(s => s.dueISO.slice(0, 7) === eventISO.slice(0, 7));
     const lines = [];
     if (Number(payment) > 0 && (billed || aboveMinimum)) {
         lines.push(billed ? `Statement balance: ${formatUsd(payment)}` : `Planned payment: ${formatUsd(payment)}${statementPaid ? ' (estimate)' : ''}`);

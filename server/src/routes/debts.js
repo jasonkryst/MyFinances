@@ -38,6 +38,7 @@ export default createCrudResource({
     validateRecord: validateLoan,
     foreignKeys: { accountId: 'accounts', retirementAccountId: 'accounts', incomeId: 'incomes' },
     foreignKeyArrays: { personIds: 'persons' },
+    jsonColumns: ['statements'],
     columns: {
         id: 'id',
         name: 'name',
@@ -76,7 +77,6 @@ export default createCrudResource({
         paymentMethod: 'payment_method',
         paymentAmount: 'payment_amount',
         statementDay: 'statement_day',
-        statementBalance: 'statement_balance',
-        statementClosedOn: 'statement_closed_on'
+        statements: 'statements'
     }
 });

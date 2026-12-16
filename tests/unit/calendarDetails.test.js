@@ -415,9 +415,11 @@ describe('describeDebt: how the debt is paid', () => {
     });
 
     test('the month a recorded statement is paid names the statement balance (#874)', () => {
-        const recorded = card({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementBalance: 812.4, statementClosedOn: '2026-12-20' });
+        const recorded = card({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20,
+            statements: [{ closedOn: '2026-11-20', balance: 70 }, { closedOn: '2026-12-20', balance: 812.4 }] });
         expect(describeOn(recorded, '2027-01-15').slice(0, 2)).toEqual(['Statement balance: $812.40', 'Minimum due: $35.00']);
         expect(describeOn(recorded, '2027-02-15').slice(0, 2)).toEqual(['Planned payment: $800.00 (estimate)', 'Minimum due: $35.00']);
+        expect(describeOn(recorded, '2026-12-15')[0]).toBe('Statement balance: $70.00'); // an earlier one (#880)
         // A usual amount under the minimum does not turn the bill into "Minimum due".
         expect(describeOn({ ...recorded, paymentAmount: 20 }, '2027-01-15')[0]).toBe('Statement balance: $812.40');
     });

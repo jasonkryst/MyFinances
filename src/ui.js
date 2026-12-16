@@ -1448,6 +1448,14 @@ function _buildWhatsNewHtml() {
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
     {
+        version: '8.32.0 — 2026-12-16',
+        items: [
+            '<strong>Every statement you enter is now kept.</strong> Open Balance History on a card you pay by statement balance to see its statements, correct one or delete it. The last one you entered is already there.',
+            'Past payments keep the amount of their own statement in the Ledger and calendar, even if you never marked them Cleared.',
+            'After three statements, you see their average and can make it your usual monthly amount with one button. Nothing changes unless you press it.'
+        ]
+    },
+    {
         version: '8.31.0 — 2026-12-15',
         items: [
             '<strong>Enter the real bill for a card you pay in full.</strong> When a statement arrives, put its balance in Update Balance. The Ledger, forecast and calendar use it for that one payment, and your usual amount for every other month.',

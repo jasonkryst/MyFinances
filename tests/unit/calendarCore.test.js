@@ -94,8 +94,8 @@ describe('buildIcs debt payoff schedule', () => {
     });
 
     test('a recorded statement changes one event, and a $0 one has none (#874)', () => {
-        const recorded = { paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementClosedOn: '2026-12-20' };
-        const eventOn = (statementBalance, day) => buildIcs({ now: payoffNow, debts: [payoffDebt({ ...recorded, statementBalance })] })
+        const recorded = { paymentMethod: 'statement', paymentAmount: 800, statementDay: 20 };
+        const eventOn = (balance, day) => buildIcs({ now: payoffNow, debts: [payoffDebt({ ...recorded, statements: [{ closedOn: '2026-12-20', balance }] })] })
             .split('BEGIN:VEVENT').find(b => b.includes(`UID:debt-7-${day}@myfinances`));
         expect(eventOn(812.4, '20270115')).toContain('$812.40');
         expect(eventOn(812.4, '20270215')).toContain('$800.00');

@@ -77,7 +77,7 @@ describe('debt payments in the projection stop at payoff', () => {
     });
 
     describe('a recorded statement (#874)', () => {
-        const recorded = (statementBalance) => debt({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementClosedOn: '2026-12-20', statementBalance });
+        const recorded = (balance) => debt({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statements: [{ closedOn: '2026-12-20', balance }] });
         test('replaces that one payment', () => {
             expect(rows(makeApp([recorded(812.4)]), [2026, 11], 3)).toEqual([[202612, -800], [202701, -812.4], [202702, -800]]);
         });
