@@ -605,6 +605,26 @@ def _wrap_reload(page):
     page.reload = _reload_and_wait
 
 
+# importAllJSON reports through callbacks and returns nothing, so tests wait for
+# whichever callback ends the import instead of a fixed time (#881):
+#   await importAndWait(mod, app, file, { onImported: ... })
+_IMPORT_AND_WAIT_JS = """
+window.importAndWait = (mod, app, file, options = {}) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('The import did not finish within 30 s')), 30000);
+    const wrapped = { ...options };
+    for (const name of ['onImported', 'onMergeDuplicates', 'onImportError', 'onInvalidJSON',
+                        'onNoData', 'onTooLarge', 'onReadError']) {
+        wrapped[name] = (...args) => {
+            options[name]?.(...args);
+            clearTimeout(timer);
+            resolve();
+        };
+    }
+    mod.importAllJSON(app, file, wrapped);
+});
+"""
+
+
 @pytest.fixture
 def app_page(page, stack_user) -> Page:
     """Signed-in page on the real stack with an empty server.
@@ -613,6 +633,7 @@ def app_page(page, stack_user) -> Page:
     (#550; it used to load, wipe through the app and reload)."""
     ensure_session(page.context)
     reset_server_state_http()
+    page.add_init_script(_IMPORT_AND_WAIT_JS)
     page.goto(BASE_URL, wait_until="networkidle", timeout=60000)
     wait_for_app_ready(page)
     _wrap_reload(page)

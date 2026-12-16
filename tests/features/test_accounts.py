@@ -1265,10 +1265,8 @@ def test_account_note_survives_json_export_import_replace_and_merge(app_page):
         const app = window.app;
         const mod = await import('/src/dataExport.js');
         const file = new File([JSON.stringify(payload)], 'n.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, { requestImportMode: async () => replace });
-            setTimeout(() => resolve(app.accounts.find(a => a.name === 'Roundtrip Acct')?.notes), 500);
-        });
+        await importAndWait(mod, app, file, { requestImportMode: async () => replace });
+        return app.accounts.find(a => a.name === 'Roundtrip Acct')?.notes;
     }"""
     page.evaluate("() => { window.app.accounts = []; }")
     assert page.evaluate(js, {'payload': payload, 'replace': True}) == MULTILINE_NOTE

@@ -54,10 +54,8 @@ def test_bills_survive_import_with_sanitization(app_page):
                       category: 'Utilities', accountId: 1 }]
         };
         const file = new File([JSON.stringify(payload)], 'bills.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {});
-            setTimeout(() => resolve({ bills: app.bills, checkingId: (app.accounts.find(a => a.name === 'Checking') || {}).id }), 300);
-        });
+        await importAndWait(mod, app, file, {});
+        return { bills: app.bills, checkingId: (app.accounts.find(a => a.name === 'Checking') || {}).id };
     }""")
 
     bills = result['bills']

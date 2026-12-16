@@ -1126,15 +1126,13 @@ def test_income_withholding_export_import_round_trip(app_page):
         const file = new File([text], 'backup.json', { type: 'application/json' });
 
         app.incomes = [];
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: () => {}
-            });
-            setTimeout(() => resolve({
-                income: app.incomes.find(i => i.name === 'Roundtrip Salary')
-            }), 400);
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: () => {}
         });
+        return {
+            income: app.incomes.find(i => i.name === 'Roundtrip Salary')
+        };
     }""")
 
     income = result.get('income')

@@ -29,15 +29,13 @@ def test_import_malformed_json_triggers_invalid_callback(app_page):
         const app = window.app;
         const mod = await import('/src/dataExport.js');
         const file = new File(['{ this is not valid json'], 'bad.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let invalidCalled = false;
-            mod.importAllJSON(app, file, { onInvalidJSON: () => { invalidCalled = true; } });
-            setTimeout(() => resolve({
-                invalidCalled,
-                accountsLen: app.accounts.length,
-                accountName: app.accounts[0]?.name
-            }), 300);
-        });
+        let invalidCalled = false;
+        await importAndWait(mod, app, file, { onInvalidJSON: () => { invalidCalled = true; } });
+        return {
+            invalidCalled,
+            accountsLen: app.accounts.length,
+            accountName: app.accounts[0]?.name
+        };
     }""")
 
     assert result['invalidCalled'], "Expected onInvalidJSON callback for malformed JSON"
@@ -140,14 +138,12 @@ def test_import_empty_payload_triggers_no_data_callback(app_page):
         const mod = await import('/src/dataExport.js');
         const payload = { foo: 'bar', randomField: 123 };
         const file = new File([JSON.stringify(payload)], 'empty.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let noDataCalled = false;
-            mod.importAllJSON(app, file, { onNoData: () => { noDataCalled = true; } });
-            setTimeout(() => resolve({
-                noDataCalled,
-                accountName: app.accounts[0]?.name
-            }), 300);
-        });
+        let noDataCalled = false;
+        await importAndWait(mod, app, file, { onNoData: () => { noDataCalled = true; } });
+        return {
+            noDataCalled,
+            accountName: app.accounts[0]?.name
+        };
     }""")
 
     assert result['noDataCalled'], "Expected onNoData callback for a payload with no recognizable data"
@@ -168,11 +164,9 @@ def test_import_oversized_file_triggers_too_large_callback(app_page):
         });
         const payload = JSON.stringify({ debts: bigArray });
         const file = new File([payload], 'big.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let tooLargeCalled = false;
-            mod.importAllJSON(app, file, { onTooLarge: () => { tooLargeCalled = true; } });
-            setTimeout(() => resolve({ tooLargeCalled, fileSize: file.size }), 300);
-        });
+        let tooLargeCalled = false;
+        await importAndWait(mod, app, file, { onTooLarge: () => { tooLargeCalled = true; } });
+        return { tooLargeCalled, fileSize: file.size };
     }""")
 
     assert result['fileSize'] > 2 * 1024 * 1024, f"Test file should exceed 2MB, got {result['fileSize']}"
@@ -636,14 +630,12 @@ def test_import_warnings_report_coerced_field(app_page):
         const mod = await import('/src/dataExport.js');
         const payload = { debts: [{ name: 'Visa', minimumPayment: 'foo' }] };
         const file = new File([JSON.stringify(payload)], 'coerced.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let captured = null;
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: (parts, warnings) => { captured = warnings; }
-            });
-            setTimeout(() => resolve(captured), 300);
+        let captured = null;
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: (parts, warnings) => { captured = warnings; }
         });
+        return captured;
     }""")
 
     assert result is not None, "Expected onImported to be called with a warnings array"
@@ -669,14 +661,12 @@ def test_import_warnings_report_rejected_record(app_page):
             bills: [{ amount: 50 }]
         };
         const file = new File([JSON.stringify(payload)], 'rejected.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let captured = null;
-            mod.importAllJSON(app, file, {
-                requestImportMode: () => true,
-                onImported: (parts, warnings) => { captured = warnings; }
-            });
-            setTimeout(() => resolve(captured), 300);
+        let captured = null;
+        await importAndWait(mod, app, file, {
+            requestImportMode: () => true,
+            onImported: (parts, warnings) => { captured = warnings; }
         });
+        return captured;
     }""")
 
     assert result is not None
@@ -695,11 +685,9 @@ def test_import_invalid_json_callback_includes_parse_error_detail(app_page):
         const app = window.app;
         const mod = await import('/src/dataExport.js');
         const file = new File(['{ this is not valid json'], 'bad.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            let message = null;
-            mod.importAllJSON(app, file, { onInvalidJSON: (msg) => { message = msg; } });
-            setTimeout(() => resolve(message), 300);
-        });
+        let message = null;
+        await importAndWait(mod, app, file, { onInvalidJSON: (msg) => { message = msg; } });
+        return message;
     }""")
 
     assert result, "Expected onInvalidJSON to receive a parse error message"
