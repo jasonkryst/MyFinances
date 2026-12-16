@@ -93,18 +93,33 @@ export function getStatementDueInMonth(debt, year, month0) {
     return isoLocal(getDebtDueDateInMonth({ ...debt, dueDate: Math.min(debt.dueDate, dim) }, year, month0));
 }
 
-// When something bought today is due: it lands on the next statement, which is
-// paid on the first due day at least MIN_GRACE_DAYS after that close. The days are
-// counted over a 30-day month, so a card keeps the same pattern in February.
-export function getPurchaseDueDate(debt, todayISO) {
-    const close = getNextStatementClose(debt, todayISO);
-    if (close === null || !debt.dueDate) return null;
-    const [y, m] = close.split('-').map(Number);
-    const closeDay = parseStatementDay(debt.statementDay);
+// When the statement that closed on closeISO is paid: the first due day at least
+// MIN_GRACE_DAYS after that close. The days are counted over a 30-day month, so a
+// card keeps the same pattern in February.
+export function getStatementDueDate(debt, closeISO) {
+    const closeDay = parseStatementDay(debt?.statementDay);
+    if (!closeISO || closeDay === null || !debt.dueDate) return null;
+    const [y, m] = closeISO.split('-').map(Number);
     let month0 = m - 1;
     let gap = debt.dueDate - closeDay;
     while (gap < MIN_GRACE_DAYS) { gap += 30; month0 += 1; }
     return getStatementDueInMonth(debt, y, month0);
+}
+
+// When something bought today is due: it lands on the next statement.
+export function getPurchaseDueDate(debt, todayISO) {
+    return getStatementDueDate(debt, getNextStatementClose(debt, todayISO));
+}
+
+// #874: the statement a balance entered today belongs to: the latest close, today
+// included. Once that one's due date has passed it is the next close, because a
+// bank can close a day or so before the closing day.
+export function getStatementToEnter(debt, todayISO) {
+    const next = getNextStatementClose(debt, todayISO);
+    const latest = next === todayISO ? next : getPreviousStatementClose(debt, todayISO);
+    const dueISO = getStatementDueDate(debt, latest);
+    if (dueISO === null) return null;
+    return dueISO >= todayISO ? { closeISO: latest, dueISO } : { closeISO: next, dueISO: getStatementDueDate(debt, next) };
 }
 
 // #624: how many distinct dates of an item's Cleared / amount-override Ledger
