@@ -414,6 +414,14 @@ describe('describeDebt: how the debt is paid', () => {
         expect(lines.filter(l => /^(Balance after|Est\. payoff|Paid off so far)/.test(l))).toEqual([]);
     });
 
+    test('the month a recorded statement is paid names the statement balance (#874)', () => {
+        const recorded = card({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementBalance: 812.4, statementClosedOn: '2026-12-20' });
+        expect(describeOn(recorded, '2027-01-15').slice(0, 2)).toEqual(['Statement balance: $812.40', 'Minimum due: $35.00']);
+        expect(describeOn(recorded, '2027-02-15').slice(0, 2)).toEqual(['Planned payment: $800.00 (estimate)', 'Minimum due: $35.00']);
+        // A usual amount under the minimum does not turn the bill into "Minimum due".
+        expect(describeOn({ ...recorded, paymentAmount: 20 }, '2027-01-15')[0]).toBe('Statement balance: $812.40');
+    });
+
     test('no minimum: no minimum line', () => {
         const lines = describeOn(card({ minimumPayment: 0, paymentMethod: 'statement', paymentAmount: 800 }), '2027-01-15');
         expect(lines.some(l => l.startsWith('Minimum due'))).toBe(false);

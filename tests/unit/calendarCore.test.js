@@ -93,6 +93,16 @@ describe('buildIcs debt payoff schedule', () => {
         expect(ics).toContain('Amount Due: $800.00');
     });
 
+    test('a recorded statement changes one event, and a $0 one has none (#874)', () => {
+        const recorded = { paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementClosedOn: '2026-12-20' };
+        const eventOn = (statementBalance, day) => buildIcs({ now: payoffNow, debts: [payoffDebt({ ...recorded, statementBalance })] })
+            .split('BEGIN:VEVENT').find(b => b.includes(`UID:debt-7-${day}@myfinances`));
+        expect(eventOn(812.4, '20270115')).toContain('$812.40');
+        expect(eventOn(812.4, '20270215')).toContain('$800.00');
+        expect(eventOn(0, '20270115')).toBeUndefined();
+        expect(eventOn(0, '20270215')).toContain('$800.00');
+    });
+
     test('a fixed debt with no minimum stops at payoff', () => {
         const ics = buildIcs({ now: payoffNow, debts: [payoffDebt({ minimumPayment: 0, paymentMethod: 'fixed', paymentAmount: 150 })] });
         expect(ics).toContain('UID:debt-7-20270115@myfinances');

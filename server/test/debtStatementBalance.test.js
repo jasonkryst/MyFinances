@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { up, down } from '../migrations/1755600000067_add-debt-statement-balance.js';
+import { buildIcs } from '../../src/calendarCore.js';
+import { getPreviousStatementClose } from '../../src/weekendRule.js';
+import { dateToISO } from '../../src/utils.js';
+import { generateIcsFromDbRows } from '../src/calendarGenerator.js';
+import { loadUserState } from '../src/jobs/loadUserState.js';
 import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
 
 // #874: a card's latest statement, the balance and the closing date it belongs to.
 
-let server, baseUrl, cookies, accountId;
+let server, baseUrl, cookies, accountId, userId;
 
 before(() => {
     server = createApp().listen(0);
@@ -32,6 +37,7 @@ async function api(method, path, body) {
 beforeEach(async () => {
     await resetDb();
     const user = await createTestUser();
+    userId = user.id;
     const login = await loginTestUser(baseUrl, user.email, user.password);
     cookies = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
     accountId = (await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking', startingBalance: 5000, interestRate: 0 })).body.id;
@@ -68,6 +74,18 @@ test('an import keeps the statement', async () => {
     const res = await api('POST', '/api/import', { mode: 'replace', data: { debts: [{ id: 1, ...card({ accountId: null, ...statement }) }] } });
     assert.ok(res.status < 300, JSON.stringify(res.body));
     assert.deepEqual(pick((await api('GET', '/api/debts')).body[0]), statement);
+});
+
+test('the server feed shows the same payments as the browser one', async () => {
+    const now = new Date();
+    const closed = getPreviousStatementClose({ statementDay: 9 }, dateToISO(now));
+    const id = (await api('POST', '/api/debts', card({ statementBalance: 812.4, statementClosedOn: closed }))).body.id;
+    const amounts = ics => ics.replace(/\r\n /g, '').split('BEGIN:VEVENT').filter(b => b.includes(`UID:debt-${id}-`))
+        .map(b => `${b.match(/UID:debt-\d+-(\d{8})/)[1]} ${b.match(/(Statement balance|Planned payment): \$[\d,.]+\d/)?.[0]}`);
+    const server = amounts(await generateIcsFromDbRows(userId, 'http://localhost'));
+    const state = await loadUserState(userId);
+    assert.deepEqual(server, amounts(buildIcs({ now, ...state, accounts: state.accounts, detailed: true })));
+    assert.equal(server.filter(a => a.includes('Statement balance: $812.40')).length, 1);
 });
 
 test('the database CHECK rejects a negative balance written directly (negative)', async () => {

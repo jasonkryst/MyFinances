@@ -4,6 +4,7 @@ process.env.TZ = 'UTC';
 jest.mock('../../src/postgresSync.js', () => ({ pgPut: jest.fn(), pgPatch: jest.fn(), pgDelete: jest.fn(), pgPost: jest.fn(), pgCreate: jest.fn() }));
 
 const { buildProjectedAccountTransactions } = require('../../src/projectionCore.js');
+const { getEffectiveAmount } = require('../../src/ledgerStateCore.js');
 const { getPayoffScheduleBuildCount } = require('../../src/debtPayoffSchedule.js');
 
 const NOW = new Date('2026-12-10T12:00:00');
@@ -73,6 +74,21 @@ describe('debt payments in the projection stop at payoff', () => {
         const r = rows(makeApp([debt({ accountBalance: 0, minimumPayment: 0, paymentMethod: 'statement', paymentAmount: 800 })]), [2026, 11], 24);
         expect(r).toHaveLength(24);
         expect(r.every(([, amt]) => amt === -800)).toBe(true);
+    });
+
+    describe('a recorded statement (#874)', () => {
+        const recorded = (statementBalance) => debt({ paymentMethod: 'statement', paymentAmount: 800, statementDay: 20, statementClosedOn: '2026-12-20', statementBalance });
+        test('replaces that one payment', () => {
+            expect(rows(makeApp([recorded(812.4)]), [2026, 11], 3)).toEqual([[202612, -800], [202701, -812.4], [202702, -800]]);
+        });
+        test('of $0 leaves no payment that month', () => {
+            expect(rows(makeApp([recorded(0)]), [2026, 11], 3)).toEqual([[202612, -800], [202702, -800]]);
+        });
+        test('does not replace an amount edited in the Ledger', () => {
+            const app = makeApp([recorded(812.4)], { ledgerAmountOverrides: { 'debt|1|1|2027-01-15': { amount: -500 } } });
+            const tx = buildProjectedAccountTransactions(app, 2026, 11, 3, NOW)[1].txs.find(t => t.transactionId === 'debt|1|1|2027-01-15');
+            expect([tx.originalAmount, getEffectiveAmount(app, tx)]).toEqual([-812.4, -500]);
+        });
     });
 
     test('a fixed debt projects its amount until payoff', () => {
