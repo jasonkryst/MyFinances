@@ -94,6 +94,11 @@ export function loadReconciliationModule() {
     return loadOnce('reconciliation', () => import('./reconciliation.js'));
 }
 
+// What's New (#881): the release highlights, loaded when the window opens.
+export function loadWhatsNewModule() {
+    return loadOnce('whatsNew', () => import('./whatsNew.js'));
+}
+
 export function loadTransfersModule() {
     return loadOnce('transfers', () => import('./transfers.js'));
 }

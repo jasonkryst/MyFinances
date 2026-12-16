@@ -244,7 +244,7 @@ def test_documented_dev_override_commands_build_the_checkout():
 
 DEPENDABOT = REPO_ROOT / '.github' / 'dependabot.yml'
 # What ends up in a published image releases (fix: = patch); tooling stays chore:.
-SHIPPED_UPDATES = {('npm', '/server'), ('docker', '/'), ('docker', '/server')}
+SHIPPED_UPDATES = {('npm', '/server'), ('npm', '/tools/minify'), ('docker', '/'), ('docker', '/server')}
 
 
 def dependabot_updates(text):

@@ -17,6 +17,7 @@ import json
 import os
 import re
 
+import httpx
 import pytest
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -441,3 +442,27 @@ def test_switching_language_before_preload_finishes_still_applies(app_page):
         timeout=10000,
     )
     page.evaluate("() => window.app.setLocale('en')")
+
+
+# ── Minified frontend in the image (#881) ─────────────────────────────────────
+
+@pytest.mark.parametrize('path', ['src/app.js', 'src/health.js', 'styles.css'])
+def test_image_serves_minified_files(path):
+    """The image minifies each file but keeps its name, so imports and the precache
+    list work as in the source. Comments were a third of the first page's scripts."""
+    with open(os.path.join(PROJECT_ROOT, path), encoding='utf-8') as f:
+        source = f.read()
+    res = httpx.get(os.environ.get('TEST_BASE_URL', 'http://localhost:32900/') + path)
+    assert res.status_code == 200
+    assert len(res.text) < 0.8 * len(source), f'{path} is served with its comments and spacing'
+
+
+def test_every_source_module_is_in_the_image():
+    """Minifying must not drop a file: a missing lazy module only fails when opened."""
+    base = os.environ.get('TEST_BASE_URL', 'http://localhost:32900/')
+    src = os.path.join(PROJECT_ROOT, 'src')
+    names = [os.path.relpath(os.path.join(d, f), src).replace(os.sep, '/') for d, _, fs in os.walk(src) for f in fs if f.endswith('.js')]
+    assert len(names) > 100
+    with httpx.Client() as client:
+        missing = [n for n in names if 'javascript' not in client.get(f'{base}src/{n}').headers.get('content-type', '')]
+    assert missing == []

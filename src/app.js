@@ -335,7 +335,10 @@ export class DebtTrackerApp {
         // Forward re-apply it.
         initRouter(this);
         applyLocation(this);
-        // #713: everything else loads once the landing page is up.
+        // #713, #881: everything else loads once the landing page is on screen. The
+        // second frame starts after the first one, with the page in it, has painted.
+        await nextFrame();
+        await nextFrame();
         await this._finishBoot();
     }
 

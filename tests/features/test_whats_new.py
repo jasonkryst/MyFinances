@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import wait_for_app_ready
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BASE_URL = "http://localhost:32900/"
 LAST_SEEN_KEY = "debtTrackerLastSeenVersion"
@@ -70,6 +72,7 @@ def test_whats_new_modal_contains_version(app_page):
     page.click('#accountMenuWhatsNewBtn')
     page.wait_for_selector('#whatsNewModal:not(.hidden)', timeout=3000)
 
+    page.wait_for_selector('.wn-section')
     body_text = page.inner_text('#whatsNewModalBody')
     app_version = page.evaluate('() => window.app ? undefined : undefined') or ''
     # Body should mention at least one version number
@@ -200,19 +203,19 @@ def test_whats_new_entries_not_stale(app_page):
     app_version_text = page.inner_text('#appVersion')  # e.g. "v6.32.0"
     app_major_minor = tuple(int(p) for p in app_version_text.lstrip('v').split('.')[:2])
 
-    first_heading = page.query_selector('.wn-version-heading')
+    first_heading = page.wait_for_selector('.wn-version-heading')
     assert first_heading, "Expected at least one version heading in the What's New modal"
     heading_major_minor = tuple(int(p) for p in first_heading.inner_text().split('—')[0].strip().split('.')[:2])
 
     # Every merge releases, so a feat: PR's entry names the release it will cause.
     assert _entry_is_current(heading_major_minor, app_major_minor), (
         f"Newest What's New entry is {heading_major_minor} but the app is {app_major_minor} — "
-        f"add a WHATS_NEW_ENTRIES entry in src/ui.js for this release."
+        f"add a WHATS_NEW_ENTRIES entry in src/whatsNew.js for this release."
     )
 
 
 def _whats_new_versions():
-    src = (REPO_ROOT / 'src' / 'ui.js').read_text(encoding='utf-8')
+    src = (REPO_ROOT / 'src' / 'whatsNew.js').read_text(encoding='utf-8')
     block = src.split('const WHATS_NEW_ENTRIES = [', 1)[1]
     return [tuple(int(p) for p in m) for m in re.findall(r"version: '(\d+)\.(\d+)\.(\d+)", block)]
 
@@ -233,7 +236,7 @@ def test_whats_new_has_no_gaps_vs_changelog():
     missing = sorted({v[:2] for v in _changelog_versions() if v >= oldest and v[2] == 0} - wn_minors)
     assert not missing, (
         f"CHANGELOG minor releases with no What's New entry: "
-        f"{['.'.join(map(str, m)) + '.0' for m in missing]} — add them to WHATS_NEW_ENTRIES in src/ui.js."
+        f"{['.'.join(map(str, m)) + '.0' for m in missing]} — add them to WHATS_NEW_ENTRIES in src/whatsNew.js."
     )
 
 
@@ -282,3 +285,40 @@ def test_newest_entry_is_current_or_the_next_release():
     assert not _entry_is_current((8, 26), (8, 27))
     assert not _entry_is_current((8, 29), (8, 27))
     assert _entry_within_next_minor((9, 0, 0), (8, 27, 0))
+
+
+# ── Loaded on demand (#881) ───────────────────────────────────────────────────
+
+def _open_whats_new(page):
+    page.click('#accountMenuBtn')
+    page.wait_for_selector('#accountMenuDropdown:not(.hidden)')
+    page.click('#accountMenuWhatsNewBtn')
+    page.wait_for_selector('#whatsNewModal:not(.hidden)')
+
+
+@pytest.mark.feature
+def test_entries_load_only_when_the_window_opens(app_page_no_sw):
+    """The list grows with every release, so it stays out of the first page load."""
+    page = app_page_no_sw
+    requested = []
+    page.on('request', lambda r: requested.append(r.url))
+    page.reload()
+    wait_for_app_ready(page)
+    assert any('/src/ui.js' in u for u in requested), 'control: the reload was recorded'
+    assert not any('/src/whatsNew.js' in u for u in requested)
+    _open_whats_new(page)
+    page.wait_for_selector('.wn-section')
+    assert any('/src/whatsNew.js' in u for u in requested)
+
+
+@pytest.mark.feature
+def test_a_failed_load_says_so_and_the_next_open_retries(app_page_no_sw):
+    page = app_page_no_sw
+    page.route('**/src/whatsNew.js', lambda route: route.abort())
+    _open_whats_new(page)
+    page.wait_for_selector('#whatsNewModalBody .lazy-load-error')
+    page.click('#whatsNewModalCloseBtn')
+    page.wait_for_selector('#whatsNewModal', state='hidden')
+    page.unroute('**/src/whatsNew.js')
+    _open_whats_new(page)
+    page.wait_for_selector('#whatsNewModalBody .wn-section')
