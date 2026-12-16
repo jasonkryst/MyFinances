@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.32.0](https://github.com/jasonkryst/MyFinances/compare/v8.31.3...v8.32.0) (2026-12-16)
+
+
+### Features
+
+* keep every card statement, with a history and average ([#880](https://github.com/jasonkryst/MyFinances/issues/880)) ([b82d83c](https://github.com/jasonkryst/MyFinances/commit/b82d83c3cec562abadb787261024eb486a2636f7))
+
 ## [8.31.3](https://github.com/jasonkryst/MyFinances/compare/v8.31.2...v8.31.3) (2026-12-16)
 
 
