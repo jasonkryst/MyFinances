@@ -15,6 +15,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.conftest import seed_state, wait_for_app_ready
+
 from tests.conftest import BASE_URL, TEST_EMAIL, TEST_PASSWORD, ensure_session, wait_for_app_ready
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -24,38 +26,51 @@ SW = (ROOT / 'sw.js').read_text(encoding='utf-8')
 
 # --- #523: static ---
 
-def _script_tags(html):
-    return re.findall(r'<script\b[^>]*>', html)
-
-
-def _chart_tag_is_deferred(html):
-    tags = [t for t in _script_tags(html) if 'chart.umd' in t]
-    return len(tags) == 1 and re.search(r'\sdefer(\s|>|=)', tags[0]) is not None
+LAZY = (ROOT / 'src' / 'lazyModules.js').read_text(encoding='utf-8')
 
 
 @pytest.mark.feature
-def test_chart_js_script_is_deferred():
-    assert _chart_tag_is_deferred(INDEX)
+def test_chart_js_is_not_in_the_page_and_keeps_sri():
+    """#881: the library loads when the first chart is drawn."""
+    assert 'chart.umd' not in INDEX
+    assert re.search(r"script\.integrity = 'sha384-", LAZY) and "script.crossOrigin = 'anonymous'" in LAZY
+
+
+def _open_health(page):
+    """Reload on Health, recording requests for the chart library."""
+    requested = []
+    page.on('request', lambda r: requested.append(r.url) if 'chart.umd' in r.url else None)
+    page.reload()
+    wait_for_app_ready(page)
+    page.wait_for_selector('#healthDtiGauge')
+    return requested
 
 
 @pytest.mark.feature
-def test_chart_deferred_check_rejects_blocking_tag():
-    blocking = '<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" crossorigin="anonymous"></script>'
-    assert not _chart_tag_is_deferred(blocking)
+def test_chart_js_loads_with_the_first_chart(app_page_no_sw):
+    page = app_page_no_sw
+    seed_state(page, {'version': '3.0', 'accounts': [{'id': 1, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 500}]})
+    requested = _open_health(page)
+    if not page.evaluate("() => !!document.getElementById('healthSurplusSparkline')"):
+        assert requested == [], 'the gauges need no chart library'
+    page.evaluate("() => new Chart(document.body.appendChild(document.createElement('canvas')), { type: 'bar', data: { labels: ['a'], datasets: [{ data: [1] }] } })")
+    page.wait_for_function("() => Object.keys(window.Chart.instances || {}).length > 0")
+    assert len(requested) == 1
 
 
 @pytest.mark.feature
-def test_chart_script_still_precedes_module_entry_and_keeps_sri():
-    chart = INDEX.index('chart.umd')
-    app = INDEX.index('src="src/app.js"')
-    assert chart < app, 'Chart.js must stay before app.js so deferred execution order holds'
-    tag = [t for t in _script_tags(INDEX) if 'chart.umd' in t][0]
-    assert 'integrity="sha384-' in tag and 'crossorigin="anonymous"' in tag
-
-
-@pytest.mark.feature
-def test_chart_defined_when_app_starts(app_page):
-    assert app_page.evaluate("typeof window.Chart") == 'function'
+def test_health_gauges_show_their_share_without_the_library(app_page_no_sw):
+    page = app_page_no_sw
+    page.route('**/chart.umd*', lambda route: route.abort())
+    seed_state(page, {
+        'version': '3.0', 'accounts': [{'id': 1, 'name': 'Checking', 'type': 'Checking', 'startingBalance': 5000}],
+        'incomes': [{'id': 1, 'name': 'Pay', 'amount': 4000, 'frequency': 'monthly', 'firstPayDate': '2025-01-15', 'accountId': 1}],
+        'debts': [{'id': 1, 'name': 'Card', 'balance': 3000, 'interestRate': 20, 'minimumPayment': 1200, 'dueDate': 5, 'debtType': 'creditCard', 'accountId': 1}],
+    })
+    _open_health(page)
+    arcs = page.evaluate("""() => [...document.querySelectorAll('#healthDtiGauge circle')]
+        .map(c => [c.getAttribute('stroke'), c.getAttribute('stroke-dasharray')])""")
+    assert arcs == [['#e2e8f0', '270 360'], ['#d97706', '81 360']], '30% of a 270 degree gauge'
 
 
 # --- #524: static ---

@@ -1,4 +1,15 @@
-# Stage 1: Use a minimal build stage (no build tools needed for pure static app)
+# Minified copies of the JavaScript and stylesheets (#881). Nothing is bundled: each
+# file keeps its name and imports. Output is the same for every platform, so this
+# stage runs on the builder's own.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS minify
+WORKDIR /minify
+COPY tools/minify/package.json tools/minify/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY tools/minify/minify.mjs ./
+COPY src/ /app/src/
+COPY styles.css styles-csp-classes.css guide.css /app/
+RUN node minify.mjs /app
+
 FROM nginx:1.31-alpine AS production
 
 # Pick up patched Alpine packages (CVEs get disclosed against the base image's
@@ -18,8 +29,8 @@ RUN rm /etc/nginx/conf.d/default.conf && \
 COPY nginx.conf /etc/nginx/conf.d/myfinances.conf
 
 # Copy application files
-COPY index.html styles.css styles-csp-classes.css guide.html guide.css manifest.json sw.js env-config.js /usr/share/nginx/html/
-COPY src/ /usr/share/nginx/html/src/
+COPY index.html guide.html manifest.json sw.js env-config.js /usr/share/nginx/html/
+COPY --from=minify /app/ /usr/share/nginx/html/
 COPY icons/ /usr/share/nginx/html/icons/
 
 # Optional self-hosted Google Analytics (#131): the base nginx image runs

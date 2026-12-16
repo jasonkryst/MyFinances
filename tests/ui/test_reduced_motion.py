@@ -67,8 +67,9 @@ def test_chart_animation_disabled_under_reduced_motion(browser, debt_data):
     page.click('#calculateBtn')
     page.wait_for_selector('#resultsSection.visible', timeout=10000)
 
-    animation_disabled = page.evaluate("() => Chart.defaults.animation === false")
-    assert animation_disabled, "Chart.defaults.animation should be false under prefers-reduced-motion: reduce"
+    # The library loads with the first chart (#881).
+    page.evaluate("() => { new Chart(document.body.appendChild(document.createElement('canvas')), { type: 'bar', data: { datasets: [] } }); }")
+    page.wait_for_function("() => Chart.defaults?.animation === false")
 
     _assert_no_errors(page)
     ctx.close()
@@ -78,5 +79,7 @@ def test_chart_animation_disabled_under_reduced_motion(browser, debt_data):
 def test_chart_animation_enabled_without_reduced_motion(app_page):
     """Without the reduced-motion preference, Chart.js animation defaults are left alone."""
     page = app_page
+    page.evaluate("() => { new Chart(document.body.appendChild(document.createElement('canvas')), { type: 'bar', data: { datasets: [] } }); }")
+    page.wait_for_function("() => !!Chart.defaults")
     animation_disabled = page.evaluate("() => Chart.defaults.animation === false")
     assert not animation_disabled, "Chart.defaults.animation should not be forced off by default"

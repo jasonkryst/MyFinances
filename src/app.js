@@ -21,6 +21,7 @@ import {
     loadNotificationsPageModule,
     loadReportsSubModules,
     loadAppFeatures,
+    installLazyChart,
     getAppFeatures,
     lazyFeature
 } from './lazyModules.js';
@@ -228,13 +229,7 @@ export class DebtTrackerApp {
     this._forecastNotableThresholdPct = 130;
     this._reconciliationAccountFilter = 'all';
 
-        // Respect prefers-reduced-motion: Chart.js animates every render by
-        // default (entry animation + per-update transitions), which CSS alone
-        // can't reach since it's driven by canvas drawing, not DOM transitions.
-        if (typeof Chart !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-            Chart.defaults.animation = false;
-            Chart.defaults.transitions.active.animation.duration = 0;
-        }
+        installLazyChart(); // #881: Chart.js loads when the first chart is drawn
 
         applyStaticTranslations();
 
@@ -335,7 +330,10 @@ export class DebtTrackerApp {
         // Forward re-apply it.
         initRouter(this);
         applyLocation(this);
-        // #713: everything else loads once the landing page is up.
+        // #713, #881: everything else loads once the landing page is on screen. The
+        // second frame starts after the first one, with the page in it, has painted.
+        await nextFrame();
+        await nextFrame();
         await this._finishBoot();
     }
 

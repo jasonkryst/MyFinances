@@ -127,21 +127,23 @@ def test_chartjs_renders_from_sw_cache_offline(browser):
     page.goto(BASE_URL, wait_until="networkidle", timeout=60000)
     wait_for_app_ready(page)
     assert _wait_for_active_service_worker(page), "Expected active service worker"
-    # A second online load goes through the now-active SW, which caches the CDN response.
+    # A second online load goes through the now-active SW, which caches the CDN
+    # response when the first chart is drawn (#881).
     page.reload(wait_until="networkidle", timeout=30000)
     wait_for_app_ready(page)
+    draw = "() => { new Chart(document.body.appendChild(document.createElement('canvas')), { type: 'bar', data: { datasets: [] } }); }"
+    page.evaluate(draw)
+    page.wait_for_function("() => !!window.Chart.defaults")
+    page.wait_for_load_state("networkidle")
 
     context.set_offline(True)
     page.reload(wait_until="load", timeout=15000)
     wait_for_app_ready(page)
     page.wait_for_selector('#serverUnreachableGate', state='visible', timeout=10000)
 
-    # window.Chart being defined proves the CDN script was served from SW cache.
-    chart_loaded = page.evaluate("() => typeof window.Chart !== 'undefined'")
-    assert chart_loaded, (
-        "Expected window.Chart to be defined offline; "
-        "Chart.js CDN script was not served from the service worker cache"
-    )
+    # The real library (the stand-in has no defaults) can only come from the SW cache.
+    page.evaluate(draw)
+    page.wait_for_function("() => !!window.Chart.defaults", timeout=10000)
 
     context.set_offline(False)
     context.close()
