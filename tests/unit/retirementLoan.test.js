@@ -229,6 +229,10 @@ describe('engine input helpers', () => {
         expect(nextBalanceAsOf({ ...card, accountBalance: 500, balanceAsOf: '2026-01-01' }, 500, '2026-03-01')).toBe('2026-01-01');
         expect(nextBalanceAsOf({ ...card, accountBalance: 500, balanceAsOf: '2026-01-01' }, 500, '2026-03-01', true)).toBe('2026-03-01');
         expect(nextBalanceAsOf(null, 5, '2026-03-01')).toBeNull();
+        // #873: with no date yet, an ordinary debt's balance is as old as its last
+        // update, which the edit is about to overwrite. A loan keeps its own schedule.
+        expect(nextBalanceAsOf({ ...card, accountBalance: 500, updatedAt: '2026-01-05' }, 500, '2026-03-01')).toBe('2026-01-05');
+        expect(nextBalanceAsOf(loan({ accountBalance: 500, updatedAt: '2026-01-05' }), 500, '2026-03-01')).toBeNull();
     });
 
     test('debtMinimumPayment: loans derived, other debts stored', () => {

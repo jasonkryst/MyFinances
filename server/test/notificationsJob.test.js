@@ -393,6 +393,11 @@ test('the email template describes each alert, escapes names and keeps the subje
         'The promotional rate on A debt ends on Jan 14, 2027, then 0% APR applies to the 5.00 balance. Deferred interest is charged back if a balance remains.');
     assert.equal(notificationEmail({ items: [{ type: 'promoEnding', params: { name: 'X', promoEndDate: '2027-01-14', balance: 1 } }] }).subject,
         'MyFinances: Promotional rate ending');
+    // #873
+    assert.equal(describeNotification('statementClosing', { name: 'Visa', closeDate: '2027-01-09', daysUntil: 5, amount: 420 }),
+        "Visa's statement closes around Jan 9, 2027. Pay about 420.00 more by then to report 30% or less of its limit.");
+    assert.equal(notificationEmail({ items: [{ type: 'statementClosing', params: { closeDate: '2027-01-09', amount: 1 } }] }).subject,
+        'MyFinances: Card statement closing soon');
     // #582 part B: dates in UTC, like the rest of this English-only template.
     assert.equal(describeNotification('backupStale', { state: 'stale', newestAt: '2026-11-13T02:05:00.000Z', maxAgeHours: 26 }),
         'Server backups have stopped: the newest is from Nov 13, 2026, 02:05 UTC (backups count as stale after 26 hours).');

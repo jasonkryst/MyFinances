@@ -29,7 +29,7 @@ describe('notificationAccountId', () => {
 describe('notificationCategory', () => {
     test.each([
         ['billDueSoon', 'bill'], ['billDueToday', 'bill'], ['lowBalance', 'lowBalance'],
-        ['zeroBalance', 'overdrawn'], ['projectedLow', 'projected'], ['promoEnding', 'promo'], ['sinkingBehind', 'sinking'],
+        ['zeroBalance', 'overdrawn'], ['projectedLow', 'projected'], ['promoEnding', 'promo'], ['statementClosing', 'statement'], ['sinkingBehind', 'sinking'],
         ['backupStale', 'backup'],
         ['nope', 'other'], [undefined, 'other'], ['toString', 'other'],
     ])('%s -> %s', (t, c) => expect(notificationCategory(t)).toBe(c));

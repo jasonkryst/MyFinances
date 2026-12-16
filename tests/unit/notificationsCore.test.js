@@ -46,7 +46,7 @@ const txsFor = (app, id) => buildProjectedAccountTransactions(app, 2026, 10, 3)[
 describe('getNotificationPrefs', () => {
     test('defaults: every type on, 3 days ahead, both channels, one email per alert', () => {
         expect(getNotificationPrefs(undefined)).toEqual({
-            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, sinkingBehind: true, backupStale: true, newSignIn: true,
+            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, statementClosing: true, sinkingBehind: true, backupStale: true, newSignIn: true,
             daysAhead: 3, channel: 'both', delivery: 'perEvent',
         });
     });
@@ -407,7 +407,8 @@ describe('balance alerts', () => {
         const app = makeApp({
             accounts: [acct({ id: 1, startingBalance: 50, lowBalanceThreshold: 100 }), acct({ id: 2, startingBalance: -1 }), acct({ id: 3, startingBalance: 500, lowBalanceThreshold: 100 })],
             debts: [debt({ id: 10, accountId: 3, dueDate: 15 }), debt({ id: 11, accountId: 3, dueDate: 17, minimumPayment: 400 }),
-                debt({ id: 12, accountId: 3, dueDate: 28, promoRate: 0, promoEndDate: '2026-12-31', interestRate: 24.99 })],
+                debt({ id: 12, accountId: 3, dueDate: 28, promoRate: 0, promoEndDate: '2026-12-31', interestRate: 24.99 }),
+                debt({ id: 13, accountId: 3, dueDate: 28, accountBalance: 1920, creditLimit: 5000, statementDay: 18, balanceAsOf: '2026-11-15' })],
             sinkingFunds: [fund({ id: 30, monthlyAllocation: 200 })],
         });
         const types = new Set(events(app).map(e => e.type));
@@ -415,6 +416,45 @@ describe('balance alerts', () => {
         const stale = { state: 'stale', newest: { modifiedAt: '2026-11-01T00:00:00.000Z' }, count: 1, maxAgeHours: 26 };
         for (const e of computeBackupEvents(stale, DEFAULT_PREFS, NOW).events) types.add(e.type);
         expect([...types].sort()).toEqual([...NOTIFICATION_TYPES].sort());
+    });
+});
+
+// #873: a card that needs an extra payment before its statement closes.
+describe('statementClosing', () => {
+    // 30% of 5000 is 1500, so 420 more is needed; NOW is 2026-11-15.
+    const card = (fields = {}) => debt({
+        id: 30, name: 'Visa', dueDate: 28, minimumPayment: 0, interestRate: 0, accountBalance: 1920, creditLimit: 5000,
+        statementDay: 20, balanceAsOf: '2026-11-15', ...fields,
+    });
+    const closing = (fields, prefs = DEFAULT_PREFS) => ofType(events(makeApp({ debts: [card(fields)] }), prefs, NOW), 'statementClosing');
+
+    test('five days before the close: one event with the amount', () => {
+        expect(closing()).toEqual([{
+            type: 'statementClosing',
+            dedupeKey: 'statementClosing|30|2026-11-20',
+            episodeKey: null,
+            params: { name: 'Visa', debtId: 30, closeDate: '2026-11-20', daysUntil: 5, amount: 420 },
+        }]);
+    });
+
+    test('the window is the close itself to five days before', () => {
+        expect(closing({ statementDay: 15 })[0].params.daysUntil).toBe(0);
+        expect(closing({ statementDay: 21 })).toEqual([]);
+        expect(closing({ statementDay: 14 })).toEqual([]);
+    });
+
+    test('nothing when a planned payment covers it, the card is fine, archived or has no day', () => {
+        expect(closing({ dueDate: 18, paymentMethod: 'fixed', paymentAmount: 600 })).toEqual([]);
+        expect(closing({ accountBalance: 1000 })).toEqual([]);
+        expect(closing({ archived: true })).toEqual([]);
+        expect(closing({ statementDay: null })).toEqual([]);
+    });
+
+    test('a nameless card has a null name, and the switch turns it off', () => {
+        expect(closing({ name: '' })[0].params.name).toBeNull();
+        const prefs = getNotificationPrefs([{ key: 'notifyStatementClosing', value: false }]);
+        expect(prefs.statementClosing).toBe(false);
+        expect(closing({}, prefs)).toEqual([]);
     });
 });
 

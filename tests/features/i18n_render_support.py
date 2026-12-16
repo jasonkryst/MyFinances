@@ -157,9 +157,13 @@ LIABILITIES_STATE.update({
         {'id': 7, 'name': '⟦Low Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
          'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 20},
         {'id': 8, 'name': '⟦High Fixed⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
-         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 90},
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'fixed', 'paymentAmount': 90,
+         # #873: over 30% of its limit at the next close.
+         'creditLimit': 1000, 'statementDay': 9},
         {'id': 9, 'name': '⟦Full Card⟧', 'debtType': 'creditCard', 'accountBalance': 700, 'originalBalance': 900,
-         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600},
+         'minimumPayment': 50, 'interestRate': 10, 'dueDate': 9, 'paymentMethod': 'statement', 'paymentAmount': 600,
+         # #873: a planned payment covers it, from an old balance.
+         'creditLimit': 1000, 'statementDay': 9, 'balanceAsOf': '2020-01-01'},
     ],
     'expenses': [
         {'id': 1, 'name': '⟦Groceries⟧', 'budgetAmount': 250, 'date': _TODAY, 'category': 'Food', 'accountId': 1},
@@ -772,6 +776,8 @@ TRANSLATED_PAGES = {
                 { id: 7, type: 'projectedLow', params: { ...p, threshold: null }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
                 { id: 9, type: 'promoEnding', params: { name: '⟦Store Card⟧', promoEndDate: '2026-12-31', daysUntil: 46, regularRate: 26.99, balance: 1200 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
                 { id: 10, type: 'promoEnding', params: { name: null, promoEndDate: '2026-12-31', daysUntil: 46, regularRate: 26.99, balance: 1200, deferredInterest: true }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
+                { id: 15, type: 'statementClosing', params: { name: '⟦Visa⟧', debtId: 1, closeDate: '2026-11-20', daysUntil: 5, amount: 420 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
+                { id: 16, type: 'statementClosing', params: { name: null, debtId: 2, closeDate: '2026-11-15', daysUntil: 0, amount: 20 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
                 { id: 11, type: 'sinkingBehind', params: { name: '⟦Vacation⟧', fundId: 1, kind: 'behind', targetDate: '2027-06-01', targetAmount: 3000, remaining: 1800, required: 450, planned: 300 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
                 { id: 12, type: 'sinkingBehind', params: { name: null, fundId: 2, kind: 'pastDue', targetDate: '2026-05-01', targetAmount: 3000, remaining: 1200 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
                 { id: 13, type: 'backupStale', params: { state: 'stale', newestAt: '2026-11-12T02:00:00.000Z', maxAgeHours: 26 }, createdAt: '2026-11-14T12:00:00Z', readAt: null, resolvedAt: null },
@@ -1388,6 +1394,8 @@ TRANSLATED_PAGES = {
                   date: '2026-03-10' }, createdAt: day(20), readAt: null, resolvedAt: null },
                 { id: 9006, type: 'promoEnding', params: { name: '⟦Store Card⟧', debtId: 1, promoEndDate: '2026-04-30',
                   daysUntil: 40, regularRate: 26.99, balance: 1200 }, createdAt: day(21), readAt: null, resolvedAt: null },
+                { id: 9011, type: 'statementClosing', params: { name: '⟦Visa⟧', debtId: 1, closeDate: '2026-03-25', daysUntil: 4, amount: 420 },
+                  createdAt: day(21), readAt: null, resolvedAt: null },
                 { id: 9007, type: 'sinkingBehind', params: { name: '⟦Vacation⟧', fundId: 1, kind: 'behind', targetDate: '2027-06-01',
                   targetAmount: 3000, remaining: 1800, required: 450, planned: 300 }, createdAt: day(22), readAt: null, resolvedAt: null },
                 { id: 9008, type: 'sinkingBehind', params: { name: '⟦Car⟧', fundId: 2, kind: 'pastDue', targetDate: '2026-02-01',

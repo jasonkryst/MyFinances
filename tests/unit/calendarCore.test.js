@@ -100,6 +100,29 @@ describe('buildIcs debt payoff schedule', () => {
     });
 });
 
+describe('statement closing dates (#873)', () => {
+    const card = (extra) => ({ id: 7, name: 'Visa', debtType: 'creditCard', accountBalance: 1920, creditLimit: 5000, statementDay: 31, ...extra });
+    const closes = (ics) => [...ics.matchAll(/UID:statement-7-(\d{8})@myfinances/g)].map(m => m[1]);
+
+    test('one approximate, amount-free event per month, on the last day of a short month', () => {
+        const ics = buildIcs({ now: NOW, debts: [card()], appUrl: 'http://x' });
+        expect(closes(ics)).toHaveLength(25);
+        expect(closes(ics)).toEqual(expect.arrayContaining(['20261130', '20270228', '20261231']));
+        const event = ics.split('BEGIN:VEVENT').find(b => b.includes('UID:statement-7-20261130@'));
+        expect(event).toContain('SUMMARY:Statement closes (approx.) - Visa\r\n');
+        expect(event.replace(/\r\n /g, '')).toContain('DESCRIPTION:Closing dates can shift by a day or so.\\nView in MyFinances: http://x');
+        expect(event).not.toContain('$');
+    });
+
+    test('none without a day, for a loan type that has no statement, or for a hidden archived card', () => {
+        for (const extra of [{ statementDay: null }, { debtType: 'fixedAmount' }, { debtType: 'retirementLoan' }, { archived: true }]) {
+            expect(closes(buildIcs({ now: NOW, debts: [card(extra)] }))).toEqual([]);
+        }
+        const shown = buildIcs({ now: NOW, showArchived: true, debts: [card({ archived: true })] });
+        expect(shown).toContain('SUMMARY:Statement closes (approx.) - Visa (Archived)');
+    });
+});
+
 // #864: detailed descriptions behind `detailed`; off is byte-identical to before.
 describe('buildIcs detailed descriptions', () => {
     const { readFileSync } = require('fs');

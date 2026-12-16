@@ -19,6 +19,7 @@ import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
 import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
 import { buildPayoffSchedule, plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { readFormPaymentMethod, readInlinePaymentMethod, readPaymentMethod, renderInlinePaymentFields, wireInlinePaymentFields, renderPlannedPaymentTile } from './debtPaymentMethod.js';
+import { readStatementDay, renderInlineStatementDay, renderStatementCloseTile, renderStatementNotes } from './debtStatementDay.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
@@ -98,11 +99,11 @@ function recalculateIfConfigured(app) {
     }
 }
 
-// The message sits under the amount, which gets the focus. Typing clears the
-// field's invalid state; the next submit or a reset clears the text.
-function showPaymentAmountError(message) {
-    const input = document.getElementById('debtPaymentAmount');
-    const errorEl = document.getElementById('debtPaymentAmountError');
+// The message sits under the field (its id + "Error"), which gets the focus. Typing
+// clears the field's invalid state; the next submit or a reset clears the text.
+function showDebtFieldError(inputId, message) {
+    const input = document.getElementById(inputId);
+    const errorEl = document.getElementById(`${inputId}Error`);
     errorEl.textContent = message;
     errorEl.classList.remove('hidden');
     markFieldInvalid(input, errorEl);
@@ -178,8 +179,12 @@ export async function addDebt(app) {
         }
 
         const payment = readFormPaymentMethod(minimumPayment);
-        if (payment.error) { showPaymentAmountError(payment.error); return; }
+        if (payment.error) { showDebtFieldError('debtPaymentAmount', payment.error); return; }
         Object.assign(debt, payment.fields);
+
+        const closing = readStatementDay(document.getElementById('debtStatementDay'));
+        if (closing.error) { showDebtFieldError('debtStatementDay', closing.error); return; }
+        debt.statementDay = closing.day;
 
         const creditLimitRaw = document.getElementById('creditLimit').value;
         const creditLimit = creditLimitRaw ? sanitizeFiniteNumber(creditLimitRaw, null, { min: 0 }) : null;
@@ -313,8 +318,9 @@ function setDebtArchived(app, debtId, archived, { offer = true } = {}) {
     const debt = app.debts.find(d => d.id === debtId);
     if (!debt) return false;
     debt.archived = archived;
+    debt.balanceAsOf = nextBalanceAsOf(debt, debt.accountBalance, todayISO());
     debt.updatedAt = todayISO();
-    pgPatch(app, `/api/debts/${debtId}`, { archived, updatedAt: debt.updatedAt });
+    pgPatch(app, `/api/debts/${debtId}`, { archived, balanceAsOf: debt.balanceAsOf, updatedAt: debt.updatedAt });
     recalculateIfConfigured(app);
     app.updateUI();
     if (offer) {
@@ -817,6 +823,7 @@ function buildDebtEditCard(app, debt, card) {
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editPriority'))}</strong> <input id="inline-priority-${debt.id}" type="number" min="1" max="100" value="${debt.priority || ''}"></div>
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editDateOpened'))}</strong> <input id="inline-start-date-cc-${debt.id}" type="date" value="${debt.debtStartDate || ''}"></div>
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editCreditLimit'))}</strong> <input id="inline-credit-limit-${debt.id}" type="number" step="0.01" min="0" placeholder="${escapeHtml(t('debts.creditLimitOptional'))}" value="${debt.creditLimit != null ? debt.creditLimit : ''}"></div>
+                ${renderInlineStatementDay(debt)}
                 ${renderInlinePromoFields(debt)}`;
     }
 
@@ -945,6 +952,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
             ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
                 ${statementPaid ? '' : `<span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`}`)}
             ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
+            ${renderStatementCloseTile(debt, debtDetailTile)}
             ${estPayoffTileHtml(debt)}
             ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
             ${debt.nextPaymentDue ? debtDetailTile(escapeHtml(t('debts.tileNextDue')), formatShortDate(debt.nextPaymentDue)) : ''}
@@ -990,7 +998,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
             <div class="debt-progress-label"><span>${escapeHtml(t('debts.payoffProgress'))}</span><span>${progressPct}%</span></div>
             <div class="debt-progress-bar"><div class="debt-progress-fill${progressPct >= 100 ? ' debt-progress-fill--complete' : ''}" data-progress-width="${progressPct}"></div></div>
             ${balanceGrowthPct > 0 ? `<div class="debt-progress-note">${escapeHtml(t('debts.balanceUp', { pct: balanceGrowthPct, amount: formatCurrency(origBal) }))}</div>` : ''}
-        </div>`}${utilHTML}
+        </div>`}${utilHTML}${renderStatementNotes(debt)}
         </div>`;
     return cardHTML;
 }
@@ -1323,6 +1331,10 @@ export async function saveInlineEdit(app, debtId) {
     const payment = readInlinePaymentMethod(debtId, inlineMinimum);
     if (payment?.error) { await showAlertModal(payment.error); return; }
 
+    const closingEl = document.getElementById(`inline-statement-day-${debtId}`);
+    const closing = closingEl ? readStatementDay(closingEl) : null;
+    if (closing?.error) { await showAlertModal(closing.error); return; }
+
     try {
         const previousBalance = debt.accountBalance;
         const nameEl = document.getElementById(`inline-name-${debtId}`);
@@ -1375,6 +1387,7 @@ export async function saveInlineEdit(app, debtId) {
             if (limitEl) debt.creditLimit = limitEl.value ? sanitizeFiniteNumber(limitEl.value, null, { min: 0 }) : null;
             if (promo) Object.assign(debt, promo.fields);
             if (payment) Object.assign(debt, payment.fields);
+            if (closing) debt.statementDay = closing.day;
         }
 
         const notesEl = document.getElementById(`inline-notes-${debtId}`);

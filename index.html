@@ -558,6 +558,13 @@
                                     <input type="number" id="creditLimit" placeholder="0.00" step="0.01" min="0" class="credit-card-field">
                                 </div>
 
+                                <div class="form-group credit-card-field" data-loan-hide>
+                                    <label for="debtStatementDay" data-i18n="debts.statementDayLabel">Statement closing day (credit cards, optional)</label>
+                                    <input type="number" id="debtStatementDay" step="any" aria-describedby="debtStatementDayHint">
+                                    <p id="debtStatementDayError" class="recon-range-error hidden" role="alert"></p>
+                                    <small class="form-hint" id="debtStatementDayHint" data-i18n="debts.statementDayHint">The day of the month the statement closes, from 1 to 31. It is printed on the statement.</small>
+                                </div>
+
                                 <div class="form-group credit-card-field-container">
                                     <label for="debtStartDate"><span data-i18n="debts.startDateLabel" data-loan-label="off">Date Debt Was Opened (optional)</span><span class="hidden" data-i18n="debts.startDateLoanLabel" data-loan-label="on">Loan start date *</span>
                                         <span class="help-icon" tabindex="0" aria-label="When did you first open or take on this debt? Used to calculate real interest paid to date." data-i18n-attr="aria-label:debts.startDateHelp">?</span>
@@ -1499,6 +1506,7 @@
                             <option value="overdrawn" data-i18n="notifyPage.type.overdrawn">Overdrawn</option>
                             <option value="projected" data-i18n="notifyPage.type.projected">Projected low</option>
                             <option value="promo" data-i18n="notifyPage.type.promo">Promo rate ending</option>
+                            <option value="statement" data-i18n="notifyPage.type.statement">Card statement closing</option>
                             <option value="sinking" data-i18n="notifyPage.type.sinking">Sinking fund behind</option>
                             <option value="backup" data-i18n="notifyPage.type.backup">Backups stopped</option>
                         </select>
@@ -2359,6 +2367,10 @@
                     <label class="settings-toggle-row" for="settingNotifyPromoEnding">
                         <input type="checkbox" role="switch" id="settingNotifyPromoEnding">
                         <span data-i18n="settings.notify.promoEnding">A debt's promotional rate ends within 60 days</span>
+                    </label>
+                    <label class="settings-toggle-row" for="settingNotifyStatementClosing">
+                        <input type="checkbox" role="switch" id="settingNotifyStatementClosing">
+                        <span data-i18n="settings.notify.statementClosing">A card needs an extra payment before its statement closes</span>
                     </label>
                     <label class="settings-toggle-row" for="settingNotifySinkingBehind">
                         <input type="checkbox" role="switch" id="settingNotifySinkingBehind">

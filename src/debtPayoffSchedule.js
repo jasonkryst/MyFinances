@@ -1,4 +1,5 @@
-// How each debt is paid, and the payoff schedule that follows from it (#854).
+// How each debt is paid, the payoff schedule that follows from it (#854), and
+// what that leaves on a card when its statement closes (#873).
 // Pure: the server's .ics feed imports it by relative path, so it may import
 // only promoApr.js, weekendRule.js and retirementLoan.js.
 //
@@ -10,7 +11,7 @@
 // each month's payment is once the balance runs out.
 
 import { hasPromo } from './promoApr.js';
-import { getDebtDueDateInMonth } from './weekendRule.js';
+import { getDebtDueDateInMonth, getNextStatementClose, getPreviousStatementClose, getStatementDueInMonth } from './weekendRule.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 
 // 'minimum': the minimum due. 'fixed': the same amount every month, at or above
@@ -190,4 +191,45 @@ export function buildPayoffSchedule(debt, todayISO) {
     }
 
     return { anchor, paidOffOn, neverPaysOff, revolving, amountForMonth, balanceAfterMonth, balanceOn };
+}
+
+// #873: issuers usually report a card's balance around its statement close. The
+// share of the limit to be at or under by then.
+export const STATEMENT_UTILIZATION_TARGET = 0.3;
+
+// The balance expected at the close. Planned payments count, so nobody is asked
+// for a payment that is already on its way.
+function expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) {
+    if (!isStatementPaid(debt)) return buildPayoffSchedule(debt, todayISO).balanceOn(closeISO);
+    // A statement-paid card is not walked down: new purchases replace what was
+    // paid, so however old the balance is, only this cycle's payment counts.
+    const balance = Number(debt.accountBalance) || 0;
+    if (!debt.dueDate) return balance;
+    const from = anchor > previousISO ? anchor : previousISO;
+    const [y, m] = closeISO.split('-').map(Number);
+    const paysInCycle = [m - 2, m - 1].some(month0 => {
+        const dueISO = getStatementDueInMonth(debt, y, month0);
+        return dueISO > from && dueISO <= closeISO;
+    });
+    return paysInCycle ? Math.max(0, balance - plannedDebtPayment(debt, [])) : balance;
+}
+
+/**
+ * What to pay before the next statement close to report 30% of the limit or less.
+ * null: no closing day or limit, or the card is already there.
+ * @returns {{status: 'pay'|'covered', closeISO: string, amount: number, balanceFrom: string|null}|null}
+ *   balanceFrom: the stored balance's date when it is older than the last close.
+ */
+export function computeStatementHint(debt, todayISO) {
+    if (!debt || debt.archived || (debt.debtType && debt.debtType !== 'creditCard')) return null;
+    const limit = Number(debt.creditLimit) || 0;
+    const closeISO = getNextStatementClose(debt, todayISO);
+    if (limit <= 0 || closeISO === null) return null;
+    const previousISO = getPreviousStatementClose(debt, todayISO);
+    const anchor = resolveBalanceAnchor(debt, todayISO);
+    const target = limit * STATEMENT_UTILIZATION_TARGET;
+    const over = expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) - target;
+    const amount = over > PAID_EPSILON ? Math.ceil(round2(over * 100)) / 100 : 0;
+    if (amount === 0 && !((Number(debt.accountBalance) || 0) - target > PAID_EPSILON)) return null;
+    return { status: amount > 0 ? 'pay' : 'covered', closeISO, amount, balanceFrom: anchor < previousISO ? anchor : null };
 }

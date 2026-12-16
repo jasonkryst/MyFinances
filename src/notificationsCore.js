@@ -15,18 +15,22 @@ import { getEffectiveAmount, isCleared } from './ledgerStateCore.js';
 import { dateToISO } from './utils.js';
 import { isRetirementLoanTx } from './retirementLoan.js';
 import { daysUntilPromoEnd } from './promoApr.js';
+import { computeStatementHint } from './debtPayoffSchedule.js';
 import { getSinkingAlertState } from './sinkingFundSchedule.js';
 import {
-    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE, PROMO_ALERT_DAYS,
+    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_STATEMENT_CLOSING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE, PROMO_ALERT_DAYS,
     NOTIFY_DAYS_AHEAD, NOTIFY_DAYS_AHEAD_DEFAULT, NOTIFY_DAYS_AHEAD_MAX,
     NOTIFY_CHANNEL, NOTIFY_CHANNELS, NOTIFY_DELIVERY, NOTIFY_DELIVERIES,
 } from './settingsSchema.js';
 
-export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'sinkingBehind', 'backupStale'];
+export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'statementClosing', 'sinkingBehind', 'backupStale'];
 
 // Account types whose balance is never alerted on: liabilities (a balance
 // there is money owed) and retirement accounts (statement-driven, #245).
 export const NON_ALERTABLE_ACCOUNT_TYPES = ['Credit Card', 'Loan', 'Retirement'];
+
+// #873: how long before a statement closes a card that needs a payment alerts.
+const STATEMENT_ALERT_DAYS = 5;
 
 // Three months always covers today + NOTIFY_DAYS_AHEAD_MAX days (Jan 31 + 30
 // days is Mar 2).
@@ -50,6 +54,7 @@ export function getNotificationPrefs(settings) {
         zeroBalance: flag(NOTIFY_ZERO_BALANCE),
         projectedLow: flag(NOTIFY_PROJECTED_LOW),
         promoEnding: flag(NOTIFY_PROMO_ENDING),
+        statementClosing: flag(NOTIFY_STATEMENT_CLOSING),
         sinkingBehind: flag(NOTIFY_SINKING_BEHIND),
         backupStale: flag(NOTIFY_BACKUP_STALE),
         // #683: not an event type; read by the server at sign-in.
@@ -224,6 +229,28 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
                     regularRate: Number(debt.interestRate) || 0,
                     balance: round2(Number(debt.accountBalance) || 0),
                     deferredInterest: debt.deferredInterest === true,
+                },
+            });
+        }
+    }
+
+    // #873: a card that will report over 30% of its limit unless something extra
+    // is paid before its statement closes, once per closing date.
+    if (prefs.statementClosing) {
+        const lastISO = dateToISO(addDays(today, STATEMENT_ALERT_DAYS));
+        for (const debt of app.debts || []) {
+            const hint = computeStatementHint(debt, todayIso);
+            if (hint?.status !== 'pay' || hint.closeISO > lastISO) continue;
+            events.push({
+                type: 'statementClosing',
+                dedupeKey: `statementClosing|${debt.id}|${hint.closeISO}`,
+                episodeKey: null,
+                params: {
+                    name: debt.name || null,
+                    debtId: debt.id,
+                    closeDate: hint.closeISO,
+                    daysUntil: Math.round((new Date(`${hint.closeISO}T12:00:00Z`) - new Date(`${todayIso}T12:00:00Z`)) / 86400000),
+                    amount: hint.amount,
                 },
             });
         }

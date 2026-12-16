@@ -849,10 +849,12 @@ function updatePaymentMethodVisibility() {
     if (!fieldset) return;
     const method = fieldset.querySelector('input[name="debtPaymentMethod"]:checked')?.value || 'minimum';
     fieldset.querySelectorAll('[data-pay-for]').forEach(node => node.classList.toggle('hidden', !node.dataset.payFor.split(' ').includes(method)));
-    const errorEl = document.getElementById('debtPaymentAmountError');
-    errorEl.textContent = '';
-    errorEl.classList.add('hidden');
-    clearFieldInvalid(document.getElementById('debtPaymentAmount'), errorEl);
+    for (const id of ['debtPaymentAmount', 'debtStatementDay']) {
+        const errorEl = document.getElementById(`${id}Error`);
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+        clearFieldInvalid(document.getElementById(id), errorEl);
+    }
 }
 
 export function switchLiabilitiesSubTab(app, subTab) {
@@ -1445,6 +1447,14 @@ function _buildWhatsNewHtml() {
 // tests/features/test_whats_new.py fails if the newest entry's major.minor
 // doesn't match APP_VERSION.
 const WHATS_NEW_ENTRIES = [
+    {
+        version: '8.30.0 — 2026-12-15',
+        items: [
+            '<strong>See when a card\'s statement closes, and what to pay first.</strong> Enter the closing day on a credit card and its card shows the next closing date and when a purchase made today is due. If the card also has a credit limit and would report more than 30% of it, you see about how much more to pay before then. Payments you already plan are counted first.',
+            '<strong>A reminder only when there is something to do.</strong> Up to five days before a statement closes, you are told about a card that needs an extra payment. Turn it off under Settings → Notifications.',
+            'Closing dates are in your calendar download and live feed. Banks can move them by a day or so, so they are marked approximate.'
+        ]
+    },
     {
         version: '8.29.0 — 2026-12-15',
         items: [

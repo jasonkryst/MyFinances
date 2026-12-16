@@ -52,6 +52,10 @@ export function describeNotification(type, params = {}) {
             : '';
         return `The promotional rate on ${debt} ends on ${formatIsoDate(p.promoEndDate)}, then ${rate} APR applies to the ${formatAmount(p.balance)} balance.${tail}`;
     }
+    case 'statementClosing': {
+        const card = p.name || 'A card';
+        return `${card}'s statement closes around ${formatIsoDate(p.closeDate)}. Pay about ${formatAmount(p.amount)} more by then to report 30% or less of its limit.`;
+    }
     case 'sinkingBehind': {
         const fund = p.name || 'A sinking fund';
         if (p.kind === 'pastDue') {
@@ -81,6 +85,7 @@ const SUBJECTS = {
     zeroBalance: 'Account overdrawn',
     projectedLow: 'Balance projected to run low',
     promoEnding: 'Promotional rate ending',
+    statementClosing: 'Card statement closing soon',
     sinkingBehind: 'Sinking fund behind',
     backupStale: 'Backups have stopped',
 };
