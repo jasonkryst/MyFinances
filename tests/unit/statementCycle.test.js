@@ -114,6 +114,32 @@ describe('computeStatementHint', () => {
         expect(amount).toBeLessThan(420);
     });
 
+    // 1000 a month at 36.5% (0.1% a day) from Dec 15: due Jan 5, closing Jan 9.
+    const growing = { interestRate: 36.5, dueDate: 5, minimumPayment: 1000 };
+    const cents = (x) => Math.round(x * 100) / 100;
+
+    test('interest from the last payment to the close can put a card just over', () => {
+        const afterPayment = cents(2446.94 * 1.001 ** 21 - 1000);
+        expect(afterPayment).toBeLessThan(1500);
+        const atClose = cents(afterPayment * 1.001 ** 4);
+        expect(atClose).toBeGreaterThan(1500);
+        expect(hint({ ...growing, accountBalance: 2446.94 })).toEqual(pay(cents(atClose - 1500)));
+    });
+
+    test('interest counts before the first payment, at the promo rate while it runs', () => {
+        const late = { ...growing, dueDate: 12, accountBalance: 1499 };
+        expect(hint(late)).toEqual(pay(cents(cents(1499 * 1.001 ** 25) - 1500)));
+        // The promo ends Dec 25: 10 days free, 15 days at the regular rate.
+        expect(hint({ ...late, promoRate: 0, promoEndDate: '2026-12-25' })).toEqual(pay(cents(cents(1499 * 1.001 ** 15) - 1500)));
+        expect(hint({ ...late, promoRate: 0, promoEndDate: '2027-06-30' })).toBeNull();
+    });
+
+    test('no interest is guessed when no later payment is projected', () => {
+        expect(hint({ interestRate: 36.5, accountBalance: 1499 })).toBeNull(); // no due day
+        expect(hint({ ...growing, minimumPayment: 10, accountBalance: 1499 })).toBeNull(); // never pays off
+        expect(hint({ ...growing, accountBalance: 900 })).toBeNull(); // paid off on Jan 5
+    });
+
     test.each([
         ['no limit', { creditLimit: null }], ['a zero limit', { creditLimit: 0 }], ['no closing day', { statementDay: null }],
         ['archived', { archived: true }], ['a 401(k) loan', { debtType: 'retirementLoan' }], ['a fixed-amount debt', { debtType: 'fixedAmount' }],

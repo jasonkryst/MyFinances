@@ -11,7 +11,7 @@ import {
 } from './utils.js';
 import { t, plural } from './i18n.js';
 import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
-import { totalMinimumPayment, totalPlannedPayment, includedLoanNote, statementPaidNote } from './loanEngineInput.js';
+import { totalMinimumPayment, totalPlannedPayment, includedLoanNote, planBudget, statementPaidNote } from './loanEngineInput.js';
 
 function isPlanStale(app) {
     if (!app.lastPaymentPlan || !app._planFingerprint) return false;
@@ -94,10 +94,7 @@ export function displayPaymentPlan(app) {
 export function suggestMonthlyPayment(app) {
     const now = new Date();
     const { monthlyTotal } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, now.getFullYear(), now.getMonth());
-    const totalDebtPaid = totalPlannedPayment(app);
-    const totalBills = (app.bills || []).reduce((s, b) => s + (b.amount || 0), 0);
-    const totalExpenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount || 0), 0);
-    const suggested = Math.max(0, monthlyTotal - totalBills - totalExpenses - totalDebtPaid);
+    const suggested = planBudget(app, monthlyTotal);
     const input = document.getElementById('monthlyPayment');
     if (input) {
         input.value = suggested > 0 ? suggested.toFixed(2) : '';

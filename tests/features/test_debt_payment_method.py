@@ -273,6 +273,112 @@ def test_plan_leaves_statement_cards_out_and_says_so(app_page):
     assert page.inner_text('#totalDebtLoanNote') == '1 card paid by statement balance is not in this plan.'
 
 
+def _calculate(page, amount):
+    page.click('button[data-page="strategy"]')
+    page.fill('#monthlyPayment', amount)
+    page.click('#calculateBtn')
+
+
+def _save_method(page, name, method, amount):
+    """Change how a debt is paid in the inline editor."""
+    _go_debts(page)
+    debt_id = _debt_id(page, name)
+    _card(page, name).locator('[data-debt-action="edit"]').click()
+    page.select_option(f'#inline-payment-method-{debt_id}', method)
+    page.fill(f'#inline-payment-amount-{debt_id}', amount)
+    page.click('[data-debt-action="save-inline"]')
+    wait_for_api(page, '/api/debts', _saved(name, method, float(amount)))
+
+
+@pytest.mark.feature
+def test_plan_note_follows_the_plan_on_screen(app_page):
+    page = app_page
+    seed_state(page, _state({'name': 'First Card'}, {'name': 'Second Card'}))
+    _calculate(page, '300')
+    page.wait_for_selector('#resultsSection.visible')
+    _save_method(page, 'First Card', 'statement', '800')
+    page.click('button[data-page="strategy"]')
+    page.wait_for_selector('#planStaleWarning', state='visible')
+    # The plan shown still pays both cards. Await a redraw: the page draws it after a lazy import.
+    page.evaluate('() => window.app.displayPaymentPlan()')
+    assert page.is_hidden('#totalDebtLoanNote')
+    page.click('#planStaleRecalcBtn')
+    page.wait_for_selector('#totalDebtLoanNote:not(.hidden)')
+    assert page.inner_text('#totalDebtLoanNote') == '1 card paid by statement balance is not in this plan.'
+
+
+@pytest.mark.feature
+def test_old_plan_is_cleared_when_nothing_is_left_to_plan(app_page):
+    page = app_page
+    seed_state(page, _state({'name': 'Only Card'}))
+    _calculate(page, '300')
+    page.wait_for_selector('#resultsSection.visible')
+    _save_method(page, 'Only Card', 'statement', '800')
+    page.click('button[data-page="strategy"]')
+    page.click('#planStaleRecalcBtn')
+    expect_alert_and_dismiss(page, 'Every active debt is paid by statement balance, so there is nothing to plan.')
+    assert page.is_hidden('#resultsSection') and page.is_hidden('#planStaleWarning')
+    assert page.evaluate('() => window.app.lastPaymentPlan === null && window.app.lastSummary === null')
+
+
+@pytest.mark.feature
+def test_payoff_warnings_name_the_planned_payment(app_page):
+    page = app_page
+    big = {'accountBalance': 10000, 'originalBalance': 10000, 'interestRate': 24}
+    seed_state(page, _state(
+        {**big, 'name': 'Fixed Sinking', 'paymentMethod': 'fixed', 'paymentAmount': 100},
+        {**big, 'name': 'Fixed Slow', 'paymentMethod': 'fixed', 'paymentAmount': 220},
+        {**big, 'name': 'Minimum Sinking', 'minimumPayment': 100},
+        {**big, 'name': 'Minimum Slow', 'minimumPayment': 220}))
+    _go_debts(page)
+
+    def title(name):
+        return _card(page, name).locator('.neg-amort-badge').get_attribute('title')
+
+    def badge(name):
+        return _card(page, name).locator('.debt-min-trap-badge').inner_text()
+
+    assert title('Fixed Sinking').startswith('Your planned payment barely covers interest')
+    assert title('Minimum Sinking').startswith('Your minimum payment barely covers interest')
+    assert 'Slow payoff' in badge('Fixed Slow')
+    assert 'Min. payment trap' in badge('Minimum Slow')
+
+
+@pytest.mark.feature
+def test_statement_card_has_no_interest_estimate_or_promo_payoff(app_page):
+    page = app_page
+    promo = {'promoRate': 0, 'promoEndDate': '2099-06-30', 'debtStartDate': '2025-01-01'}
+    seed_state(page, _state(
+        {**promo, 'name': 'Full Card', 'paymentMethod': 'statement', 'paymentAmount': 800}, {**promo, 'name': 'Plain Card'}))
+    _go_debts(page)
+    plain, full = _text(_card(page, 'Plain Card')), _text(_card(page, 'Full Card'))
+    for text in ('est. interest paid to date', 'to clear it before the promo ends'):
+        assert text in plain
+        assert text not in full
+    assert '0% until jun 2099' in full
+
+
+@pytest.mark.feature
+def test_unrelated_edit_saves_while_fixed_amount_is_below_the_minimum(app_page):
+    page = app_page
+    seed_state(page, _state({'name': 'Fixed Card', 'paymentMethod': 'fixed', 'paymentAmount': 50, 'minimumPayment': 60}))
+    _go_debts(page)
+    debt_id = _debt_id(page, 'Fixed Card')
+    _card(page, 'Fixed Card').locator('[data-debt-action="edit"]').click()
+    page.fill(f'#inline-notes-{debt_id}', 'Call the bank')
+    page.click('[data-debt-action="save-inline"]')
+    wait_for_api(page, '/api/debts', lambda ds: any(
+        d['notes'] == 'Call the bank' and d['paymentMethod'] == 'fixed' and d['paymentAmount'] == 50 for d in ds))
+
+    # Touching the amount or the minimum still asks for enough.
+    for field, value, least in (('payment-amount', '55', '60.00'), ('min', '70', '70.00')):
+        _card(page, 'Fixed Card').locator('[data-debt-action="edit"]').click()
+        page.fill(f'#inline-{field}-{debt_id}', value)
+        page.click('[data-debt-action="save-inline"]')
+        expect_alert_and_dismiss(page, f'Enter at least the minimum payment (${least}).')
+        page.click('[data-debt-action="cancel-inline"]')
+
+
 @pytest.mark.feature
 def test_payment_method_phone_and_keyboard(app_page):
     page = app_page

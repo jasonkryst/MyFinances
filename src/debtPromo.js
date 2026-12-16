@@ -5,6 +5,7 @@
 import { escapeHtml, formatCurrency, formatMonthYear, sanitizeFiniteNumber, sanitizeDateISO, todayISO } from './utils.js';
 import { t } from './i18n.js';
 import { isPromoActive, promoPayoffHint } from './promoApr.js';
+import { isStatementPaid } from './debtPayoffSchedule.js';
 
 // Reads the four promo inputs. Returns { fields } or { error } (a locale key).
 // Both empty clears the promo; only one of rate and end date is an error.
@@ -82,7 +83,7 @@ export function renderPromoCardHtml(debt, iso = todayISO()) {
         date: endDateLabel(debt.promoEndDate),
         regular: rateText(debt.interestRate || 0),
     });
-    const hint = promoPayoffHint(debt, iso);
+    const hint = isStatementPaid(debt) ? null : promoPayoffHint(debt, iso); // already paid in full each month
     const hintText = hint && hint.payment > 0
         ? t(debt.deferredInterest ? 'debts.promoPayoffDeferred' : 'debts.promoPayoff', { amount: formatCurrency(hint.payment) })
         : '';

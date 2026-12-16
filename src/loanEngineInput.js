@@ -53,13 +53,24 @@ export function engineRequiredPayment(app, debts = app.debts) {
     return engineDebts(app, debts).reduce((s, d) => s + (d.minimumPayment || 0), 0);
 }
 
+// What a month's income leaves for the payoff plan: everything the plan does not
+// pay itself. The plan's payment covers its own debts, so only the cards paid by
+// statement balance, which it leaves out, come off (#876).
+export function planBudget(app, monthlyIncome) {
+    const bills = (app.bills || []).reduce((s, b) => s + (b.amount || 0), 0);
+    const expenses = (app.expenses || []).reduce((s, e) => s + (e.budgetAmount || 0), 0);
+    return Math.max(0, monthlyIncome - bills - expenses - totalPlannedPayment(app, activeDebts(app).filter(isStatementPaid)));
+}
+
 export function statementPaidCount(app) {
     return activeDebts(app).filter(isStatementPaid).length;
 }
 
-// "1 card paid by statement balance is not in this plan.", or '' with none.
+// "1 card paid by statement balance is not in this plan.", or '' with none. A card
+// switched after the plan was calculated is still in the plan on screen (#876).
 export function statementPaidNote(app) {
-    const count = statementPaidCount(app);
+    const planned = new Set((app.lastWorkingDebts || []).map(d => d.id));
+    const count = activeDebts(app).filter(d => isStatementPaid(d) && !planned.has(d.id)).length;
     return count > 0 ? plural('strategy.statementPaidNote', count) : '';
 }
 

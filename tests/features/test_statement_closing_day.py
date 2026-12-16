@@ -133,7 +133,13 @@ def test_hint_follows_the_planned_payment_balance_date_and_limit(app_page):
         {'name': 'Stale', 'balanceAsOf': '2026-12-01'},
         {'name': 'Unlimited', 'creditLimit': None},
         {'name': 'Dayless', 'statementDay': None},
+        {'name': 'Aging', 'balanceAsOf': '2026-09-01', 'paymentMethod': 'fixed', 'paymentAmount': 200},
     )
+    aging = _text(_card(page, 'Aging'))
+    assert ('your planned payments since sep 1, 2026 should bring this card to 30% or less before it closes, '
+            'not counting newer purchases') in aging
+    assert 'your planned payment brings' not in aging and 'based on your balance' not in aging
+
     covered = _text(_card(page, 'Covered'))
     assert 'your planned payment brings this card to 30% or less before it closes' in covered
     assert 'pay about' not in covered

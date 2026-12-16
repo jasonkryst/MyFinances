@@ -107,6 +107,22 @@ export function recalculateLoanRankedPlan(app) {
     });
 }
 
+// Nothing is left to plan: take the old plan off the screen too (#876).
+function clearPaymentPlan(app) {
+    app.lastPaymentPlan = null;
+    app.lastSummary = null;
+    app.lastWorkingDebts = null;
+    app._planFingerprint = null;
+    app._planDisplayPending = false;
+    const resultsSection = document.getElementById('resultsSection');
+    if (resultsSection) {
+        resultsSection.classList.add('hidden');
+        resultsSection.classList.remove('visible');
+    }
+    const staleWarning = document.getElementById('planStaleWarning');
+    if (staleWarning) staleWarning.hidden = true;
+}
+
 /**
  * Run the main payment-plan calculation from the Plan section inputs.
  * Stores results and reveals the Results panel when successful.
@@ -122,10 +138,12 @@ export async function calculatePaymentPlanFromInputs(app) {
 
     const activeDebts = app.debts.filter(d => !d.archived);
     if (!activeDebts.length) {
+        clearPaymentPlan(app);
         await showAlertModal(t('strategy.alertNoDebts'));
         return;
     }
     if (!engineDebts(app, activeDebts).length) {
+        clearPaymentPlan(app);
         await showAlertModal(t('strategy.alertOnlyStatementDebts'));
         return;
     }
