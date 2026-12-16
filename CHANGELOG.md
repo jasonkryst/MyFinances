@@ -4,6 +4,18 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.31.0](https://github.com/jasonkryst/MyFinances/compare/v8.30.0...v8.31.0) (2026-12-16)
+
+
+### Features
+
+* enter a card's statement balance and see the real payment ([37e83d1](https://github.com/jasonkryst/MyFinances/commit/37e83d1c6f778549e070ddad980ccd5aaf7a8a1d))
+
+
+### Bug Fixes
+
+* a corrected closing day leaves an entered statement where it is ([f795df2](https://github.com/jasonkryst/MyFinances/commit/f795df2f1e8204d7801708dbbb0cba294dc40e7a))
+
 ## [8.30.0](https://github.com/jasonkryst/MyFinances/compare/v8.29.0...v8.30.0) (2026-12-16)
 
 
