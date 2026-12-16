@@ -1,6 +1,7 @@
 // Unit tests for Ledger key remapping on import (issue #520).
 const {
     remapLedgerKey, remapLedgerEntries, ledgerKeyDropWarning, UNLINKED_ACCOUNT_KEY,
+    slippedDueDateTarget, moveSlippedDebtDates,
 } = require('../../src/ledgerKeyRemap.js');
 
 const m = obj => new Map(Object.entries(obj));
@@ -176,5 +177,112 @@ describe('ledgerKeyDropWarning', () => {
             reason: 'Referenced a record or account that is not in this file — not imported.',
         });
         expect(ledgerKeyDropWarning('Ledger Cleared Flag', 12).recordName).toBe('12 entries');
+    });
+});
+
+describe('slippedDueDateTarget (#876)', () => {
+    test.each([
+        [31, '2026-05-01', '2026-04-30'],
+        [31, '2026-03-03', '2026-02-28'],
+        [30, '2026-03-02', '2026-02-28'],
+        [29, '2026-03-01', '2026-02-28'],
+        [31, '2028-03-02', '2028-02-29'], // leap year
+        [30, '2028-03-01', '2028-02-29'],
+        [31, '2026-12-01', '2026-11-30'],
+    ])('due day %i on %s belongs to %s', (dueDay, iso, want) => {
+        expect(slippedDueDateTarget(dueDay, iso)).toBe(want);
+    });
+    test.each([
+        [31, '2026-05-31'], // in its own month
+        [31, '2026-05-02'], // some other day
+        [31, '2026-04-01'], // March has a 31st
+        [31, '2026-01-01'], // so does December
+        [30, '2026-05-01'], // April has a 30th
+        [29, '2028-03-01'], // February had a 29th
+        [1, '2026-05-01'],
+        [28, '2026-03-01'],
+        [null, '2026-05-01'],
+        [31, 'not a date'],
+        [31, '2026-13-01'],
+        [31, ''],
+        [31, undefined],
+    ])('due day %s on %s did not slip', (dueDay, iso) => {
+        expect(slippedDueDateTarget(dueDay, iso)).toBeNull();
+    });
+});
+
+describe('moveSlippedDebtDates (#876)', () => {
+    const debt = extra => ({ id: 9, debtType: 'creditCard', dueDate: 31, weekendRule: 'none', ...extra });
+    const at = '2026-05-02T10:00:00.000Z';
+    const row = extra => ({ id: 1, accountId: 5, sourceType: 'debt', sourceId: 9, occurrenceDate: '2026-05-01', postedDate: '2026-05-01', ...extra });
+
+    test('an edited amount, a Cleared mark and a posted row move together', () => {
+        const out = moveSlippedDebtDates({
+            debts: [debt()],
+            ledgerAmountOverrides: { 'debt|9|5|2026-05-01': { amount: -80, date: '2026-05-01' } },
+            ledgerClearedTransactions: { 'debt|9|5|2026-05-01': { clearedAt: at, postedDate: '2026-05-04' } },
+            postedTransactions: [row()],
+            persons: [{ id: 1 }],
+        });
+        expect(out.ledgerAmountOverrides).toEqual({ 'debt|9|5|2026-04-30': { amount: -80, date: '2026-04-30' } });
+        expect(out.ledgerClearedTransactions).toEqual({ 'debt|9|5|2026-04-30': { clearedAt: at, postedDate: '2026-05-04' } });
+        expect(out.postedTransactions).toEqual([row({ occurrenceDate: '2026-04-30' })]);
+        expect(out.persons).toEqual([{ id: 1 }]);
+    });
+
+    test('a Cleared mark without a posted date keeps the day it was posted', () => {
+        const out = moveSlippedDebtDates({ debts: [debt()], ledgerClearedTransactions: { 'debt|9|__unlinked__|2026-05-01': { clearedAt: at } } });
+        expect(out.ledgerClearedTransactions).toEqual({ 'debt|9|__unlinked__|2026-04-30': { clearedAt: at, postedDate: '2026-05-01' } });
+    });
+
+    test('an override without a date is moved without gaining one', () => {
+        const out = moveSlippedDebtDates({ debts: [debt()], ledgerAmountOverrides: { 'debt|9|5|2026-05-01': { amount: -80, date: null } } });
+        expect(out.ledgerAmountOverrides).toEqual({ 'debt|9|5|2026-04-30': { amount: -80, date: null } });
+    });
+
+    test.each([
+        ['a weekend rule', debt({ weekendRule: 'before' })],
+        ['a 401(k) loan', debt({ debtType: 'retirementLoan' })],
+        ['an earlier due day', debt({ dueDate: 1 })],
+        ['another debt', debt({ id: 10 })],
+    ])('%s: nothing moves', (_name, d) => {
+        const data = {
+            debts: [d],
+            ledgerAmountOverrides: { 'debt|9|5|2026-05-01': { amount: -80, date: '2026-05-01' } },
+            ledgerClearedTransactions: { 'debt|9|5|2026-05-01': { clearedAt: at } },
+            postedTransactions: [row()],
+        };
+        expect(moveSlippedDebtDates(data)).toEqual(data);
+    });
+
+    test('another type with the same id stays', () => {
+        const data = {
+            debts: [debt()],
+            ledgerAmountOverrides: { 'bill|9|5|2026-05-01': { amount: -80, date: '2026-05-01' } },
+            ledgerClearedTransactions: {},
+            postedTransactions: [row({ sourceType: 'bill' }), row({ id: 2, sourceId: null })],
+        };
+        expect(moveSlippedDebtDates(data)).toEqual(data);
+    });
+
+    test('an entry already on the corrected date is kept, and the old one stays', () => {
+        const data = {
+            debts: [debt()],
+            ledgerAmountOverrides: { 'debt|9|5|2026-05-01': { amount: -80, date: '2026-05-01' }, 'debt|9|5|2026-04-30': { amount: -90, date: '2026-04-30' } },
+            ledgerClearedTransactions: { 'debt|9|5|2026-05-01': { clearedAt: at }, 'debt|9|5|2026-04-30': { clearedAt: at } },
+            postedTransactions: [row(), row({ id: 2, occurrenceDate: '2026-04-30' })],
+        };
+        expect(moveSlippedDebtDates(data)).toEqual(data);
+    });
+
+    test('the same date on another account is not a collision', () => {
+        const out = moveSlippedDebtDates({ debts: [debt()], postedTransactions: [row(), row({ id: 2, accountId: 6, occurrenceDate: '2026-04-30' })] });
+        expect(out.postedTransactions.map(r => r.occurrenceDate)).toEqual(['2026-04-30', '2026-04-30']);
+    });
+
+    test('a key of the wrong shape is kept, and empty data is fine', () => {
+        const odd = { 'debt|9|2026-05-01': { amount: 1 }, 'debt|9|5|2026-05-01|x': { amount: 2 } };
+        expect(moveSlippedDebtDates({ debts: [debt()], ledgerAmountOverrides: odd }).ledgerAmountOverrides).toEqual(odd);
+        expect(moveSlippedDebtDates({})).toEqual({ ledgerAmountOverrides: {}, ledgerClearedTransactions: {}, postedTransactions: [] });
     });
 });

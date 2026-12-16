@@ -9,7 +9,7 @@ import {
     escapeHtml
 } from './utils.js';
 import { t, getIntlLocale } from './i18n.js';
-import { applyWeekendRule } from './weekendRule.js';
+import { getDebtDueDateInMonth } from './weekendRule.js';
 import { getLoanDeductionsInMonth } from './recurringOccurrences.js';
 
 /**
@@ -63,12 +63,8 @@ export function renderCalendarView(app, page = 0) {
                 }
                 continue;
             }
-            let dueDay = orig?.dueDate || 1;
-            // #165: place the payment on the weekend-shifted day.
-            if (orig?.dueDate && orig.weekendRule && orig.weekendRule !== 'none') {
-                const dim = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-                dueDay = applyWeekendRule(new Date(d.getFullYear(), d.getMonth(), Math.min(dueDay, dim), 12), orig.weekendRule).getDate();
-            }
+            // The day the Ledger uses: inside the month (#876) and weekend-shifted (#165).
+            const dueDay = orig?.dueDate ? getDebtDueDateInMonth(orig, d.getFullYear(), d.getMonth()).getDate() : 1;
             monthMap.get(key).payments.push({
                 name: payment.debtName,
                 payment: payment.payment,

@@ -11,12 +11,13 @@ The tests pick a Saturday in the CURRENT month (day 8..26, so neither shift
 leaves the month), so they never depend on a hard-coded date.
 """
 
+import json
 import re
 from datetime import date
 
 import pytest
 
-from tests.conftest import BASE_URL, assert_no_errors, seed_state, wait_for_api
+from tests.conftest import BASE_URL, assert_no_errors, pin_clock, seed_state, wait_for_api
 
 TODAY = date.today()
 SAT = next(d for d in range(8, 27) if date(TODAY.year, TODAY.month, d).weekday() == 5)
@@ -277,3 +278,75 @@ def test_client_and_server_calendar_feeds_show_the_shifted_date(app_page):
         assert _ymd(SAT + 2) in _ics_dates(content, "debt", did), f"{label}: Monday expected for the debt"
         assert _ymd(SAT) not in _ics_dates(content, "debt", did), f"{label}: unshifted Saturday must be gone"
         page.keyboard.press('Escape')
+
+
+# ── Month-end due dates (#876) ────────────────────────────────────────────────
+
+def _projected(page, year, month0):
+    """[[due date, amount, posted date]] of the debt rows due in a month."""
+    return page.evaluate("""async ([y, m]) => {
+        const { getLedgerTransactionsForMonth } = await import('/src/ledgerTransactions.js');
+        return getLedgerTransactionsForMonth(window.app, y, m).filter(t => t.type === 'debt')
+            .map(t => [t.dueDate, t.amount, t.date.slice(0, 10)]);
+    }""", [year, month0])
+
+
+@pytest.mark.feature
+def test_due_day_31_stays_in_a_short_month(app_page):
+    """April's payment is due on April 30, in the Ledger and on the Plan calendar, never on May 1."""
+    page = app_page
+    pin_clock(page, "2026-04-10")
+    _seed(page, debts=[_debt("Month End Card", day=31)])
+    assert [r[0] for r in _projected(page, 2026, 3)] == ["2026-04-30"]
+    assert [r[0] for r in _projected(page, 2026, 4)] == ["2026-05-31"]
+
+    page.evaluate("() => window.app.switchPage('ledger')")
+    row = page.locator('#ledgerTableContainer tr').filter(has_text="Month End Card")
+    page.evaluate("() => { window.app._ledgerDateRange = 'all'; window.app.refreshCurrentPageData(); }")
+    row.first.wait_for(timeout=5000)
+    assert row.filter(has_text="Apr 30, 2026").count() == 1, row.all_inner_texts()
+    assert row.filter(has_text="May 1, 2026").count() == 0, row.all_inner_texts()
+
+    chips = page.evaluate("""async () => {
+        const { renderCalendarView } = await import('/src/strategyCalendar.js');
+        const payment = { debtName: 'Month End Card', payment: 50, principal: 50, interest: 0 };
+        window.app.lastPaymentPlan = [{ date: new Date(2026, 3, 1), payments: [payment] }];
+        renderCalendarView(window.app);
+        return [...document.querySelectorAll('#calendarView .cal-cell')].filter(c => c.querySelector('.cal-event'))
+            .map(c => c.querySelector('.cal-day-num').textContent);
+    }""")
+    assert chips == ["30"]
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_older_backup_keeps_its_edits_on_the_corrected_dates(app_page):
+    """An edited amount and a Cleared mark saved against May 1 still apply to April's payment."""
+    page = app_page
+    pin_clock(page, "2026-05-10")
+    seed_state(page, {
+        "accounts": [ACCOUNT], "debts": [_debt("Month End Card", day=31)],
+        "ledgerAmountOverrides": {"debt|1|1|2026-05-01": {"amount": -80, "date": "2026-05-01"}},
+        "ledgerClearedTransactions": {"debt|1|1|2026-05-01": {"clearedAt": "2026-05-01T15:00:00.000Z"}},
+    })
+    [[due, amount, posted]] = _projected(page, 2026, 3)
+    assert (due, amount, posted) == ("2026-04-30", -80, "2026-05-01"), "due April 30, still posted on May 1"
+    assert [r[:2] for r in _projected(page, 2026, 4)] == [["2026-05-31", -50]], "May has only its own payment"
+
+
+@pytest.mark.feature
+def test_export_marks_its_dates_as_corrected(app_page):
+    """A new backup's May 1 payment is real: importing it again must not move it to April."""
+    page = app_page
+    _seed(page, debts=[_debt("Month End Card", day=31)])
+    with page.expect_download() as dl:
+        page.evaluate("() => window.app.exportAllJSON()")
+    with open(dl.value.path(), encoding="utf-8") as f:
+        payload = json.load(f)
+    assert payload["monthEndDueDates"] is True
+
+    debt, acct = payload["debts"][0]["id"], payload["accounts"][0]["id"]
+    payload["ledgerAmountOverrides"] = {f"debt|{debt}|{acct}|2026-05-01": {"amount": -80, "date": "2026-05-01"}}
+    seed_state(page, payload)
+    keys = page.evaluate("() => Object.keys(window.app.ledgerAmountOverrides)")
+    assert [k.split("|")[3] for k in keys] == ["2026-05-01"]
