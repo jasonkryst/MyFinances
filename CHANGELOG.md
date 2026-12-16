@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.31.1](https://github.com/jasonkryst/MyFinances/compare/v8.31.0...v8.31.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* payoff plan, debt card and statement hint details ([c385af0](https://github.com/jasonkryst/MyFinances/commit/c385af0af27fd18c575709734bcdd50b2ad106e7))
+
 ## [8.31.0](https://github.com/jasonkryst/MyFinances/compare/v8.30.0...v8.31.0) (2026-12-16)
 
 
