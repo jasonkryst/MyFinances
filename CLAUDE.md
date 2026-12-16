@@ -110,7 +110,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - A month's debt payment comes from `amountForMonth`, which returns the entered statement balance for the one due date it covers; never read `statementBalance` directly, use `getRecordedStatement` (is there one, when is it paid) or `getStatementStatus` (what the card says). Monthly totals keep the usual amount. [Statement balance]
 - **Never read a target-date sinking fund's `monthlyAllocation` for a live figure**; use `getEffectiveMonthlyAllocation(fund, todayISO)`. [Sinking fund target date]
 - `computeAccountBalance` is starting balance plus one month, not cumulative; charts over time use balance history. [Emergency fund balance history]
-- `applyWeekendRule` is the one weekend-shift rule and never leaves the month. [Weekend due-date shift]
+- `applyWeekendRule` is the one weekend-shift rule and never leaves the month. A debt's payment date is always `getDebtDueDateInMonth`, never `new Date(year, month, debt.dueDate)`, which slips into the next month. [Weekend due-date shift]
 - A new render that loops balances per account or month runs inside `withProjectionCache(app, fn)` and treats the map as read-only. [Projection cache]
 - Every report classifier skips transfer legs (`isTransferLegTx`) and treats a `manual` outflow as an expense and inflow as income; never route recurring transfer legs through `isTransfer`. [Recurring income type, Manual one-off transactions, Account transfer tracking]
 - **Never read a manual transaction's `category` for a report, filter or breakdown**: it may be split (#688); use `expandManualSplits`/`transactionCategories` (`manualSplits.js`). Totals use the whole `amount`. [Manual one-off transactions]
