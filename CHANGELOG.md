@@ -4,6 +4,20 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.31.3](https://github.com/jasonkryst/MyFinances/compare/v8.31.2...v8.31.3) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** bump the server-deps group in /server with 2 updates ([55a7435](https://github.com/jasonkryst/MyFinances/commit/55a7435cf995d5b1075da46f54e76606ea1d8d66))
+* **deps:** bump the server-deps group in /server with 2 updates ([c51aafe](https://github.com/jasonkryst/MyFinances/commit/c51aafebfa616f914413379f6e6fa6309b153436))
+
+
+### Performance Improvements
+
+* load the chart library only when a chart is drawn ([#881](https://github.com/jasonkryst/MyFinances/issues/881)) ([97250bb](https://github.com/jasonkryst/MyFinances/commit/97250bb1ecc11ab185ad4c8752d6a51f5c99a5f0))
+* the first page loads faster on slow connections ([#881](https://github.com/jasonkryst/MyFinances/issues/881)) ([7ef75f3](https://github.com/jasonkryst/MyFinances/commit/7ef75f3241d5a6971583764849af616a038c73b8))
+
 ## [8.31.2](https://github.com/jasonkryst/MyFinances/compare/v8.31.1...v8.31.2) (2026-12-16)
 
 
