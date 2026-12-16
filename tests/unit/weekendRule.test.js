@@ -104,6 +104,18 @@ describe('getDebtDueDateInMonth', () => {
         expect(ymd(d)).toEqual([2026, 11, 14]);
         expect(d.getHours()).toBe(0);
     });
+    test.each([
+        [31, 2026, 3, [2026, 4, 30]],
+        [31, 2026, 1, [2026, 2, 28]],
+        [30, 2026, 1, [2026, 2, 28]],
+        [29, 2026, 1, [2026, 2, 28]],
+        [29, 2028, 1, [2028, 2, 29]], // leap year
+        [31, 2026, 4, [2026, 5, 31]],
+        [31, 2026, 12, [2027, 1, 31]], // a month past the year's end
+    ])('without a rule, due day %i is never past the end of month %i-%i', (dueDate, y, m, want) => {
+        expect(ymd(getDebtDueDateInMonth({ dueDate }, y, m))).toEqual(want);
+        expect(ymd(getDebtDueDateInMonth({ dueDate, weekendRule: 'none' }, y, m))).toEqual(want);
+    });
     test('before / after shift a weekend due date', () => {
         expect(ymd(getDebtDueDateInMonth({ dueDate: 14, weekendRule: 'before' }, 2026, 10))).toEqual([2026, 11, 13]);
         expect(ymd(getDebtDueDateInMonth({ dueDate: 14, weekendRule: 'after' }, 2026, 10))).toEqual([2026, 11, 16]);

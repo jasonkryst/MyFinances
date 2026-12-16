@@ -93,6 +93,50 @@ export function remapLedgerEntries(entries, idMaps) {
     return { entries: out, dropped };
 }
 
+// #876: until then a debt due on the 29th to 31st, with no weekend rule, slipped
+// into the next month when its month was shorter (due day 31: April's payment on
+// May 1). Given such a date, the last day of the month it belongs to; else null.
+// Keep in step with migration 1755600000068.
+export function slippedDueDateTarget(dueDay, iso) {
+    const match = /^(\d{4})-(0[1-9]|1[0-2])-(\d{2})$/.exec(iso);
+    if (!match) return null;
+    const monthEnd = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, 0));
+    return dueDay - monthEnd.getUTCDate() === Number(match[3]) ? monthEnd.toISOString().slice(0, 10) : null;
+}
+
+// Move what an older backup saved against a slipped date to the corrected one:
+// edited amounts, Cleared marks and posted rows. An entry already on the
+// corrected date is kept and the old one stays. A Cleared mark with no posted
+// date was posted on its due date, so the old date becomes its posted date.
+export function moveSlippedDebtDates(data) {
+    const dueDays = new Map();
+    for (const d of data.debts || []) {
+        if (d.debtType !== 'retirementLoan' && d.weekendRule !== 'before' && d.weekendRule !== 'after') dueDays.set(String(d.id), d.dueDate);
+    }
+    const target = (type, sourceId, iso) => (type === 'debt' && dueDays.has(String(sourceId))
+        ? slippedDueDateTarget(dueDays.get(String(sourceId)), iso) : null);
+
+    const moveEntries = (entries, moved) => Object.fromEntries(Object.entries(entries || {}).map(([key, value]) => {
+        const parts = key.split('|');
+        const to = parts.length === 4 ? target(parts[0], parts[1], parts[3]) : null;
+        const newKey = `${parts.slice(0, 3).join('|')}|${to}`;
+        return to === null || Object.hasOwn(entries, newKey) ? [key, value] : [newKey, moved(value, parts[3], to)];
+    }));
+
+    const posted = data.postedTransactions || [];
+    const rowKey = (r, iso) => `${r.sourceType}|${r.sourceId}|${r.accountId}|${iso}`;
+    const taken = new Set(posted.map(r => rowKey(r, r.occurrenceDate)));
+    return {
+        ...data,
+        ledgerAmountOverrides: moveEntries(data.ledgerAmountOverrides, (v, from, to) => ({ ...v, date: v.date ? to : v.date })),
+        ledgerClearedTransactions: moveEntries(data.ledgerClearedTransactions, (v, from) => ({ ...v, postedDate: v.postedDate || from })),
+        postedTransactions: posted.map(r => {
+            const to = target(r.sourceType, r.sourceId, r.occurrenceDate);
+            return to === null || taken.has(rowKey(r, to)) ? r : { ...r, occurrenceDate: to };
+        }),
+    };
+}
+
 // One import warning (sanitizeParsedState's shape) summarizing dropped keys,
 // or null when nothing was dropped.
 export function ledgerKeyDropWarning(recordType, dropped) {

@@ -30,15 +30,11 @@ export function applyWeekendRule(date, rule) {
     return out;
 }
 
-// A debt's due date in the given month (month is 0-indexed). Without a rule
-// this is the long-standing `new Date(year, month, dueDate)` (midnight, no
-// day clamp); with a rule the day is clamped to the month first so the shifted
-// date stays inside it.
+// A debt's due date (midnight) in the given month (0-indexed). A due day past
+// the end of the month is its last day (#876), then the weekend rule applies.
 export function getDebtDueDateInMonth(debt, year, month) {
-    const rule = debt?.weekendRule;
-    if (rule !== 'before' && rule !== 'after') return new Date(year, month, debt.dueDate);
     const dim = new Date(year, month + 1, 0).getDate();
-    return applyWeekendRule(new Date(year, month, Math.min(debt.dueDate, dim)), rule);
+    return applyWeekendRule(new Date(year, month, Math.min(debt.dueDate, dim)), debt.weekendRule);
 }
 
 function isoLocal(date) {
@@ -92,11 +88,9 @@ export function getPreviousStatementClose(debt, todayISO) {
 // periods are about 21 days, less what a short month takes away.
 const MIN_GRACE_DAYS = 14;
 
-// The due date (ISO) that pays a statement. A due day past the end of the month
-// is its last day, as in the calendar feed, never a date in the next month.
+// The due date (ISO) that pays a statement.
 export function getStatementDueInMonth(debt, year, month0) {
-    const dim = new Date(year, month0 + 1, 0).getDate();
-    return isoLocal(getDebtDueDateInMonth({ ...debt, dueDate: Math.min(debt.dueDate, dim) }, year, month0));
+    return isoLocal(getDebtDueDateInMonth(debt, year, month0));
 }
 
 // When the statement that closed on closeISO is paid: the first due day at least

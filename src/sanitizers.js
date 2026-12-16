@@ -1080,6 +1080,7 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             'Net Worth Milestone', (raw, i) => `Milestone #${i + 1}`, warnings),
         perMonthStimulus: _sanitizeValueArray(parsed.perMonthStimulus, v => sanitizeFiniteNumber(v, 0, { min: 0 }), () => true,
             'Per-Month Stimulus', (raw, i) => `Month ${i + 1}`, warnings),
+        monthEndDueDates: parsed.monthEndDueDates === true, // #876: the import moves slipped due dates without it
         monthlyPayment: sanitizeFiniteNumber(parsed.monthlyPayment, null, { min: 0 }),
         strategy: normalizeText(parsed.strategy, 30) || null,
         ledgerSettings: sanitizeLedgerSettings(parsed?.ledgerSettings, 'around7'),

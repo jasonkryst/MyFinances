@@ -22,6 +22,7 @@ export function exportAllJSON(app) {
     const payload = {
         version: APP_VERSION,
         exportedAt: new Date().toISOString(),
+        monthEndDueDates: true, // #876: no due date in this file slips past its month
         accounts: app.accounts || [],
         persons: app.persons || [],
         debts: normalisedDebts,

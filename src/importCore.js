@@ -23,7 +23,7 @@
 import { sanitizeFiniteNumber, normalizeText, dateToISO } from './utils.js';
 import { remapHistoryOwners, excludeExistingHistory } from './balanceHistoryCore.js';
 import { planMerge } from './mergeDedupe.js';
-import { remapLedgerEntries, remapLedgerKey, ledgerKeyDropWarning } from './ledgerKeyRemap.js';
+import { remapLedgerEntries, remapLedgerKey, ledgerKeyDropWarning, moveSlippedDebtDates } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { remapAccountSettings } from './settingsRemap.js';
 import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt, withLoanOwner } from './sanitizers.js';
@@ -481,8 +481,10 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
 // `data` is sanitized state (sanitizeParsedState output); `strategy` is the
 // file's { paymentStrategy, monthlyPayment } (or null). Resolves to
 // { warnings, skipped }; rejects with whatever the store threw.
-export async function runImport({ mode, data, strategy, existing, store }) {
+export async function runImport({ mode, data: incoming, strategy, existing, store }) {
     if (mode !== 'replace' && mode !== 'merge') throw new Error(`Unknown import mode: ${mode}`);
+    // #876: only a backup from before the marker can hold slipped due dates.
+    const data = incoming.monthEndDueDates === true ? incoming : moveSlippedDebtDates(incoming);
     const warnings = [];
     const plan = {
         strategy: normalizeText(strategy?.paymentStrategy, 30) || null,

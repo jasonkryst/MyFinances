@@ -3,6 +3,7 @@
 // checked without a server. The real store (a database transaction) is covered
 // by server/test/import.test.js.
 import { runImport, CRUD_RESOURCES, remapFk, toWireJson } from '../../src/importCore.js';
+import { sanitizeParsedState } from '../../src/sanitizers.js';
 
 // A store that numbers every created record from 100 and logs each call.
 function makeStore({ failOn = null } = {}) {
@@ -592,5 +593,36 @@ describe('401(k) loan owner and dedupe', () => {
         expect(a.incomeId).toBe(b.incomeId);
         expect([a.debtType, b.debtType]).toEqual(['retirementLoan', 'retirementLoan']);
         expect(warnings.filter(w => w.field === 'debtType')).toEqual([]);
+    });
+});
+
+describe('runImport: month-end due dates (#876)', () => {
+    const data = extra => ({
+        accounts: [{ id: 1, name: 'Checking' }],
+        debts: [{ id: 10, name: 'Visa', accountId: 1, dueDate: 31, weekendRule: 'none' }],
+        ledgerAmountOverrides: { 'debt|10|1|2026-05-01': { amount: 9, date: '2026-05-01' } },
+        postedTransactions: [{ id: 3, accountId: 1, sourceType: 'debt', sourceId: 10, occurrenceDate: '2026-05-01', postedDate: '2026-05-01', amount: -9, name: 'Visa' }],
+        ...extra,
+    });
+    const dates = h => [h.keyed[0].key.split('|')[3], h.keyed[0].value.date, rows(h, 'postedTransactions')[0].occurrenceDate, rows(h, 'postedTransactions')[0].postedDate];
+
+    test.each(['replace', 'merge'])('%s moves an older backup to the corrected dates', async mode => {
+        const h = makeStore();
+        await runImport({ mode, data: data(), existing: {}, store: h.store });
+        expect(dates(h)).toEqual(['2026-04-30', '2026-04-30', '2026-04-30', '2026-05-01']);
+    });
+
+    test.each(['replace', 'merge'])('%s leaves a backup with the marker alone', async mode => {
+        const h = makeStore();
+        await runImport({ mode, data: data({ monthEndDueDates: true }), existing: {}, store: h.store });
+        expect(dates(h)).toEqual(['2026-05-01', '2026-05-01', '2026-05-01', '2026-05-01']);
+    });
+});
+
+describe('the month-end marker survives both sanitizing passes (#876)', () => {
+    test.each([[true, true], [undefined, false], ['true', false], [1, false]])('%p becomes %p', (value, want) => {
+        const once = sanitizeParsedState({ monthEndDueDates: value });
+        expect(once.monthEndDueDates).toBe(want);
+        expect(sanitizeParsedState(JSON.parse(toWireJson(once))).monthEndDueDates).toBe(want);
     });
 });
