@@ -9,6 +9,8 @@ description: >
   port and leave it in TIME_WAIT for 60 s, and Docker's bind then fails with
   "address already in use" (twice on 2026-11-15/16). So the first step
   reserves it (ip_local_reserved_ports) before anything else connects out.
+  Third-party images are downloaded first, retried for about 4 minutes
+  (tools/ci-pull-images.sh, #876), because Docker Hub can refuse downloads briefly.
   Wait/retry policy (#469): (1) before `up`, wait up to 90 s until no socket
   of any state uses port 32900 (`ss -tan`, not just listeners), else print
   `ss -ltnp` / the sockets / `docker ps -a` and fail; (2) after `up`,
@@ -45,6 +47,9 @@ runs:
         # Since 8.0.0 the database password is POSTGRES_PASSWORD; every later
         # docker compose call in this job reads it from .env.
         echo "POSTGRES_PASSWORD=ci-db-password" > .env
+    - name: Download the other images
+      shell: bash
+      run: bash tools/ci-pull-images.sh
     - name: Start stack
       shell: bash
       env:

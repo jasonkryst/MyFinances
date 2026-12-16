@@ -1,7 +1,7 @@
 // How each debt is paid decides which figure each page uses: the true minimum
 // (debt-to-income), the planned payment (cash flow) or the engine's input (plan).
 const {
-    engineDebts, engineRequiredPayment, totalMinimumPayment, totalPlannedPayment, statementPaidCount, statementPaidNote,
+    engineDebts, engineRequiredPayment, totalMinimumPayment, totalPlannedPayment, statementPaidCount, statementPaidNote, planBudget,
 } = require('../../src/loanEngineInput.js');
 const { currentPlannedPayment, plannedDebtPayment, buildPayoffSchedule } = require('../../src/debtPayoffSchedule.js');
 const { computeDebtFingerprint } = require('../../src/planHistoryCompare.js');
@@ -35,6 +35,21 @@ describe('totals by payment method', () => {
     test('only statement-paid debts: nothing for the engine', () => {
         expect(engineDebts(app([statement]))).toEqual([]);
         expect(engineRequiredPayment(app([statement]))).toBe(0);
+    });
+
+    test('the plan on screen decides the note: a card it still includes is not called missing', () => {
+        const switched = { ...app([minimum, statement, { ...statement, id: 4 }]), lastWorkingDebts: [{ id: 1 }, { id: 3 }] };
+        expect(statementPaidNote(switched)).toBe('1 card paid by statement balance is not in this plan.');
+        expect(statementPaidNote({ ...switched, lastWorkingDebts: [{ id: 3 }, { id: 4 }] })).toBe('');
+        expect(statementPaidCount(switched)).toBe(2);
+    });
+
+    test('the plan budget is what is left after everything the plan does not pay', () => {
+        // 3000 - 500 - 200 - the statement card's 800; the plan itself pays the 50 and the 150.
+        const a = { ...all, bills: [{ amount: 500 }], expenses: [{ budgetAmount: 200 }] };
+        expect(planBudget(a, 3000)).toBe(1500);
+        expect(planBudget(app([minimum, { ...statement, archived: true }]), 3000)).toBe(3000);
+        expect(planBudget(a, 1000)).toBe(0);
     });
 
     test('the note counts active statement-paid debts', () => {

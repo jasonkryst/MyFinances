@@ -135,8 +135,11 @@ function creditUtilizationStatus(pct) {
 export function statementHintText(hint) {
     const text = hint.status === 'pay'
         ? t('debts.statementPay', { amount: formatCurrency(hint.amount), date: formatShortDate(hint.closeISO) })
-        : t('debts.statementCovered');
-    return hint.balanceFrom ? `${text} ${t('debts.statementBalanceFrom', { date: formatShortDate(hint.balanceFrom) })}` : text;
+        : hint.balanceFrom
+            // An old balance: several payments are assumed and newer purchases unknown (#876).
+            ? t('debts.statementCoveredSince', { date: formatShortDate(hint.balanceFrom) })
+            : t('debts.statementCovered');
+    return hint.status === 'pay' && hint.balanceFrom ? `${text} ${t('debts.statementBalanceFrom', { date: formatShortDate(hint.balanceFrom) })}` : text;
 }
 
 // #281: per-card credit utilization breakdown, shown behind a disclosure

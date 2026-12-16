@@ -155,10 +155,11 @@ def test_suggest_payment_btn_exists(app_page):
 
 @pytest.mark.feature
 def test_suggest_payment_fills_input_with_income_minus_expenses(app_page):
-    """Suggest button computes income - bills - expenses - debt minimums."""
+    """Suggest fills in what the plan can spend: the plan pays its own debts, but not a
+    card paid by statement balance, so only that card comes off (#876)."""
     page = app_page
 
-    # Seed: $3000 income, $500 bills, $200 expenses, $100 debt min → suggest = $2200
+    # Seed: $3000 income, $500 bills, $200 expenses, $100 debt min (in the plan) → suggest = $2300
     page.evaluate("""() => {
         const now = new Date();
         const yyyy = now.getFullYear();
@@ -190,7 +191,12 @@ def test_suggest_payment_fills_input_with_income_minus_expenses(app_page):
     page.click('#suggestPaymentBtn')
 
     value = page.evaluate("() => document.getElementById('monthlyPayment').value")
-    assert value == '2200.00', f"Expected suggested payment of 2200.00, got {value!r}"
+    assert value == '2300.00', f"Expected suggested payment of 2300.00, got {value!r}"
+
+    page.evaluate("""() => window.app.debts.push({
+        ...window.app.debts[0], id: 2, name: 'Full Card', paymentMethod: 'statement', paymentAmount: 800 })""")
+    page.click('#suggestPaymentBtn')
+    assert page.input_value('#monthlyPayment') == '1500.00'
 
 
 @pytest.mark.feature

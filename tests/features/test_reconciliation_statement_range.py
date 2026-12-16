@@ -458,9 +458,13 @@ def test_import_round_trip_preserves_statement_range(app_page):
             ]
         };
         const file = new File([JSON.stringify(payload)], 'backup.json', { type: 'application/json' });
-        return new Promise(resolve => {
-            mod.importAllJSON(app, file, {});
-            setTimeout(() => resolve(app.reconciliations), 300);
+        return new Promise((resolve, reject) => {
+            const fail = (name) => (detail) => reject(new Error(`${name}: ${detail ?? ''}`));
+            mod.importAllJSON(app, file, {
+                onImported: () => resolve(app.reconciliations),
+                onInvalidJSON: fail('onInvalidJSON'), onNoData: fail('onNoData'), onReadError: fail('onReadError'),
+                onImportError: fail('onImportError'),
+            });
         });
     }""")
 

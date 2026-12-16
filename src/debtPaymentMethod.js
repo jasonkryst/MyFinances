@@ -53,11 +53,18 @@ export function wireInlinePaymentFields(card, id) {
     });
 }
 
-// null when the editor shows no payment method (a loan or a fixed-amount debt).
-export function readInlinePaymentMethod(id, minimum) {
-    const select = document.getElementById(`inline-payment-method-${id}`);
+// null when there is nothing to save: the editor shows no payment method (a loan
+// or a fixed-amount debt), or what it shows is refused but was already stored.
+// Update Balance can raise the minimum past a fixed amount, and that must not
+// block an edit to something else (#876).
+export function readInlinePaymentMethod(debt, minimum) {
+    const select = document.getElementById(`inline-payment-method-${debt.id}`);
     if (!select) return null;
-    return readPaymentMethod({ method: select.value, amount: document.getElementById(`inline-payment-amount-${id}`)?.value, minimum });
+    const amount = document.getElementById(`inline-payment-amount-${debt.id}`)?.value;
+    const result = readPaymentMethod({ method: select.value, amount, minimum });
+    const untouched = select.value === (debt.paymentMethod || 'minimum')
+        && Number(amount) === Number(debt.paymentAmount) && minimum === Number(debt.minimumPayment);
+    return result.error && untouched ? null : result;
 }
 
 // The card's "Planned payment" tile; '' for a debt paid the minimum.

@@ -924,6 +924,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
     // What will really be paid decides the payoff warnings; a card paid in full has none.
     const statementPaid = isStatementPaid(debt);
     const planned = plannedDebtPayment(debt, []);
+    const aboveMinimum = planned > (Number(debt.minimumPayment) || 0);
     const negAmortRisk = !statementPaid && planned <= monthlyInterest && planned > 0;
     const origBal = debt.originalBalance || debt.accountBalance;
 
@@ -942,7 +943,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
     const rawProgressPct = origBal > 0 ? Math.round((origBal - debt.accountBalance) / origBal * 100) : 0;
     const progressPct = Math.max(0, Math.min(100, rawProgressPct));
     const balanceGrowthPct = rawProgressPct < 0 ? -rawProgressPct : 0;
-    const iptd = computeInterestPaidToDate(debt);
+    const iptd = statementPaid ? null : computeInterestPaidToDate(debt); // paid in full: no interest to estimate
 
     cardHTML += `
             ${debtDetailTile(escapeHtml(t('debts.tileBalance')), `${formatCurrency(debt.accountBalance)}
@@ -951,7 +952,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
                 ${debt.originalMinimumPayment !== undefined && debt.originalMinimumPayment !== debt.minimumPayment
                     ? `<span class="amount-secondary">${escapeHtml(t('debts.originally', { amount: formatCurrency(debt.originalMinimumPayment) }))}</span>`
                     : ''}
-                ${negAmortRisk ? `<span class="neg-amort-badge" title="${escapeHtml(t('debts.negAmortTitle'))}">⚠️ ${escapeHtml(t('debts.negAmortBadge'))}</span>` : ''}`, 'debt-detail--primary')}
+                ${negAmortRisk ? `<span class="neg-amort-badge" title="${escapeHtml(t(aboveMinimum ? 'debts.negAmortTitlePlanned' : 'debts.negAmortTitle'))}">⚠️ ${escapeHtml(t('debts.negAmortBadge'))}</span>` : ''}`, 'debt-detail--primary')}
             ${renderPlannedPaymentTile(debt, debtDetailTile)}
             ${debtDetailTile(escapeHtml(t('debts.tileInterest')), `${currentRate.toFixed(2)}%
                 ${statementPaid ? '' : `<span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`}`)}
@@ -971,7 +972,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
             ${payoffDetailHTML}
             ${minPayTrapMonths ? `
             <div class="debt-detail debt-min-trap-warn">
-                <span class="debt-min-trap-badge">⚠️ ${escapeHtml(t('debts.trapBadge'))}</span>
+                <span class="debt-min-trap-badge">⚠️ ${escapeHtml(t(aboveMinimum ? 'debts.trapBadgePlanned' : 'debts.trapBadge'))}</span>
                 ${escapeHtml(t('debts.trapText', { years: t('debts.trapYears', { years: (minPayTrapMonths / 12).toFixed(1) }) }))}
                 ${minPayTrapInterest !== null ? escapeHtml(t('debts.trapCost', { amount: formatCurrency(minPayTrapInterest) })) : ''}
             </div>` : ''}
@@ -1332,7 +1333,7 @@ export async function saveInlineEdit(app, debtId) {
     if (promo?.error) { await showAlertModal(t(promo.error)); return; }
 
     const inlineMinimum = sanitizeFiniteNumber(document.getElementById(`inline-min-${debtId}`)?.value, 0, { min: 0 });
-    const payment = readInlinePaymentMethod(debtId, inlineMinimum);
+    const payment = readInlinePaymentMethod(debt, inlineMinimum);
     if (payment?.error) { await showAlertModal(payment.error); return; }
 
     const closingEl = document.getElementById(`inline-statement-day-${debtId}`);

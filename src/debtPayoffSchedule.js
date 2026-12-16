@@ -117,7 +117,7 @@ export function resolveBalanceAnchor(debt, todayISO) {
  * @returns {{anchor: string, paidOffOn: string|null, neverPaysOff: boolean,
  *   revolving: boolean, amountForMonth: (year: number, month0: number) => number,
  *   balanceAfterMonth: (year: number, month0: number) => number|null,
- *   balanceOn: (iso: string) => number}}
+ *   balanceOn: (iso: string) => number, balanceAtClose: (iso: string) => number}}
  */
 export function buildPayoffSchedule(debt, todayISO) {
     payoffScheduleBuildCount += 1;
@@ -141,6 +141,13 @@ export function buildPayoffSchedule(debt, todayISO) {
     // A promo that ended on or before the anchor is already reflected in the stored balance.
     const deferred = promo && debt.deferredInterest === true && promoEnd > dayNumber(anchor);
 
+    // Daily compounding between two days: the promo rate up to its end, then the regular one.
+    function growth(fromDay, toDay) {
+        const days = toDay - fromDay;
+        const promoDays = Math.max(0, Math.min(days, promoEnd - fromDay));
+        return Math.pow(1 + promoRate, promoDays) * Math.pow(1 + regularRate, days - promoDays);
+    }
+
     let balance = round2(Number(debt?.accountBalance) || 0);
     const walkable = !revolving && Boolean(debt?.dueDate) && planned > 0;
 
@@ -159,8 +166,7 @@ export function buildPayoffSchedule(debt, todayISO) {
                 const dueDay = dayNumber(dueISO);
                 const days = dueDay - prevDay;
                 const promoDays = promo ? Math.max(0, Math.min(days, promoEnd - prevDay)) : 0;
-                const factor = Math.pow(1 + promoRate, promoDays) * Math.pow(1 + regularRate, days - promoDays);
-                const interest = balance * (factor - 1);
+                const interest = balance * (growth(prevDay, dueDay) - 1);
                 // Deferred interest accrues at the regular rate while the promo runs.
                 if (deferred && promoDays > 0) {
                     deferredAccrued += balance * (Math.pow(1 + regularRate, promoDays) - 1);
@@ -212,7 +218,17 @@ export function buildPayoffSchedule(debt, todayISO) {
         return result;
     }
 
-    return { anchor, paidOffOn, neverPaysOff, revolving, amountForMonth, balanceAfterMonth, balanceOn };
+    // balanceOn plus the interest added since that payment (or since the anchor):
+    // what a statement closing on `iso` would show (#876). Only between two
+    // points of the walk: past the last one nothing says what is still owed.
+    function balanceAtClose(iso) {
+        const next = paidDates.findIndex(([dueISO]) => dueISO > iso);
+        if (next === -1) return balanceOn(iso);
+        const from = next === 0 ? anchor : paidDates[next - 1][0];
+        return round2(balanceOn(iso) * growth(dayNumber(from), dayNumber(iso)));
+    }
+
+    return { anchor, paidOffOn, neverPaysOff, revolving, amountForMonth, balanceAfterMonth, balanceOn, balanceAtClose };
 }
 
 // #873: issuers usually report a card's balance around its statement close. The
@@ -222,7 +238,7 @@ export const STATEMENT_UTILIZATION_TARGET = 0.3;
 // The balance expected at the close. Planned payments count, so nobody is asked
 // for a payment that is already on its way.
 function expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) {
-    if (!isStatementPaid(debt)) return buildPayoffSchedule(debt, todayISO).balanceOn(closeISO);
+    if (!isStatementPaid(debt)) return buildPayoffSchedule(debt, todayISO).balanceAtClose(closeISO);
     // A statement-paid card is not walked down: new purchases replace what was
     // paid, so however old the balance is, only this cycle's payment counts.
     const balance = Number(debt.accountBalance) || 0;

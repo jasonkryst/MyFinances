@@ -12,6 +12,7 @@ The checks are small pure functions so the negative tests can feed them a
 synthetic job that lacks the setting.
 """
 
+import os
 import re
 import subprocess
 import sys
@@ -86,6 +87,7 @@ def start_stack_problems(action_text):
         'ss -ltn': 'port 32900 owner diagnostics',
         'ss -tanH': 'port 32900 wait covers every socket state (TIME_WAIT, outgoing), not just listeners',
         'ip_local_reserved_ports=32900': 'port 32900 reserved before anything connects out',
+        'bash tools/ci-pull-images.sh': 'image downloads retried with growing waits (#876)',
     }
     return [why for needle, why in wanted.items() if needle not in action_text]
 
@@ -200,12 +202,55 @@ def test_ini_and_requirements_checks_reject_missing_entries():
 
 @pytest.mark.feature
 def test_start_stack_check_reports_a_bare_action():
-    assert len(start_stack_problems('docker compose up -d\n')) == 6
+    assert len(start_stack_problems('docker compose up -d\n')) == 7
     assert start_stack_problems('docker compose ps -a docker compose logs docker compose down -v ss -ltn ss -tanH '
-                                'ip_local_reserved_ports=32900') == []
+                                'ip_local_reserved_ports=32900 bash tools/ci-pull-images.sh') == []
     # A listener-only wait (the 2026-11 flake) is not enough.
     assert 'port 32900 wait covers every socket state (TIME_WAIT, outgoing), not just listeners' in start_stack_problems(
-        'docker compose ps -a docker compose logs docker compose down -v ss -ltn ip_local_reserved_ports=32900')
+        'docker compose ps -a docker compose logs docker compose down -v ss -ltn ip_local_reserved_ports=32900 bash tools/ci-pull-images.sh')
+
+
+# ── functional: image downloads are retried (#876) ───────────────────────────
+
+def _pull_images(tmp_path, failures):
+    """Run the script with a fake docker that fails `failures` times and a fake sleep."""
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    (bin_dir / 'docker').write_bytes(
+        b'#!/bin/sh\necho "$@" >> calls\n[ "$(wc -l < calls)" -gt "$FAILURES" ]\n')
+    (bin_dir / 'sleep').write_bytes(b'#!/bin/sh\necho "$1" >> waits\n')
+    for name in ('docker', 'sleep'):
+        (bin_dir / name).chmod(0o755)
+    (tmp_path / 'pull.sh').write_bytes((REPO_ROOT / 'tools' / 'ci-pull-images.sh').read_bytes().replace(b'\r\n', b'\n'))
+    proc = subprocess.run(['bash', '-c', 'PATH="$PWD/bin:$PATH" bash pull.sh'], cwd=tmp_path, capture_output=True,
+                          text=True, timeout=60, env={**os.environ, 'FAILURES': str(failures)})
+    waits = tmp_path / 'waits'
+    return (proc, (tmp_path / 'calls').read_text().splitlines(),
+            [int(w) for w in waits.read_text().split()] if waits.exists() else [])
+
+
+@pytest.mark.feature
+def test_image_downloads_wait_longer_each_time_until_they_succeed(tmp_path):
+    proc, calls, waits = _pull_images(tmp_path, 3)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    # Only the images this repo does not build: CI loads its own from the artifact.
+    assert calls == ['compose pull --ignore-buildable --policy missing'] * 4
+    assert len(waits) == 3 and waits == sorted(set(waits))
+
+
+@pytest.mark.feature
+def test_image_downloads_give_up_after_a_few_minutes(tmp_path):
+    proc, calls, waits = _pull_images(tmp_path, 99)
+    assert proc.returncode != 0
+    assert '::error::' in proc.stdout
+    assert len(calls) == len(waits) + 1
+    assert 180 <= sum(waits) <= 300, 'long enough for a hiccup, short enough for the 15-minute job cap'
+
+
+@pytest.mark.feature
+def test_image_downloads_do_not_wait_when_the_first_try_works(tmp_path):
+    proc, calls, waits = _pull_images(tmp_path, 0)
+    assert proc.returncode == 0 and len(calls) == 1 and waits == []
 
 
 # ── functional: the plugins are installed and actually fire ──────────────────

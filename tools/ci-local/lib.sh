@@ -273,7 +273,9 @@ job_volume() {
 # make_repo_volume: copies the working tree (tracked and untracked, not ignored: git ls-files -co
 # --exclude-standard) into a run-scoped volume, with text files normalised to LF, so containers run
 # against the files as CI would check them out. No bind mount of the host path (Windows file
-# sharing is slow and CRLF would leak into container scripts).
+# sharing is slow and CRLF would leak into container scripts). Files .gitattributes marks `-text`
+# keep their bytes, and the git index comes along (no history), so a test can ask git for a file's
+# mode: on a Windows checkout the index is the only place that has it (#876).
 REPO_VOLUME=""
 make_repo_volume() {
     [ -n "$REPO_VOLUME" ] && return 0
@@ -283,7 +285,12 @@ make_repo_volume() {
     echo "ci-local: copying the working tree into volume $REPO_VOLUME"
     (cd "$REPO" && git ls-files -co --exclude-standard -z | tar --null -T - -cf -) \
         | docker run --rm -i "${LABEL[@]+"${LABEL[@]}"}" -v "$REPO_VOLUME:/repo" alpine:3 sh -c \
-            'tar -xf - -C /repo && find /repo -type f -exec sh -c "for f; do grep -Iq . \"\$f\" 2>/dev/null && sed -i \"s/\r\$//\" \"\$f\"; done" _ {} +'
+            'tar -xf - -C /repo && find /repo -type f -exec sh -c "for f; do grep -Iq . \"\$f\" 2>/dev/null && sed -i \"s/\r\$//\" \"\$f\"; done" _ {} +' || return 1
+    (cd "$REPO" && git ls-files -z -- ':(attr:-text)' | tar --null -T - -cf -) \
+        | docker run --rm -i "${LABEL[@]+"${LABEL[@]}"}" -v "$REPO_VOLUME:/repo" alpine:3 tar -xf - -C /repo || return 1
+    (cd "$REPO" && cat "$(git rev-parse --git-path index)") \
+        | docker run --rm -i "${LABEL[@]+"${LABEL[@]}"}" -v "$REPO_VOLUME:/repo" alpine:3 sh -c \
+            'mkdir -p /repo/.git/objects /repo/.git/refs && echo "ref: refs/heads/ci-local" > /repo/.git/HEAD && cat > /repo/.git/index'
 }
 
 # --- names and step conditions (Task 5) -----------------------------------------------------------
