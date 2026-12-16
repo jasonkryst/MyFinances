@@ -36,24 +36,47 @@ export function plannedDebtPayment(debt, incomes) {
     return methodOf(debt) === 'minimum' ? minimum : Math.max(minimum, Number(debt.paymentAmount) || 0);
 }
 
-// #874: the latest statement entered on a card paid by statement balance, and the
-// due date it is paid on. Checked here too, because an edit to the card can leave
-// a statement behind that no longer applies.
-export function getRecordedStatement(debt) {
-    if (!isStatementPaid(debt) || debt.statementBalance == null || !debt.statementClosedOn) return null;
-    const dueISO = getStatementDueDate(debt, debt.statementClosedOn);
-    return dueISO === null ? null : { closeISO: debt.statementClosedOn, dueISO, amount: debt.statementBalance };
+// #874, #880: the statements entered on a card paid by statement balance, by the
+// due date each is paid on. The card keeps its statements when it is edited, so
+// this checks that they still apply.
+export function getRecordedStatements(debt) {
+    if (!isStatementPaid(debt)) return [];
+    return (debt.statements || [])
+        .map(({ closedOn, balance }) => ({ closeISO: closedOn, dueISO: getStatementDueDate(debt, closedOn), amount: balance }))
+        .filter(s => s.dueISO !== null)
+        .sort((a, b) => a.dueISO.localeCompare(b.dueISO));
 }
 
-// What the card says about its statement: 'due' until it is paid, 'enter' once a
-// later statement has closed. null in between, or when none was ever entered.
+// What the card says about its statements: 'due' for the next one still to be
+// paid, 'enter' once a later statement has closed. null in between, or when none
+// was ever entered.
 export function getStatementStatus(debt, todayISO) {
-    const recorded = debt?.archived ? null : getRecordedStatement(debt);
-    if (recorded === null) return null;
-    if (recorded.dueISO >= todayISO) return { status: 'due', ...recorded };
+    const recorded = debt?.archived ? [] : getRecordedStatements(debt);
+    if (recorded.length === 0) return null;
+    const unpaid = recorded.find(s => s.dueISO >= todayISO);
+    if (unpaid) return { status: 'due', ...unpaid };
     // Statements are told apart by due date: a corrected closing day moves the close, not the bill.
     const latestDueISO = getStatementDueDate(debt, getLatestStatementClose(debt, todayISO));
-    return latestDueISO > recorded.dueISO ? { status: 'enter', ...getStatementToEnter(debt, todayISO) } : null;
+    return latestDueISO > recorded.at(-1).dueISO ? { status: 'enter', ...getStatementToEnter(debt, todayISO) } : null;
+}
+
+// The card's statements with one set, or removed when `balance` is null. It
+// replaces the entry for the same closing date or the same bill (due date).
+export function withStatement(debt, closedOn, balance) {
+    const dueISO = getStatementDueDate(debt, closedOn);
+    const others = (debt.statements || [])
+        .filter(s => s.closedOn !== closedOn && (dueISO === null || getStatementDueDate(debt, s.closedOn) !== dueISO));
+    if (balance === null) return others;
+    return [...others, { balance, closedOn }].sort((a, b) => a.closedOn.localeCompare(b.closedOn));
+}
+
+// #880: the usual amount the real bills suggest: the average of the latest six,
+// once there are three. null with fewer, or when nothing was billed.
+export function averageStatement(debt) {
+    const latest = getRecordedStatements(debt).slice(-6);
+    if (latest.length < 3) return null;
+    const amount = round2(latest.reduce((sum, s) => sum + s.amount, 0) / latest.length);
+    return amount > 0 ? { count: latest.length, amount } : null;
 }
 
 // What it costs from here on (cash flow totals and the plan). A fixed debt with
@@ -126,7 +149,7 @@ export function buildPayoffSchedule(debt, todayISO) {
     // A statement-paid card: new purchases replace what was paid, so the usual
     // amount repeats every month and the stored balance is never walked down.
     const revolving = isStatementPaid(debt);
-    const recorded = getRecordedStatement(debt);
+    const billed = new Map(getRecordedStatements(debt).map(s => [s.dueISO.slice(0, 7), s.amount]));
     const amounts = new Map();
     // #864: the balance after each scheduled payment, by month and in date order.
     const balances = new Map();
@@ -191,7 +214,7 @@ export function buildPayoffSchedule(debt, todayISO) {
 
     function amountForMonth(year, month0) {
         if (!debt?.dueDate || planned <= 0) return planned;
-        if (recorded !== null && recorded.dueISO.startsWith(monthKey(year, month0))) return recorded.amount;
+        if (billed.has(monthKey(year, month0))) return billed.get(monthKey(year, month0));
         if (revolving || neverPaysOff) return planned;
         const dueISO = toISO(getDebtDueDateInMonth(debt, year, month0));
         if (dueISO <= anchor) return planned;
@@ -248,8 +271,7 @@ function expectedBalanceAt(debt, closeISO, previousISO, anchor, todayISO) {
     const paidOn = [m - 2, m - 1].map(month0 => getStatementDueInMonth(debt, y, month0))
         .find(dueISO => dueISO > from && dueISO <= closeISO);
     if (!paidOn) return balance;
-    const recorded = getRecordedStatement(debt);
-    const payment = recorded?.dueISO === paidOn ? recorded.amount : plannedDebtPayment(debt, []);
+    const payment = getRecordedStatements(debt).find(s => s.dueISO === paidOn)?.amount ?? plannedDebtPayment(debt, []);
     return Math.max(0, balance - payment);
 }
 

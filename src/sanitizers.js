@@ -278,12 +278,12 @@ export function sanitizeDebt(record, idFallback) {
 
     // #873: a day out of range is dropped, not clamped to a date nobody entered.
     const statementDay = debtType === 'creditCard' ? parseStatementDay(record?.statementDay) : null;
-    // #874: the latest statement needs its balance (0 counts), the closing date it
-    // belongs to, and a card paid by statement balance; anything partial clears it.
-    const statementBalance = sanitizeFiniteNumber(record?.statementBalance, -1, { max: 1e9 });
-    const statementClosedOn = sanitizeDateISO(record?.statementClosedOn);
-    const hasStatement = hasPaymentMethod && record.paymentMethod === 'statement' && statementDay !== null
-        && statementBalance >= 0 && Boolean(statementClosedOn);
+    // #880: kept whatever the payment method, so changing it loses no history. A
+    // backup from #874 holds one statement in two fields.
+    const statements = debtType === 'creditCard'
+        ? _sanitizeStatements(record?.statements === undefined
+            ? [{ balance: record?.statementBalance, closedOn: record?.statementClosedOn }] : record.statements)
+        : [];
 
     return {
         id: sanitizeInteger(record?.id, idFallback),
@@ -329,9 +329,23 @@ export function sanitizeDebt(record, idFallback) {
         paymentMethod: hasPaymentMethod ? record.paymentMethod : 'minimum',
         paymentAmount: hasPaymentMethod ? rawPaymentAmount : null,
         statementDay,
-        statementBalance: hasStatement ? Math.round(statementBalance * 100) / 100 : null,
-        statementClosedOn: hasStatement ? statementClosedOn : null
+        statements
     };
+}
+
+// A card's statements (#880): { balance, closedOn }, one per closing date (the last
+// one wins), oldest first, at most the latest five years. 0 is a real bill. The
+// keys are in jsonb's order, so an import reports no change.
+const MAX_STATEMENTS = 60;
+
+function _sanitizeStatements(raw) {
+    const byClose = new Map();
+    for (const s of Array.isArray(raw) ? raw : []) {
+        const balance = sanitizeFiniteNumber(s?.balance, -1, { max: 1e9 });
+        const closedOn = _realDateISO(s?.closedOn);
+        if (balance >= 0 && closedOn) byClose.set(closedOn, { balance: Math.round(balance * 100) / 100, closedOn });
+    }
+    return [...byClose.values()].sort((a, b) => a.closedOn.localeCompare(b.closedOn)).slice(-MAX_STATEMENTS);
 }
 
 // A retirementLoan is valid when its account exists and is a 401(k) Retirement

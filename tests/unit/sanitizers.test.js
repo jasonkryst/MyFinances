@@ -180,7 +180,7 @@ describe('sanitizeDebt', () => {
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
             'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'paymentAmount', 'paymentMethod', 'personIds', 'priority',
-            'promoEndDate', 'promoRate', 'retirementAccountId', 'statementBalance', 'statementClosedOn', 'statementDay', 'updatedAt', 'weekendRule',
+            'promoEndDate', 'promoRate', 'retirementAccountId', 'statementDay', 'statements', 'updatedAt', 'weekendRule',
         ]);
     });
 
@@ -194,17 +194,34 @@ describe('sanitizeDebt', () => {
         for (const debtType of ['retirementLoan', 'fixedAmount']) expect(sanitizeDebt({ debtType, statementDay: 9 }, 1).statementDay).toBeNull();
     });
 
-    test('a statement needs its balance, its closing date and a card paid by it (#874)', () => {
-        const card = { paymentMethod: 'statement', paymentAmount: 1000, statementDay: 9, statementBalance: 812.4, statementClosedOn: '2026-12-09' };
-        const read = (extra) => { const d = sanitizeDebt({ ...card, ...extra }, 1); return [d.statementBalance, d.statementClosedOn]; };
-        expect(read()).toEqual([812.4, '2026-12-09']);
-        expect(read({ statementBalance: '0' })).toEqual([0, '2026-12-09']);
-        expect(read({ statementBalance: 812.406 })).toEqual([812.41, '2026-12-09']);
-        for (const extra of [
-            { statementBalance: null }, { statementBalance: '' }, { statementBalance: 'x' }, { statementBalance: -1 }, { statementBalance: undefined },
-            { statementClosedOn: null }, { statementClosedOn: 'soon' }, { paymentMethod: 'fixed' }, { paymentMethod: 'minimum' }, { statementDay: null },
-            { debtType: 'retirementLoan' }, { debtType: 'fixedAmount' },
-        ]) expect(read(extra)).toEqual([null, null]);
+    describe('statements (#880)', () => {
+        const read = (statements, extra) => sanitizeDebt({ statements, ...extra }, 1).statements;
+        const one = { balance: 812.4, closedOn: '2026-12-09' };
+
+        test('each needs a balance of 0 or more and a real closing date', () => {
+            expect(read([one])).toEqual([one]);
+            expect(read([{ ...one, balance: '0' }])).toEqual([{ ...one, balance: 0 }]);
+            expect(read([{ ...one, balance: 812.406, note: 'x' }])).toEqual([{ ...one, balance: 812.41 }]);
+            for (const bad of [null, 'x', {}, ...[null, '', 'x', -1, undefined].map(balance => ({ ...one, balance })),
+                ...[null, 'soon', '2026-02-30', undefined].map(closedOn => ({ ...one, closedOn }))]) expect(read([bad, one])).toEqual([one]);
+            for (const bad of [null, 'x', {}, 5]) expect(read(bad)).toEqual([]);
+        });
+        test('in date order, the last of a repeated date, and at most the latest 60', () => {
+            expect(read([{ balance: 2, closedOn: '2026-11-09' }, { balance: 1, closedOn: '2026-10-09' }, { balance: 3, closedOn: '2026-11-09' }]))
+                .toEqual([{ balance: 1, closedOn: '2026-10-09' }, { balance: 3, closedOn: '2026-11-09' }]);
+            const many = Array.from({ length: 62 }, (_, i) => ({ balance: i, closedOn: `${2020 + Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}-09` }));
+            expect(read(many)).toEqual(many.slice(2));
+        });
+        test('kept when the card is paid another way, dropped for another kind of debt', () => {
+            for (const extra of [{ paymentMethod: 'fixed', paymentAmount: 50 }, { paymentMethod: 'minimum' }, { statementDay: null }]) expect(read([one], extra)).toEqual([one]);
+            for (const debtType of ['retirementLoan', 'fixedAmount']) expect(read([one], { debtType })).toEqual([]);
+        });
+        test('an older backup with one statement (#874) becomes the first entry', () => {
+            const old = { statementBalance: 812.4, statementClosedOn: '2026-12-09' };
+            expect(read(undefined, old)).toEqual([one]);
+            expect(read([], old)).toEqual([]);
+            expect(read(undefined, { statementBalance: null, statementClosedOn: null })).toEqual([]);
+        });
     });
 
     test('passes through a valid creditLimit', () => {
@@ -1257,7 +1274,7 @@ describe('sanitizeDebt retirementLoan', () => {
         // balanceAsOf applies to every debt (#854); with no input it is null.
         expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
-            paymentMethod: 'minimum', paymentAmount: null, statementDay: null, statementBalance: null, statementClosedOn: null,
+            paymentMethod: 'minimum', paymentAmount: null, statementDay: null, statements: [],
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
             dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,

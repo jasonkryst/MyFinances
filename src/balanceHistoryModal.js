@@ -1,10 +1,13 @@
 // Balance History modal — chart + delete-only entry table for one debt or
-// Credit Card / Loan account. All user data is rendered via textContent.
+// Credit Card / Loan account, plus a card's statements (statementHistory.js).
+// All user data is rendered via textContent.
 
 import { formatCurrency, formatCurrencyAxis, formatShortDate, renderChartDataTable } from './utils.js';
 import { getBalanceHistory, deleteBalanceHistoryEntry } from './balanceHistory.js';
 import { computeHistoryDeltas, MINIMUM_PAYMENT_ACCOUNT_TYPES } from './balanceHistoryCore.js';
 import { t } from './i18n.js';
+import { makeCell, makeDeleteButton } from './historyTable.js';
+import { destroyStatementChart, renderStatementHistory } from './statementHistory.js';
 
 const CHART_KEY = '_balanceHistoryChart';
 
@@ -85,14 +88,6 @@ function renderHistoryChart(app, entries, isFixed, minLabel, showMin) {
     });
 }
 
-function makeCell(text, labelText, className) {
-    const td = document.createElement('td');
-    td.textContent = text;
-    td.dataset.label = labelText;
-    if (className) td.className = className;
-    return td;
-}
-
 function renderHistoryRows(app, owner, entries, isFixed, minLabel, showMin) {
     const tbody = document.getElementById('balanceHistoryRows');
     tbody.replaceChildren();
@@ -112,24 +107,15 @@ function renderHistoryRows(app, owner, entries, isFixed, minLabel, showMin) {
         tr.appendChild(makeCell(change, t('balanceHistory.colChange')));
 
         const actionTd = makeCell('', '');
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'btn btn-secondary btn-small';
-        btn.textContent = t('common.delete');
-        btn.dataset.bhDelete = String(entry.id);
-        btn.setAttribute('aria-label', t('balanceHistory.deleteEntryAria', { date: entry.date }));
-        btn.onclick = () => {
-            if (btn.dataset.armed !== 'true') {
-                btn.dataset.armed = 'true';
-                btn.textContent = t('balanceHistory.confirmBtn');
-                btn.classList.remove('btn-secondary');
-                btn.classList.add('btn-danger');
-                btn.setAttribute('aria-label', t('balanceHistory.confirmDeleteEntryAria', { date: entry.date }));
-                return;
+        const btn = makeDeleteButton({
+            label: t('balanceHistory.deleteEntryAria', { date: entry.date }),
+            confirmLabel: t('balanceHistory.confirmDeleteEntryAria', { date: entry.date }),
+            onDelete: () => {
+                deleteBalanceHistoryEntry(app, entry.id);
+                renderBalanceHistoryContent(app, owner);
             }
-            deleteBalanceHistoryEntry(app, entry.id);
-            renderBalanceHistoryContent(app, owner);
-        };
+        });
+        btn.dataset.bhDelete = String(entry.id);
         actionTd.appendChild(btn);
         tr.appendChild(actionTd);
         tbody.appendChild(tr);
@@ -208,14 +194,19 @@ export function showBalanceHistoryModal(app, owner) {
 
     function close() {
         destroyHistoryChart(app);
+        destroyStatementChart(app);
         modal.classList.add('hidden'); modal.classList.remove('flex-visible');
         document.removeEventListener('keydown', onKeydown, true);
         modal._bhKeydownHandler = null;
-        if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+        // Saving a statement redraws the cards, so the button that opened this may be a new one.
+        const opener = lastFocused?.isConnected === false && owner.kind === 'debt'
+            ? document.querySelector(`[data-debt-action="history"][data-debt-id="${Number(owner.id)}"]`) : lastFocused;
+        if (opener && typeof opener.focus === 'function') opener.focus();
     }
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
     renderBalanceHistoryContent(app, owner);
+    renderStatementHistory(app, owner.kind === 'debt' ? findOwnerRecord(app, owner) : null);
     setTimeout(() => document.getElementById('balanceHistoryCloseBtn')?.focus(), 50);
 
     document.getElementById('balanceHistoryClose').onclick = close;

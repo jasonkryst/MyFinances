@@ -300,7 +300,7 @@ def test_history_modal_hides_min_payment_for_accounts_without_one(app_page):
     }""", ids)
     modal = page.locator('#balanceHistoryModal')
     modal.wait_for(state='visible')
-    assert 'bh-table--no-min' in page.locator('.bh-table').get_attribute('class')
+    assert 'bh-table--no-min' in page.locator('.bh-table:has(#balanceHistoryRows)').get_attribute('class')
     assert page.locator('#bhColMin').is_hidden()
     assert page.locator('#balanceHistoryRows tr').first.locator('td[data-label="Min. payment"]').is_hidden()
     newest = page.locator('#balanceHistoryRows tr').first.text_content()
@@ -312,7 +312,7 @@ def test_history_modal_hides_min_payment_for_accounts_without_one(app_page):
     modal.wait_for(state='hidden')
     page.evaluate("(ids) => window.app.showBalanceHistoryModal({ kind: 'account', id: ids['MP Card'] })", ids)
     modal.wait_for(state='visible')
-    assert 'bh-table--no-min' not in page.locator('.bh-table').get_attribute('class')
+    assert 'bh-table--no-min' not in page.locator('.bh-table:has(#balanceHistoryRows)').get_attribute('class')
     assert page.locator('#bhColMin').is_visible()
     assert page.evaluate("() => window.app._balanceHistoryChart.data.datasets.length") == 2
 
@@ -395,7 +395,7 @@ def test_fixed_amount_modal_uses_monthly_amount_column(app_page):
     }""")
     page.locator('#balanceHistoryModal').wait_for(state='visible')
     assert page.locator('#bhColMin').text_content() == 'Monthly amount'
-    assert 'bh-table--fixed' in page.locator('.bh-table').get_attribute('class')
+    assert 'bh-table--fixed' in page.locator('.bh-table:has(#balanceHistoryRows)').get_attribute('class')
 
 
 @pytest.mark.feature

@@ -1676,6 +1676,29 @@
                     <tbody id="balanceHistoryRows"></tbody>
                 </table>
             </div>
+            <section id="statementHistory" class="statement-history hidden" aria-labelledby="statementHistoryTitle">
+                <h4 id="statementHistoryTitle" tabindex="-1" data-i18n="statements.title">Statements</h4>
+                <p id="statementHistoryEmpty" class="modal-helper-text" data-i18n="statements.empty">No statements yet. Enter one in Update Balance when it arrives.</p>
+                <div id="statementAverage" class="statement-average hidden">
+                    <span id="statementAverageText"></span>
+                    <button type="button" id="useStatementAverage" class="btn btn-secondary btn-small" aria-describedby="statementAverageText" data-i18n="statements.useAverage">Use this amount</button>
+                </div>
+                <div class="bh-chart-wrap bh-chart-wrap--small" id="statementHistoryChartWrap"><canvas id="statementHistoryChart"></canvas></div>
+                <p id="statementHistoryError" class="statement-history-error" role="alert"></p>
+                <div id="statementHistoryTable" class="bh-table-wrap">
+                    <table class="bh-table">
+                        <thead>
+                            <tr>
+                                <th scope="col" data-i18n="statements.colClosed">Closing date</th>
+                                <th scope="col" data-i18n="statements.colBalance">Statement balance</th>
+                                <th scope="col" data-i18n="statements.colDue">Due</th>
+                                <th scope="col"><span class="sr-only" data-i18n="balanceHistory.colActions">Actions</span></th>
+                            </tr>
+                        </thead>
+                        <tbody id="statementHistoryRows"></tbody>
+                    </table>
+                </div>
+            </section>
             <div class="modal-actions">
                 <button id="balanceHistoryCloseBtn" class="btn btn-secondary" data-i18n="common.close">Close</button>
             </div>

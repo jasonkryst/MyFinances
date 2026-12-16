@@ -425,7 +425,7 @@ export async function updateDebtBalance(app, debtId, newBalance, newMinPayment, 
         app.debts[idx].minimumPayment = newMinPayment;
     }
     if (newPaymentAmount !== undefined) app.debts[idx].paymentAmount = newPaymentAmount;
-    if (statement) Object.assign(app.debts[idx], statement); // #874
+    if (statement) Object.assign(app.debts[idx], statement); // #874: { statements }
     app.debts[idx].updatedAt = todayISO();
     pgPatch(app, `/api/debts/${app.debts[idx].id}`, app.debts[idx]);
     await recordBalanceHistory(app, { kind: 'debt', id: app.debts[idx].id });
