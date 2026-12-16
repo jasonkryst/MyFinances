@@ -74,12 +74,6 @@ export function renderPayHistoryChart(app, incomeId) {
     const canvasId = `payHistoryChart-${income.id}`;
     const canvas = document.getElementById(canvasId);
     if (!canvas) return;
-    if (typeof Chart === 'undefined') {
-        // Chart.js is a deferred CDN script: if the disclosure was opened before it
-        // arrived, draw once the page has finished loading.
-        if (document.readyState !== 'complete') window.addEventListener('load', () => renderPayHistoryChart(app, income.id), { once: true });
-        return;
-    }
     const history = buildPayHistory(income, todayISO());
     if (!history) return;
 

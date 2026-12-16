@@ -34,7 +34,8 @@ const MAX_MODULES = 53;
 // engine inputs and the per-payday schedule are used synchronously by many render loops).
 // Raised from 850 KB to 1000 KB (1 MB) on 2026-12-01 by the owner for the posted-date
 // and late-item work, which added to the always-loaded projection closure.
-const MAX_RAW_KB = 1000;
+// Lowered to 950 on 2026-12-16 when What's New left the closure (#881).
+const MAX_RAW_KB = 950;
 
 // Modules only a page other than Health (or a form/modal) needs.
 const MUST_BE_LAZY = [
@@ -42,7 +43,7 @@ const MUST_BE_LAZY = [
     'savings.js', 'bills.js', 'strategy.js', 'reports.js', 'reportsNetWorth.js', 'people.js',
     'charts.js', 'forecast.js', 'spending.js', 'notificationsCenter.js', 'liveRefresh.js',
     'setupWizard.js', 'dataExport.js', 'dataTransferModal.js', 'calendarFeed.js',
-    'balanceHistory.js', 'keyboardShortcuts.js', 'retirement.js', 'reconciliation.js'
+    'balanceHistory.js', 'keyboardShortcuts.js', 'retirement.js', 'reconciliation.js', 'whatsNew.js'
 ];
 
 describe('first-paint static import graph', () => {

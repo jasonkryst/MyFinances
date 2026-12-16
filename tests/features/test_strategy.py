@@ -363,7 +363,6 @@ def test_payoff_gantt_chart_survives_repeated_recalculation(app_page):
         page.wait_for_selector('#resultsSection.visible', timeout=10000)
 
     assert_no_errors(page)
-    chart_attached = page.evaluate(
-        "() => !!Chart.getChart(document.getElementById('payoffGanttChart'))"
+    page.wait_for_function(
+        "() => !!Chart.getChart?.(document.getElementById('payoffGanttChart'))"
     )
-    assert chart_attached, "Expected exactly one live Chart.js instance attached to #payoffGanttChart"

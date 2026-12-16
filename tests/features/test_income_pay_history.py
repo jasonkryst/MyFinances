@@ -31,9 +31,8 @@ def _open_income(page):
     seed_state(page, _state())
     page.evaluate("() => window.app.switchPage('income')")
     page.wait_for_selector('#incomeList .income-card', timeout=10000)
-    # Chart.js is a deferred CDN script; on a slow runner it can arrive after the
-    # app is ready, and a chart can only be drawn once it exists.
-    page.wait_for_function("() => typeof window.Chart !== 'undefined'", timeout=30000)
+    # Chart.js loads with the first chart (#881); the income trend chart draws one.
+    page.wait_for_function("() => !!window.Chart.defaults", timeout=30000)
 
 
 def _card(page, name):

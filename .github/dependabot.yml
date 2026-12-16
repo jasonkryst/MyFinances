@@ -37,6 +37,22 @@ updates:
         patterns:
           - "*"
 
+  # npm — the minifier that writes the frontend image's files (#881)
+  - package-ecosystem: "npm"
+    directory: "/tools/minify"
+    # Ships in a published image: fix(deps): releases a patch (chore: releases nothing).
+    commit-message:
+      prefix: "fix"
+      include: "scope"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+    ignore:
+      # Majors are upgraded deliberately, not by bot (e.g. js-yaml 5 breaks DEFAULT_SCHEMA.extend).
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
   # Docker — frontend nginx image (Dockerfile at repo root)
   - package-ecosystem: "docker"
     directory: "/"

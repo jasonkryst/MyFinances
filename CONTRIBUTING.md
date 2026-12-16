@@ -22,7 +22,8 @@ By taking part you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## How the project is built
 
-- The frontend is **vanilla ES modules with no build step and no framework**.
+- The frontend is **vanilla ES modules with no build step and no framework**. (The published image
+  minifies each file; you never do.)
   Every calculation runs in the browser. The only frontend dependency is Chart.js,
   loaded from a CDN.
 - Since v7.0.0 the **self-hosted Node.js + PostgreSQL server (`server/`) is the
@@ -165,7 +166,7 @@ writes `CHANGELOG.md`, publishes the images and merges its own release PR.
 - Start each commit title with its type: `feat:` (a minor release), `fix:` or `perf:`
   (a patch), `feat!:` or a `BREAKING CHANGE:` footer (a major); `docs:`, `test:`,
   `chore:`, `ci:` and `refactor:` release nothing. The titles become the release notes.
-- A `feat:` PR adds its What's New entry (`WHATS_NEW_ENTRIES` in `src/ui.js`) under
+- A `feat:` PR adds its What's New entry (`WHATS_NEW_ENTRIES` in `src/whatsNew.js`) under
   the next minor version.
 
 ## Pull requests

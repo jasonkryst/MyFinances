@@ -37,10 +37,9 @@ def test_balance_chart_survives_repeated_recalculation(app_page, debt_data):
 
     assert_no_errors(page)
 
-    chart_attached = page.evaluate(
-        "() => !!Chart.getChart(document.getElementById('balanceChart'))"
+    page.wait_for_function(
+        "() => !!Chart.getChart?.(document.getElementById('balanceChart'))"
     )
-    assert chart_attached, "Expected exactly one live Chart.js instance attached to #balanceChart"
 
 
 @pytest.mark.ui
@@ -64,14 +63,7 @@ def test_health_dti_chart_survives_repeated_rerender(app_page, account_data):
 
     assert_no_errors(page)
 
-    canvas_exists = page.evaluate(
-        "() => !!document.getElementById('healthDtiGauge')"
-    )
-    if canvas_exists:
-        chart_attached = page.evaluate(
-            "() => !!Chart.getChart(document.getElementById('healthDtiGauge'))"
-        )
-        assert chart_attached, "Expected exactly one live Chart.js instance attached to #healthDtiGauge"
+    assert page.locator('#healthDtiGauge circle').count() == 2
 
 
 @pytest.mark.ui
@@ -102,10 +94,9 @@ def test_networth_trend_chart_survives_repeated_rerender(app_page, account_data)
         "() => !!document.getElementById('rptNetWorthTrendChart')"
     )
     if canvas_exists:
-        chart_attached = page.evaluate(
-            "() => !!Chart.getChart(document.getElementById('rptNetWorthTrendChart'))"
+        page.wait_for_function(
+            "() => !!Chart.getChart?.(document.getElementById('rptNetWorthTrendChart'))"
         )
-        assert chart_attached, "Expected exactly one live Chart.js instance attached to #rptNetWorthTrendChart"
 
 
 @pytest.mark.ui
@@ -136,7 +127,6 @@ def test_forecast_chart_survives_repeated_rerender(app_page, account_data):
         "() => !!document.getElementById('cfForecastChart')"
     )
     if canvas_exists:
-        chart_attached = page.evaluate(
-            "() => !!Chart.getChart(document.getElementById('cfForecastChart'))"
+        page.wait_for_function(
+            "() => !!Chart.getChart?.(document.getElementById('cfForecastChart'))"
         )
-        assert chart_attached, "Expected exactly one live Chart.js instance attached to #cfForecastChart"

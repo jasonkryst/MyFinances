@@ -1,0 +1,9 @@
+{
+  "name": "myfinances-minify",
+  "private": true,
+  "description": "Minifies the frontend inside the Docker image (Dockerfile, #881)",
+  "type": "module",
+  "dependencies": {
+    "esbuild": "0.28.2"
+  }
+}
