@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.30.0](https://github.com/jasonkryst/MyFinances/compare/v8.29.0...v8.30.0) (2026-12-16)
+
+
+### Features
+
+* see when a card's statement closes and what to pay before it ([441d664](https://github.com/jasonkryst/MyFinances/commit/441d6642727d899afe6d32badd05d01a644c142a))
+
 ## [8.29.0](https://github.com/jasonkryst/MyFinances/compare/v8.28.1...v8.29.0) (2026-12-15)
 
 
