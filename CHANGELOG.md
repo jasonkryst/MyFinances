@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.31.2](https://github.com/jasonkryst/MyFinances/compare/v8.31.1...v8.31.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* month-end debts are due on the last day of short months ([1d0b289](https://github.com/jasonkryst/MyFinances/commit/1d0b289875339d2135839404afc86eaf267d9e73))
+* month-end debts are due on the last day of short months ([#876](https://github.com/jasonkryst/MyFinances/issues/876)) ([ab10da3](https://github.com/jasonkryst/MyFinances/commit/ab10da3e0c3e71494ea0dce570b220fabcaff963))
+
 ## [8.31.1](https://github.com/jasonkryst/MyFinances/compare/v8.31.0...v8.31.1) (2026-12-16)
 
 
