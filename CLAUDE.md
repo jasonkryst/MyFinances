@@ -57,7 +57,7 @@ npm run test:mutation                                           # Stryker over t
 ## Architecture
 
 ### No build step: two script-loading modes
-`index.html` loads `src/debtCalculator.js` (classic script, global `DebtCalculator`), then Chart.js from the CDN (`defer`), then `src/app.js` as the ES module entry point. Everything except `debtCalculator.js` is an ES module.
+`index.html` loads `src/debtCalculator.js` (classic script, global `DebtCalculator`), then `src/app.js` as the ES module entry point. Chart.js comes from the CDN when the first chart is drawn (`installLazyChart`, `lazyModules.js`): `new Chart(...)` works as usual, but **keep Health's first view free of it** (its gauges are SVG). Everything except `debtCalculator.js` is an ES module.
 
 ### Central app object + feature-module delegation
 `src/app.js` defines `DebtTrackerApp`, instantiated once as `window.app`; it holds **all application state** (`app.debts`, `app.accounts`, ...) and UI state. Every feature module in `src/` exports plain functions taking the app as their **first argument** (`addDebt(app)`, `computeAccountBalance(app, accountId, year, month)`), and `DebtTrackerApp` methods are one-line wrappers. Follow this pattern for new features.

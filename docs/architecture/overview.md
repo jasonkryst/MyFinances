@@ -33,7 +33,7 @@ For the module map (which file owns what), see [CLAUDE.md](../../CLAUDE.md) and 
 
 - **Frontend**: Vanilla ES6+ JavaScript — no frameworks, no build step (the published image minifies each file, `tools/minify`)
 - **Storage**: Self-hosted PostgreSQL via a Node.js + Express API (required)
-- **Charts**: Chart.js 4.4.3 via CDN
+- **Charts**: Chart.js 4.4.3 via CDN, loaded with the first chart
 - **Testing**: pytest + Playwright (browser automation)
 
 ### Formulas & Algorithms

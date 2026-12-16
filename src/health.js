@@ -969,6 +969,14 @@ function gaugeColor(statusCls) {
     return '#dc2626';
 }
 
+// A 270 degree ring, filled to `pct`. SVG, so the first page needs no chart
+// library (#881). Screen readers get the number and the data table beside it.
+function gaugeSvg(id, pct, statusCls, trackColor) {
+    const arc = (color, degrees) => `<circle cx="65" cy="65" r="56" fill="none" stroke-width="18" stroke="${color}" pathLength="360" stroke-dasharray="${degrees} 360" transform="rotate(45 65 65)"/>`;
+    const filled = Math.round(Math.min(Math.max(pct, 0), 100) * 27) / 10;
+    return `<svg id="${id}" class="health-gauge-canvas" viewBox="0 0 130 130" aria-hidden="true">${arc(trackColor, 270)}${arc(gaugeColor(statusCls), filled)}</svg>`;
+}
+
 // #427: payoff dates arrive as Date objects (DebtCalculator.getPayOffDate); never
 // interpolate them directly or the browser's Date.toString() ("... GMT-0600 (CST)") leaks into the UI.
 function formatPayoffDate(value) {
@@ -1282,7 +1290,7 @@ function healthHeaderHtml(m) {
 }
 
 function healthDtiCardHtml(app, m) {
-    const { monthlyIncome, totalDebtMin, dtiPct, dtiSt, dtiIncomeBasisText, prevDtiPct } = m;
+    const { monthlyIncome, totalDebtMin, dtiPct, dtiSt, dtiIncomeBasisText, prevDtiPct, gaugeGray } = m;
     return `
             <!-- Debt-to-Income Ratio -->
             <div class="health-metric-card" data-card-nav="liabilities">
@@ -1293,7 +1301,7 @@ function healthDtiCardHtml(app, m) {
                 </div>
                 <p class="health-card-desc">${t('health.dtiDesc')}</p>
                 <div class="health-gauge-wrap">
-                    <canvas id="healthDtiGauge" class="health-gauge-canvas"></canvas>
+                    ${gaugeSvg('healthDtiGauge', dtiPct, dtiSt.cls, gaugeGray)}
                     <div class="health-gauge-center">
                         <span class="health-gauge-value">${dtiPct.toFixed(1)}%</span>
                         <span class="health-gauge-label">${t('health.dtiGaugeLabel')}</span>
@@ -1311,7 +1319,7 @@ function healthDtiCardHtml(app, m) {
 }
 
 function healthSavingsCardHtml(app, m) {
-    const { monthlyIncome, totalSavingsContrib, savingsPct, savingsSt, prevSavingsPct } = m;
+    const { monthlyIncome, totalSavingsContrib, savingsPct, savingsSt, prevSavingsPct, gaugeGray } = m;
     return `
             <!-- Savings Rate -->
             <div class="health-metric-card" data-card-nav="savings">
@@ -1322,7 +1330,7 @@ function healthSavingsCardHtml(app, m) {
                 </div>
                 <p class="health-card-desc">${t('health.savingsDesc')}</p>
                 <div class="health-gauge-wrap">
-                    <canvas id="healthSavingsGauge" class="health-gauge-canvas"></canvas>
+                    ${gaugeSvg('healthSavingsGauge', savingsPct, savingsSt.cls, gaugeGray)}
                     <div class="health-gauge-center">
                         <span class="health-gauge-value">${savingsPct.toFixed(1)}%</span>
                         <span class="health-gauge-label">${t('health.savingsGaugeLabel')}</span>
@@ -1749,9 +1757,7 @@ function wireHealthShell(app, section, m) {
 }
 
 function renderHealthGauges(app, section, m) {
-    const { monthlyIncome, totalDebtMin, cashFlowIncome, dtiPct, dtiSt, housingDebtMin, totalSavingsContrib, savingsPct, savingsSt, gaugeGray } = m;
-    renderGauge(app, '_healthDtiChart',     'healthDtiGauge',     dtiPct,     dtiSt.cls,     gaugeGray);
-    renderGauge(app, '_healthSavingsChart', 'healthSavingsGauge', savingsPct, savingsSt.cls, gaugeGray);
+    const { monthlyIncome, totalDebtMin, cashFlowIncome, dtiPct, dtiSt, housingDebtMin, totalSavingsContrib, savingsPct, savingsSt } = m;
     renderMortgageDtiPanel(app, monthlyIncome, totalDebtMin, housingDebtMin);
 
     renderChartDataTable('healthDtiGauge', {
@@ -1898,8 +1904,6 @@ function renderHealthDashboardUncached(app) {
     const section = document.getElementById('healthSection');
     if (!section) return;
 
-    if (app._healthDtiChart)        { app._healthDtiChart.destroy();        app._healthDtiChart = null; }
-    if (app._healthSavingsChart)    { app._healthSavingsChart.destroy();    app._healthSavingsChart = null; }
     if (app._healthSurplusSparkline){ app._healthSurplusSparkline.destroy(); app._healthSurplusSparkline = null; }
 
     const m = computeHealthMetrics(app);
@@ -1911,32 +1915,4 @@ function renderHealthDashboardUncached(app) {
     wireHealthFireControls(app, section, m);
     wireHealthCardActions(app, section, m);
     wireHealthSurplusControls(app, section, m);
-}
-
-function renderGauge(app, chartKey, canvasId, pct, statusCls, bgColor) {
-    const canvas = document.getElementById(canvasId);
-    if (!canvas) return;
-    if (app[chartKey]) { app[chartKey].destroy(); app[chartKey] = null; }
-    const color = gaugeColor(statusCls);
-    app[chartKey] = new Chart(canvas, {
-        type: 'doughnut',
-        data: {
-            datasets: [{
-                data: [Math.max(pct, 0), Math.max(100 - pct, 0)],
-                backgroundColor: [color, bgColor],
-                borderWidth: 0
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: true,
-            cutout: '72%',
-            circumference: 270,
-            rotation: 135,
-            plugins: {
-                legend:  { display: false },
-                tooltip: { enabled: false }
-            }
-        }
-    });
 }

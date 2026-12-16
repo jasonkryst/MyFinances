@@ -162,6 +162,49 @@ export function loadReportsSubModules() {
     })));
 }
 
+// Chart.js (#881), from the CDN the first time a chart is drawn.
+export function loadChartLibrary() {
+    return loadOnce('chart', () => new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js';
+        script.integrity = 'sha384-JUh163oCRItcbPme8pYnROHQMC6fNKTBWtRG3I3I0erJkzNgL7uxKlNwcrcFKeqF';
+        script.crossOrigin = 'anonymous';
+        script.onload = resolve;
+        script.onerror = () => { script.remove(); reject(new Error('Chart.js could not be loaded')); };
+        document.head.appendChild(script);
+    }));
+}
+
+/**
+ * Puts a stand-in at window.Chart, so drawing code can say `new Chart(...)` as
+ * usual. The first one loads the library, which replaces the stand-in; charts made
+ * before that are drawn when it arrives, unless they were destroyed or their
+ * canvas has left the page. `win` and `load` are parameters for the unit tests.
+ */
+export function installLazyChart(win = window, load = loadChartLibrary) {
+    win.Chart = class LazyChart {
+        constructor(item, config) {
+            this.data = config.data;
+            this.options = config.options;
+            loadOnce('chartReady', () => load().then(() => {
+                // Chart.js animates on canvas, which the reduced-motion CSS cannot reach.
+                if (!win.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+                win.Chart.defaults.animation = false;
+                win.Chart.defaults.transitions.active.animation.duration = 0;
+            }).catch((err) => { console.error(err); throw err; })).then(() => {
+                if (!this._destroyed && (item.canvas || item).isConnected) this._chart = new win.Chart(item, config);
+            }, () => {}); // logged above; the chart's data table is still there
+        }
+        // Before the library arrives there is nothing to redraw: it will read the same config.
+        update(mode) { this._chart?.update(mode); }
+        destroy() {
+            this._destroyed = true;
+            this._chart?.destroy();
+            this._chart = null;
+        }
+    };
+}
+
 /** Test-only: clears both caches so Jest can exercise the caching/retry contract in isolation. */
 export function _resetLazyModuleCacheForTests() {
     _cache.clear();
