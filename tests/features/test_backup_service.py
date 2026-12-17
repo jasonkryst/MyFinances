@@ -586,6 +586,10 @@ def test_the_managed_database_override_drops_the_pre_update_backup():
                      service_block(text, 'server'), re.M)
 
 
-def test_the_build_override_runs_the_backup_image_it_builds():
-    block = service_block(_read(BUILD_COMPOSE), 'pre-update-backup')
-    assert 'image: myfinances-backup:latest' in block and 'pull_policy: never' in block
+def test_the_build_override_builds_the_pre_update_image_like_the_backup():
+    """Without its own build section, `docker compose pull --ignore-buildable` looks
+    for the local image name on Docker Hub, which failed every CI stack job."""
+    text = _read(BUILD_COMPOSE)
+    block = service_block(text, 'pre-update-backup').strip()
+    assert 'dockerfile: server/backup.Dockerfile' in block
+    assert block == service_block(text, 'backup').strip()
