@@ -94,7 +94,8 @@ def test_compose_pins_published_images():
         assert line, service
         assert line.group(1) == f'{image}:${{MYFINANCES_VERSION:-{version}}}', service
         assert MARKER in line.group(2), service
-    assert marked_versions(text) == [version] * 3
+    # The fourth is pre-update-backup, which runs the backup image (#897).
+    assert marked_versions(text) == [version] * 4
 
 
 def test_build_override_builds_the_three_images():

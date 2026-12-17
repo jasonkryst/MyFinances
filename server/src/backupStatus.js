@@ -11,6 +11,9 @@ import path from 'node:path';
 
 export const DEFAULT_MAX_AGE_HOURS = 26;
 const DUMP_NAME = /^myfinances-.*\.dump$/;
+// The version in the name (#897): -v8.33.0.dump, or -v8.33.0-before-v8.34.0.dump
+// (from before an update). "unknown" and older names without one give null.
+const DUMP_VERSION = /-(?:v(\d+\.\d+\.\d+)|unknown)(?:-before-v(\d+\.\d+\.\d+))?\.dump$/;
 
 // BACKUP_MAX_AGE_HOURS as the healthcheck reads it: CR/LF stripped (a .env
 // saved on Windows), a positive whole number of hours, else the default.
@@ -59,11 +62,14 @@ export async function getBackupStatus({ dir, maxAgeHours, now = new Date() }) {
     dumps.sort((a, b) => b.mtimeMs - a.mtimeMs || (a.name < b.name ? 1 : a.name > b.name ? -1 : 0));
     const top = dumps[0];
     const ageMinutes = Math.max(0, Math.floor((now.getTime() - top.mtimeMs) / 60000));
+    const versions = DUMP_VERSION.exec(top.name) || [];
     const newest = {
         name: top.name,
         modifiedAt: new Date(top.mtimeMs).toISOString(),
         sizeBytes: top.size,
         ageMinutes,
+        version: versions[1] || null,
+        beforeVersion: versions[2] || null,
     };
     let state;
     if (top.size === 0) state = 'missing';

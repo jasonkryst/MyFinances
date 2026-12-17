@@ -4,7 +4,16 @@ set -euo pipefail
 BACKUP_DIR="${BACKUP_DIR:-/backups}"
 RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-7}"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-FILE="$BACKUP_DIR/myfinances-$TIMESTAMP.dump"
+# The app version this data belongs to (#897); pre-update-backup.sh sets its own label.
+LABEL="${BACKUP_LABEL:-}"
+if [ -z "$LABEL" ]; then
+    VERSION=$(sh "$(dirname "$0")/db-version.sh") || VERSION=unknown
+    case "$VERSION" in
+        [0-9]*) LABEL="v$VERSION" ;;
+        *) LABEL=unknown ;;
+    esac
+fi
+FILE="$BACKUP_DIR/myfinances-$TIMESTAMP-$LABEL.dump"
 
 PARTIAL="$FILE.partial"
 
@@ -23,8 +32,9 @@ PGPASSWORD=$(printf '%s' "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is not set}" | 
 mv "$PARTIAL" "$FILE"
 echo "Backup written: $FILE ($(wc -c < "$FILE") bytes)"
 
-# Prune files older than RETENTION_DAYS
-find "$BACKUP_DIR" -name "myfinances-*.dump" -mtime +"$RETENTION_DAYS" -delete
+# Prune files older than RETENTION_DAYS, except the ones from before an update
+# (pre-update-backup.sh keeps the last few of those)
+find "$BACKUP_DIR" -name "myfinances-*.dump" ! -name "*-before-v*" -mtime +"$RETENTION_DAYS" -delete
 # A run killed mid-dump (container stopped) can't reach its EXIT trap.
 find "$BACKUP_DIR" -name "myfinances-*.dump.partial" -mmin +60 -delete
 echo "Pruned backups older than $RETENTION_DAYS days"

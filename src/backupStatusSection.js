@@ -76,6 +76,14 @@ function renderStatus(container, s) {
             age: backupAgeText(s.newest.ageMinutes),
             size: formatBytes(s.newest.sizeBytes),
         })));
+        const { version, beforeVersion } = s.newest;
+        if (beforeVersion) {
+            container.appendChild(line(version
+                ? t('backupStatus.beforeUpdate', { from: version, to: beforeVersion })
+                : t('backupStatus.beforeUpdateUnknown', { to: beforeVersion })));
+        } else if (version) {
+            container.appendChild(line(t('backupStatus.version', { version })));
+        }
         container.appendChild(line(t('backupStatus.kept', {
             kept: plural('backupStatus.count', Number(s.count)),
             limit: plural('backupStatus.limitHours', Number(s.maxAgeHours)),

@@ -141,7 +141,7 @@ wait_healthy server 120
 client signin-check || fail "sign-in after the cut-off dump failed"
 
 step "10. a dump that fails part-way is rolled back; nothing changes"
-# Every --clean DROP runs first; then ALTER TABLE ... OWNER TO a role that no
+# Everything is dropped first; then ALTER TABLE ... OWNER TO a role that no
 # longer exists fails, after the drops: only one transaction can undo them.
 docker compose cp "$(hostpath "$DUMPS/drill.dump")" postgres:/tmp/drill-good.dump
 docker compose exec -T postgres sh -ec '
@@ -162,6 +162,57 @@ echo "$out" | grep -q 'database is unchanged' || fail "restore.sh did not say th
 same_counts "$TMP/before10.txt" "after the part-way failure"
 wait_healthy server 120
 client signin-check || fail "sign-in after the part-way failure failed"
+
+step "11. an older backup restores over a newer version's database"
+# A table a newer version added, linked to users, is not in the dump (#897).
+sql() { docker compose exec -T postgres psql -U myfinances -d myfinances -v ON_ERROR_STOP=1 -qtAc "$1" | tr -d '\r'; }
+sql "create table zz_newer as select id as user_id from users"
+sql "alter table zz_newer add foreign key (user_id) references users (id)"
+"$ROOT/restore.sh" --yes "$DUMPS/drill.dump" || fail "an older backup did not restore over a newer database"
+same_counts "$TMP/before.txt" "after going back"
+wait_healthy server 120
+client signin-check || fail "sign-in after going back failed"
+# The same script from the backup image, for a host without a checkout.
+docker compose stop server > /dev/null
+docker compose cp "$(hostpath "$DUMPS/drill.dump")" backup:/backups/drill-restore.tmp
+docker compose exec -T backup sh /usr/local/bin/restore-dump.sh /backups/drill-restore.tmp || fail "restore-dump.sh failed in the backup container"
+docker compose exec -T backup rm -f /backups/drill-restore.tmp
+same_counts "$TMP/before.txt" "restored from the backup container"
+
+step "12. a backup before an update, and only then"
+NEW="$(docker compose exec -T backup cat /etc/myfinances-version | tr -d '\r')"
+pre_update() { docker compose run --rm --no-deps -T "$@" pre-update-backup 2>&1; }
+pre_dumps() { docker compose exec -T backup sh -c 'ls /backups | grep -c -- "-before-v" || true' | tr -d '\r'; }
+docker compose exec -T backup sh -c 'rm -f /backups/*-before-v*'
+[ "$(sql "select version from app_versions order by id desc limit 1")" = "$NEW" ] || fail "the server did not record v$NEW"
+[[ "$(newest_dump)" == *"-v$NEW.dump" ]] || fail "an ordinary backup is not named after v$NEW: $(newest_dump)"
+out="$(pre_update)" || fail "pre-update step failed without an update: $out"
+[ "$(pre_dumps)" = 0 ] || fail "a restart without an update took a backup: $out"
+
+sql "insert into app_versions (version) values ('0.0.1')"
+out="$(pre_update)" || fail "the pre-update backup failed: $out"
+[[ "$(newest_dump)" == *"-v0.0.1-before-v$NEW.dump" ]] || fail "the pre-update backup has the wrong name: $(newest_dump)"
+
+docker compose exec -T backup sh -c 'for d in 10 20 30; do touch -d "@$(( $(date +%s) - d*86400 ))" "/backups/myfinances-old$d-unknown-before-v0.0.1.dump"; done'
+docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh > /dev/null
+[ "$(pre_dumps)" = 4 ] || fail "the nightly clean-up removed a pre-update backup ($(pre_dumps) left)"
+out="$(pre_update -e PRE_UPDATE_BACKUPS_KEPT=2)" || fail "the pre-update backup failed: $out"
+[ "$(pre_dumps)" = 2 ] || fail "PRE_UPDATE_BACKUPS_KEPT=2 kept $(pre_dumps)"
+docker compose exec -T backup sh -c 'ls /backups | grep -q old' && fail "the oldest pre-update backups were kept"
+
+if out="$(pre_update -e BACKUP_DIR=/proc/nowhere)"; then fail "a failed backup did not stop the update"; fi
+echo "$out" | grep -q 'the database was not changed' || fail "a failed backup said: $out"
+# The server itself must not start: make the step fail for real.
+sql "alter table app_versions rename version to version_x"
+docker compose rm -sf server > /dev/null 2>&1
+if docker compose up -d --no-build server > /dev/null 2>&1; then fail "the server started after a failed pre-update step"; fi
+[ -z "$(docker compose ps --status running -q server)" ] || fail "the server is running after a failed pre-update step"
+out="$(pre_update -e PRE_UPDATE_BACKUP=false)" || fail "PRE_UPDATE_BACKUP=false did not skip the backup: $out"
+sql "alter table app_versions rename version_x to version"
+docker compose up -d --no-build server > /dev/null 2>&1 || fail "the server did not start again"
+wait_healthy server 120
+[ "$(sql "select version from app_versions order by id desc limit 1")" = "$NEW" ] || fail "the update to v$NEW was not recorded"
+echo "pre-update backup: no update, update, retention, failure, skip and recovery all behave"
 
 echo
 echo "backup drill OK"

@@ -5,6 +5,7 @@ import { startJobScheduler } from './jobs/runner.js';
 import { JOBS } from './jobs/index.js';
 import { pool, connectionConfig } from './db.js';
 import { installShutdownHandlers } from './shutdown.js';
+import { recordAppVersion } from './appVersion.js';
 
 async function main() {
     // Run any pending migrations before accepting connections. node-pg-migrate
@@ -20,6 +21,7 @@ async function main() {
         migrationsTable: 'pgmigrations',
         log: msg => console.log('[migrate]', msg),
     });
+    await recordAppVersion(pool);
 
     const app = createApp();
     const port = process.env.PORT || 4000;

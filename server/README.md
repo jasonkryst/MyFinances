@@ -238,7 +238,7 @@ cron schedule inside its own container — no host-level cron job required.
 Backup files are written to the `backup-data` Docker named volume, on the same
 host as the database: copy them off the host if they must survive losing it.
 
-The service's image is `postgres:16-alpine` plus the three backup scripts in
+The service's image is `postgres:16-alpine` plus the backup scripts in
 `server/scripts/`, built from `server/backup.Dockerfile` (since 8.25.1; before
 that they were bind-mounted from the checkout, which a Portainer Repository
 stack cannot do, so the container restarted forever there). The image is published
@@ -259,6 +259,8 @@ container crash-looped and never ran a scheduled backup, #656.)
 | `BACKUP_SCHEDULE` | `0 2 * * *` | Cron schedule (2 am daily). Standard 5-field cron syntax, in `TZ`. |
 | `TZ` | `UTC` | Time zone the schedule and dump file names use (e.g. `America/Chicago`); the same variable sets the server jobs' time zone. |
 | `BACKUP_RETENTION_DAYS` | `7` | Days of backups to keep; older `.dump` files are pruned automatically. |
+| `PRE_UPDATE_BACKUP` | `true` | Back the database up before a new version starts on it (the `pre-update-backup` service, #897). A failed backup stops the update; `false` updates without one. |
+| `PRE_UPDATE_BACKUPS_KEPT` | `5` | How many of those to keep. `BACKUP_RETENTION_DAYS` does not apply to them. |
 | `BACKUP_ON_START` | `true` | Take a backup whenever the container starts (after the server's migrations), so a fresh install has one before the first scheduled run. |
 | `BACKUP_MAX_AGE_HOURS` | `26` | The container is unhealthy when the newest backup is older than this. A schedule less often than daily needs a higher value (weekly: 170 or more). The server reads the same value for the app's backup status and stale-backup alert. |
 | `SERVER_BACKUP_DIR` | `/backups` | Where the **server** reads backup status from (its `BACKUP_DIR`): the `backup-data` volume, mounted read-only into the server (#582). Empty = "Not configured" (the managed-database override sets that). A separate name from `backup.sh`'s host `BACKUP_DIR`. |
@@ -306,11 +308,12 @@ server, and restores in one transaction. Straight from the volume, the same in
 three steps:
 ```bash
 docker compose stop server
-docker compose run --rm --no-deps backup sh -c 'PGPASSWORD=$(printf "%s" "$POSTGRES_PASSWORD" | tr -d "\r\n") pg_restore -h postgres -U myfinances -d myfinances --clean --if-exists --single-transaction --exit-on-error /backups/<file>.dump'
+docker compose run --rm --no-deps backup sh /usr/local/bin/restore-dump.sh /backups/<file>.dump
 docker compose start server
 ```
-With `--single-transaction`, a failed restore rolls back and leaves the database
-as it was.
+The restore is one transaction: a failed one rolls back and leaves the database
+as it was. To go back to an older version too, see "Undoing an update" in
+`DEPLOYMENT.md`.
 
 ## Encryption at rest
 

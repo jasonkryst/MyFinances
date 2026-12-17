@@ -547,23 +547,24 @@ losing it loses everything. Root-level scripts wrap
 
 ```sh
 # Linux / macOS
-./backup.sh                              # writes ./backups/myfinances-<timestamp>.dump
-./restore.sh backups/myfinances-<timestamp>.dump
+./backup.sh                              # writes ./backups/myfinances-<timestamp>-v<version>.dump
+./restore.sh backups/<file>.dump
 
 # Windows
-.\backup.ps1                             # writes .\backups\myfinances-<timestamp>.dump
-.\restore.ps1 -Path backups\myfinances-<timestamp>.dump
+.\backup.ps1                             # writes .\backups\myfinances-<timestamp>-v<version>.dump
+.\restore.ps1 -Path backups\<file>.dump
 ```
 
 - `backup.sh`/`backup.ps1` take a consistent snapshot via `pg_dump -Fc` (Postgres's compressed
   custom format) without blocking normal reads/writes, and are safe to run against a live stack.
   Override the output directory with `BACKUP_DIR` (bash) or `-BackupDir` (PowerShell).
-- `restore.sh`/`restore.ps1` are **destructive**: they replace every object in the database
-  (`pg_restore --clean --if-exists`) with the dump, and prompt for confirmation first (skip the
+- `restore.sh`/`restore.ps1` are **destructive**: they replace everything in the database
+  with the dump (since 8.33.0 also tables a newer version had added, so an older backup restores too),
+  and prompt for confirmation first (skip the
   prompt with `--yes` / `-Yes`). Since 8.24.1 a restore is **all or nothing**:
   - the file is checked before anything is touched: a missing, empty or unreadable file (not a
     `pg_dump` custom-format archive) is refused, and the database is not touched;
-  - the restore runs as **one transaction** (`--single-transaction --exit-on-error`), so a dump
+  - the restore runs as **one transaction** (`server/scripts/restore-dump.sh`), so a dump
     cut off part-way, or one that fails late, rolls everything back and the script says the
     database is unchanged;
   - the script **stops the `server` container** for the restore and starts it again afterwards,
@@ -583,10 +584,32 @@ losing it loses everything. Root-level scripts wrap
   crash-looped and never ran** (#656): after upgrading, run `docker compose up -d` and take one
   backup straight away with `docker compose run --rm --no-deps backup sh /usr/local/bin/docker-backup.sh`.
   That volume lives on the same host as the database, so it does not survive losing the host.
+- **Backups before an update (8.33.0, #897).** The database remembers which app version last ran on it.
+  Before the server starts, the one-shot `pre-update-backup` service compares that with the new version
+  and, if they differ, takes a backup while the data is still in its old form. It then shows as
+  `Exited (0)`, which is normal.
+  - **The name says which version made the backup:** `myfinances-<time>-v8.33.0-before-v8.34.0.dump`.
+    Nightly and start-up backups end in `-v8.34.0.dump`. `unknown` means a version before 8.33.0, so the
+    update to 8.33.0 itself writes `-unknown-before-v8.33.0.dump`.
+  - The last 5 are kept (`PRE_UPDATE_BACKUPS_KEPT`); `BACKUP_RETENTION_DAYS` does not remove them.
+  - **If the backup fails, the server does not start** and the database is unchanged.
+    `docker compose logs pre-update-backup` says why. Fix it (often a full disk) and run
+    `docker compose up -d` again, or redeploy the stack in Portainer. `PRE_UPDATE_BACKUP=false`
+    updates without a backup.
+  - A managed database is not covered: take a backup or snapshot with your provider before updating.
+- **Undoing an update.** Anything entered since the update is lost, so export it first if you need it.
+  In Portainer, run the `exec` commands in the `backup` container's console, without `docker compose exec backup`.
+  1. Stop the server: `docker compose stop server`.
+  2. Find the backup: `docker compose exec backup ls -l /backups`.
+  3. Restore it: `docker compose exec backup sh /usr/local/bin/restore-dump.sh /backups/<file>.dump`.
+     It is all or nothing: if it fails, the database is unchanged.
+  4. Set `MYFINANCES_VERSION` (`.env` or the stack variables) to the version the backup came from, for
+     example `8.33.0`, and run `docker compose up -d` (Portainer: redeploy). Remove the variable when you
+     want to update again.
 - **Backup status in the app (8.25.0, #582).** The server mounts the `backup-data` volume
   **read-only** and reads only file times and sizes (never a dump's contents). *Settings > Backup &
   Restore > Server backups* shows **OK**, **Stale**, **Missing** or **Not configured**, with the
-  newest backup's time, its age, its size and how many are kept. It uses the same rules and the
+  newest backup's time, its age, its size, the version that made it and how many are kept. It uses the same rules and the
   same `BACKUP_MAX_AGE_HOURS` as the container's healthcheck, so the app and `docker compose ps`
   agree. The hourly notifications job raises a **"Backups have stopped"** alert (in-app and/or
   email, by your notification channel) when the newest backup is older than the limit; a new

@@ -51,17 +51,19 @@ if [ -z "$(docker compose ps --status running -q postgres)" ]; then
 fi
 
 CONTAINER_TMP="/tmp/myfinances-restore-$(date +%Y%m%d-%H%M%S).dump"
+CONTAINER_SCRIPT="$CONTAINER_TMP.sh"
+SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/server/scripts/restore-dump.sh"
 SERVER_WAS_RUNNING=0
 SERVER_STOPPED=0
 RESTORING=0
 
 cleanup() {
     # Interrupted mid-restore (Ctrl+C): that kills the docker client here, not
-    # the pg_restore it started in the container, which would carry on and
+    # the restore it started in the container, which would carry on and
     # commit. Stop it, so its transaction rolls back, before the server starts.
     if [ "$RESTORING" = 1 ]; then
         echo "Interrupted: stopping the restore..." >&2
-        docker compose exec -T postgres pkill -INT pg_restore > /dev/null 2>&1 || true
+        docker compose exec -T postgres pkill -TERM -f "$CONTAINER_TMP" > /dev/null 2>&1 || true
         local rc=0
         wait "$RESTORE_PID" 2> /dev/null || rc=$?
         if [ "$rc" = 0 ]; then
@@ -70,7 +72,7 @@ cleanup() {
             echo "Restore stopped; the transaction was rolled back and the database is unchanged." >&2
         fi
     fi
-    docker compose exec -T postgres rm -f "$CONTAINER_TMP" > /dev/null 2>&1 || true
+    docker compose exec -T postgres rm -f "$CONTAINER_TMP" "$CONTAINER_TMP.restore" "$CONTAINER_SCRIPT" > /dev/null 2>&1 || true
     if [ "$SERVER_STOPPED" = 1 ] && [ "$SERVER_WAS_RUNNING" = 1 ]; then
         echo "Starting the server again."
         docker compose start server > /dev/null || echo "WARNING: could not start the server; run 'docker compose start server'." >&2
@@ -80,7 +82,11 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+if command -v cygpath > /dev/null 2>&1; then
+    SCRIPT="$(cygpath -m "$SCRIPT")"
+fi
 docker compose cp "$FILE" "postgres:$CONTAINER_TMP"
+docker compose cp "$SCRIPT" "postgres:$CONTAINER_SCRIPT"
 
 # The table of contents comes first in a custom-format dump: this catches a
 # wrong file or a broken header. A file cut off later is caught by the
@@ -110,8 +116,7 @@ echo "Restoring $FILE -> myfinances-postgres"
 # In the background with `wait`: bash runs a trap only after the foreground
 # command ends, so a Ctrl+C or TERM during a foreground restore would wait for
 # it to commit. `wait` returns at once on a signal and the trap stops it.
-docker compose exec -T postgres pg_restore -U myfinances -d myfinances \
-        --clean --if-exists --single-transaction --exit-on-error "$CONTAINER_TMP" &
+docker compose exec -T postgres sh "$CONTAINER_SCRIPT" "$CONTAINER_TMP" &
 RESTORE_PID=$!
 RESTORING=1
 RESTORE_RC=0

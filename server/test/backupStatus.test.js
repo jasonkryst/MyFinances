@@ -77,8 +77,25 @@ describe('getBackupStatus', () => {
             modifiedAt: minutesAgo(26 * 60 - 1).toISOString(),
             sizeBytes: 1234,
             ageMinutes: 26 * 60 - 1,
+            version: null,
+            beforeVersion: null,
         });
         assert.equal(s.maxAgeHours, 26);
+    });
+
+    test('reads the version that made the newest dump from its name', async () => {
+        for (const [name, version, beforeVersion] of [
+            ['myfinances-20261217-020000-v8.33.0.dump', '8.33.0', null],
+            ['myfinances-20261217-020000-v8.33.0-before-v8.34.0.dump', '8.33.0', '8.34.0'],
+            ['myfinances-20261217-020000-unknown-before-v8.33.0.dump', null, '8.33.0'],
+            ['myfinances-20261217-020000-unknown.dump', null, null],
+            ['myfinances-20261217-020000.dump', null, null],
+        ]) {
+            const dir = await tmpDir();
+            await writeDump(dir, name);
+            const { newest } = await getBackupStatus({ dir, maxAgeHours: 26, now: NOW });
+            assert.deepEqual([newest.version, newest.beforeVersion], [version, beforeVersion], name);
+        }
     });
 
     test('stale exactly at the limit (whole minutes, like find -mmin)', async () => {

@@ -21,3 +21,11 @@ services:
       context: .
       dockerfile: server/backup.Dockerfile
     image: myfinances-backup:latest
+
+  # The same image as `backup`. It needs its own build section, or `docker compose
+  # pull --ignore-buildable` (CI) looks for this local name on Docker Hub.
+  pre-update-backup:
+    build:
+      context: .
+      dockerfile: server/backup.Dockerfile
+    image: myfinances-backup:latest
