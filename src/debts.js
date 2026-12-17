@@ -16,8 +16,9 @@ import { sanitizeOwnershipSplit } from './sanitizers.js';
 import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formPromoElements, renderPromoCardHtml } from './debtPromo.js';
 import { getDebtRateOn } from './promoApr.js';
 import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
-import { minPaymentOf, totalMinimumPayment } from './loanEngineInput.js';
-import { buildPayoffSchedule, plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
+import { minPaymentOf, totalMinimumPayment, planStimulus } from './loanEngineInput.js';
+import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
+import { buildDebtSchedules } from './committedPlan.js';
 import { readFormPaymentMethod, readInlinePaymentMethod, readPaymentMethod, renderInlinePaymentFields, wireInlinePaymentFields, renderPlannedPaymentTile } from './debtPaymentMethod.js';
 import { readStatementDay, renderInlineStatementDay, renderStatementCloseTile, renderStatementNotes, showStatementField } from './debtStatementDay.js';
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
@@ -93,7 +94,7 @@ function recalculateIfConfigured(app) {
     if (monthlyPayment && !isNaN(monthlyPayment) && monthlyPayment > 0) {
         recalculatePaymentPlan(app, {
             monthlyPayment, strategy,
-            stimulus: app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0,
+            stimulus: planStimulus(app),
             onError: (err) => console.error('Error recalculating plan after debt change', err)
         });
     }
@@ -496,7 +497,7 @@ export async function saveEdit(app) {
     if (monthlyPayment && !isNaN(monthlyPayment) && monthlyPayment > 0) {
         recalculatePaymentPlan(app, {
             monthlyPayment, strategy,
-            stimulus: app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0,
+            stimulus: planStimulus(app),
             onError: (err) => console.error('Error recalculating after saveEdit', err)
         });
     }
@@ -906,18 +907,20 @@ function loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML) {
 // #854: when the planned payments clear the balance (the same schedule Forecast,
 // Reports, the Ledger and the .ics feed use), or that they never do. A card paid
 // by statement balance is never paid down, so it has no payoff.
-function estPayoffTileHtml(debt) {
+function estPayoffTileHtml(debt, schedule) {
     const planned = plannedDebtPayment(debt, []);
-    if (isStatementPaid(debt) || !(debt.accountBalance > 0) || !(planned > 0) || !debt.dueDate) return '';
+    if (schedule?.fromPlan && schedule.paidOffOn && debt.dueDate && debt.accountBalance > 0) {
+        return debtDetailTile(escapeHtml(t('debts.tileEstPayoffPlan')), formatShortDate(schedule.paidOffOn), 'debt-est-payoff');
+    }
+    if (!schedule || isStatementPaid(debt) || !(debt.accountBalance > 0) || !(planned > 0) || !debt.dueDate) return '';
     const aboveMinimum = planned > (Number(debt.minimumPayment) || 0);
-    const schedule = buildPayoffSchedule(debt, todayISO());
     const value = schedule.neverPaysOff || !schedule.paidOffOn
         ? `<span class="text-muted">${escapeHtml(t(aboveMinimum ? 'debts.estPayoffNeverPlanned' : 'debts.estPayoffNever'))}</span>`
         : formatShortDate(schedule.paidOffOn);
     return debtDetailTile(escapeHtml(t(aboveMinimum ? 'debts.tileEstPayoffPlanned' : 'debts.tileEstPayoff')), value, 'debt-est-payoff');
 }
 
-function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
+function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML, schedule) {
     // #681: the rate in effect today (a promo rate while one runs).
     const currentRate = getDebtRateOn(debt, todayISO());
     const monthlyInterest = dailyCompoundInterest(debt.accountBalance, currentRate, 30);
@@ -958,7 +961,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML) {
                 ${statementPaid ? '' : `<span class="text-monthly-interest">≈ ${escapeHtml(t('debts.perMonth', { amount: formatCurrency(monthlyInterest) }))}</span>`}`)}
             ${debtDetailTile(escapeHtml(t('debts.tileDueDate')), escapeHtml(t('debts.dueDayValue', { day: getDayOrdinal(debt.dueDate) })))}
             ${renderStatementCloseTile(debt, debtDetailTile)}
-            ${estPayoffTileHtml(debt)}
+            ${estPayoffTileHtml(debt, schedule)}
             ${debt.weekendRule && debt.weekendRule !== 'none' ? debtDetailTile(escapeHtml(t('weekend.tile')), escapeHtml(weekendRuleLabel(debt.weekendRule))) : ''}
             ${debt.nextPaymentDue ? debtDetailTile(escapeHtml(t('debts.tileNextDue')), formatShortDate(debt.nextPaymentDue)) : ''}
             ${debt.debtStartDate ? debtDetailTile(escapeHtml(t('debts.tileOpened')), formatShortDate(debt.debtStartDate)) : ''}
@@ -1037,7 +1040,7 @@ function debtViewFooterHtml(debt) {
     `;
 }
 
-function buildDebtViewCard(app, debt, card, payoffDetailHTML) {
+function buildDebtViewCard(app, debt, card, payoffDetailHTML, schedule) {
     let cardHTML = `<label class="debt-select-label"><input type="checkbox" class="debt-row-select" data-debt-select="${debt.id}" aria-label="${escapeHtml(t('debts.selectAria', { name: debt.name }))}"></label>
         <div class="debt-info">
             <div class="debt-name">${escapeHtml(debt.name)}`;
@@ -1054,7 +1057,7 @@ function buildDebtViewCard(app, debt, card, payoffDetailHTML) {
             <div class="debt-details debt-details--tiles">`;
     if (debt.debtType === 'fixedAmount') cardHTML = fixedDebtViewHtml(debt, cardHTML, payoffDetailHTML);
     else if (debt.debtType === 'retirementLoan') cardHTML = loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML);
-    else cardHTML = standardDebtViewHtml(debt, cardHTML, payoffDetailHTML);
+    else cardHTML = standardDebtViewHtml(debt, cardHTML, payoffDetailHTML, schedule);
 
     cardHTML += debtViewFooterHtml(debt);
     card.innerHTML = cardHTML;
@@ -1062,7 +1065,7 @@ function buildDebtViewCard(app, debt, card, payoffDetailHTML) {
         el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));
 }
 
-function renderDebtCard(app, debt, debtsList, _cardIdCounts) {
+function renderDebtCard(app, debt, debtsList, _cardIdCounts, schedules) {
     const card = document.createElement('div');
     card.className = 'debt-card';
     // A debt shared across multiple people (personIds.length > 1) renders once per
@@ -1083,7 +1086,7 @@ function renderDebtCard(app, debt, debtsList, _cardIdCounts) {
         : debtDetailTile(`📅 ${escapeHtml(t('debts.tilePayoffDate'))}`, `<span class="text-muted">${escapeHtml(t('debts.runPlanToSee'))}</span>`, 'debt-payoff-detail debt-payoff-detail--muted'));
 
     if (app.editingDebtId === debt.id) buildDebtEditCard(app, debt, card);
-    else buildDebtViewCard(app, debt, card, payoffDetailHTML);
+    else buildDebtViewCard(app, debt, card, payoffDetailHTML, schedules.get(debt));
 
     debtsList.appendChild(card);
     if (app.editingDebtId === debt.id && debt.debtType === 'retirementLoan') updateLoanInlineHint(app, debt.id);
@@ -1287,9 +1290,10 @@ export function renderDebtsList(app) {
     const { debtPage, pageSections } = paginateDebtSections(app, sections);
 
     const _cardIdCounts = new Map();
+    const schedules = buildDebtSchedules(app, todayISO());
     for (const section of pageSections) {
         if (section.name) debtsList.appendChild(buildDebtGroupHeader(app, section));
-        for (const debt of section.debts) renderDebtCard(app, debt, debtsList, _cardIdCounts);
+        for (const debt of section.debts) renderDebtCard(app, debt, debtsList, _cardIdCounts, schedules);
     }
 
     renderDebtPager(app, debtsList, debtPage);

@@ -1,6 +1,6 @@
 // Net worth snapshots: capture, series aggregation, dashboard widget, and reports-page timeline
 
-import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml } from './utils.js';
+import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml, todayISO } from './utils.js';
 // #579: snapshot metrics are shared with the server's monthly snapshot job.
 import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeSnapshotMetrics, buildNetWorthSnapshot, snapshotMonthKey } from './netWorthCore.js';
@@ -8,6 +8,7 @@ import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { pgPut, pgPost } from './postgresSync.js';
 import { t, getIntlLocale } from './i18n.js';
 import { withProjectionCache } from './projectionCache.js';
+import { committedPlanMonths } from './committedPlan.js';
 import { buildNetWorthTrend } from './netWorthEstimate.js';
 import { isHistoryTrackedAccount } from './balanceHistoryCore.js';
 
@@ -92,7 +93,10 @@ export function computeNetWorthProjection(app, horizonMonths) {
         else nonDebtExpenses += Math.abs(tx.amount);
     }
 
-    const plan = Array.isArray(app.lastPaymentPlan) ? app.lastPaymentPlan : [];
+    // #853: the committed plan when there is one, else the plan on screen.
+    const committed = committedPlanMonths(app, todayISO());
+    const plan = committed?.months ?? (Array.isArray(app.lastPaymentPlan) ? app.lastPaymentPlan : []);
+    const planDebts = committed?.debts ?? app.lastWorkingDebts;
     const points = [];
     let assets = current.totalAssets;
     let flatNetWorth = current.netWorth;
@@ -102,7 +106,7 @@ export function computeNetWorthProjection(app, horizonMonths) {
         let netWorth, liabilities;
         if (planMonth) {
             // A 401(k) loan is left out of both (owed to yourself).
-            const counted = planMonth.payments.filter(p => app.lastWorkingDebts?.[p.debtIndex]?.debtType !== 'retirementLoan');
+            const counted = planMonth.payments.filter(p => planDebts?.[p.debtIndex]?.debtType !== 'retirementLoan');
             const liabilitiesThisMonth = counted.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
             const cashPaidThisMonth = counted.reduce((s, p) => s + (p.payment || 0), 0);
             assets += monthlyIncome - nonDebtExpenses - cashPaidThisMonth;

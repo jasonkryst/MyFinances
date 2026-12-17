@@ -9,7 +9,8 @@
 import { getIncomePaydaysInMonth, dateToISO, computeNetIncomeAmount, isRecurringInflow, getBonusDatesInMonth } from './utils.js';
 import { t } from './i18n.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
-import { buildPayoffSchedule, plannedDebtPayment } from './debtPayoffSchedule.js';
+import { plannedDebtPayment } from './debtPayoffSchedule.js';
+import { buildDebtSchedules } from './committedPlan.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getEffectiveMonthlyAllocation, isAfterTargetMonth } from './sinkingFundSchedule.js';
@@ -269,14 +270,11 @@ function addDebtBillAndExpenseTxs(app, addTx, year, month, payoffSchedules, toda
                     category: debt.name || 'Debt'
                 });
             }
-        } else if (debt.dueDate && plannedDebtPayment(debt, app.incomes)) {
-            // #854: the planned payment stops once the payoff schedule pays the
-            // debt off; a statement-paid card's never does (the last one is partial). One schedule per debt per build.
-            let schedule = payoffSchedules.get(debt.id);
-            if (!schedule) {
-                schedule = buildPayoffSchedule(debt, todayISO);
-                payoffSchedules.set(debt.id, schedule);
-            }
+        } else if (debt.dueDate && (payoffSchedules.get(debt).fromPlan || plannedDebtPayment(debt, app.incomes))) {
+            // #854: the payment stops once the payoff schedule pays the debt off
+            // (the last one is partial); a statement-paid card's never does. #853: a
+            // committed plan decides the amount of the debts it pays.
+            const schedule = payoffSchedules.get(debt);
             const payment = schedule.amountForMonth(year, month);
             // #874: a $0 statement has no payment, unless the owner edited that row.
             const nothingBilled = schedule.revolving && payment === 0;
@@ -543,8 +541,8 @@ function buildProjectionUncached(app, startYear, startMonth, monthsToProject, no
     projectionBuildCount++;
     const { accountMap, interestBalances, needsLeadPass, addTx, settlePostedForMonth, setLeadPass } =
         createProjectionState(app, startYear, startMonth);
-    const payoffSchedules = new Map(); // debt id -> schedule, built lazily once per build (#854)
     const todayISO = dateToISO(now || new Date());
+    const payoffSchedules = buildDebtSchedules(app, todayISO); // one per debt per build (#854, #853)
 
     for (let m = needsLeadPass ? -1 : 0; m < monthsToProject; m++) {
         const leadPass = m < 0;
