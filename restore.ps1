@@ -38,6 +38,7 @@ if ($LASTEXITCODE -ne 0 -or -not $running) {
 
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 $containerTmp = "/tmp/myfinances-restore-$timestamp.dump"
+$containerScript = "$containerTmp.sh"
 $serverWasRunning = $false
 $serverStopped = $false
 $restoring = $false
@@ -45,6 +46,8 @@ $restoring = $false
 try {
     docker compose cp $Path "postgres:${containerTmp}"
     if ($LASTEXITCODE -ne 0) { Stop-Restore "could not copy $Path into the postgres container; the database was not touched." }
+    docker compose cp (Join-Path $PSScriptRoot "server/scripts/restore-dump.sh") "postgres:${containerScript}"
+    if ($LASTEXITCODE -ne 0) { Stop-Restore "could not copy the restore script into the postgres container; the database was not touched." }
 
     # The table of contents comes first in a custom-format dump: this catches
     # a wrong file or a broken header. A file cut off later is caught by the
@@ -71,8 +74,7 @@ try {
 
     Write-Host "Restoring $Path -> myfinances-postgres"
     $restoring = $true
-    docker compose exec -T postgres pg_restore -U myfinances -d myfinances `
-        --clean --if-exists --single-transaction --exit-on-error $containerTmp
+    docker compose exec -T postgres sh $containerScript $containerTmp
     $restoring = $false
     if ($LASTEXITCODE -ne 0) {
         Stop-Restore "Restore failed; the transaction was rolled back and the database is unchanged."
@@ -82,18 +84,18 @@ try {
 }
 finally {
     # Interrupted mid-restore (Ctrl+C): that stops the docker client here, not
-    # the pg_restore it started in the container, which would carry on and
+    # the restore it started in the container, which would carry on and
     # commit. Stop it, so its transaction rolls back, before the server starts.
     if ($restoring) {
         Write-Host "Interrupted: stopping the restore; its transaction rolls back and the database is unchanged."
-        docker compose exec -T postgres pkill -INT pg_restore | Out-Null
+        docker compose exec -T postgres pkill -TERM -f $containerTmp | Out-Null
         for ($i = 0; $i -lt 10; $i++) {
-            docker compose exec -T postgres pgrep pg_restore | Out-Null
+            docker compose exec -T postgres pgrep -f $containerTmp | Out-Null
             if ($LASTEXITCODE -ne 0) { break }
             Start-Sleep -Seconds 1
         }
     }
-    docker compose exec -T postgres rm -f $containerTmp | Out-Null
+    docker compose exec -T postgres rm -f $containerTmp "$containerTmp.restore" $containerScript | Out-Null
     if ($serverStopped -and $serverWasRunning) {
         Write-Host "Starting the server again."
         docker compose start server | Out-Null

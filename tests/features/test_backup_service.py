@@ -40,6 +40,9 @@ DEPLOYED_COMPOSE_FILES = [
 BACKUP_DOCKERFILE = REPO_ROOT / 'server' / 'backup.Dockerfile'
 ENTRYPOINT_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-entrypoint.sh'
 BACKUP_SH = REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh'
+PRE_UPDATE_SH = REPO_ROOT / 'server' / 'scripts' / 'pre-update-backup.sh'
+DB_VERSION_SH = REPO_ROOT / 'server' / 'scripts' / 'db-version.sh'
+RESTORE_DUMP_SH = REPO_ROOT / 'server' / 'scripts' / 'restore-dump.sh'
 CHECK_SH = REPO_ROOT / 'tools' / 'check-backup-service.sh'
 HEALTHCHECK_SH = REPO_ROOT / 'server' / 'scripts' / 'backup-healthcheck.sh'
 SERVER_README = REPO_ROOT / 'server' / 'README.md'
@@ -122,7 +125,8 @@ def test_backup_service_runs_entrypoint_script_from_its_image():
     assert re.search(r'^\s+image: myfinances-backup:latest\s*$', build, re.M)
     assert re.search(r'^\s+image: jasonkryst/myfinances-backup:\$\{MYFINANCES_VERSION:-\d+\.\d+\.\d+\} ', block, re.M)
     copied = backup_image_copies(_read(BACKUP_DOCKERFILE))
-    for script in ('backup-entrypoint.sh', 'docker-backup.sh', 'backup-healthcheck.sh'):
+    for script in ('backup-entrypoint.sh', 'docker-backup.sh', 'backup-healthcheck.sh',
+                   'pre-update-backup.sh', 'db-version.sh', 'restore-dump.sh'):
         assert f'server/scripts/{script}' in copied, f'backup.Dockerfile does not copy {script}'
     assert 'healthcheck:' in block
 
@@ -177,7 +181,8 @@ def test_negative_list_and_one_line_forms_pass():
 
 # ---------------------------------------------------------------- scripts ---
 
-@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH, HEALTHCHECK_SH], ids=lambda p: p.name)
+@pytest.mark.parametrize('path', [ENTRYPOINT_SH, BACKUP_SH, CHECK_SH, HEALTHCHECK_SH,
+                                  PRE_UPDATE_SH, DB_VERSION_SH, RESTORE_DUMP_SH], ids=lambda p: p.name)
 def test_scripts_are_lf_only(path):
     assert b'\r' not in path.read_bytes(), f'{path.name} has CRLF; sh in the container would choke'
 
@@ -302,10 +307,21 @@ def test_ci_runs_the_live_backup_check():
 DEPLOYMENT_MD = REPO_ROOT / 'DEPLOYMENT.md'
 
 
-def test_readme_in_volume_restore_strips_crlf_from_the_password():
-    """A .env saved on Windows ends the password in CR (#656)."""
-    lines = [l for l in _read(SERVER_README).splitlines() if 'pg_restore -h postgres' in l]
-    assert lines and all('tr -d' in l for l in lines)
+def test_restore_dump_is_all_or_nothing_and_reads_the_password_like_the_backup():
+    """The dump becomes SQL first (a cut-off file never reaches the database),
+    then one transaction. A .env saved on Windows ends the password in CR (#656)."""
+    src = _read(RESTORE_DUMP_SH)
+    assert src.index('pg_restore --exit-on-error -f -') < src.index('psql -X')
+    psql = next(l for l in src.splitlines() if l.startswith('psql '))
+    assert '--single-transaction' in psql and 'ON_ERROR_STOP=1' in psql
+    assert re.search(r"POSTGRES_PASSWORD[^\n]*\| tr -d '\\r\\n'", src)
+
+
+@pytest.mark.parametrize('path', [DEPLOYMENT_MD, SERVER_README], ids=lambda p: p.name)
+def test_docs_never_restore_with_clean(path):
+    """`pg_restore --clean` keeps tables the dump doesn't know, so going back to
+    an older version failed on their foreign keys (#897)."""
+    assert '--clean' not in _read(path)
 
 
 def test_docs_never_name_the_backup_container():
@@ -395,11 +411,8 @@ echo "  docker compose restart server"
 def restore_sh_problems(src):
     """Every way a restore.sh text breaks the all-or-nothing contract."""
     problems = []
-    logical_lines = re.sub(r'\\\r?\n', ' ', src).splitlines()
-    restore = [l for l in logical_lines
-               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
-    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
-        problems.append('restore is not one transaction')
+    if 'restore-dump.sh' not in src or re.search(r'^[^#\n]*pg_restore[^\n]*-d myfinances', src, re.M):
+        problems.append('restore does not go through restore-dump.sh')
     prompt = src.find('read -r -p')
     check = src.find('pg_restore -l')
     if check < 0 or (prompt >= 0 and check > prompt):
@@ -421,10 +434,10 @@ def test_restore_sh_is_all_or_nothing():
 
 def interrupted_restore_problems(src, start_server):
     """Ctrl+C on the host kills the `docker compose exec` client, not the
-    pg_restore it started in the container: the restore would carry on and
-    commit after the script said it stopped. The cleanup must stop pg_restore
+    restore it started in the container: it would carry on and
+    commit after the script said it stopped. The cleanup must stop it
     (its transaction then rolls back) before it starts the server again."""
-    kill = src.find('pkill -INT pg_restore')
+    kill = src.find('pkill -TERM -f ')
     start = src.find(start_server, src.find('docker compose stop server'))
     if kill < 0:
         return ['an interrupted restore is not stopped in the container']
@@ -444,7 +457,7 @@ def test_restore_sh_waits_on_the_restore_so_a_signal_is_handled_at_once():
     reads the job's own status so it never claims a rollback that did not
     happen."""
     src = _read(RESTORE_SH)
-    assert re.search(r'--exit-on-error "\$CONTAINER_TMP" &\s*$', src, re.M)
+    assert re.search(r'sh "\$CONTAINER_SCRIPT" "\$CONTAINER_TMP" &\s*$', src, re.M)
     assert 'wait "$RESTORE_PID"' in src
     assert 'had already finished' in src
 
@@ -471,11 +484,8 @@ Write-Host "  docker compose restart server"
 def restore_ps1_problems(src):
     """restore.ps1's version of restore_sh_problems."""
     problems = []
-    logical_lines = re.sub(r'`\r?\n', ' ', src).splitlines()
-    restore = [l for l in logical_lines
-               if 'pg_restore' in l and '-d myfinances' in l and not l.lstrip().startswith('#')]
-    if not restore or not all('--single-transaction' in l and '--exit-on-error' in l for l in restore):
-        problems.append('restore is not one transaction')
+    if 'restore-dump.sh' not in src or re.search(r'^[^#\n]*pg_restore[^\n]*-d myfinances', src, re.M):
+        problems.append('restore does not go through restore-dump.sh')
     prompt = src.find('Read-Host')
     check = src.find('pg_restore -l')
     if check < 0 or (prompt >= 0 and check > prompt):
@@ -495,7 +505,8 @@ def restore_ps1_problems(src):
     lines = src.splitlines()
     for i, line in enumerate(lines):
         s = line.strip()
-        if s.startswith(('docker compose cp', 'docker compose exec -T postgres pg_restore')):
+        if s.startswith(('docker compose cp', 'docker compose exec -T postgres pg_restore',
+                         'docker compose exec -T postgres sh ')):
             if not any('$LASTEXITCODE' in l for l in lines[i:i + 4]):
                 problems.append(f'no exit-code check after: {s[:50]}')
     return problems
@@ -508,7 +519,7 @@ def test_restore_ps1_is_all_or_nothing():
 def test_negative_old_restore_ps1_is_flagged():
     problems = restore_ps1_problems(OLD_RESTORE_PS1)
     assert problems[:5] == [
-        'restore is not one transaction',
+        'restore does not go through restore-dump.sh',
         'archive is not checked before the prompt',
         'no -Yes switch',
         'server is not restarted on every exit',
@@ -519,7 +530,7 @@ def test_negative_old_restore_ps1_is_flagged():
 
 def test_negative_old_restore_sh_is_flagged():
     assert restore_sh_problems(OLD_RESTORE_SH) == [
-        'restore is not one transaction',
+        'restore does not go through restore-dump.sh',
         'archive is not checked before the prompt',
         'no --yes flag',
         'server is not restarted on every exit',
@@ -547,3 +558,34 @@ def test_managed_database_override_reports_backups_not_configured():
     block = service_block(_read(MANAGED_COMPOSE), 'server')
     assert 'BACKUP_DIR: "${SERVER_BACKUP_DIR:-}"' in block, \
         'no bundled backup service: "Not configured", never "Missing"'
+
+
+# ------------------------------------------------ before an update (#897) ---
+
+def test_the_server_waits_for_the_pre_update_backup():
+    compose = _read(COMPOSE)
+    assert re.search(r'^\s+pre-update-backup:\n\s+condition: service_completed_successfully\s*$',
+                     service_block(compose, 'server'), re.M)
+    block = service_block(compose, 'pre-update-backup')
+    assert re.search(r'^    restart: "no"\s*$', block, re.M), 'it runs once'
+    assert re.search(r'^\s+- backup-data:/backups\s*$', block, re.M)
+    assert 'PRE_UPDATE_BACKUP: "${PRE_UPDATE_BACKUP:-true}"' in block
+
+
+def test_an_older_image_without_the_script_still_starts():
+    """MYFINANCES_VERSION pins every image: going back to a version before 8.33.0
+    runs a backup image that has no pre-update-backup.sh."""
+    block = service_block(_read(COMPOSE), 'pre-update-backup')
+    assert '[ ! -f /usr/local/bin/pre-update-backup.sh ] || exec sh /usr/local/bin/pre-update-backup.sh' in block
+
+
+def test_the_managed_database_override_drops_the_pre_update_backup():
+    text = _read(MANAGED_COMPOSE)
+    assert 'profiles: ["bundled-db"]' in service_block(text, 'pre-update-backup')
+    assert re.search(r'^\s+pre-update-backup:\n\s+condition: \S+\n\s+required: false\s*$',
+                     service_block(text, 'server'), re.M)
+
+
+def test_the_build_override_runs_the_backup_image_it_builds():
+    block = service_block(_read(BUILD_COMPOSE), 'pre-update-backup')
+    assert 'image: myfinances-backup:latest' in block and 'pull_policy: never' in block

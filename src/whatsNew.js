@@ -10,6 +10,14 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.33.0 — 2026-12-17',
+        items: [
+            '<strong>Your data is backed up before every update.</strong> The server takes a backup before a new version changes the database, and keeps the last five of these. If the backup fails, the update stops.',
+            'Server backups now carry the version that made them, in the file name and in Settings, Backup &amp; Restore.',
+            'You can now go back to an older version by restoring a backup, even if the newer version added something to the database. DEPLOYMENT.md has the steps.'
+        ]
+    },
+    {
         version: '8.32.0 — 2026-12-16',
         items: [
             '<strong>Every statement you enter is now kept.</strong> Open Balance History on a card you pay by statement balance to see its statements, correct one or delete it. The last one you entered is already there.',

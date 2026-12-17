@@ -21,3 +21,8 @@ services:
       context: .
       dockerfile: server/backup.Dockerfile
     image: myfinances-backup:latest
+
+  # The image `backup` builds, never pulled.
+  pre-update-backup:
+    image: myfinances-backup:latest
+    pull_policy: never

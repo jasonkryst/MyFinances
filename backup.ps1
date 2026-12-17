@@ -16,7 +16,13 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$file = Join-Path $BackupDir "myfinances-$timestamp.dump"
+# The app version the data belongs to (#897); "unknown" before 8.33.0. Windows
+# PowerShell turns a native command's stderr into an error under "Stop".
+$ErrorActionPreference = "Continue"
+$version = "$(docker compose exec -T postgres psql -U myfinances -d myfinances -XtAc "SELECT version FROM app_versions ORDER BY id DESC LIMIT 1" 2>$null)".Trim()
+$ErrorActionPreference = "Stop"
+$label = if ($version -match '^\d+\.\d+\.\d+$') { "v$version" } else { "unknown" }
+$file = Join-Path $BackupDir "myfinances-$timestamp-$label.dump"
 $containerTmp = "/tmp/myfinances-backup-$timestamp.dump"
 
 New-Item -ItemType Directory -Force $BackupDir | Out-Null

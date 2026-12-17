@@ -18,7 +18,11 @@ export MSYS_NO_PATHCONV=1
 
 BACKUP_DIR="${BACKUP_DIR:-backups}"
 TIMESTAMP=$(date +%Y%m%d-%H%M%S)
-FILE="$BACKUP_DIR/myfinances-$TIMESTAMP.dump"
+# The app version the data belongs to (#897); "unknown" before 8.33.0.
+VERSION=$(docker compose exec -T postgres psql -U myfinances -d myfinances -XtAc \
+    "SELECT version FROM app_versions ORDER BY id DESC LIMIT 1" 2> /dev/null | tr -d '\r\n' || true)
+if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then LABEL="v$VERSION"; else LABEL=unknown; fi
+FILE="$BACKUP_DIR/myfinances-$TIMESTAMP-$LABEL.dump"
 CONTAINER_TMP="/tmp/myfinances-backup-$TIMESTAMP.dump"
 
 mkdir -p "$BACKUP_DIR"

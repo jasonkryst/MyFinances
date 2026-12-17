@@ -148,6 +148,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      # Migrations run as the server starts, so the backup comes first, and a
+      # failed one stops the update (#897).
+      pre-update-backup:
+        condition: service_completed_successfully
     # Hardening (#757), like the nginx service: the Node process runs as the
     # unprivileged `node` user and writes nothing but /tmp, so it needs no
     # capabilities and a read-only filesystem.
@@ -164,6 +168,34 @@ services:
       timeout: 5s
       retries: 3
       start_period: 5s
+
+  # Runs once before the server starts, then exits: "Exited (0)" is normal. After
+  # a change of version it backs the database up first (#897).
+  pre-update-backup:
+    image: jasonkryst/myfinances-backup:${MYFINANCES_VERSION:-8.32.1} # x-release-please-version
+    container_name: myfinances-pre-update-backup
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # false = update without a backup. A failed backup stops the update.
+      PRE_UPDATE_BACKUP: "${PRE_UPDATE_BACKUP:-true}"
+      # How many of these to keep; BACKUP_RETENTION_DAYS does not apply to them.
+      PRE_UPDATE_BACKUPS_KEPT: "${PRE_UPDATE_BACKUPS_KEPT:-5}"
+      BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
+      TZ: "${TZ:-UTC}"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
+    volumes:
+      - backup-data:/backups
+    # Images before 8.33.0 don't have the script: skip it there, so
+    # MYFINANCES_VERSION can still go back to them.
+    entrypoint: ["sh", "-c", "[ ! -f /usr/local/bin/pre-update-backup.sh ] || exec sh /usr/local/bin/pre-update-backup.sh"]
+    # The image's healthcheck is for the scheduled service below.
+    healthcheck:
+      disable: true
+    security_opt:
+      - no-new-privileges:true
 
   backup:
     # postgres:16-alpine plus the backup scripts (server/backup.Dockerfile). They

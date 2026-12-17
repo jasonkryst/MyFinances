@@ -54,6 +54,20 @@ def test_ok_shows_the_newest_backup_without_a_warning(app_page_no_sw):
     assert '26 hours' in text
 
 
+def test_the_version_that_made_the_backup_is_shown(app_page_no_sw):
+    page = app_page_no_sw
+    for fields, expected in (
+        ({'version': '8.33.0'}, 'Made by version 8.33.0'),
+        ({'version': '8.33.0', 'beforeVersion': '8.34.0'}, 'Taken before the update from version 8.33.0 to 8.34.0'),
+        ({'version': None, 'beforeVersion': '8.33.0'}, 'Taken before the update to version 8.33.0'),
+    ):
+        stub(page, status('ok', newest=dict(NEWEST, **fields)))
+        assert expected in open_backup_page(page).inner_text()
+        page.keyboard.press('Escape')
+    stub(page, status('ok', newest=dict(NEWEST, version=None, beforeVersion=None)))
+    assert 'version' not in open_backup_page(page).inner_text().lower()
+
+
 def test_stale_warns_and_uses_the_server_age_not_the_browser_clock(app_page_no_sw):
     page = app_page_no_sw
     # modifiedAt far in the past, but the server says 38 hours: the server's

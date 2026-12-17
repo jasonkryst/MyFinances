@@ -13,7 +13,7 @@ describe('genOverride', () => {
     const doc = load(genOverride({ runId: 'abc123' }));
 
     test('every service of docker-compose.yml has its container_name reset', () => {
-        for (const svc of ['myfinances', 'postgres', 'server', 'backup']) {
+        for (const svc of ['myfinances', 'postgres', 'server', 'pre-update-backup', 'backup']) {
             expect(doc.services[svc].container_name).toEqual({ __reset: 'null' });
         }
     });
@@ -26,6 +26,7 @@ describe('genOverride', () => {
         expect(doc.services.myfinances.image).toBe('ci-local-abc123-web');
         expect(doc.services.server.image).toBe('ci-local-abc123-server');
         expect(doc.services.backup.image).toBe('ci-local-abc123-backup');
+        expect(doc.services['pre-update-backup'].image).toBe('ci-local-abc123-backup');
         expect(imageTags('abc123')).toEqual({
             web: 'ci-local-abc123-web', server: 'ci-local-abc123-server', backup: 'ci-local-abc123-backup',
         });
@@ -35,7 +36,7 @@ describe('genOverride', () => {
         const text = genOverride({ runId: 'abc123' });
         expect(text).not.toMatch(/\d{2,5}:\d{2,5}/);
         const names = text.split('\n').filter(l => l.includes('container_name:')).map(l => l.trim());
-        expect(names.length).toBe(4);
+        expect(names.length).toBe(5);
         names.forEach(l => expect(l).toBe('container_name: !reset null'));
     });
 
