@@ -216,3 +216,25 @@ test('the feed equals buildIcs over the loaded state (both feeds read the same i
     assert.match(flat, /Checking after this bill: /);
     assert.match(flat, /Net pay: \$1\\,600\.00\\nGross pay: \$2\\,000\.00/);
 });
+
+test('the feed follows the committed plan and equals the browser download (#853, #865)', async () => {
+    const day = n => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); };
+    await post('/api/debts', { name: 'Low rate', category: 'Credit Card', debtType: 'creditCard', accountBalance: 5000, minimumPayment: 100, interestRate: 0, dueDate: 15, accountId });
+    await post('/api/debts', { name: 'High rate', category: 'Credit Card', debtType: 'creditCard', accountBalance: 5000, minimumPayment: 100, interestRate: 20, dueDate: 15, accountId });
+    const before = await generateIcsFromDbRows(userId, null);
+    assert.doesNotMatch(before, /Planned payment|your plan/);
+
+    const next = dateToISO(new Date(day(0).getFullYear(), day(0).getMonth() + 1, 1)).slice(0, 7);
+    const committedPlan = { strategy: 'avalanche', monthlyPayment: 900, lumpSums: [], startMonth: next, committedOn: dateToISO(day(0)) };
+    const res = await fetch(`${baseUrl}/api/plan-settings`, { method: 'PATCH', headers: headers(), body: JSON.stringify({ committedPlan }) });
+    assert.equal(res.status, 200);
+    await res.text();
+
+    const now = new Date();
+    const feed = await generateIcsFromDbRows(userId, null, now);
+    const unfolded = feed.replace(/\r\n /g, '');
+    assert.match(unfolded, /SUMMARY:Debt - High rate[\s\S]*?Planned payment: \$800\.00/);
+    assert.match(unfolded, /Est\. payoff \(your plan\)/);
+    const state = await loadUserState(userId);
+    assert.equal(feed, buildIcs({ ...state, state, detailed: true, appUrl: null, now }));
+});

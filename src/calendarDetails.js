@@ -73,7 +73,9 @@ export function describeDebt(debt, ctx) {
     const ahead = eventISO >= todayISO;
     const minimum = Number(debt.minimumPayment) || 0;
     const planned = plannedDebtPayment(debt, []);
-    const aboveMinimum = planned > minimum;
+    const fromPlan = schedule?.fromPlan === true;
+    // #865: the committed plan's payment, when it is above the minimum.
+    const aboveMinimum = fromPlan ? Number(payment) > minimum : planned > minimum;
     const statementPaid = isStatementPaid(debt);
     // #874: a month with a statement entered for it shows the real bill.
     const billed = getRecordedStatements(debt).some(s => s.dueISO.slice(0, 7) === eventISO.slice(0, 7));
@@ -95,7 +97,9 @@ export function describeDebt(debt, ctx) {
     }
     lines.push(`Interest rate: ${formatRate(getDebtRateOn(debt, eventISO))}`);
     lines.push(promoLine(debt, eventISO));
-    if (ahead && schedule && planned > 0) {
+    if (ahead && fromPlan) {
+        if (schedule.paidOffOn) lines.push(`Est. payoff (your plan): ${formatMonthYear(schedule.paidOffOn)}`);
+    } else if (ahead && schedule && planned > 0) {
         const label = aboveMinimum ? 'Est. payoff' : 'Est. payoff (minimums)';
         if (schedule.neverPaysOff) lines.push(`${label}: never at ${aboveMinimum ? 'this payment' : 'minimums'}`);
         else if (schedule.paidOffOn) lines.push(`${label}: ${formatMonthYear(schedule.paidOffOn)}`);
