@@ -49,12 +49,22 @@ describe('settledMonths', () => {
         expect(balance(paymentPlan, 2, 0)).toBe(600);
         expect(workingDebts[0].totalPrincipal).toBeCloseTo(1000, 2);
     });
-    test('a debt its share would clear is still owed afterwards', () => {
-        const { paymentPlan, workingDebts } = DebtCalculator.calculatePaymentPlan([debt({ accountBalance: 300 })], 500, 'avalanche', 0, { settledMonths: [1] });
-        expect(paymentPlan).toHaveLength(2);
-        expect(paymentPlan[0].payments[0]).toMatchObject({ payment: 300, balance: 300, paidOff: false });
-        expect(paymentPlan[1].payments[0]).toMatchObject({ payment: 300, balance: 0, paidOff: true });
+    // The recorded balance can be far below what was owed that month. Its money must not
+    // spill to the next debt, which would then look paid off too early.
+    test('a nearly cleared debt keeps the whole share it was due', () => {
+        const debts = [debt({ accountBalance: 30 }), debt({ id: 2, name: 'B', priority: 2 })];
+        const { paymentPlan, workingDebts } = DebtCalculator.calculatePaymentPlan(debts, 500, 'priority-lowest', [50], { settledMonths: [1] });
+        expect(paymentPlan[0].payments[0]).toMatchObject({ payment: 450, principal: 450, interest: 0, balance: 30, paidOff: false });
+        expect([paid(paymentPlan, 1, 1), balance(paymentPlan, 1, 1)]).toEqual([100, 900]);
+        expect(paymentPlan[1].payments[0]).toMatchObject({ payment: 30, balance: 0, paidOff: true });
+        expect(paid(paymentPlan, 2, 1)).toBe(470);
         expect(workingDebts[0].paidOffMonth).toBe(2);
+    });
+    test.each(['priority-lowest', 'snowball'])('a debt already at $0 keeps its share of its settled months only (%s)', (strategy) => {
+        const debts = [debt({ accountBalance: 0 }), debt({ id: 2, name: 'B', priority: 2 })];
+        const { paymentPlan } = DebtCalculator.calculatePaymentPlan(debts, 500, strategy, 0, { settledMonths: [1, 0] });
+        expect([paid(paymentPlan, 1, 0), paid(paymentPlan, 1, 1)]).toEqual([400, 100]);
+        expect([paid(paymentPlan, 2, 0), paid(paymentPlan, 2, 1)]).toEqual([0, 500]);
     });
     test('no interest, and no deferred interest, is added in a settled month', () => {
         const d = debt({ interestRate: 24, promoRate: 0, promoEndDate: '2026-12-20', deferredInterest: true, deferredInterestAccrued: 75 });

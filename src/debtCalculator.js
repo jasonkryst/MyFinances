@@ -116,7 +116,17 @@ class DebtCalculator {
 
             // Determine payment order based on selected strategy (Avalanche, Snowball, etc.).
             // Avalanche ranks by the rate in effect this month (#681).
-            const paymentOrder = this.getPaymentOrder(workingDebts, strategy, monthDate, daysInMonth);
+            // A settled debt ranks even at $0: it was still being paid that month.
+            const isSettled = debtIndex => month <= (settledMonths[debtIndex] || 0);
+            const paymentOrder = this.getPaymentOrder(
+                settled.length === 0 ? workingDebts
+                    : workingDebts.map((debt, i) => (isSettled(i) ? { ...debt, balance: Math.max(debt.balance, 0.02) } : debt)),
+                strategy, monthDate, daysInMonth);
+            // What it owed that month is not known, so it takes its whole share: none of
+            // it may spill to another debt, which would then look paid off too early.
+            for (const [debtIndex, before] of settled) {
+                if (before.debtType !== 'fixedAmount') workingDebts[debtIndex].balance = Number.MAX_SAFE_INTEGER;
+            }
 
             // #681: deferred interest accrues at the regular rate on the
             // balance carried into each promo day.
@@ -321,6 +331,9 @@ class DebtCalculator {
                 if (entry && before.debtType !== 'fixedAmount') {
                     entry.balance = parseFloat(before.balance.toFixed(2));
                     entry.paidOff = false;
+                    entry.payment = parseFloat(entry.payment.toFixed(2));
+                    entry.principal = entry.payment;
+                    entry.interest = 0;
                 }
             }
 
@@ -328,7 +341,7 @@ class DebtCalculator {
             // left charges back everything accrued; paid off in time, nothing.
             for (const [debtIndex, debt] of workingDebts.entries()) {
                 if (debt.deferredInterest !== true || !this.promoEndsInMonth(debt, monthDate)) continue;
-                if (month <= (settledMonths[debtIndex] || 0)) continue;
+                if (isSettled(debtIndex)) continue;
                 const charge = debt.deferredAccrued;
                 debt.deferredAccrued = 0;
                 if (debt.paidOffMonth || debt.balance <= 0.01 || charge < 0.01) continue;
