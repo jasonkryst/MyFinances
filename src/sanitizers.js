@@ -1,5 +1,6 @@
 // Sanitizers for persisted/imported record shapes — run on both load and import.
 
+import { MAX_LUMP_SUMS, PLAN_STRATEGIES } from './planSettingsDefaults.js';
 import { normalizeText, normalizeMultilineText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, sanitizeTimestampISO, todayISO } from './utils.js';
 import { isAllowedSetting } from './settingsSchema.js';
 import { sanitizeWeekendRule, parseStatementDay } from './weekendRule.js';
@@ -526,6 +527,35 @@ export function sanitizeHomePurchasePlan(raw, warnings) {
     };
     _diffFields(warnings, 'Home Purchase Plan', 'Home Purchase Plan', raw, sanitized);
     return sanitized;
+}
+
+// 'YYYY-MM' in a sensible range, else null.
+export function sanitizeMonth(raw) {
+    return typeof raw === 'string' && /^(19|20|21)[0-9][0-9]-(0[1-9]|1[0-2])$/.test(raw) ? raw : null;
+}
+
+const _monthNumber = iso => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7));
+
+// #853: the payoff plan the user committed to: its inputs, or null for none or
+// anything unusable. It starts in the month it was committed or the next one.
+export function sanitizeCommittedPlan(raw, warnings) {
+    if (!raw) return null;
+    const reject = () => {
+        if (warnings) warnings.push({ recordType: 'Committed Plan', recordName: 'Committed Plan', kind: 'rejected', reason: 'Missing or invalid values — the plan was not imported.' });
+        return null;
+    };
+    if (typeof raw !== 'object' || Array.isArray(raw)) return reject();
+    const monthlyPayment = sanitizeFiniteNumber(raw.monthlyPayment, 0, { min: 0 });
+    const startMonth = sanitizeMonth(raw.startMonth);
+    const committedOn = sanitizeDateISO(raw.committedOn);
+    if (!PLAN_STRATEGIES.includes(raw.strategy) || !(monthlyPayment > 0) || !startMonth || !sanitizeMonth(committedOn?.slice(0, 7))) return reject();
+    const wait = _monthNumber(startMonth) - _monthNumber(committedOn);
+    if (wait !== 0 && wait !== 1) return reject();
+    const lumpSums = (Array.isArray(raw.lumpSums) ? raw.lumpSums : [])
+        .map(entry => ({ month: sanitizeMonth(entry?.month), amount: sanitizeFiniteNumber(entry?.amount, 0, { min: 0 }) }))
+        .filter(entry => entry.month !== null && entry.month >= startMonth && entry.amount > 0)
+        .slice(0, MAX_LUMP_SUMS);
+    return { strategy: raw.strategy, monthlyPayment, lumpSums, startMonth, committedOn };
 }
 
 export const BUDGET_CATEGORY_MAX_ENTRIES = 200;
@@ -1094,6 +1124,10 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             'Net Worth Milestone', (raw, i) => `Milestone #${i + 1}`, warnings),
         perMonthStimulus: _sanitizeValueArray(parsed.perMonthStimulus, v => sanitizeFiniteNumber(v, 0, { min: 0 }), () => true,
             'Per-Month Stimulus', (raw, i) => `Month ${i + 1}`, warnings),
+        // #853: a backup from before the month was stored showed the list as of its own month.
+        stimulusStartMonth: sanitizeMonth(parsed.stimulusStartMonth)
+            ?? sanitizeMonth(typeof parsed.exportedAt === 'string' ? parsed.exportedAt.slice(0, 7) : null),
+        committedPlan: sanitizeCommittedPlan(parsed.committedPlan, warnings),
         monthEndDueDates: parsed.monthEndDueDates === true, // #876: the import moves slipped due dates without it
         monthlyPayment: sanitizeFiniteNumber(parsed.monthlyPayment, null, { min: 0 }),
         strategy: normalizeText(parsed.strategy, 30) || null,

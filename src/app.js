@@ -211,6 +211,10 @@ export class DebtTrackerApp {
         this.lastWorkingDebts = null;
         this._planFingerprint = null;
         this.perMonthStimulus = [];
+        this._stimulusStartMonth = null;
+        this._planInputs = null;
+        // #853: the payoff plan future months follow (plan_settings.committed_plan).
+        this.committedPlan = null;
         this.editingDebtId = null;
         this.editingIncomeId = null;
         this.editingAccountId = null;

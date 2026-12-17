@@ -278,3 +278,29 @@ test('posted date migration: column exists, rows survive down/up, both are idemp
     }
     assert.equal(await hasCol(), true);
 });
+
+test('migration 071 adds the committed plan and dates existing lump sums, and its down() reverses it (#853)', async () => {
+    const { up, down } = await import('../migrations/1755600000071_add-committed-plan.js');
+    const run = async (client, fn) => { const s = []; await fn({ sql: q => s.push(q) }); for (const q of s) await client.query(q); };
+    await resetDb();
+    const withList = await createTestUser('list@example.com');
+    const without = await createTestUser('none@example.com');
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        for (let i = 0; i < 2; i++) await run(client, down);
+        await client.query("INSERT INTO plan_settings (user_id, per_month_stimulus) VALUES ($1, '{0,50}'), ($2, '{}')", [withList.id, without.id]);
+        for (let i = 0; i < 2; i++) await run(client, up);
+        const { rows } = await client.query("SELECT user_id, committed_plan, stimulus_start_month, to_char(now(), 'YYYY-MM') AS month FROM plan_settings ORDER BY user_id");
+        const of = id => rows.find(r => r.user_id === id);
+        assert.equal(of(withList.id).stimulus_start_month, rows[0].month);
+        assert.equal(of(without.id).stimulus_start_month, null);
+        assert.equal(of(withList.id).committed_plan, null);
+        await client.query(`UPDATE plan_settings SET committed_plan = '{"strategy":"snowball"}'`);
+        await run(client, down);
+        assert.equal((await client.query('SELECT per_month_stimulus FROM plan_settings WHERE user_id = $1', [withList.id])).rows[0].per_month_stimulus.length, 2);
+    } finally {
+        await client.query('ROLLBACK');
+        client.release();
+    }
+});

@@ -1,7 +1,8 @@
 import express from 'express';
 import { query } from '../db.js';
 import { recordJsonSql, auditCteSql } from '../audit.js';
-import { normalizeText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, sanitizeHomePurchasePlan, sanitizeBudgetCategories, sanitizeLedgerSettings, sanitizeReconDrafts } from '../sanitizers/index.js';
+import { MAX_LUMP_SUMS } from '../../../src/planSettingsDefaults.js';
+import { normalizeText, sanitizeFiniteNumber, sanitizeInteger, sanitizeDateISO, sanitizeHomePurchasePlan, sanitizeBudgetCategories, sanitizeLedgerSettings, sanitizeReconDrafts, sanitizeCommittedPlan, sanitizeMonth } from '../sanitizers/index.js';
 
 const router = express.Router();
 
@@ -24,7 +25,9 @@ export const AUDITED_PLAN_COLUMNS = {
     perMonthStimulus: 'per_month_stimulus',
     retirementTargetDate: 'retirement_target_date',
     homePurchasePlan: 'home_purchase_plan',
-    budgetCategories: 'budget_categories'
+    budgetCategories: 'budget_categories',
+    stimulusStartMonth: 'stimulus_start_month',
+    committedPlan: 'committed_plan'
 };
 
 function rowToJson(row, milestones) {
@@ -38,8 +41,14 @@ function rowToJson(row, milestones) {
         homePurchasePlan: row.home_purchase_plan || null,
         budgetCategories: row.budget_categories || {},
         reconDrafts: row.recon_drafts || {},
+        stimulusStartMonth: row.stimulus_start_month || null,
+        committedPlan: row.committed_plan || null,
         netWorthMilestonesAwarded: milestones
     };
+}
+
+function currentMonth(now = new Date()) {
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 }
 
 async function getOrCreateRow(userId, db = poolDb) {
@@ -64,6 +73,13 @@ export async function getPlanSettings(userId, db = poolDb) {
     return rowToJson(row, milestones.rows.map(r => r.milestone));
 }
 
+// Only the committed payoff plan (#853), for the calendar feed and the jobs. A user
+// with no row yet has none; unlike getPlanSettings this never creates the row.
+export async function getCommittedPlan(userId, db = poolDb) {
+    const { rows } = await db.query('SELECT committed_plan FROM plan_settings WHERE user_id = $1', [userId]);
+    return rows[0]?.committed_plan || null;
+}
+
 // The PATCH body: sanitizes the fields that were sent, updates them and writes
 // the audit row in one statement. Used by the route and by bulk import (#529).
 export async function patchPlanSettings(userId, rawBody, db = poolDb) {
@@ -73,8 +89,14 @@ export async function patchPlanSettings(userId, rawBody, db = poolDb) {
     const monthlyPayment = body.monthlyPayment === undefined ? undefined :
         (body.monthlyPayment === null ? null : sanitizeFiniteNumber(body.monthlyPayment, null, { min: 0 }));
     const perMonthStimulus = Array.isArray(body.perMonthStimulus)
-        ? body.perMonthStimulus.map(v => sanitizeFiniteNumber(v, 0, { min: 0 }))
+        ? body.perMonthStimulus.slice(0, MAX_LUMP_SUMS).map(v => sanitizeFiniteNumber(v, 0, { min: 0 }))
         : undefined;
+    // #853: the month the list starts in. An older client sends none: it shows the
+    // list as starting in the current month.
+    const stimulusStartMonth = perMonthStimulus === undefined ? undefined
+        : sanitizeMonth(body.stimulusStartMonth) ?? currentMonth();
+    // Anything unusable sanitizes to null, which ends the commitment.
+    const committedPlan = body.committedPlan === undefined ? undefined : sanitizeCommittedPlan(body.committedPlan);
     const ledgerSettings = body.ledgerSettings === undefined ? undefined : sanitizeLedgerSettings(body.ledgerSettings, 'all');
     const forecastSettings = body.forecastSettings === undefined ? undefined : {
         rangeMonths: [1, 2, 3, 6, 12].includes(sanitizeInteger(body.forecastSettings?.rangeMonths, 1)) ? sanitizeInteger(body.forecastSettings?.rangeMonths, 1) : 1,
@@ -100,6 +122,8 @@ export async function patchPlanSettings(userId, rawBody, db = poolDb) {
     if (retirementTargetDate !== undefined) { values.push(retirementTargetDate); sets.push(`retirement_target_date = $${values.length}`); }
     if (homePurchasePlan !== undefined) { values.push(homePurchasePlan === null ? null : JSON.stringify(homePurchasePlan)); sets.push(`home_purchase_plan = $${values.length}`); }
     if (budgetCategories !== undefined) { values.push(JSON.stringify(budgetCategories)); sets.push(`budget_categories = $${values.length}`); }
+    if (stimulusStartMonth !== undefined) { values.push(stimulusStartMonth); sets.push(`stimulus_start_month = $${values.length}`); }
+    if (committedPlan !== undefined) { values.push(committedPlan === null ? null : JSON.stringify(committedPlan)); sets.push(`committed_plan = $${values.length}`); }
     if (reconDrafts !== undefined) { values.push(JSON.stringify(reconDrafts)); sets.push(`recon_drafts = $${values.length}`); }
 
     if (sets.length > 0) {

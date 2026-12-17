@@ -49,6 +49,8 @@ export function exportAllJSON(app) {
         monthlySnapshots: app.monthlySnapshots || [],
         netWorthMilestonesAwarded: app.netWorthMilestonesAwarded || [],
         perMonthStimulus: app.perMonthStimulus || [],
+        stimulusStartMonth: app._stimulusStartMonth || null,
+        committedPlan: app.committedPlan || null,
         strategy: {
             monthlyPayment: parseFloat(document.getElementById('monthlyPayment')?.value) || null,
             paymentStrategy: document.getElementById('paymentStrategy')?.value || null
@@ -406,7 +408,7 @@ export function importAllJSON(app, file, options = {}) {
             || incomingSinkingFunds.length > 0 || incomingReconciliations.length > 0
             || incomingPlanHistory.length > 0
             || incomingMonthlySnapshots.length > 0 || incomingNetWorthMilestones.length > 0
-            || incomingRetirementSnapshots.length > 0 || incomingTransfers.length > 0 || incomingManualTransactions.length > 0 || incomingPostedTransactions.length > 0 || !!incomingRetirementTargetDate || !!incomingHomePurchasePlan
+            || incomingRetirementSnapshots.length > 0 || incomingTransfers.length > 0 || incomingManualTransactions.length > 0 || incomingPostedTransactions.length > 0 || !!incomingRetirementTargetDate || !!incomingHomePurchasePlan || !!clean.committedPlan
             || !!incomingStrategy?.monthlyPayment || !!incomingStrategy?.paymentStrategy;
         if (!hasData) {
             if (typeof onNoData === 'function') onNoData();

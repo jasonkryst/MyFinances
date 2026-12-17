@@ -8,13 +8,13 @@
 // registers (server/src/planEngine.js).
 
 import { buildPayoffSchedule, currentPlannedPayment, isStatementPaid, plannedDebtPayment, resolveBalanceAnchor } from './debtPayoffSchedule.js';
+import { MAX_LUMP_SUMS } from './planSettingsDefaults.js';
 import { getCachedProjection } from './projectionCache.js';
 import { getDebtRateOn, hasPromo } from './promoApr.js';
 import { prepareDebtsForEngine } from './retirementLoan.js';
 import { RETIREMENT_LOAN_RANKING } from './settingsSchema.js';
 import { getDebtDueDateInMonth } from './weekendRule.js';
 
-export const MAX_LUMP_SUMS = 600;
 const PAID_EPSILON = 0.005;
 
 let registeredEngine = null;
@@ -155,7 +155,10 @@ function runPlan(app, plan, todayISO) {
     const withPaidOff = prepared.filter(d => current.includes(d) || entries.get(d.id).settled > 0);
     const debts = requiredOf(withPaidOff) <= plan.monthlyPayment + PAID_EPSILON ? withPaidOff : current;
     const stimulus = [];
-    for (const { month, amount } of plan.lumpSums || []) stimulus[monthIndex(month) - start] = amount;
+    for (const { month, amount } of plan.lumpSums || []) {
+        const i = monthIndex(month) - start;
+        stimulus[i] = (stimulus[i] || 0) + amount;
+    }
     const calculator = engine();
     try {
         // The sum can exceed the payment by a fraction of a cent.

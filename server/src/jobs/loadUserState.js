@@ -26,6 +26,8 @@ import netWorthSnapshotsRouter from '../routes/netWorthSnapshots.js';
 import settingsRouter from '../routes/settings.js';
 import ledgerOverridesRouter from '../routes/ledgerOverrides.js';
 import ledgerClearedRouter from '../routes/ledgerCleared.js';
+import { getCommittedPlan } from '../routes/planSettings.js';
+import '../planEngine.js';
 
 // Same keys as POSTGRES_RESOURCE_ENDPOINTS in src/storage.js (a test keeps
 // the two lists equal).
@@ -51,23 +53,26 @@ export const USER_STATE_COLLECTIONS = {
 
 const list = (router, userId, db) => router.crudConfig.listForUser(userId, db);
 
-// Plan settings (strategy, monthly payment, Ledger/Forecast view state, ...)
-// are not loaded: nothing in the projection or the snapshot metrics reads them.
+// Of the plan settings only the committed payoff plan (#853) is kept: the
+// projection reads it. The rest (the Plan page's inputs, Ledger and Forecast
+// view state, ...) is not.
 // `db` is the pool by default, or a transaction client (bulk import reads the
 // current state inside its transaction, #529).
 export async function loadUserState(userId, db) {
     const entries = Object.entries(USER_STATE_COLLECTIONS);
-    const [lists, snapshots, settingsRows, overrides, cleared] = await Promise.all([
+    const [lists, snapshots, settingsRows, overrides, cleared, committedPlan] = await Promise.all([
         Promise.all(entries.map(([, router]) => list(router, userId, db))),
         list(netWorthSnapshotsRouter, userId, db),
         list(settingsRouter, userId, db),
         list(ledgerOverridesRouter, userId, db),
         list(ledgerClearedRouter, userId, db),
+        getCommittedPlan(userId, db),
     ]);
     const app = {};
     entries.forEach(([field], i) => { app[field] = lists[i]; });
     app.monthlySnapshots = snapshots;
     app.settings = settingsRows;
+    app.committedPlan = committedPlan;
     app.ledgerAmountOverrides = Object.fromEntries(overrides.map(o => [o.overrideKey, o]));
     app.ledgerClearedTransactions = Object.fromEntries(cleared.map(c => [c.clearedKey, c]));
     return app;

@@ -62,6 +62,8 @@ export const MUTATE_SCOPE = {
         'sanitizePlanHistoryDebts',
         // #587
         'sanitizeReconDraft', 'sanitizeReconDrafts',
+        // #853
+        'sanitizeMonth', 'sanitizeCommittedPlan',
         // #688
         'sanitizeManualSplits',
     ],

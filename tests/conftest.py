@@ -330,6 +330,7 @@ _PLAN_SETTINGS_DEFAULTS = {
     "homePurchasePlan": None,
     "budgetCategories": {},
     "reconDrafts": {},
+    "committedPlan": None,
 }
 _RESET_EXTRA_CALLS = (
     ("DELETE", "/api/plan-settings/milestones", None),
@@ -445,7 +446,7 @@ _APP_STATE_KEYS = (
     "emergencyFunds", "sinkingFunds", "reconciliations", "planHistory",
     "retirementSnapshots", "transfers", "manualTransactions", "postedTransactions", "balanceHistory", "retirementTargetDate",
     "homePurchasePlan", "budgetCategories", "monthlySnapshots",
-    "netWorthMilestonesAwarded", "perMonthStimulus",
+    "netWorthMilestonesAwarded", "perMonthStimulus", "committedPlan",
 )
 
 
