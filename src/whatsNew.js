@@ -10,6 +10,15 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.34.0 — 2026-12-17',
+        items: [
+            '<strong>Commit to a payoff plan.</strong> Calculate a plan on the Plan page and choose "Commit to this plan". Your Ledger, Reports, Forecast, balances and alerts then use its payments, with extra payments, rollovers and lump sums. Nothing changes until you commit, and you can stop at any time.',
+            'The payments follow your real balances, so they are worked out again each time you update one. If the plan no longer covers what your debts need, the Plan page tells you.',
+            'Debt events in your calendar show the planned payment and the payoff date under your plan.',
+            '<strong>Check your lump sums:</strong> each one now belongs to a month. Before, they moved forward as months passed.'
+        ]
+    },
+    {
         version: '8.33.0 — 2026-12-17',
         items: [
             '<strong>Your data is backed up before every update.</strong> The server takes a backup before a new version changes the database, and keeps the last five of these. If the backup fails, the update stops.',
