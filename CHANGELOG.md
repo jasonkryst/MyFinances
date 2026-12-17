@@ -4,6 +4,23 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.34.0](https://github.com/jasonkryst/MyFinances/compare/v8.33.0...v8.34.0) (2026-12-17)
+
+
+### Features
+
+* commit to a payoff plan and see it in future months ([c82c352](https://github.com/jasonkryst/MyFinances/commit/c82c3529878cd0ed4fa3672ef2583696ad3c7791))
+* commit to a payoff plan from the Plan page ([#853](https://github.com/jasonkryst/MyFinances/issues/853)) ([1b63b8d](https://github.com/jasonkryst/MyFinances/commit/1b63b8d2204b4eae2a4a8f8cb4f305c4a80db8df))
+* show the committed plan's payment on calendar debt events ([#865](https://github.com/jasonkryst/MyFinances/issues/865)) ([98265cf](https://github.com/jasonkryst/MyFinances/commit/98265cfbfcfcc13a6a0fa23a71993ba68dc598aa))
+* show the committed plan's payments in future months ([#853](https://github.com/jasonkryst/MyFinances/issues/853)) ([e475cf2](https://github.com/jasonkryst/MyFinances/commit/e475cf2f05c9a4562a5113b0c1a734d1df4a8236))
+* store the payoff plan you commit to ([#853](https://github.com/jasonkryst/MyFinances/issues/853)) ([9694fa9](https://github.com/jasonkryst/MyFinances/commit/9694fa98aaf99b5f0cdfb6aef772a76ae303ab4f))
+
+
+### Bug Fixes
+
+* keep a lump sum in the month you entered it for ([#853](https://github.com/jasonkryst/MyFinances/issues/853)) ([712bf17](https://github.com/jasonkryst/MyFinances/commit/712bf17acdd73bee1fdc6dd65e32558a1537d23b))
+* keep earlier months when debts or the committed plan change ([#853](https://github.com/jasonkryst/MyFinances/issues/853)) ([9c32257](https://github.com/jasonkryst/MyFinances/commit/9c322574a9d693193fab32d60e14b8dfad3f51be))
+
 ## [8.33.0](https://github.com/jasonkryst/MyFinances/compare/v8.32.1...v8.33.0) (2026-12-17)
 
 
