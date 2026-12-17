@@ -246,7 +246,8 @@ def test_adding_and_archiving_a_debt_keeps_earlier_months(app_page):
     later = [r for r in page.evaluate(_MONTH_JS, [2026, 11]) if r[0] != "Late"]
     assert later == december
     late_id = page.evaluate("() => window.app.debts.find(d => d.name === 'Late').id")
-    page.evaluate("id => window.app.archiveDebt(id)", late_id)
+    page.evaluate("id => { window.app.archiveDebt(id); }", late_id)
+    page.click("#archiveConfirmBtn")
     wait_for_api(page, "/api/debts", lambda ds: any(d["name"] == "Late" and d["archivedOn"] == "2027-01-25" for d in ds))
-    page.evaluate("id => window.app.unarchiveDebt(id)", late_id)
+    page.evaluate("id => { window.app.unarchiveDebt(id); }", late_id)
     wait_for_api(page, "/api/debts", lambda ds: any(d["name"] == "Late" and d["archivedOn"] is None for d in ds))
