@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.33.0](https://github.com/jasonkryst/MyFinances/compare/v8.32.1...v8.33.0) (2026-12-17)
+
+
+### Features
+
+* back up the database before every update, and name each backup after its version ([#897](https://github.com/jasonkryst/MyFinances/issues/897)) ([e3bdc4f](https://github.com/jasonkryst/MyFinances/commit/e3bdc4f4ecc840419d984c596c7652eda7252a3e))
+* back up the database before every update, and name each backup after its version ([#897](https://github.com/jasonkryst/MyFinances/issues/897)) ([7111e7a](https://github.com/jasonkryst/MyFinances/commit/7111e7a75ce5335c9983674581a531a099767466))
+
 ## [8.32.1](https://github.com/jasonkryst/MyFinances/compare/v8.32.0...v8.32.1) (2026-12-17)
 
 
