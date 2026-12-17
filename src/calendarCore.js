@@ -11,7 +11,8 @@ import { applyWeekendRule, getStatementCloseInMonth } from './weekendRule.js';
 import { getRecurringOccurrencesInMonth, getLoanDeductionsInMonth } from './recurringOccurrences.js';
 import { getAmountOn } from './amountSchedule.js';
 import { getIncomePaydaysInMonth } from './utils.js';
-import { buildPayoffSchedule, plannedDebtPayment } from './debtPayoffSchedule.js';
+import { plannedDebtPayment } from './debtPayoffSchedule.js';
+import { buildDebtSchedules } from './committedPlan.js';
 import { withProjectionCache } from './projectionCache.js';
 import {
     recurringTypeLabel, describeDebt, describeRetirementLoan, describeBill, describeRecurring,
@@ -133,13 +134,11 @@ function buildIcsText(data, state) {
     const events = [];
     // One payoff schedule per debt per call (#854); today is the local date of `now`.
     const todayISO = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-    const schedules = new Map();
+    // With a committed plan (#853, #865) they hold the plan's payments.
+    const schedules = buildDebtSchedules({ ...state, debts: debts || [] }, todayISO);
     const ctx = (eventDateStr, extra) => ({
         eventISO: dateStrToIso(eventDateStr), todayISO, accountsById, persons, dayBalances, incomes, ...extra,
     });
-    for (const debt of debts || []) {
-        if (debt.debtType !== 'retirementLoan') schedules.set(debt, buildPayoffSchedule(debt, todayISO));
-    }
 
     for (let delta = -WINDOW_MONTHS; delta <= WINDOW_MONTHS; delta++) {
         const ref = new Date(now.getFullYear(), now.getMonth() + delta, 1);
@@ -203,13 +202,15 @@ function buildIcsText(data, state) {
                 continue;
             }
             // #854: no event once the schedule says the balance is gone.
-            const payment = schedules.get(debt).amountForMonth(y, mo);
-            if (payment <= 0 && plannedDebtPayment(debt, incomes) > 0) continue;
+            const schedule = schedules.get(debt);
+            const payment = schedule.amountForMonth(y, mo);
+            const isPaidOff = schedule.fromPlan && schedule.paidOffOn !== null && dateStrToIso(dateStr) > schedule.paidOffOn;
+            if (payment <= 0 && (isPaidOff || plannedDebtPayment(debt, incomes) > 0)) continue;
             events.push(vevent(
                 `debt-${debt.id}-${dateStr}@myfinances`,
                 `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
                 dateStr,
-                describe(describeDebt(debt, ctx(dateStr, { payment, schedule: schedules.get(debt), accountName: acctName(debt.accountId) })),
+                describe(describeDebt(debt, ctx(dateStr, { payment, schedule, accountName: acctName(debt.accountId) })),
                     () => buildDesc(payment, debt.category, acctName(debt.accountId), appUrl))
             ));
         }

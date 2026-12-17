@@ -287,3 +287,61 @@ test('PATCH round-trips budget rollover fields and drops an invalid rollover (#6
     const again = await (await fetch(`${baseUrl}/api/plan-settings`, { headers: { Cookie: cookies } })).json();
     assert.deepEqual(again.budgetCategories.Food, body.budgetCategories.Food);
 });
+
+// #853: the committed payoff plan.
+const PLAN = {
+    strategy: 'avalanche', monthlyPayment: 1200, lumpSums: [{ month: '2027-03', amount: 500 }],
+    startMonth: '2027-01', committedOn: '2026-12-17'
+};
+const thisMonth = () => `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+
+async function patchPlan(body) {
+    const res = await fetch(`${baseUrl}/api/plan-settings`, { method: 'PATCH', headers: csrfHeaders(), body: JSON.stringify(body) });
+    assert.equal(res.status, 200);
+    return res.json();
+}
+
+test('a committed plan is stored, kept by other saves and cleared with null (#853)', async () => {
+    assert.equal((await patchPlan({})).committedPlan, null);
+    assert.deepEqual((await patchPlan({ committedPlan: { ...PLAN, evil: 1 } })).committedPlan, PLAN);
+    assert.deepEqual((await patchPlan({ strategy: 'snowball', monthlyPayment: 5 })).committedPlan, PLAN);
+    assert.equal((await patchPlan({ committedPlan: null })).committedPlan, null);
+});
+
+test('the plan a commitment replaced is kept with it, one level deep (#853)', async () => {
+    const previous = { ...PLAN, startMonth: '2026-11', committedOn: '2026-11-01', lumpSums: [] };
+    const nested = { ...previous, previous: { ...previous, startMonth: '2026-10', committedOn: '2026-10-01' } };
+    assert.deepEqual((await patchPlan({ committedPlan: { ...PLAN, previous: nested } })).committedPlan, { ...PLAN, previous });
+});
+
+test('an invalid committed plan is never stored (#853)', async () => {
+    for (const bad of ['x', [], 5, { ...PLAN, strategy: 'nope' }, { ...PLAN, monthlyPayment: -1 }, { ...PLAN, startMonth: '2199-01' }]) {
+        await patchPlan({ committedPlan: PLAN });
+        assert.equal((await patchPlan({ committedPlan: bad })).committedPlan, null, JSON.stringify(bad));
+    }
+});
+
+test('committing a plan is in the change log (#853)', async () => {
+    await patchPlan({ committedPlan: PLAN });
+    const { rows } = await pool.query("SELECT after FROM audit_log WHERE table_name = 'plan_settings' ORDER BY id DESC LIMIT 1");
+    assert.equal(rows[0].after.committedPlan.monthlyPayment, 1200);
+});
+
+test('one user never sees another user\'s committed plan (#853)', async () => {
+    await patchPlan({ committedPlan: PLAN });
+    const other = await createTestUser('other@example.com');
+    const login = await loginTestUser(baseUrl, other.email, other.password);
+    const cookie = login.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    const res = await fetch(`${baseUrl}/api/plan-settings`, { headers: { Cookie: cookie } });
+    assert.equal((await res.json()).committedPlan, null);
+});
+
+test('a lump sum list keeps the month it starts in (#853)', async () => {
+    const sent = await patchPlan({ perMonthStimulus: [0, 50], stimulusStartMonth: '2026-10' });
+    assert.deepEqual([sent.perMonthStimulus, sent.stimulusStartMonth], [[0, 50], '2026-10']);
+    assert.equal((await patchPlan({ strategy: 'snowball' })).stimulusStartMonth, '2026-10');
+    // An older client sends no month; a bad one is not trusted.
+    assert.equal((await patchPlan({ perMonthStimulus: [5] })).stimulusStartMonth, thisMonth());
+    assert.equal((await patchPlan({ perMonthStimulus: [5], stimulusStartMonth: '2026-99' })).stimulusStartMonth, thisMonth());
+    assert.equal((await patchPlan({ perMonthStimulus: Array(700).fill(1) })).perMonthStimulus.length, 600);
+});

@@ -3,6 +3,12 @@
 // (postgresSync.js) and the server's POST /api/import (server/src/importStore.js)
 // both read this one copy, and tests/features/test_harness_reset.py checks the
 // test harness's HTTP wipe against it.
+// The strategies a payoff plan can use.
+export const PLAN_STRATEGIES = Object.freeze(['avalanche', 'snowball', 'priority-lowest', 'priority-highest']);
+
+// As many months as the payoff engine looks ahead.
+export const MAX_LUMP_SUMS = 600;
+
 export const DEFAULT_PLAN_SETTINGS = {
     strategy: null,
     monthlyPayment: null,
@@ -12,5 +18,6 @@ export const DEFAULT_PLAN_SETTINGS = {
     retirementTargetDate: null,
     homePurchasePlan: null,
     budgetCategories: {},
+    committedPlan: null,
     reconDrafts: {}
 };

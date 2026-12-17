@@ -1,11 +1,11 @@
 // Payment plan calculation: DOM-input-driven entry points plus a shared recalculate core.
 
-import { formatCurrency, formatLongDate, escapeHtml } from './utils.js';
+import { formatCurrency, formatLongDate, escapeHtml, todayISO } from './utils.js';
 import { t, plural } from './i18n.js';
 import { showAlertModal } from './ui.js';
 import { buildPlanDebtSnapshot, computeDebtFingerprint } from './planHistoryCompare.js';
 import { pgCreate, pgDelete } from './postgresSync.js';
-import { engineDebts } from './loanEngineInput.js';
+import { engineDebts, planStimulus } from './loanEngineInput.js';
 
 // Plan History keeps only the most recent submissions -- older entries are
 // trimmed (and, on the Postgres backend, deleted server-side) past this cap.
@@ -50,9 +50,7 @@ export function restoreLastPlan(app, { display = true } = {}) {
     const activeDebtsForRestore = app.debts.filter(d => !d.archived);
     if (!activeDebtsForRestore.length) return;
 
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0
-        ? app.perMonthStimulus
-        : 0;
+    const stimulus = planStimulus(app);
 
     recalculatePaymentPlan(app, {
         monthlyPayment: app._savedMonthlyPayment,
@@ -73,6 +71,12 @@ export function restoreLastPlan(app, { display = true } = {}) {
     });
 }
 
+// #853: what the plan on screen was worked out from, which is what committing to it
+// stores, whatever has been typed into the form since.
+function rememberPlanInputs(app, monthlyPayment, strategy, stimulus) {
+    app._planInputs = { monthlyPayment, strategy, stimulus: Array.from(Array.isArray(stimulus) ? stimulus : []), month: todayISO().slice(0, 7) };
+}
+
 export function recalculatePaymentPlan(app, { monthlyPayment, strategy, stimulus, onSuccess, onError } = {}) {
     try {
         const activeDebts = engineDebts(app, app.debts.filter(d => !d.archived));
@@ -81,6 +85,7 @@ export function recalculatePaymentPlan(app, { monthlyPayment, strategy, stimulus
         app.lastWorkingDebts = result.workingDebts; // #312: per-debt results for Plan History
         app.lastSummary = DebtCalculator.generateSummary(result.workingDebts, result.paymentPlan);
         app._planFingerprint = computeDebtFingerprint(app.debts);
+        rememberPlanInputs(app, monthlyPayment, strategy, stimulus);
         if (onSuccess) onSuccess();
     } catch (err) {
         if (onError) onError(err);
@@ -98,7 +103,7 @@ export function recalculateLoanRankedPlan(app) {
     const monthlyPayment = parseFloat(paymentEl ? paymentEl.value : '') || app._savedMonthlyPayment;
     const strategy = (strategyEl && strategyEl.value) || app._savedStrategy;
     if (!monthlyPayment || !strategy) return;
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+    const stimulus = planStimulus(app);
     recalculatePaymentPlan(app, {
         monthlyPayment, strategy, stimulus,
         // The in-place page refresh that follows redisplays the new plan.
@@ -112,6 +117,7 @@ function clearPaymentPlan(app) {
     app.lastPaymentPlan = null;
     app.lastSummary = null;
     app.lastWorkingDebts = null;
+    app._planInputs = null;
     app._planFingerprint = null;
     app._planDisplayPending = false;
     const resultsSection = document.getElementById('resultsSection');
@@ -148,9 +154,7 @@ export async function calculatePaymentPlanFromInputs(app) {
         return;
     }
 
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0
-        ? app.perMonthStimulus
-        : 0;
+    const stimulus = planStimulus(app);
     recalculatePaymentPlan(app, {
         monthlyPayment, strategy, stimulus,
         onSuccess: async () => {
@@ -202,6 +206,7 @@ export function calculateRequiredPayment(app) {
             app.lastWorkingDebts = r.workingDebts;
             app.lastSummary = summary;
             app._planFingerprint = computeDebtFingerprint(app.debts);
+            rememberPlanInputs(app, monthlyPayment, strategy, 0);
 
             const actualMonths = r.paymentPlan.length;
             const payoffDateStr = summary ? formatLongDate(summary.payOffDate) : '—';

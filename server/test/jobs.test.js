@@ -311,6 +311,7 @@ const NOW = new Date(2026, 10, 15, 12); // 15 Nov 2026, local noon
 // an auto-contributing fund, account interest, a Ledger override and a
 // Cleared entry.
 async function seedRichDataset() {
+    await api('PATCH', '/api/plan-settings', { committedPlan: { strategy: 'avalanche', monthlyPayment: 400, lumpSums: [], startMonth: '2026-12', committedOn: '2026-11-30' } });
     const checking = (await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking', startingBalance: 1500, interestRate: 0 })).id;
     const savings = (await api('POST', '/api/accounts', { name: 'Savings', type: 'Savings', startingBalance: 5000, interestRate: 4.2 })).id;
     await api('POST', '/api/accounts', { name: 'Overdrawn', type: 'Checking', startingBalance: -250, interestRate: 0 });
@@ -349,6 +350,7 @@ async function browserShapedState() {
     app.settings = await api('GET', '/api/settings');
     app.ledgerAmountOverrides = Object.fromEntries((await api('GET', '/api/ledger-overrides')).map(o => [o.overrideKey, o]));
     app.ledgerClearedTransactions = Object.fromEntries((await api('GET', '/api/ledger-cleared')).map(c => [c.clearedKey, c]));
+    app.committedPlan = (await api('GET', '/api/plan-settings')).committedPlan;
     return app;
 }
 

@@ -58,7 +58,7 @@ The complete list, by area, is in **[docs/features.md](docs/features.md)**. In s
 
 - **Financial Health dashboard** — debt-to-income, emergency-fund coverage, savings rate, credit utilization, net worth and a plain-language health summary
 - **Accounts, Income and People** — checking, savings, investment and retirement accounts with balance history; effective-dated income and bonuses; shared accounts and debts split across family members
-- **Debts and payoff planning** — Avalanche, Snowball and priority strategies, promotional APRs, 401(k) loans, a payoff calendar, what-if sliders and a target-date back-calculator
+- **Debts and payoff planning** — Avalanche, Snowball and priority strategies, promotional APRs, 401(k) loans, a payoff calendar, what-if sliders, a target-date back-calculator, and a plan you can commit to so your future months use its payments
 - **Recurring items, Budget and Savings** — recurring bills, income and transfers with weekend rules, expense budgets, emergency and sinking funds
 - **Ledger and Reconciliation** — a running-balance ledger of every past and projected transaction with overrides, Cleared marks, posted dates, auto-posting and manual or split transactions; reconcile an account to a statement
 - **Reports, Forecast and Retirement** — cash flow, spending and net-worth reports, a calendar, a surplus analysis and a retirement planner with Coast FIRE

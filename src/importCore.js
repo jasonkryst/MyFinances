@@ -326,7 +326,9 @@ async function replaceAll(data, store, warnings) {
         forecastSettings: data.forecastSettings,
         retirementTargetDate: data.retirementTargetDate ?? null,
         homePurchasePlan: data.homePurchasePlan ?? null,
-        budgetCategories: data.budgetCategories ?? {}
+        budgetCategories: data.budgetCategories ?? {},
+        stimulusStartMonth: data.stimulusStartMonth ?? null,
+        committedPlan: data.committedPlan ?? null
     });
 
     // Balance history references debts (which remapFk doesn't handle), so it
@@ -472,7 +474,9 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
         forecastSettings: clean.forecastSettings,
         retirementTargetDate,
         homePurchasePlan,
-        budgetCategories
+        budgetCategories,
+        stimulusStartMonth: clean.stimulusStartMonth ?? null,
+        committedPlan: clean.committedPlan || existing.committedPlan || null
     });
 
     return skipped;

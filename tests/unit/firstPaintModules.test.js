@@ -29,7 +29,8 @@ function staticClosure(entry) {
 // Measured at 46 modules / 747 KB raw when the split landed. A little headroom
 // for ordinary changes; a jump means a page module was imported statically.
 // Raised from 52 to 53 on 2026-12-13 by the owner for the debt payoff schedule (#854).
-const MAX_MODULES = 53;
+// Raised from 53 to 54 for the committed plan (#853): Health projects balances, so it is needed here.
+const MAX_MODULES = 54;
 // Raised from 800 to 850 on 2026-11-29 by the owner for the 401(k) loan work (loan maths,
 // engine inputs and the per-payday schedule are used synchronously by many render loops).
 // Raised from 850 KB to 1000 KB (1 MB) on 2026-12-01 by the owner for the posted-date

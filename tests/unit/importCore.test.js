@@ -228,7 +228,7 @@ describe('runImport replace', () => {
             strategy: 'avalanche', monthlyPayment: 450, perMonthStimulus: [1, 2],
             ledgerSettings: { pageSize: 50 }, forecastSettings: { rangeMonths: 3 },
             retirementTargetDate: '2050-01-01', homePurchasePlan: { targetHomePrice: 300000 },
-            budgetCategories: { Food: 400 },
+            budgetCategories: { Food: 400 }, stimulusStartMonth: null, committedPlan: null,
         });
         expect(h.milestones).toEqual([5000, 10000]);
     });
@@ -390,7 +390,7 @@ describe('runImport merge', () => {
             strategy: 'snowball', monthlyPayment: 300, perMonthStimulus: [3],
             ledgerSettings: { pageSize: 10 }, forecastSettings: undefined,
             retirementTargetDate: '2060-06-01', homePurchasePlan: { targetHomePrice: 1 },
-            budgetCategories: { Rent: 1000, Food: 400, Fun: 50 },
+            budgetCategories: { Rent: 1000, Food: 400, Fun: 50 }, stimulusStartMonth: null, committedPlan: null,
         });
     });
 

@@ -329,6 +329,7 @@ _PLAN_SETTINGS_DEFAULTS = {
     "retirementTargetDate": None,
     "homePurchasePlan": None,
     "budgetCategories": {},
+    "committedPlan": None,
     "reconDrafts": {},
 }
 _RESET_EXTRA_CALLS = (
@@ -445,7 +446,7 @@ _APP_STATE_KEYS = (
     "emergencyFunds", "sinkingFunds", "reconciliations", "planHistory",
     "retirementSnapshots", "transfers", "manualTransactions", "postedTransactions", "balanceHistory", "retirementTargetDate",
     "homePurchasePlan", "budgetCategories", "monthlySnapshots",
-    "netWorthMilestonesAwarded", "perMonthStimulus",
+    "netWorthMilestonesAwarded", "perMonthStimulus", "committedPlan",
 )
 
 

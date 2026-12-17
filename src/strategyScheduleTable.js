@@ -9,6 +9,7 @@ import {
 import { t } from './i18n.js';
 import { debtMinimumPayment } from './retirementLoan.js';
 import { recalculatePaymentPlan } from './strategyPlanCalculation.js';
+import { planStimulus, stimulusIndex } from './loanEngineInput.js';
 
 /**
  * Build the monthly payment schedule table (tabular view tab).
@@ -89,7 +90,7 @@ export function displayPaymentSchedule(app) {
             }
         }
 
-        const editableStimulusVal = app.perMonthStimulus[mi] !== undefined ? app.perMonthStimulus[mi] : monthStimulusTotal;
+        const editableStimulusVal = app.perMonthStimulus[stimulusIndex(app, monthData.date)] ?? monthStimulusTotal;
 
         const row = document.createElement('tr');
         row.innerHTML = `<td><strong>${monthName}</strong></td>`;
@@ -128,13 +129,16 @@ export function displayPaymentSchedule(app) {
         if (stimInput) {
             stimInput.addEventListener('change', (e) => {
                 const v = parseFloat(e.target.value);
-                app.perMonthStimulus[mi] = isNaN(v) ? 0 : v;
-                app.saveToStorage(['perMonthStimulus']);
+                const index = stimulusIndex(app, monthData.date);
+                if (index >= 0) {
+                    app.perMonthStimulus[index] = isNaN(v) ? 0 : v;
+                    app.saveToStorage(['perMonthStimulus']);
+                }
                 const monthlyPayment = parseFloat(document.getElementById('monthlyPayment').value);
                 const strategy = document.getElementById('paymentStrategy').value;
                 if (monthlyPayment && !isNaN(monthlyPayment) && monthlyPayment > 0) {
                     recalculatePaymentPlan(app, {
-                        monthlyPayment, strategy, stimulus: app.perMonthStimulus,
+                        monthlyPayment, strategy, stimulus: planStimulus(app),
                         onSuccess: () => app.displayPaymentPlan(),
                         onError: (err) => console.error('Error recalculating after stimulus change', err)
                     });

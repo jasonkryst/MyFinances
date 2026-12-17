@@ -10,6 +10,7 @@ import {
     computeMonthlyBonusesForMonth
 } from './utils.js';
 import { t, plural } from './i18n.js';
+import { renderCommittedPlanCard } from './committedPlanCard.js';
 import { comparePlanEntries, deltaTone, sortPlanEntries, computeDebtFingerprint } from './planHistoryCompare.js';
 import { totalMinimumPayment, totalPlannedPayment, includedLoanNote, planBudget, statementPaidNote } from './loanEngineInput.js';
 
@@ -52,6 +53,7 @@ export function displayPaymentPlan(app) {
     }
     app._planDisplayPending = false;
     wirePlanStaleBanner(app);
+    renderCommittedPlanCard(app);
 
     // Update summary
     document.getElementById('totalDebtValue').textContent =
@@ -104,6 +106,7 @@ export function suggestMonthlyPayment(app) {
 
 export function renderStrategyIncomeWidget(app) {
     wirePlanStaleBanner(app);
+    renderCommittedPlanCard(app);
     const widget = document.getElementById('strategyIncomeWidget');
     if (!widget) return;
     if (app.incomes.length === 0) { widget.classList.add('hidden'); widget.classList.remove('visible'); return; }

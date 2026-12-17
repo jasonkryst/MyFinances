@@ -48,6 +48,7 @@ async function loadExisting(userId, db) {
         budgetCategories: plan.budgetCategories,
         retirementTargetDate: plan.retirementTargetDate,
         homePurchasePlan: plan.homePurchasePlan,
+        committedPlan: plan.committedPlan,
         netWorthMilestonesAwarded: plan.netWorthMilestonesAwarded,
     };
 }

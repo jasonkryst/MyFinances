@@ -25,6 +25,7 @@ EXEMPT_STATE_KEYS = {
     'strategy': 'plan setting; seed_state passes state.strategy to replaceForPostgres directly',
     'ledgerSettings': 'view state kept in app._ledger* fields, not an app collection',
     'forecastSettings': 'view state kept in app._forecast* fields, not an app collection',
+    'stimulusStartMonth': 'travels with perMonthStimulus as app._stimulusStartMonth (#853); without it the list starts this month',
     'monthEndDueDates': 'import-only marker on a backup (#876), never stored',
     'settings': 'key/value store written through /api/settings, not an app array',
 }

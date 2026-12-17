@@ -68,12 +68,12 @@ SAME_AS_ENGLISH = {
            'accounts.sortApyDesc', 'homePurchase.pmiBelowValue', 'income.estBadge', 'savings.autoTag',
            'debts.updateOriginal', 'recurring.total', 'ownership.totalLabel', 'reports.spendDrillTitle', 'reports.no', 'reports.spendTotal',
            'ledger.originalAmount', 'people.dtiBadge', 'settings.backup.skippedItem', 'import.mergeSkippedItem',
-           'strategy.comparePlanA', 'strategy.comparePlanB'},  # #312: 'Plan A/B' is Spanish too
+           'strategy.comparePlanA', 'strategy.comparePlanB', 'strategy.commitRowPlan'},  # #312: 'Plan A/B' is Spanish too
     'pl': {'backupStatus.sizeB', 'backupStatus.sizeKB', 'backupStatus.sizeMB', 'backupStatus.sizeGB', 'backupStatus.state.ok', 'nav.strategy', 'health.personDti', 'retirement.coastTitle', 'accounts.apyBadge',
            'accounts.sortApyAsc', 'accounts.sortApyDesc', 'savings.autoTag',
            'modals.ok', 'breakEven.start', 'category.transport', 'reports.spendDrillTitle',
            'ledger.statusLabel', 'people.dtiBadge', 'settings.backup.skippedItem', 'import.mergeSkippedItem',
-           'strategy.comparePlanA', 'strategy.comparePlanB'},  # #312: 'Plan A/B' is Polish too
+           'strategy.comparePlanA', 'strategy.comparePlanB', 'strategy.commitRowPlan'},  # #312: 'Plan A/B' is Polish too
 }
 
 

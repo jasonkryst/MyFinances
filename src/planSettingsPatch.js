@@ -17,7 +17,8 @@ export const PLAN_SETTINGS_FIELDS = Object.freeze([
     'retirementTargetDate',
     'homePurchasePlan',
     'budgetCategories',
-    'reconDrafts'
+    'reconDrafts',
+    'committedPlan'
 ]);
 
 const BUILDERS = {
@@ -61,7 +62,9 @@ const BUILDERS = {
     homePurchasePlan: app => app.homePurchasePlan || null,
     budgetCategories: app => app.budgetCategories || {},
     // #587: in-progress reconciliations, the whole map (reconciliation.js).
-    reconDrafts: app => app.reconDrafts || {}
+    reconDrafts: app => app.reconDrafts || {},
+    // #853: the payoff plan the user committed to.
+    committedPlan: app => app.committedPlan || null
 };
 
 // Returns a body object holding only the named fields, or null when no known
@@ -74,6 +77,8 @@ export function buildPlanSettingsPatch(app, fields, readPlanInputs = () => ({}))
     for (const field of list) {
         if (Object.prototype.hasOwnProperty.call(BUILDERS, field)) {
             body[field] = BUILDERS[field](app, readPlanInputs);
+            // #853: the list starts in the month it was aligned to, whatever today is when it is saved.
+            if (field === 'perMonthStimulus' && app._stimulusStartMonth) body.stimulusStartMonth = app._stimulusStartMonth;
         } else {
             unknown.push(field);
         }

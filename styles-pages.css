@@ -133,6 +133,30 @@ body.dark-mode .plan-stale-warning { background: #2d1f06; border-color: #78350f;
 body.dark-mode .plan-stale-warning-icon { color: #fde68a; }
 body.dark-mode .plan-stale-warning-msg { color: #fde68a; }
 
+/* ── Committed payoff plan (#853) ────────────────────────────────────────── */
+.committed-plan-card {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+    padding: 14px 16px; margin: 16px 0;
+    background: var(--bg-primary); color: var(--text-primary);
+    border: 1px solid var(--border-color); border-left: 4px solid var(--success-color); border-radius: 8px;
+}
+.committed-plan-card[hidden], .commit-plan-row[hidden] { display: none; }
+.committed-plan-card--broken { border-left-color: var(--danger-color); }
+.committed-plan-body { flex: 1 1 260px; min-width: 0; }
+.committed-plan-title { margin: 0; font-size: 1rem; }
+.committed-plan-since, .committed-plan-note { margin: 2px 0 0; font-size: 0.85rem; color: var(--text-secondary); }
+.committed-plan-facts { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 8px 0; padding: 0; list-style: none; font-weight: 600; }
+.committed-plan-status { margin: 0; }
+.commit-plan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 16px 0; }
+.commit-plan-hint { flex: 1 1 260px; min-width: 0; margin: 0; color: var(--text-secondary); }
+.commit-plan-details { margin: 12px 0; }
+.commit-plan-details > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
+.commit-plan-details dt { color: var(--text-secondary); }
+.commit-plan-details dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 768px), (pointer: coarse) {
+    .committed-plan-card .btn, .commit-plan-row .btn, #commitPlanModal .btn { min-height: 44px; }
+}
+
 /* ── Results page — outer tab bar ────────────────────────────────────────── */
 .results-tab-bar {
     display: flex;

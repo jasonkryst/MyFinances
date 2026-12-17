@@ -62,6 +62,8 @@ export const MUTATE_SCOPE = {
         'sanitizePlanHistoryDebts',
         // #587
         'sanitizeReconDraft', 'sanitizeReconDrafts',
+        // #853
+        'sanitizeMonth', 'sanitizeCommittedPlan',
         // #688
         'sanitizeManualSplits',
     ],
@@ -86,6 +88,8 @@ export const MUTATE_SCOPE = {
     'src/notificationsCore.js': true,
     // #854: minimum-payment payoff schedule for a debt (debt card, projection, .ics).
     'src/debtPayoffSchedule.js': true,
+    // #853: what a committed payoff plan pays each debt.
+    'src/committedPlan.js': true,
     // #681: promotional APR helpers shared with the server.
     'src/promoApr.js': true,
     // #864: detailed calendar event descriptions (browser download + server feed).

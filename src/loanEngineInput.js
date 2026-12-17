@@ -2,10 +2,10 @@
 // maths in retirementLoan.js, payment methods in debtPayoffSchedule.js): builds the debt list DebtCalculator receives and the
 // short ranking label a loan carries wherever debts are ranked.
 
-import { prepareDebtsForEngine, debtMinimumPayment, getRankingBasis, includedLoanPrincipal, LOAN_BASIS_LABEL_KEYS } from './retirementLoan.js';
+import { debtMinimumPayment, getRankingBasis, includedLoanPrincipal, LOAN_BASIS_LABEL_KEYS } from './retirementLoan.js';
 import { currentPlannedPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { getRetirementLoanRanking } from './settings.js';
-import { getDebtRateOn } from './promoApr.js';
+import { alignStimulus, planEngineDebts } from './committedPlan.js';
 import { todayISO } from './utils.js';
 import { t, plural } from './i18n.js';
 import { formatCurrency } from './utils.js';
@@ -15,17 +15,30 @@ import { formatCurrency } from './utils.js';
 // its required payment; one paid by statement balance is a monthly expense, not
 // a debt being cleared, so it is left out. Other debts are passed through untouched.
 export function engineDebts(app, debts = app.debts) {
-    const today = todayISO();
-    const planned = (debts || []).filter(d => !isStatementPaid(d)).map(d => {
-        const payment = currentPlannedPayment(d, app.incomes);
-        return d.debtType === 'retirementLoan' || payment === (Number(d.minimumPayment) || 0) ? d : { ...d, minimumPayment: payment };
-    });
-    return prepareDebtsForEngine(planned, {
+    return planEngineDebts(debts, {
         incomes: app.incomes,
         accounts: app.accounts,
         mode: getRetirementLoanRanking(app),
-        statedRateOf: (d) => getDebtRateOn(d, today),
+        today: todayISO(),
     });
+}
+
+// The lump sums for the payoff engine: the first entry is this month's, or 0 with
+// none. The list is stored with the month it starts in (#853), so a list entered in
+// an earlier month is moved up and its past months dropped.
+export function planStimulus(app) {
+    const currentMonth = todayISO().slice(0, 7);
+    app.perMonthStimulus = alignStimulus(app.perMonthStimulus, app._stimulusStartMonth, currentMonth);
+    if (!app._stimulusStartMonth || app._stimulusStartMonth < currentMonth) app._stimulusStartMonth = currentMonth;
+    return app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+}
+
+// Where a plan month's lump sum is in app.perMonthStimulus. By its date: a schedule
+// drawn before midnight on the last of the month can be edited after it. Negative
+// for a month that has passed.
+export function stimulusIndex(app, date) {
+    const start = app._stimulusStartMonth || todayISO().slice(0, 7);
+    return (date.getFullYear() - Number(start.slice(0, 4))) * 12 + date.getMonth() + 1 - Number(start.slice(5, 7));
 }
 
 // Archiving a debt is how its payment stops.

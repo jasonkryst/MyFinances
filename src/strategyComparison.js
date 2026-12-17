@@ -8,7 +8,7 @@ import {
     sanitizeDateISO
 } from './utils.js';
 import { hasPromo } from './promoApr.js';
-import { engineDebts } from './loanEngineInput.js';
+import { engineDebts, planStimulus } from './loanEngineInput.js';
 import { isStatementPaid } from './debtPayoffSchedule.js';
 import { t, plural } from './i18n.js';
 import { strategyLabel } from './strategy.js';
@@ -27,7 +27,7 @@ export function displayInterestComparison(app, currentStrategy, monthlyPayment) 
         { key: 'priority-highest', label: strategyLabel('priority-highest') }
     ];
 
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+    const stimulus = planStimulus(app);
     const results = [];
     const debtsForEngine = engineDebts(app, app.debts);
     for (const s of strategies) {
@@ -96,7 +96,7 @@ export function computeRefinanceScenario(app, basePayment, strategy, debtId, new
     const activeDebts = (app.debts || []).filter(d => !d.archived);
     const target = activeDebts.find(d => String(d.id) === String(debtId) && d.debtType !== 'fixedAmount' && d.debtType !== 'retirementLoan' && !isStatementPaid(d));
     if (!target) throw new Error(t('strategy.refiPickError'));
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+    const stimulus = planStimulus(app);
     const run = (debts) => {
         const r = DebtCalculator.calculatePaymentPlan(engineDebts(app, debts), basePayment, strategy, stimulus);
         return DebtCalculator.generateSummary(r.workingDebts, r.paymentPlan);
@@ -227,7 +227,7 @@ export function displayWhatIfSimulator(app, basePayment, strategy) {
     const container = document.getElementById('whatIfSimulator');
     if (!container || !app.lastSummary) { if (container) container.innerHTML = ''; return; }
     const baseSummary = app.lastSummary;
-    const stimulus = app.perMonthStimulus && app.perMonthStimulus.length > 0 ? app.perMonthStimulus : 0;
+    const stimulus = planStimulus(app);
 
     const sliderMax = Math.min(1000, Math.max(200, Math.round(basePayment)));
     const refiOptions = (app.debts || [])

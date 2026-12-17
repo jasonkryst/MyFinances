@@ -588,3 +588,14 @@ test('an audit-sized backup (about 1,900 records) imports in one request, quickl
     assert.equal((await get('/api/accounts')).length, 6);
     assert.equal((await get('/api/manual-transactions')).length, 600);
 });
+
+test('a backup restores the committed plan and its lump sum months (#853)', async () => {
+    const committedPlan = { strategy: 'snowball', monthlyPayment: 900, lumpSums: [{ month: '2027-02', amount: 10 }], startMonth: '2026-12', committedOn: '2026-12-01' };
+    const read = async () => { const p = await get('/api/plan-settings'); return [p.committedPlan, p.stimulusStartMonth]; };
+    assert.equal((await postImport({ mode: 'replace', data: { committedPlan, perMonthStimulus: [0, 7], stimulusStartMonth: '2026-11' } })).status, 200);
+    assert.deepEqual(await read(), [committedPlan, '2026-11']);
+    assert.equal((await postImport({ mode: 'merge', data: {} })).status, 200);
+    assert.deepEqual((await read())[0], committedPlan);
+    assert.equal((await postImport({ mode: 'replace', data: {} })).status, 200);
+    assert.equal((await read())[0], null);
+});

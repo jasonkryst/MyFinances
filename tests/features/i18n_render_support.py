@@ -1488,6 +1488,23 @@ TRANSLATED_PAGES = {
     'strategy-refi': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('5') + "}"),
     'strategy-refi-worse': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('30') + "}"),
     'strategy-refi-nochange': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('24') + "}"),
+    # #853: the committed plan card (active, broken) and its dialogs.
+    'strategy-committed': (_PLAN_ROOTS + ['#commitPlanModal'], "async () => {\n" + _PLAN_CALC + """
+            const { commitPlan } = await import('/src/committedPlanCard.js');
+            window.app.perMonthStimulus = [0, 0, 100]; if (window.app._planInputs) window.app._planInputs.stimulus = [0, 0, 100];
+            commitPlan(window.app);
+            await new Promise(r => setTimeout(r, 100));
+            const now = new Date(); const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            if (window.app.debts[0]) window.app.debts[0].dueDate = null;
+            window.app.committedPlan = { strategy: 'avalanche', monthlyPayment: 900, lumpSums: [], startMonth: month, committedOn: `${month}-01` };
+            window.app.renderStrategyIncomeWidget();
+        }"""),
+    'strategy-committed-broken': (_PLAN_ROOTS + ['#commitPlanModal'], "async () => {\n" + _PLAN_CALC + """
+            const { stopCommittedPlan } = await import('/src/committedPlanCard.js');
+            window.app.committedPlan = { strategy: 'snowball', monthlyPayment: 5, lumpSums: [], startMonth: '2026-01', committedOn: '2026-01-01' };
+            window.app.renderStrategyIncomeWidget();
+            stopCommittedPlan(window.app);
+        }"""),
     'strategy-plan-compare': (_PLAN_ROOTS, _plan_compare()),
     'strategy-plan-compare-reverse': (_PLAN_ROOTS, _plan_compare("window.app._planCompareA = '3'; window.app._planCompareB = '2';")),
     'strategy-plan-compare-same': (_PLAN_ROOTS, _plan_compare("window.app._planCompareA = '3'; window.app._planCompareB = '3';")),

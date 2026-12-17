@@ -68,6 +68,8 @@ export default createCrudResource({
         ownershipSplit: 'ownership_split',
         updatedAt: 'updated_at',
         archived: 'archived',
+        addedOn: 'added_on',
+        archivedOn: 'archived_on',
         notes: 'notes',
         nextPaymentDue: 'next_payment_due',
         promoRate: 'promo_rate',
