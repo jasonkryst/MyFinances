@@ -210,3 +210,24 @@ export function _resetLazyModuleCacheForTests() {
     _cache.clear();
     _resolved.clear();
 }
+
+/**
+ * Turn on styles-pages.css: every page but Health, and the dialogs (#881). The link
+ * in index.html is `disabled`, so the browser downloads it only now, and its place
+ * there keeps the cascade order. Gives up waiting after 10 s: an unstyled page is
+ * better than none. A failed download is retried by the next call.
+ */
+export function loadPageStyles() {
+    return loadOnce('pageStyles', () => new Promise((resolve, reject) => {
+        const link = document.getElementById('pageStyles');
+        if (!link || link.sheet) { resolve(); return; }
+        const timer = setTimeout(resolve, 10000);
+        link.onload = () => { clearTimeout(timer); resolve(); };
+        link.onerror = () => {
+            clearTimeout(timer);
+            link.disabled = true;
+            reject(new Error('styles-pages.css did not load'));
+        };
+        link.disabled = false;
+    }));
+}

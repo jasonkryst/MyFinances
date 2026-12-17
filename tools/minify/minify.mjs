@@ -12,7 +12,7 @@ if (!root) throw new Error('usage: minify.mjs <dir>');
 
 const files = [
     ...readdirSync(join(root, 'src'), { recursive: true }).filter(f => f.endsWith('.js')).map(f => join('src', f)),
-    'styles.css', 'styles-csp-classes.css', 'guide.css'
+    'styles.css', 'styles-pages.css', 'styles-csp-classes.css', 'guide.css'
 ];
 let before = 0;
 let after = 0;

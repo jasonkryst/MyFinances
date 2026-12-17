@@ -193,7 +193,7 @@ server {
 The repository ships with production-ready Docker files. The image is built on `nginx:1.29-alpine` and runs as the non-root `nginx` user.
 
 **Files provided:**
-- `Dockerfile` — multi-stage-ready build; copies `index.html`, `styles.css`, `styles-csp-classes.css`, `guide.html`, `guide.css`, `manifest.json`, `sw.js`, `env-config.js`, `src/`, and `icons/` (PWA support, #75), plus `docker-entrypoint.d/40-ga-env-config.sh` (optional Google Analytics, #131)
+- `Dockerfile` — multi-stage-ready build; copies `index.html`, `styles.css`, `styles-pages.css`, `styles-csp-classes.css`, `guide.html`, `guide.css`, `manifest.json`, `sw.js`, `env-config.js`, `src/`, and `icons/` (PWA support, #75), plus `docker-entrypoint.d/40-ga-env-config.sh` (optional Google Analytics, #131)
 - `nginx.conf` — custom nginx config with security headers, revalidation for stable app-shell files, and 1-year immutable caching only for images/fonts
 - `docker-compose.yml` — hardened Compose config (read-only filesystem, dropped capabilities)
 - `.dockerignore` — excludes tests, docs, Python cache, and editor files from the build context

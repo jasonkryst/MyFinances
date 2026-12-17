@@ -10,7 +10,7 @@ static configuration that makes those measurements meaningful.
 
 What is NOT tested here:
 - Live Lighthouse scores (require a running server + chrome — that's lhci's job)
-- CSS splitting (deferred: no build step available to split styles.css safely)
+- The styles.css / styles-pages.css split (tests/ui/test_css_load.py)
 """
 
 import json
@@ -123,6 +123,9 @@ def gate_problems(config):
         matched = [p for p, _ in entries if re.search(p, url)]
         if len(matched) != 1:
             problems.append(f'{url} is matched by {len(matched)} assertMatrix entries, expected 1')
+    for entry in config['ci']['assert']['assertMatrix']:
+        if entry.get('aggregationMethod') != 'median':
+            problems.append(f"{entry['matchingUrlPattern']}: must gate on the median run, not the best one")
     for pattern, assertions in entries:
         for cat in LIGHTHOUSE_CATEGORIES:
             entry = assertions.get(cat)
@@ -151,8 +154,8 @@ def _config(perf_entries):
     return {'ci': {
         'collect': {'url': ['http://localhost:32900/', 'http://localhost:32900/guide.html']},
         'assert': {'assertMatrix': [
-            {'matchingUrlPattern': APP_URL_PATTERN, 'assertions': gates(perf_entries[0])},
-            {'matchingUrlPattern': 'guide[.]html$', 'assertions': gates(perf_entries[1])},
+            {'matchingUrlPattern': APP_URL_PATTERN, 'aggregationMethod': 'median', 'assertions': gates(perf_entries[0])},
+            {'matchingUrlPattern': 'guide[.]html$', 'aggregationMethod': 'median', 'assertions': gates(perf_entries[1])},
         ]},
     }}
 
@@ -215,6 +218,14 @@ def test_gate_rejects_missing_performance_category():
 def test_gate_rejects_warn_severity():
     problems = gate_problems(_config([['warn', {'minScore': 0.8}], ['error', {'minScore': 0.8}]]))
     assert any("'error' severity" in p for p in problems)
+
+
+@pytest.mark.feature
+def test_gate_rejects_the_best_run():
+    """LHCI's default takes the best of the three runs, which hid a low score (#881)."""
+    config = _config([['error', {'minScore': 0.8}], ['error', {'minScore': 0.8}]])
+    del config['ci']['assert']['assertMatrix'][0]['aggregationMethod']
+    assert any('median' in p for p in gate_problems(config))
 
 
 @pytest.mark.feature
