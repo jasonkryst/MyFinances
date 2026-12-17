@@ -4,6 +4,19 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.32.1](https://github.com/jasonkryst/MyFinances/compare/v8.32.0...v8.32.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* keep debt card styles and the first page steady after the stylesheet split ([#881](https://github.com/jasonkryst/MyFinances/issues/881)) ([5a46ce5](https://github.com/jasonkryst/MyFinances/commit/5a46ce57d66d78c0cf5e085188a3beda3142aa01))
+
+
+### Performance Improvements
+
+* the first page no longer waits for every page's styles ([#881](https://github.com/jasonkryst/MyFinances/issues/881)) ([8be2ced](https://github.com/jasonkryst/MyFinances/commit/8be2ceda193438e482242352dd01e3db99e881fd))
+* the first page no longer waits for every page's styles ([#881](https://github.com/jasonkryst/MyFinances/issues/881)) ([711e314](https://github.com/jasonkryst/MyFinances/commit/711e314b050e7e30ea88fcae85d4ec6245f35540))
+
 ## [8.32.0](https://github.com/jasonkryst/MyFinances/compare/v8.31.3...v8.32.0) (2026-12-16)
 
 
