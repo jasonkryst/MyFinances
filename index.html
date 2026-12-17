@@ -1122,6 +1122,9 @@
                     </div>
                 </div>
 
+                <!-- ── Committed plan (#853; filled by committedPlanCard.js) ── -->
+                <div id="committedPlanCard" class="committed-plan-card" hidden></div>
+
                 <!-- ── Plan stale warning ──────────────────────────────────── -->
                 <div id="planStaleWarning" class="plan-stale-warning" hidden>
                     <span class="plan-stale-warning-icon" aria-hidden="true">⚠️</span>
@@ -1152,6 +1155,11 @@
                             <span class="label" data-i18n="strategy.lblMonthlyInterestCost">Monthly Interest Cost:</span>
                             <span class="value summary-item--alert" id="monthlyInterestCostValue">$0.00</span>
                         </div>
+                    </div>
+
+                    <div id="commitPlanRow" class="commit-plan-row" hidden>
+                        <p class="commit-plan-hint" id="commitPlanHint" data-i18n="strategy.commitHint">Calculating only shows you a plan. Commit to it to use its payments in your future months.</p>
+                        <button type="button" class="btn btn-primary" id="commitPlanBtn" aria-describedby="commitPlanHint">Commit to this plan</button>
                     </div>
 
                     <!-- Top-level Results tabs -->
@@ -2243,6 +2251,19 @@
             <div class="modal-actions">
                 <button id="deleteConfirmBtn" class="btn btn-danger" data-i18n="modals.confirm">Confirm</button>
                 <button id="deleteConfirmCancelBtn" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
+            </div>
+        </div>
+    </div>
+    <!-- Commit to, replace or stop a payoff plan (#853) -->
+    <div id="commitPlanModal" class="modal modal-overlay hidden"
+         role="dialog" aria-modal="true" aria-labelledby="commitPlanTitle" aria-describedby="commitPlanNotes" tabindex="-1">
+        <div class="modal-content">
+            <h3 id="commitPlanTitle"></h3>
+            <dl id="commitPlanDetails" class="commit-plan-details"></dl>
+            <div id="commitPlanNotes" class="modal-description"></div>
+            <div class="modal-actions">
+                <button type="button" id="commitPlanConfirmBtn" class="btn btn-primary"></button>
+                <button type="button" id="commitPlanCancelBtn" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
             </div>
         </div>
     </div>

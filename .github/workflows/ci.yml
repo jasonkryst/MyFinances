@@ -274,6 +274,7 @@ jobs:
             tests/features/test_bills.py \
             tests/features/test_health_credit_factors.py \
             tests/features/test_refinance_scenario.py \
+            tests/features/test_committed_plan.py \
             --maxfail=15 \
             -v
 
@@ -678,6 +679,7 @@ jobs:
             tests/ui/test_label_in_name.py \
             tests/ui/test_desktop_width.py \
             tests/ui/test_phone_tab_bar.py \
+            tests/ui/test_committed_plan_ui.py \
             --maxfail=15 \
             -v
 

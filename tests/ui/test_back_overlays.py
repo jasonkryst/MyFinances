@@ -222,6 +222,9 @@ OVERLAYS = [
     ("keyboardShortcutsModal", "app.openKeyboardShortcuts()"),
     ("alertModal", f"{_UI}.showAlertModal('Back test')"),
     ("deleteConfirmModal", f"{_UI}.showDeleteConfirmModal('Back test')"),
+    ("commitPlanModal",
+     "app.committedPlan = {strategy: 'snowball', monthlyPayment: 500, lumpSums: [], startMonth: '2026-01', committedOn: '2026-01-01'}; "
+     "(await import('/src/committedPlanCard.js')).stopCommittedPlan(app)"),
     ("archiveConfirmModal", f"{_UI}.showArchiveConfirmModal('Back Visa')"),
     ("syncConflictModal", f"{_UI}.showSyncConflictModal('Back Visa')"),
     ("reconSaveProgressModal", f"{_UI}.showReconSaveProgressModal()"),

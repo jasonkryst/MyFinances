@@ -23,7 +23,8 @@ export function registerPlanEngine(calculator) {
 }
 
 function engine() {
-    const calculator = registeredEngine || globalThis.DebtCalculator;
+    // A classic script's class is a global name but not a property of globalThis.
+    const calculator = registeredEngine || (typeof DebtCalculator === 'undefined' ? null : DebtCalculator);
     if (!calculator) throw new Error('Payoff engine is not loaded');
     return calculator;
 }
