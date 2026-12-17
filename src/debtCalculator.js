@@ -52,7 +52,7 @@ class DebtCalculator {
      * @throws {Error} If `monthlyPayment` is below the total of all minimum payments,
      *   or if the plan exceeds 600 months.
      */
-    static calculatePaymentPlan(debts, monthlyPayment, strategy = 'avalanche', monthlyStimulus = 0, { startMonth = null, settledMonths = [] } = {}) {
+    static calculatePaymentPlan(debts, monthlyPayment, strategy = 'avalanche', monthlyStimulus = 0, { startMonth = null, settledMonths = [], windows = null } = {}) {
         if (!debts || debts.length === 0) {
             throw new Error('No debts provided');
         }
@@ -66,7 +66,8 @@ class DebtCalculator {
             return sum + (debt.minimumPayment || 0);
         }, 0);
 
-        if (monthlyPayment < totalMinimumPayment) {
+        // #853: with `windows` the minimums need not fall in the same months; the caller checks.
+        if (!windows && monthlyPayment < totalMinimumPayment) {
             throw new Error(`Monthly payment of ${monthlyPayment.toFixed(2)} is less than total minimum payments required (${totalMinimumPayment.toFixed(2)}). Please increase your payment amount.`);
         }
 
@@ -97,7 +98,17 @@ class DebtCalculator {
             : [today.getFullYear(), today.getMonth()];
 
     // Main payoff loop: each iteration is one month
-    while (this.hasUnpaidDebts(workingDebts) && month <= maxMonths) {
+    // #853: past the last unpaid debt, go on to the last settled month and to every debt still to join.
+    const lastSettled = Math.max(0, ...settledMonths);
+    const isWaiting = (debt, i) => debt.paidOffMonth === -1 && month <= windows[i].from && debt.balance > 0.01;
+    while ((this.hasUnpaidDebts(workingDebts) || month <= lastSettled || workingDebts.some(isWaiting)) && month <= maxMonths) {
+            // Outside its window a debt is out of the plan: no payment, interest or rank.
+            (windows || []).forEach(({ from, to }, i) => {
+                const debt = workingDebts[i];
+                if (month < from) debt.paidOffMonth = -1;
+                else if (debt.paidOffMonth === -1) debt.paidOffMonth = null;
+                if (month > to && debt.paidOffMonth === null) Object.assign(debt, { balance: 0, paidOffMonth: to });
+            });
             // Calculate the date for this month and days in month
             const monthDate = new Date(startYear, startMonth0 + month - 1);
             const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();

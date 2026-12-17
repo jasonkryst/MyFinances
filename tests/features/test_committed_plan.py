@@ -6,7 +6,7 @@ import json
 import pytest
 from playwright.sync_api import expect
 
-from tests.conftest import assert_no_errors, pin_clock, seed_state, wait_for_api, wait_for_app_ready
+from tests.conftest import assert_no_errors, create_debt, pin_clock, seed_state, wait_for_api, wait_for_app_ready
 
 USUAL = [["A", -100], ["B", -100]]
 PLANNED = [["A", -293.13], ["B", -206.87]]
@@ -229,3 +229,24 @@ def test_clear_all_data_removes_the_plan(app_page):
     page.reload()
     wait_for_app_ready(page)
     assert page.evaluate("() => window.app.committedPlan") is None
+
+
+@pytest.mark.feature
+def test_adding_and_archiving_a_debt_keeps_earlier_months(app_page):
+    """Both days are saved, so a debt added or archived later never changes what the others were paid."""
+    page = app_page
+    _open(page, committedPlan=PLAN)
+    december = page.evaluate(_MONTH_JS, [2026, 11])
+    page.clock.set_system_time("2027-01-25T12:00:00")
+    page.reload()
+    wait_for_app_ready(page)
+    page.click('button[data-page="liabilities"]')
+    create_debt(page, {"name": "Late", "type": "creditCard", "balance": "4000", "interest_rate": "30", "min_payment": "80"})
+    wait_for_api(page, "/api/debts", lambda ds: any(d["name"] == "Late" and d["addedOn"] == "2027-01-25" for d in ds))
+    later = [r for r in page.evaluate(_MONTH_JS, [2026, 11]) if r[0] != "Late"]
+    assert later == december
+    late_id = page.evaluate("() => window.app.debts.find(d => d.name === 'Late').id")
+    page.evaluate("id => window.app.archiveDebt(id)", late_id)
+    wait_for_api(page, "/api/debts", lambda ds: any(d["name"] == "Late" and d["archivedOn"] == "2027-01-25" for d in ds))
+    page.evaluate("id => window.app.unarchiveDebt(id)", late_id)
+    wait_for_api(page, "/api/debts", lambda ds: any(d["name"] == "Late" and d["archivedOn"] is None for d in ds))

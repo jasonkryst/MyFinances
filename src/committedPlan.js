@@ -45,9 +45,8 @@ function paymentDateISO(debt, index) {
 
 // A debt the plan decides the payment of: not a payroll loan, a fixed-amount
 // debt or a card paid by statement balance.
-function isPlanPaid(debt) {
-    return !debt.archived && (!debt.debtType || debt.debtType === 'creditCard') && !isStatementPaid(debt);
-}
+const isPlanDebt = debt => (!debt.debtType || debt.debtType === 'creditCard') && !isStatementPaid(debt);
+const isPlanPaid = debt => !debt.archived && isPlanDebt(debt);
 
 // The debts as the payoff engine takes them: every 401(k) loan with its monthly
 // minimum and ranking rate, a debt paid a fixed amount with that as its required
@@ -83,7 +82,19 @@ export function makeCommittedPlan(app, { strategy, monthlyPayment, stimulus }, t
         byMonth.set(month, round2((byMonth.get(month) || 0) + amount));
     });
     const lumpSums = [...byMonth].slice(0, MAX_LUMP_SUMS).map(([month, amount]) => ({ month: monthISO(month), amount }));
-    return { strategy, monthlyPayment, lumpSums, startMonth, committedOn: todayISO };
+    const plan = { strategy, monthlyPayment, lumpSums, startMonth, committedOn: todayISO };
+    const previous = planBefore(app, startMonth, todayISO);
+    return previous ? { ...plan, previous } : plan;
+}
+
+// The plan that pays the months before `startMonth`, or null for the usual payments.
+// One is kept: it covers the months between replacing a plan and the new one's start.
+function planBefore(app, startMonth, todayISO) {
+    const { previous = null, ...current } = app.committedPlan || {};
+    if (app.committedPlan && current.startMonth < startMonth) {
+        return committedPlanStatus(app, todayISO).status === 'broken' ? null : current;
+    }
+    return previous && previous.startMonth < startMonth ? previous : null;
 }
 
 // A lump sum list saved when `startMonth` was its first month, as of `currentMonth`.
@@ -93,28 +104,53 @@ export function alignStimulus(list, startMonth, currentMonth) {
     return passed > 0 ? values.slice(passed) : values;
 }
 
-// How many of the plan's first months the debt's balance already includes.
-function settledMonthCount(debt, start, anchor) {
+// How many of the plan's first months had their payment date by `iso`.
+function monthsPaidBy(debt, start, iso) {
     let count = 0;
-    while (monthIndex(anchor) >= start + count && paymentDateISO(debt, start + count) <= anchor) count += 1;
+    while (monthIndex(iso) >= start + count && paymentDateISO(debt, start + count) <= iso) count += 1;
     return count;
 }
 
-// One debt as it stands when the plan starts.
-function enterPlan(debt, start, todayISO) {
+// Did the payments before the plan's start already add the interest deferred by a
+// promo that ended in that time?
+function wasCharged(debt, start, base) {
+    for (let index = monthIndex(debt.promoEndDate); index < start; index++) {
+        if (!base.fromPlan && paymentDateISO(debt, index) <= debt.promoEndDate) continue;
+        if (base.balanceAfterMonth(Math.floor(index / 12), index % 12) !== null) return true;
+    }
+    return false;
+}
+
+const NO_PROMO = { promoRate: null, promoEndDate: null, deferredInterest: false, deferredInterestAccrued: 0 };
+
+// One debt as it stands when the plan starts. `base` is its schedule before that.
+// It takes part from the first payment after it was added (`joined` months in) to
+// the last one before it was archived (`left` months in), so adding or archiving a
+// debt never changes what the others were paid before.
+function enterPlan(debt, start, base, todayISO) {
     const anchor = resolveBalanceAnchor(debt, todayISO);
-    const settled = settledMonthCount(debt, start, anchor);
-    const entry = { source: debt, settled, debt };
-    if (!isPlanPaid(debt)) return entry;
+    const by = iso => (iso ? monthsPaidBy(debt, start, iso < todayISO ? iso : todayISO) : 0);
+    const joined = by(debt.addedOn);
+    const left = debt.archived ? by(debt.archivedOn) : Infinity;
+    const settled = Math.max(joined, monthsPaidBy(debt, start, anchor));
+    const entry = { source: debt, settled, joined, left, base, debt };
+    if (!isPlanDebt(debt)) return entry;
     const changes = {};
+    if (hasPromo(debt) && debt.promoEndDate <= anchor) Object.assign(changes, NO_PROMO); // the balance includes it
     if (monthIndex(anchor) < start) {
         // Recorded before the start: the usual payments carry it there.
         const eve = lastDayISO(start - 1);
-        changes.accountBalance = buildPayoffSchedule(debt, todayISO).balanceOn(eve);
-        if (debt.deferredInterest === true && hasPromo(debt)) {
+        changes.accountBalance = base.balanceOn(eve);
+        if (debt.deferredInterest === true && hasPromo(debt) && debt.promoEndDate > anchor) {
             // On the recorded balance, so never less than what builds up.
-            const growth = Math.pow(1 + (Number(debt.interestRate) || 0) / 100 / 365, daysBetween(anchor, eve)) - 1;
-            changes.deferredInterestAccrued = (Number(debt.deferredInterestAccrued) || 0) + (Number(debt.accountBalance) || 0) * growth;
+            const ended = debt.promoEndDate <= eve;
+            const growth = Math.pow(1 + (Number(debt.interestRate) || 0) / 100 / 365, daysBetween(anchor, ended ? debt.promoEndDate : eve)) - 1;
+            const accrued = (Number(debt.deferredInterestAccrued) || 0) + (Number(debt.accountBalance) || 0) * growth;
+            if (!ended) changes.deferredInterestAccrued = accrued;
+            else {
+                if (owes(changes) && !wasCharged(debt, start, base)) changes.accountBalance = round2(changes.accountBalance + accrued);
+                Object.assign(changes, NO_PROMO);
+            }
         }
     } else if (hasPromo(debt) && debt.promoEndDate > anchor && monthIndex(debt.promoEndDate) < start + settled) {
         // The promo ends in a month the engine skips, but after the balance date:
@@ -130,31 +166,35 @@ function rankingMode(app) {
 }
 
 const requiredOf = debts => round2(debts.reduce((sum, d) => sum + (Number(d.minimumPayment) || 0), 0));
-const owes = debt => Number(debt.accountBalance) > PAID_EPSILON;
+// The engine's own limit: a cent or less is paid off.
+const owes = debt => Number(debt.accountBalance) > 0.01;
 
 function runPlan(app, plan, todayISO) {
     const start = monthIndex(plan.startMonth);
+    const before = plan.previous ? runPlan(app, plan.previous, todayISO) : null;
     const entries = new Map();
-    for (const debt of (app.debts || []).filter(d => !d.archived)) entries.set(debt.id, enterPlan(debt, start, todayISO));
+    for (const debt of app.debts || []) {
+        const entry = enterPlan(debt, start, scheduleOf(before, debt, todayISO), todayISO);
+        if (entry.left > entry.joined) entries.set(debt.id, entry);
+    }
     const prepared = planEngineDebts([...entries.values()].map(e => e.debt),
         { incomes: app.incomes, accounts: app.accounts, mode: rankingMode(app), today: todayISO })
         // Payroll repays a 401(k) loan, so the plan cannot add to it. One with no
         // income has no payroll payment at all.
         .filter(d => d.debtType !== 'retirementLoan' || (owes(d) && !d.loanIncomeMissing))
         .map(d => (d.debtType === 'retirementLoan' ? { ...d, noExtra: true } : d));
-    const current = prepared.filter(d => d.debtType === 'fixedAmount' || owes(d));
+    const current = prepared.filter(d => !d.archived && (d.debtType === 'fixedAmount' || owes(d)));
     const base = {
         start, entries, required: requiredOf(current),
         loanCount: current.filter(d => d.noExtra).length,
         noDueDateCount: current.filter(d => isPlanPaid(d) && !d.dueDate).length,
     };
-    if (!current.some(isPlanPaid)) return { ...base, status: 'finished', reason: null };
-    if (plan.monthlyPayment < base.required - PAID_EPSILON) return { ...base, status: 'broken', reason: 'belowRequired' };
+    const finished = !current.some(isPlanPaid);
+    if (!finished && plan.monthlyPayment < base.required - PAID_EPSILON) return { ...base, status: 'broken', reason: 'belowRequired' };
 
-    // A debt paid off since the start still takes the money of the months it was
-    // paid in, unless a debt added later leaves no room for that.
-    const withPaidOff = prepared.filter(d => current.includes(d) || entries.get(d.id).settled > 0);
-    const debts = requiredOf(withPaidOff) <= plan.monthlyPayment + PAID_EPSILON ? withPaidOff : current;
+    // A debt paid off or archived since the start still takes the money of the
+    // months it was paid in.
+    const debts = prepared.filter(d => d.archived || current.includes(d) || entries.get(d.id).settled > 0);
     const stimulus = [];
     for (const { month, amount } of plan.lumpSums || []) {
         const i = monthIndex(month) - start;
@@ -163,10 +203,13 @@ function runPlan(app, plan, todayISO) {
     const calculator = engine();
     try {
         // The sum can exceed the payment by a fraction of a cent.
-        const payment = Math.max(plan.monthlyPayment, debts.reduce((sum, d) => sum + (d.minimumPayment || 0), 0));
-        const { paymentPlan } = calculator.calculatePaymentPlan(debts, payment, plan.strategy, stimulus,
-            { startMonth: plan.startMonth, settledMonths: debts.map(d => entries.get(d.id).settled) });
-        return { ...base, status: 'active', reason: null, debts, months: paymentPlan };
+        const payment = finished ? plan.monthlyPayment : Math.max(plan.monthlyPayment, current.reduce((sum, d) => sum + (d.minimumPayment || 0), 0));
+        const months = debts.length === 0 ? [] : calculator.calculatePaymentPlan(debts, payment, plan.strategy, stimulus, {
+            startMonth: plan.startMonth,
+            settledMonths: debts.map(d => entries.get(d.id).settled),
+            windows: debts.map(d => ({ from: entries.get(d.id).joined + 1, to: entries.get(d.id).left })),
+        }).paymentPlan;
+        return { ...base, status: finished ? 'finished' : 'active', reason: null, debts, months };
     } catch {
         return { ...base, status: 'broken', reason: 'tooLong' };
     }
@@ -179,8 +222,8 @@ function currentRun(app, todayISO) {
 }
 
 // One debt's schedule under the plan, with buildPayoffSchedule's interface.
-function planSchedule(entry, debtIndex, run, usual) {
-    const { source, settled } = entry;
+function planSchedule(entry, debtIndex, run) {
+    const { source, settled, joined, base } = entry;
     const { start, months } = run;
     const planned = plannedDebtPayment(source, []);
     const paid = [];
@@ -196,20 +239,21 @@ function planSchedule(entry, debtIndex, run, usual) {
 
     function amountForMonth(year, month0) {
         const i = year * 12 + month0 - start;
-        if (i < 0) return usual.amountForMonth(year, month0);
+        if (i < joined) return base.amountForMonth(year, month0);
         const amount = paid[i]?.amount || 0;
-        return i < settled ? Math.max(planned, amount) : amount;
+        if (i < settled) return Math.max(planned, amount);
+        return run.status === 'finished' ? base.amountForMonth(year, month0) : amount;
     }
 
     function balanceAfterMonth(year, month0) {
         const i = year * 12 + month0 - start;
-        if (i < 0) return usual.balanceAfterMonth(year, month0);
+        if (i < 0) return base.balanceAfterMonth(year, month0);
         if (i < settled) return null;
         return paid[i] ? paid[i].balance : 0;
     }
 
     function balanceOn(iso) {
-        if (monthIndex(iso) < start) return usual.balanceOn(iso);
+        if (monthIndex(iso) < start) return base.balanceOn(iso);
         let result = round2(Number(entry.debt.accountBalance) || 0);
         for (const { dateISO, balance: after } of paid.slice(settled)) {
             if (dateISO > iso) break;
@@ -218,7 +262,15 @@ function planSchedule(entry, debtIndex, run, usual) {
         return result;
     }
 
-    return { ...usual, fromPlan: true, paidOffOn, neverPaysOff: false, amountForMonth, balanceAfterMonth, balanceOn };
+    if (run.status === 'finished') return { ...base, fromPlan: false, amountForMonth };
+    return { ...base, fromPlan: true, paidOffOn, neverPaysOff: false, amountForMonth, balanceAfterMonth, balanceOn };
+}
+
+// A debt's schedule under `run`, or its usual one when the run does not pay it.
+function scheduleOf(run, debt, todayISO) {
+    const debtIndex = run?.months && isPlanDebt(debt) ? run.debts.findIndex(d => d.id === debt.id) : -1;
+    return debtIndex === -1 ? { ...buildPayoffSchedule(debt, todayISO), fromPlan: false }
+        : planSchedule(run.entries.get(debt.id), debtIndex, run);
 }
 
 /**
@@ -231,11 +283,7 @@ export function buildDebtSchedules(app, todayISO) {
     const run = currentRun(app, todayISO);
     const schedules = new Map();
     for (const debt of app.debts || []) {
-        if (debt.debtType === 'retirementLoan') continue;
-        const usual = buildPayoffSchedule(debt, todayISO);
-        const debtIndex = run?.status === 'active' && isPlanPaid(debt) ? run.debts.findIndex(d => d.id === debt.id) : -1;
-        schedules.set(debt, debtIndex === -1 ? { ...usual, fromPlan: false }
-            : planSchedule(run.entries.get(debt.id), debtIndex, run, usual));
+        if (debt.debtType !== 'retirementLoan') schedules.set(debt, scheduleOf(debt.archived ? null : run, debt, todayISO));
     }
     return schedules;
 }
@@ -243,7 +291,7 @@ export function buildDebtSchedules(app, todayISO) {
 // The last month with a payment on a debt that is paid down.
 function debtFreeMonthOf(run) {
     for (let i = run.months.length - 1; i >= 0; i--) {
-        if (run.months[i].payments.some(p => p.payment > 0 && run.debts[p.debtIndex].debtType !== 'fixedAmount')) return monthISO(run.start + i);
+        if (run.months[i].payments.some(p => p.payment > 0 && !run.debts[p.debtIndex].archived && run.debts[p.debtIndex].debtType !== 'fixedAmount')) return monthISO(run.start + i);
     }
     return null;
 }
@@ -258,27 +306,35 @@ export function committedPlanStatus(app, todayISO, plan = app.committedPlan) {
     return { status, reason, required, debtFreeMonth: status === 'active' ? debtFreeMonthOf(run) : null, noDueDateCount, loanCount };
 }
 
-// The plan's months from the current one, as the engine returns them (for the net
-// worth projection), or null when it is not active. Before the start, a month
-// holds the usual payments.
+// The plan's months from the current one, in the engine's shape, or null when it is
+// not active (for the net worth projection). A payment the balance already includes
+// is 0: that money has left the account too.
 export function committedPlanMonths(app, todayISO) {
     const run = currentRun(app, todayISO);
     if (run?.status !== 'active') return null;
-    const first = monthIndex(todayISO);
-    const before = [];
-    for (let index = first; index < run.start; index++) {
-        const year = Math.floor(index / 12);
-        const payments = run.debts.map((debt, debtIndex) => {
-            const { source } = run.entries.get(debt.id);
-            const usual = isPlanPaid(debt) ? buildPayoffSchedule(source, todayISO) : null;
-            const balance = Number(debt.accountBalance) || 0;
-            return {
-                debtIndex, debtName: debt.name,
-                payment: usual ? usual.amountForMonth(year, index % 12) : Number(debt.minimumPayment) || 0,
-                balance: usual?.balanceAfterMonth(year, index % 12) ?? balance,
-            };
+    const live = run.debts.map((debt, debtIndex) => ({ debt, debtIndex })).filter(({ debt }) => !debt.archived)
+        .map(entry => {
+            const { source } = run.entries.get(entry.debt.id);
+            const schedule = isPlanDebt(source) ? scheduleOf(run, source, todayISO) : null;
+            return { ...entry, source, schedule, anchor: resolveBalanceAnchor(source, todayISO) };
         });
-        before.push({ date: new Date(year, index % 12, 1), payments });
+    const months = [];
+    for (let index = monthIndex(todayISO); index < run.start + run.months.length; index++) {
+        const year = Math.floor(index / 12);
+        const month0 = index % 12;
+        const payments = live.map(({ debt, debtIndex, source, schedule, anchor }) => {
+            const row = { debtIndex, debtName: debt.name };
+            if (schedule) {
+                const included = paymentDateISO(source, index) <= anchor;
+                return {
+                    ...row, payment: included ? 0 : schedule.amountForMonth(year, month0),
+                    balance: schedule.balanceAfterMonth(year, month0) ?? schedule.balanceOn(lastDayISO(index)),
+                };
+            }
+            if (index < run.start) return { ...row, payment: Number(debt.minimumPayment) || 0, balance: Number(debt.accountBalance) || 0 };
+            return run.months[index - run.start].payments.find(p => p.debtIndex === debtIndex) || { ...row, payment: 0, balance: 0 };
+        });
+        months.push({ date: new Date(year, month0, 1), payments });
     }
-    return { months: [...before, ...run.months.slice(Math.max(0, first - run.start))], debts: run.debts };
+    return { months, debts: run.debts };
 }

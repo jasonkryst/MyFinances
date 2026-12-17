@@ -307,6 +307,10 @@ export function sanitizeDebt(record, idFallback) {
         creditLimit: !isLoan && record?.creditLimit != null ? sanitizeFiniteNumber(record.creditLimit, null, { min: 0 }) : null,
         updatedAt: sanitizeDateISO(record?.updatedAt),
         archived: Boolean(record?.archived ?? false),
+        // #853: the days it was added and archived. A committed plan counts a debt only
+        // in between; null means unknown (a debt from before 8.34.0).
+        addedOn: sanitizeDateISO(record?.addedOn),
+        archivedOn: record?.archived ? sanitizeDateISO(record?.archivedOn) : null,
         // 401(k) loan fields: meaningful only for a retirementLoan, null otherwise.
         retirementAccountId: isLoan ? sanitizeInteger(record?.retirementAccountId, null) : null,
         incomeId: isLoan ? sanitizeInteger(record?.incomeId, null) : null,
@@ -538,7 +542,7 @@ const _monthNumber = iso => Number(iso.slice(0, 4)) * 12 + Number(iso.slice(5, 7
 
 // #853: the payoff plan the user committed to: its inputs, or null for none or
 // anything unusable. It starts in the month it was committed or the next one.
-export function sanitizeCommittedPlan(raw, warnings) {
+export function sanitizeCommittedPlan(raw, warnings, isNested = false) {
     if (!raw) return null;
     const reject = () => {
         if (warnings) warnings.push({ recordType: 'Committed Plan', recordName: 'Committed Plan', kind: 'rejected', reason: 'Missing or invalid values — the plan was not imported.' });
@@ -555,7 +559,11 @@ export function sanitizeCommittedPlan(raw, warnings) {
         .map(entry => ({ month: sanitizeMonth(entry?.month), amount: sanitizeFiniteNumber(entry?.amount, 0, { min: 0 }) }))
         .filter(entry => entry.month !== null && entry.month >= startMonth && entry.amount > 0)
         .slice(0, MAX_LUMP_SUMS);
-    return { strategy: raw.strategy, monthlyPayment, lumpSums, startMonth, committedOn };
+    const plan = { strategy: raw.strategy, monthlyPayment, lumpSums, startMonth, committedOn };
+    // The plan this one replaced pays the months before the start. Only one is kept.
+    if (isNested || !raw.previous) return plan;
+    const previous = sanitizeCommittedPlan(raw.previous, undefined, true);
+    return previous && previous.startMonth < startMonth ? { ...plan, previous } : plan;
 }
 
 export const BUDGET_CATEGORY_MAX_ENTRIES = 200;

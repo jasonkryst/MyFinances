@@ -176,7 +176,7 @@ describe('sanitizeDebt', () => {
         const result = sanitizeDebt({ name: 'Visa', notAField: 'evil', __proto__: { polluted: true } }, 1);
         expect(result.notAField).toBeUndefined();
         expect(Object.keys(result).sort()).toEqual([
-            'accountBalance', 'accountId', 'archived', 'balanceAsOf', 'category', 'creditLimit', 'debtStartDate', 'debtType',
+            'accountBalance', 'accountId', 'addedOn', 'archived', 'archivedOn', 'balanceAsOf', 'category', 'creditLimit', 'debtStartDate', 'debtType',
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
             'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'paymentAmount', 'paymentMethod', 'personIds', 'priority',
@@ -1278,7 +1278,7 @@ describe('sanitizeDebt retirementLoan', () => {
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
             dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,
-            fixedEndDate: null, creditLimit: 500, updatedAt: null, archived: false, personIds: [],
+            fixedEndDate: null, creditLimit: 500, updatedAt: null, archived: false, addedOn: null, archivedOn: null, personIds: [],
             ownershipSplit: null, notes: '', nextPaymentDue: null, promoRate: 0, promoEndDate: '2027-01-01',
             deferredInterest: false, deferredInterestAccrued: 0,
         });

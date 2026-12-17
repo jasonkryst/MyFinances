@@ -9,6 +9,7 @@ import { pgPut, pgPost } from './postgresSync.js';
 import { t, getIntlLocale } from './i18n.js';
 import { withProjectionCache } from './projectionCache.js';
 import { committedPlanMonths } from './committedPlan.js';
+import { isStatementPaid } from './debtPayoffSchedule.js';
 import { buildNetWorthTrend } from './netWorthEstimate.js';
 import { isHistoryTrackedAccount } from './balanceHistoryCore.js';
 
@@ -97,6 +98,11 @@ export function computeNetWorthProjection(app, horizonMonths) {
     const committed = committedPlanMonths(app, todayISO());
     const plan = committed?.months ?? (Array.isArray(app.lastPaymentPlan) ? app.lastPaymentPlan : []);
     const planDebts = committed?.debts ?? app.lastWorkingDebts;
+    // A card paid by statement is outside a committed plan: still owed, and still paid.
+    const statementDebts = committed ? (app.debts || []).filter(d => !d.archived && isStatementPaid(d)) : [];
+    const statementOwed = statementDebts.reduce((s, d) => s + (Number(d.accountBalance) || 0), 0);
+    const statementPayments = txs.filter(tx => tx.type === 'debt' && tx.amount < 0 && statementDebts.some(d => d.id === tx.sourceId))
+        .reduce((s, tx) => s - tx.amount, 0);
     const points = [];
     let assets = current.totalAssets;
     let flatNetWorth = current.netWorth;
@@ -109,9 +115,17 @@ export function computeNetWorthProjection(app, horizonMonths) {
             const counted = planMonth.payments.filter(p => planDebts?.[p.debtIndex]?.debtType !== 'retirementLoan');
             const liabilitiesThisMonth = counted.reduce((s, p) => s + Math.max(0, p.balance || 0), 0);
             const cashPaidThisMonth = counted.reduce((s, p) => s + (p.payment || 0), 0);
-            assets += monthlyIncome - nonDebtExpenses - cashPaidThisMonth;
-            liabilities = liabilitiesThisMonth;
+            assets += monthlyIncome - nonDebtExpenses - cashPaidThisMonth - statementPayments;
+            liabilities = liabilitiesThisMonth + statementOwed;
             netWorth = assets - liabilities;
+        } else if (committed) {
+            // After the committed plan's last month: its payments have stopped.
+            const monthStart = new Date(year, month + i - 1, 1);
+            const fixedPayments = planDebts.filter(d => !d.archived && d.debtType === 'fixedAmount' && new Date(d.fixedEndDate) >= monthStart)
+                .reduce((s, d) => s + (Number(d.fixedAmount) || 0), 0);
+            assets += monthlyIncome - nonDebtExpenses - statementPayments - fixedPayments;
+            netWorth = assets - statementOwed;
+            liabilities = null;
         } else {
             // No plan, or past the end of a plan that's already fully run —
             // simplified flat model; liabilities aren't tracked separately.

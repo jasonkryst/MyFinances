@@ -145,7 +145,8 @@ export async function addDebt(app) {
         notes,
         nextPaymentDue,
         updatedAt: todayISO(),
-        balanceAsOf: todayISO()
+        balanceAsOf: todayISO(),
+        addedOn: todayISO()
     };
 
     if (debtType === 'retirementLoan') {
@@ -315,18 +316,20 @@ export async function unarchiveDebt(app, debtId) {
 }
 
 // Archive or unarchive, then offer Undo (#577), which flips it back.
-function setDebtArchived(app, debtId, archived, { offer = true } = {}) {
+function setDebtArchived(app, debtId, archived, { offer = true, archivedOn = todayISO() } = {}) {
     const debt = app.debts.find(d => d.id === debtId);
     if (!debt) return false;
+    const wasArchivedOn = debt.archivedOn ?? null;
     debt.archived = archived;
+    debt.archivedOn = archived ? archivedOn : null;
     debt.balanceAsOf = nextBalanceAsOf(debt, debt.accountBalance, todayISO());
     debt.updatedAt = todayISO();
-    pgPatch(app, `/api/debts/${debtId}`, { archived, balanceAsOf: debt.balanceAsOf, updatedAt: debt.updatedAt });
+    pgPatch(app, `/api/debts/${debtId}`, { archived, archivedOn: debt.archivedOn, balanceAsOf: debt.balanceAsOf, updatedAt: debt.updatedAt });
     recalculateIfConfigured(app);
     app.updateUI();
     if (offer) {
         offerUndo(t(archived ? 'undo.archived' : 'undo.unarchived', { name: debt.name || t('undo.unnamed') }),
-            async () => setDebtArchived(app, debtId, !archived, { offer: false }));
+            async () => setDebtArchived(app, debtId, !archived, { offer: false, archivedOn: wasArchivedOn }));
     }
     return true;
 }
@@ -1148,7 +1151,7 @@ function wireDebtBulkActions(app, debtsList) {
         if (!ok) return;
         for (const id of ids) {
             const d = app.debts.find(x => x.id === id);
-            if (d) { d.archived = true; pgPatch(app, `/api/debts/${id}`, d); }
+            if (d) { Object.assign(d, { archived: true, archivedOn: todayISO() }); pgPatch(app, `/api/debts/${id}`, d); }
         }
         renderDebtsList(app);
     });

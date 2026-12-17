@@ -308,6 +308,12 @@ test('a committed plan is stored, kept by other saves and cleared with null (#85
     assert.equal((await patchPlan({ committedPlan: null })).committedPlan, null);
 });
 
+test('the plan a commitment replaced is kept with it, one level deep (#853)', async () => {
+    const previous = { ...PLAN, startMonth: '2026-11', committedOn: '2026-11-01', lumpSums: [] };
+    const nested = { ...previous, previous: { ...previous, startMonth: '2026-10', committedOn: '2026-10-01' } };
+    assert.deepEqual((await patchPlan({ committedPlan: { ...PLAN, previous: nested } })).committedPlan, { ...PLAN, previous });
+});
+
 test('an invalid committed plan is never stored (#853)', async () => {
     for (const bad of ['x', [], 5, { ...PLAN, strategy: 'nope' }, { ...PLAN, monthlyPayment: -1 }, { ...PLAN, startMonth: '2199-01' }]) {
         await patchPlan({ committedPlan: PLAN });

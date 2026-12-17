@@ -1491,11 +1491,11 @@ TRANSLATED_PAGES = {
     # #853: the committed plan card (active, broken) and its dialogs.
     'strategy-committed': (_PLAN_ROOTS + ['#commitPlanModal'], "async () => {\n" + _PLAN_CALC + """
             const { commitPlan } = await import('/src/committedPlanCard.js');
-            window.app.perMonthStimulus = [0, 0, 100]; window.app._planInputs.stimulus = [0, 0, 100];
+            window.app.perMonthStimulus = [0, 0, 100]; if (window.app._planInputs) window.app._planInputs.stimulus = [0, 0, 100];
             commitPlan(window.app);
             await new Promise(r => setTimeout(r, 100));
             const now = new Date(); const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            window.app.debts.find(d => d.id).dueDate = null;
+            if (window.app.debts[0]) window.app.debts[0].dueDate = null;
             window.app.committedPlan = { strategy: 'avalanche', monthlyPayment: 900, lumpSums: [], startMonth: month, committedOn: `${month}-01` };
             window.app.renderStrategyIncomeWidget();
         }"""),

@@ -202,13 +202,15 @@ function buildIcsText(data, state) {
                 continue;
             }
             // #854: no event once the schedule says the balance is gone.
-            const payment = schedules.get(debt).amountForMonth(y, mo);
-            if (payment <= 0 && plannedDebtPayment(debt, incomes) > 0) continue;
+            const schedule = schedules.get(debt);
+            const payment = schedule.amountForMonth(y, mo);
+            const isPaidOff = schedule.fromPlan && schedule.paidOffOn !== null && dateStrToIso(dateStr) > schedule.paidOffOn;
+            if (payment <= 0 && (isPaidOff || plannedDebtPayment(debt, incomes) > 0)) continue;
             events.push(vevent(
                 `debt-${debt.id}-${dateStr}@myfinances`,
                 `${debt.archived ? 'Debt (Archived)' : 'Debt'} - ${debt.name}`,
                 dateStr,
-                describe(describeDebt(debt, ctx(dateStr, { payment, schedule: schedules.get(debt), accountName: acctName(debt.accountId) })),
+                describe(describeDebt(debt, ctx(dateStr, { payment, schedule, accountName: acctName(debt.accountId) })),
                     () => buildDesc(payment, debt.category, acctName(debt.accountId), appUrl))
             ));
         }

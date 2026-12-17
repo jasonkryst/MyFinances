@@ -329,8 +329,8 @@ _PLAN_SETTINGS_DEFAULTS = {
     "retirementTargetDate": None,
     "homePurchasePlan": None,
     "budgetCategories": {},
-    "reconDrafts": {},
     "committedPlan": None,
+    "reconDrafts": {},
 }
 _RESET_EXTRA_CALLS = (
     ("DELETE", "/api/plan-settings/milestones", None),
