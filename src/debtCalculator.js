@@ -37,6 +37,13 @@ class DebtCalculator {
      *                                      `'priority-lowest'`, `'priority-highest'`
      * @param {number|number[]} [monthlyStimulus=0] - Extra one-time payments per month
      *                                      (scalar applied every month, or per-month array)
+     * @param {object}   [options]        - #853, for a committed plan
+     * @param {string}   [options.startMonth] - `'YYYY-MM'` of month 1 (default: the current month)
+     * @param {number[]} [options.settledMonths] - Per debt index, how many leading months its
+     *                                      balance already reflects: it still takes its share of
+     *                                      those months' money, but its balance does not change.
+     *
+     * A debt with `noExtra: true` is paid its minimum only (no overage, no stimulus).
      * @returns {{ paymentPlan: object[], workingDebts: object[] }}
      *   `paymentPlan` — array of monthly entries, each with `month`, `date`,
      *   `payments[]`, and `stimulusApplied` map.
@@ -45,7 +52,7 @@ class DebtCalculator {
      * @throws {Error} If `monthlyPayment` is below the total of all minimum payments,
      *   or if the plan exceeds 600 months.
      */
-    static calculatePaymentPlan(debts, monthlyPayment, strategy = 'avalanche', monthlyStimulus = 0) {
+    static calculatePaymentPlan(debts, monthlyPayment, strategy = 'avalanche', monthlyStimulus = 0, { startMonth = null, settledMonths = [] } = {}) {
         if (!debts || debts.length === 0) {
             throw new Error('No debts provided');
         }
@@ -84,11 +91,15 @@ class DebtCalculator {
         const paymentPlan = [];
         let month = 1;
         const maxMonths = 600; // Safety limit (50 years)
+        const today = new Date();
+        const [startYear, startMonth0] = startMonth
+            ? [Number(startMonth.slice(0, 4)), Number(startMonth.slice(5, 7)) - 1]
+            : [today.getFullYear(), today.getMonth()];
 
     // Main payoff loop: each iteration is one month
     while (this.hasUnpaidDebts(workingDebts) && month <= maxMonths) {
             // Calculate the date for this month and days in month
-            const monthDate = new Date(new Date().getFullYear(), new Date().getMonth() + month - 1);
+            const monthDate = new Date(startYear, startMonth0 + month - 1);
             const daysInMonth = new Date(monthDate.getFullYear(), monthDate.getMonth() + 1, 0).getDate();
             const monthPlan = {
                 month,
@@ -96,6 +107,12 @@ class DebtCalculator {
                 payments: [],
                 stimulusApplied: {} // Track how much stimulus is applied to each debt this month
             };
+
+            // #853: debts whose balance already includes this month, as they are before it.
+            const settled = [];
+            workingDebts.forEach((debt, debtIndex) => {
+                if (month <= (settledMonths[debtIndex] || 0)) settled.push([debtIndex, { ...debt }]);
+            });
 
             // Determine payment order based on selected strategy (Avalanche, Snowball, etc.).
             // Avalanche ranks by the rate in effect this month (#681).
@@ -192,7 +209,7 @@ class DebtCalculator {
                 for (const debtIndex of paymentOrder) {
                     const debt = workingDebts[debtIndex];
                     if (debt.paidOffMonth || remainingPayment < 0.01) continue;
-                    if (debt.debtType === 'fixedAmount') continue; // Fixed debts never receive overage
+                    if (debt.debtType === 'fixedAmount' || debt.noExtra) continue; // Fixed debts never receive overage
 
                     // Interest still due this month: what the minimum pass left
                     // unpaid (#672), or the month's daily-compounded interest when
@@ -256,7 +273,7 @@ class DebtCalculator {
                 for (const debtIndex of paymentOrder) {
                     const debt = workingDebts[debtIndex];
                     if (debt.paidOffMonth || remainingStimulus < 0.01) continue;
-                    if (debt.debtType === 'fixedAmount') continue; // Fixed debts never receive stimulus
+                    if (debt.debtType === 'fixedAmount' || debt.noExtra) continue; // Fixed debts never receive stimulus
 
                     // Only apply to principal (no interest on stimulus)
                     const stimulusPayment = Math.min(remainingStimulus, debt.balance);
@@ -297,10 +314,21 @@ class DebtCalculator {
                 }
             }
 
+            // #853: the money is spent, but a settled debt's balance stays as recorded.
+            for (const [debtIndex, before] of settled) {
+                Object.assign(workingDebts[debtIndex], before);
+                const entry = monthPlan.payments.find(p => p.debtIndex === debtIndex);
+                if (entry && before.debtType !== 'fixedAmount') {
+                    entry.balance = parseFloat(before.balance.toFixed(2));
+                    entry.paidOff = false;
+                }
+            }
+
             // #681: a deferred-interest promo ending this month with a balance
             // left charges back everything accrued; paid off in time, nothing.
             for (const [debtIndex, debt] of workingDebts.entries()) {
                 if (debt.deferredInterest !== true || !this.promoEndsInMonth(debt, monthDate)) continue;
+                if (month <= (settledMonths[debtIndex] || 0)) continue;
                 const charge = debt.deferredAccrued;
                 debt.deferredAccrued = 0;
                 if (debt.paidOffMonth || debt.balance <= 0.01 || charge < 0.01) continue;
