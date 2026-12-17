@@ -278,3 +278,17 @@ def test_health_is_the_page_shown_before_the_app_starts():
     html = (REPO_ROOT / 'index.html').read_text(encoding='utf-8')
     active = re.findall(r'<section class="[^"]*\bpage-section active\b[^"]*" id="(\w+)"', html)
     assert active == ['healthSection']
+
+
+@pytest.mark.ui
+def test_nothing_below_health_shows_before_it_renders(app_page_no_sw):
+    """The footer and the empty-state panel jumped down when Health arrived, a
+    layout shift that cost 0.07 of the Lighthouse score."""
+    page = app_page_no_sw
+    page.route('**/src/app.js', lambda route: route.abort())
+    page.goto(page.url)  # not reload(), which waits for the app
+    for width, height in ((412, 823), (1350, 940)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.evaluate("document.getElementById('emptyState').classList.add('visible')")
+        top = page.evaluate("document.getElementById('emptyState').getBoundingClientRect().top")
+        assert top >= height, f'the empty state starts at {top}px on a {height}px screen'
