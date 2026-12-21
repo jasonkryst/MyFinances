@@ -265,11 +265,13 @@ def commit_prefix(block):
 
 def test_shipped_dependency_bumps_release_as_fixes():
     """release-please releases nothing for chore:, so a bump that changes a published image
-    must be titled fix(deps): or it waits, unreleased, for the next unrelated fix."""
+    must be titled fix(deps): or it waits, unreleased, for the next unrelated fix; everything
+    else is pinned to chore(deps): so a tooling bump never cuts a release on its own."""
     updates = dependabot_updates(_read(DEPENDABOT))
     assert SHIPPED_UPDATES <= set(updates)
     for key, block in updates.items():
-        expected = 'fix' if key in SHIPPED_UPDATES else None
+        # Tooling needs an explicit chore: with none, Dependabot copies recent fix(deps): titles.
+        expected = 'fix' if key in SHIPPED_UPDATES else 'chore'
         assert commit_prefix(block) == expected, key
         if key == ('npm', '/server'):
             assert re.search(r'prefix-development: "chore"', block), 'server devDependencies ship nothing'
