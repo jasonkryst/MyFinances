@@ -3,6 +3,11 @@ updates:
   # npm — root dev tooling (Jest, Stryker, Babel)
   - package-ecosystem: "npm"
     directory: "/"
+    # Ships nothing: chore(deps): releases nothing. Without an explicit prefix
+    # Dependabot copies recent history (fix(deps):) and cuts a needless release.
+    commit-message:
+      prefix: "chore"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:
@@ -88,6 +93,11 @@ updates:
   # pip — Python test dependencies (tests/requirements.txt, pinned per #559)
   - package-ecosystem: "pip"
     directory: "/tests"
+    # Ships nothing: chore(deps): releases nothing. Without an explicit prefix
+    # Dependabot copies recent history (fix(deps):) and cuts a needless release.
+    commit-message:
+      prefix: "chore"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:
@@ -104,6 +114,11 @@ updates:
   # GitHub Actions — all workflows under .github/workflows/
   - package-ecosystem: "github-actions"
     directory: "/"
+    # Ships nothing: chore(deps): releases nothing. Without an explicit prefix
+    # Dependabot copies recent history (fix(deps):) and cuts a needless release.
+    commit-message:
+      prefix: "chore"
+      include: "scope"
     schedule:
       interval: "weekly"
     labels:

@@ -276,8 +276,9 @@ def test_reload_persists_retirement_data(app_page):
     page = app_page
     _add_retirement_account(page)
     account_id = page.evaluate("() => window.app.accounts.find(a => a.type === 'Retirement').id")
-    page.evaluate(f"() => window.app.addRetirementSnapshot({account_id}, '2026-01-01', 10000, 300)")
-    page.evaluate("() => { window.app.retirementTargetDate = '2050-01-01'; window.app.saveToStorage(['retirementTargetDate']); }")
+    # Await both writes: reloading while the PATCH is in flight loses the target date.
+    page.evaluate(f"async () => {{ await window.app.addRetirementSnapshot({account_id}, '2026-01-01', 10000, 300); }}")
+    page.evaluate("async () => { window.app.retirementTargetDate = '2050-01-01'; await window.app.saveToStorage(['retirementTargetDate']); }")
 
     page.reload(wait_until="networkidle")
     snapshots = page.evaluate("() => window.app.retirementSnapshots")
