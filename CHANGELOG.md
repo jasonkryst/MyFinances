@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.34.1](https://github.com/jasonkryst/MyFinances/compare/v8.34.0...v8.34.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps-dev:** bump @babel/core ([c3ffb36](https://github.com/jasonkryst/MyFinances/commit/c3ffb3673d1da4a9e45e1f80a939a6ce86b6e40d))
+* **deps-dev:** bump @babel/core from 8.1.7 to 8.1.8 in the dev-tooling group ([c022f67](https://github.com/jasonkryst/MyFinances/commit/c022f670b9e5e0bf553827809766c4b031446963))
+* **deps:** bump the github-actions group with 5 updates ([#903](https://github.com/jasonkryst/MyFinances/issues/903)) ([4be70bb](https://github.com/jasonkryst/MyFinances/commit/4be70bb578d25eaa83c16f7cafaf2e4f8ba47779))
+
 ## [8.34.0](https://github.com/jasonkryst/MyFinances/compare/v8.33.0...v8.34.0) (2026-12-17)
 
 
