@@ -7,7 +7,7 @@
     <!-- Path addresses like /liabilities/expenses (#730): every relative URL below resolves from the root. -->
     <base href="/">
     <meta name="description" content="MyFinances is a free, privacy-first personal finance tracker for debt payoff planning, budgeting, and net worth — self-hosted, with your data kept in your own PostgreSQL server.">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>MyFinances - Track Your Money</title>
@@ -2731,8 +2731,10 @@
                 <hr class="modal-divider">
                 <h4 data-i18n="calendarFeed.liveTitle">Live Subscription</h4>
                 <p class="modal-description" data-i18n="calendarFeed.liveDescription">Subscribe in Google Calendar or another app — your feed updates automatically each time it is polled.</p>
+                <p id="calendarTokenActiveNote" class="modal-description hidden" data-i18n="calendarFeed.activeNote">You have a subscription link. For your security it is shown only when it is created. Creating a new link stops the old one working.</p>
                 <button id="calendarGenerateTokenBtn" class="btn" data-i18n="calendarFeed.generate">Generate subscription link</button>
                 <div id="calendarTokenUrlRow" class="hidden">
+                    <p class="modal-description" data-i18n="calendarFeed.shownOnce">Copy this link now: it won't be shown again.</p>
                     <code id="calendarTokenUrl" class="cal-token-url"></code>
                     <div class="cal-token-actions">
                         <button id="calendarCopyUrlBtn" class="btn" data-i18n="calendarFeed.copy">Copy</button>

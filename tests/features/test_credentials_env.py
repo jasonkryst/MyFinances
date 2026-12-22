@@ -79,11 +79,11 @@ needs_shell = pytest.mark.skipif(  # skip-ok: environment, not a missing element
     shutil.which('sh') is None or shutil.which('node') is None, reason='needs a POSIX sh and node')
 
 
-def _run_entrypoint(extra_env, command=('true',)):
+def _run_entrypoint(extra_env, command=('true',), cwd=None):
     env = {'PATH': os.environ.get('PATH', '')}
     env.update(extra_env)
     return subprocess.run([shutil.which('sh'), str(ENTRYPOINT), *command],
-                          env=env, capture_output=True, text=True, timeout=30)
+                          env=env, capture_output=True, text=True, timeout=30, cwd=cwd)
 
 
 @needs_shell
@@ -93,9 +93,53 @@ def _run_entrypoint(extra_env, command=('true',)):
     ('crlf-end\r\n', 'crlf-end'),
 ])
 def test_entrypoint_builds_an_encoded_database_url(password, encoded):
-    result = _run_entrypoint({'POSTGRES_PASSWORD': password}, ('sh', '-c', 'printf %s "$DATABASE_URL"'))
+    # DB_APP_ROLE=false: the superuser URL itself, without the #911 role step.
+    result = _run_entrypoint({'POSTGRES_PASSWORD': password, 'DB_APP_ROLE': 'false'},
+                             ('sh', '-c', 'printf %s "$DATABASE_URL"'))
     assert result.returncode == 0, result.stderr
     assert result.stdout == f'postgres://myfinances:{encoded}@postgres:5432/myfinances'
+
+
+def _stub_app_role_script(tmp_path, body):
+    """The entrypoint runs `node scripts/ensure-app-role.js` from the image's /app."""
+    (tmp_path / 'scripts').mkdir()
+    (tmp_path / 'scripts' / 'ensure-app-role.js').write_text(body, encoding='utf-8')
+    return tmp_path
+
+
+@needs_shell
+def test_entrypoint_runs_the_server_as_the_app_role_without_the_superuser_password(tmp_path):
+    """#911: the server gets the URL ensure-app-role.js prints, which was handed the
+    superuser URL, and POSTGRES_PASSWORD is gone from the server's environment."""
+    cwd = _stub_app_role_script(tmp_path, (
+        "const u = new URL(process.env.ADMIN_DATABASE_URL);\n"
+        "if (u.username !== 'myfinances' || decodeURIComponent(u.password) !== process.env.POSTGRES_PASSWORD) process.exit(3);\n"
+        "process.stdout.write('postgres://myfinances_app:abc@postgres:5432/myfinances');\n"))
+    result = _run_entrypoint(
+        {'POSTGRES_PASSWORD': 'p@ss:w/rd'},
+        ('sh', '-c', 'printf "%s|%s|%s" "$DATABASE_URL" "${POSTGRES_PASSWORD-unset}" "${ADMIN_DATABASE_URL-unset}"'),
+        cwd=cwd)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == 'postgres://myfinances_app:abc@postgres:5432/myfinances|unset|unset'
+
+
+@needs_shell
+def test_entrypoint_stops_when_the_app_role_cannot_be_set_up(tmp_path):
+    cwd = _stub_app_role_script(tmp_path, "console.error('ensure-app-role: boom'); process.exit(1);\n")
+    result = _run_entrypoint({'POSTGRES_PASSWORD': 'pw'}, ('sh', '-c', 'echo server started'), cwd=cwd)
+    assert result.returncode != 0
+    assert 'server started' not in result.stdout
+    assert 'myfinances_app' in result.stderr and 'DB_APP_ROLE=false' in result.stderr
+
+
+@needs_shell
+def test_entrypoint_leaves_a_managed_database_alone(tmp_path):
+    """With DATABASE_URL set (docker-compose.managed.yml) no role is made."""
+    cwd = _stub_app_role_script(tmp_path, 'process.exit(1);\n')
+    url = 'postgres://u:p@db.example.com:5432/x'
+    result = _run_entrypoint({'DATABASE_URL': url, 'POSTGRES_PASSWORD': 'pw'},
+                             ('sh', '-c', 'printf %s "$DATABASE_URL"'), cwd=cwd)
+    assert result.returncode == 0 and result.stdout == url
 
 
 @needs_shell

@@ -277,6 +277,34 @@ def _wait_until_precached(page, timeout_ms=30000):
 
 
 @pytest.mark.feature
+def test_service_worker_never_stores_a_url_with_a_query_string(app_page):
+    """#916: a password-reset link (/?reset_token=...) must not end up as a Cache
+    Storage key. The worker caches navigations network-first; a URL with a query
+    string is answered but never stored."""
+    from urllib.parse import urlparse
+    page = app_page
+    assert _wait_for_service_worker_registration(page)
+    assert _wait_until_precached(page), "the shell was never precached"
+    page.reload(wait_until="networkidle")  # the first reload lets the worker take control
+    assert page.evaluate("!!navigator.serviceWorker.controller"), "page is not controlled by the worker"
+
+    origin = '{0.scheme}://{0.netloc}'.format(urlparse(page.url))
+    page.goto(f"{origin}/?reset_token={'a' * 64}", wait_until="networkidle")
+    keys = page.evaluate("""
+        async () => {
+            const urls = [];
+            for (const name of await caches.keys()) {
+                const cache = await caches.open(name);
+                for (const req of await cache.keys()) urls.push(req.url);
+            }
+            return urls;
+        }
+    """)
+    assert keys, "the worker cached nothing at all"
+    assert not [u for u in keys if '?' in u], f"query-string URLs in Cache Storage: {[u for u in keys if '?' in u]}"
+
+
+@pytest.mark.feature
 def test_warm_reload_serves_every_precached_module_from_the_service_worker(app_page):
     """A warm reload must not go to the network for precached subresources, so the
     ~127 modules, CSS and icons cost no conditional requests (#756). The /api

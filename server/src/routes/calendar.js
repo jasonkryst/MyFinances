@@ -1,6 +1,7 @@
 // Calendar feed routes:
-//   GET  /api/calendar/token   — get existing calendar token (session-auth)
-//   POST /api/calendar/token   — generate / regenerate token (session-auth, CSRF)
+//   GET  /api/calendar/token   — whether a feed link exists (session-auth)
+//   POST /api/calendar/token   — generate / regenerate it; the only response
+//                                that ever carries the raw token (session-auth, CSRF)
 // The public endpoint GET /calendar.ics?token=xxx is registered separately on
 // the top-level Express app (outside the session-auth api sub-router) in app.js.
 
@@ -9,6 +10,7 @@ import { randomBytes } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { query } from '../db.js';
 import { generateIcsFromDbRows } from '../calendarGenerator.js';
+import { hashToken } from '../auth/middleware.js';
 import { configuredPublicOrigin, requestOrigin } from '../publicUrl.js';
 
 const router = express.Router();
@@ -16,13 +18,17 @@ const router = express.Router();
 const DEFAULT_LEDGER = { accountFilter: 'all', dateRange: 'all', sortKey: 'date', sortDir: 'desc' };
 const DEFAULT_FORECAST = { rangeMonths: 1, accountId: 'total', notableThresholdPct: 130 };
 
+// #913: only the token's SHA-256 is stored (calendar_token_hash), like sessions
+// and API tokens, so the raw link is returned once, by POST, and never again.
+// GET says whether a link exists; `token` stays in the body, always null, for
+// clients that read it.
 router.get('/token', async (req, res, next) => {
     try {
         const { rows } = await query(
-            'SELECT calendar_token FROM plan_settings WHERE user_id = $1',
+            'SELECT calendar_token_hash IS NOT NULL AS active FROM plan_settings WHERE user_id = $1',
             [req.userId]
         );
-        res.json({ token: rows[0]?.calendar_token ?? null });
+        res.json({ active: Boolean(rows[0]?.active), token: null });
     } catch (err) {
         next(err);
     }
@@ -32,12 +38,12 @@ router.post('/token', async (req, res, next) => {
     try {
         const token = randomBytes(16).toString('hex');
         await query(
-            `INSERT INTO plan_settings (user_id, ledger_settings, forecast_settings, calendar_token)
+            `INSERT INTO plan_settings (user_id, ledger_settings, forecast_settings, calendar_token_hash)
              VALUES ($1, $2, $3, $4)
-             ON CONFLICT (user_id) DO UPDATE SET calendar_token = $4`,
-            [req.userId, JSON.stringify(DEFAULT_LEDGER), JSON.stringify(DEFAULT_FORECAST), token]
+             ON CONFLICT (user_id) DO UPDATE SET calendar_token_hash = $4, calendar_token = NULL`,
+            [req.userId, JSON.stringify(DEFAULT_LEDGER), JSON.stringify(DEFAULT_FORECAST), hashToken(token)]
         );
-        res.json({ token });
+        res.json({ active: true, token });
     } catch (err) {
         next(err);
     }
@@ -67,8 +73,8 @@ export async function handlePublicCalendar(req, res, next) {
             return res.status(401).end();
         }
         const { rows } = await query(
-            'SELECT user_id FROM plan_settings WHERE calendar_token = $1',
-            [token]
+            'SELECT user_id FROM plan_settings WHERE calendar_token_hash = $1',
+            [hashToken(token)]
         );
         if (rows.length === 0) return res.status(401).end();
         // SEC-06: PUBLIC_URL when set. Otherwise the feed's own address: only the
