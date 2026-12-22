@@ -347,11 +347,14 @@ def test_main_nav_has_no_inline_styles():
 # The shipped policy trusts no Google origin (#758): the optional self-hosted
 # Google Analytics hosts (GA_MEASUREMENT_ID env var, #131) are added at container
 # start, only when that id is set (tests/security/test_csp_ga_hosts.py).
+CHART_JS_URL = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js'
 ALLOWED_CSP_ORIGINS = {
     "'self'",
     "'none'",
     'data:',
-    'https://cdn.jsdelivr.net',
+    # #914: the one Chart.js file, never the whole CDN host (jsDelivr serves any
+    # npm package or GitHub file, so trusting the host trusts anyone's script).
+    CHART_JS_URL,
 }
 
 
@@ -378,6 +381,42 @@ def test_no_new_external_origins_introduced():
 
     unexpected = origins - ALLOWED_CSP_ORIGINS
     assert not unexpected, f"Unreviewed new external origin(s) in CSP: {unexpected}"
+
+
+def _csp_sources(policy):
+    return {src for directive in policy.split(';') for src in directive.strip().split()[1:]}
+
+
+@pytest.mark.security
+def test_csp_trusts_the_chart_js_file_not_the_cdn_host():
+    """#914: every CSP copy (the index.html meta tag, each nginx add_header and the
+    sub_filter rewrite patterns) names the exact Chart.js file the app loads, and
+    never the bare CDN host. A Chart.js version bump must change all of them
+    together, or the CSP would block the new file."""
+    with open(os.path.join(PROJECT_ROOT, 'src', 'lazyModules.js'), encoding='utf-8') as f:
+        loaded = re.search(r"script\.src = '([^']+)'", f.read())
+    assert loaded, 'lazyModules.js no longer sets the Chart.js script.src'
+    assert loaded.group(1) == CHART_JS_URL, 'Chart.js URL changed: update CHART_JS_URL and every CSP copy'
+
+    with open(os.path.join(PROJECT_ROOT, 'index.html'), encoding='utf-8') as f:
+        meta = re.search(r'Content-Security-Policy" content="([^"]+)"', f.read()).group(1)
+    with open(os.path.join(PROJECT_ROOT, 'nginx.conf'), encoding='utf-8') as f:
+        nginx = f.read()
+    headers = re.findall(r'add_header Content-Security-Policy "([^"]+)"', nginx)
+    assert len(headers) >= 2, 'expected the CSP header in the server block and its locations'
+    # The GA variables are empty unless GA is on; drop them to compare sources.
+    policies = [meta] + [re.sub(r'\$csp_ga_\w+', '', h) for h in headers]
+    for policy in policies:
+        sources = _csp_sources(policy)
+        assert 'https://cdn.jsdelivr.net' not in sources, f'bare CDN host trusted: {policy}'
+        assert not any(s.startswith('https://cdn.jsdelivr.net') and s != CHART_JS_URL for s in sources), policy
+        for directive in ('script-src', 'connect-src'):
+            part = next(d for d in policy.split(';') if d.strip().startswith(directive))
+            assert CHART_JS_URL in part.split(), f'{directive} must allow {CHART_JS_URL}: {policy}'
+
+    # The rewrite patterns must still match the meta tag's text, or GA hosts are never added.
+    for pattern in re.findall(r'sub_filter "([^"]+)"', nginx):
+        assert pattern in meta, f'sub_filter pattern no longer matches index.html: {pattern}'
 
 
 @pytest.mark.security

@@ -79,11 +79,11 @@ for 60 iterations:
 #### Content Security Policy (CSP)
 ```
 default-src 'self';
-script-src 'self' https://cdn.jsdelivr.net;
+script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js;
 style-src 'self';
 img-src 'self' data:;
 font-src 'self';
-connect-src 'self' https://cdn.jsdelivr.net;
+connect-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js;
 object-src 'none';
 base-uri 'self';
 form-action 'self'
