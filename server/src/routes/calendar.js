@@ -9,6 +9,7 @@ import { randomBytes } from 'crypto';
 import rateLimit from 'express-rate-limit';
 import { query } from '../db.js';
 import { generateIcsFromDbRows } from '../calendarGenerator.js';
+import { configuredPublicOrigin, requestOrigin } from '../publicUrl.js';
 
 const router = express.Router();
 
@@ -70,7 +71,9 @@ export async function handlePublicCalendar(req, res, next) {
             [token]
         );
         if (rows.length === 0) return res.status(401).end();
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
+        // SEC-06: PUBLIC_URL when set. Otherwise the feed's own address: only the
+        // token holder gets this response, so the request's host is theirs to choose.
+        const baseUrl = configuredPublicOrigin() ?? requestOrigin(req);
         const ics = await generateIcsFromDbRows(rows[0].user_id, baseUrl);
         // Prevent proxy/CDN caching of financial data, and keep search engines
         // from indexing the token URL if it ever appears in a shared link.

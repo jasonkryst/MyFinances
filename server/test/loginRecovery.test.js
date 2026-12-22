@@ -105,6 +105,8 @@ test('forgot-password finds the account whatever the case, and mails the stored 
     try {
         const base = startApp();
         await createTestUser('jason@example.com', PASSWORD);
+        // SEC-06: the reset link goes to the origin the owner last used, so sign in once.
+        assert.equal((await login(base, 'jason@example.com', PASSWORD)).status, 200);
         const res = await fetch(`${base}/auth/forgot-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
