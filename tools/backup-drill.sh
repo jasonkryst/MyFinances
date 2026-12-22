@@ -100,10 +100,12 @@ step "1. the backup container is healthy (start-up backup), then seed"
 wait_healthy backup 600
 client seed "$(cat "$ROOT/tools/backup-drill/seed.json")" || fail "seeding through the API failed"
 
+# Before the counts: its sign-in adds a session.
+app_role_check "after start-up"
+
 step "2. record every table's row count"
 counts > "$TMP/before.txt"
 grep -q '^accounts 2$' "$TMP/before.txt" || fail "seed did not create 2 accounts: $(cat "$TMP/before.txt")"
-app_role_check "after start-up"
 cat "$TMP/before.txt"
 
 step "3. dump with the backup service's own script"
