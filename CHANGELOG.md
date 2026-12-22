@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.35.1](https://github.com/jasonkryst/MyFinances/compare/v8.35.0...v8.35.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* API documentation lists query parameters and typed ids ([#909](https://github.com/jasonkryst/MyFinances/issues/909)) ([12319ac](https://github.com/jasonkryst/MyFinances/commit/12319ac8dea29bd097983a6e652d6ba8b7440732))
+
 ## [8.35.0](https://github.com/jasonkryst/MyFinances/compare/v8.34.1...v8.35.0) (2026-12-22)
 
 
