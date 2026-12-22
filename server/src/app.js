@@ -7,6 +7,7 @@ import { createTotpRouter } from './routes/totp.js';
 import { requireSessionOrApiToken } from './auth/apiTokens.js';
 import { createApiRateLimiter } from './apiRateLimit.js';
 import { createApiMounts } from './apiRoutes.js';
+import { buildOpenApiDocument } from './openapi.js';
 import { handlePublicCalendar, createCalendarRateLimiter } from './routes/calendar.js';
 
 export function createApp() {
@@ -49,6 +50,13 @@ export function createApp() {
     api.use(createApiRateLimiter());
     const mounts = createApiMounts();
     for (const { path, router } of mounts) api.use(path, router);
+    // #906: the OpenAPI document of the routers just mounted. Not in
+    // createApiMounts(): openapi.js reads that list, and this route describes it.
+    let openApiDocument = null;
+    api.get('/openapi.json', (req, res) => {
+        openApiDocument ??= buildOpenApiDocument(mounts);
+        res.json(openApiDocument);
+    });
     app.use('/api', api);
 
     app.get('/calendar.ics', createCalendarRateLimiter(), handlePublicCalendar);

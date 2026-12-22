@@ -753,6 +753,15 @@ jobs:
       - run: npm ci
       - run: npm run migrate up
       - run: npm test
+      # #906: the OpenAPI document for /api, for anyone scripting with an API token.
+      - name: Write the OpenAPI document
+        run: node scripts/write-openapi.js > openapi.json
+      - name: Upload the OpenAPI document
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: openapi
+          path: server/openapi.json
+          retention-days: 30
 
   # ---------------------------------------------------------------------------
   # Mutation testing — split so unit-test feedback is instant on every PR
