@@ -1,12 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import express from 'express';
 import { Validator } from '@seriousme/openapi-schema-validator';
 
 // #906: the OpenAPI document for /api, generated from the mounted routers.
 // No database connection: db.js only needs DATABASE_URL to be set at import.
 process.env.DATABASE_URL ??= 'postgres://x:x@localhost:1/x';
 const { createApiMounts } = await import('../src/apiRoutes.js');
-const { toOpenApiPath, schemaNameFor, buildOpenApiDocument } = await import('../src/openapi.js');
+const { toOpenApiPath, schemaNameFor, walkMounts, buildOpenApiDocument, KNOWN_ERROR_CODES } = await import('../src/openapi.js');
 const { TOKEN_DENIED_PATHS } = await import('../src/auth/apiTokens.js');
 const { APP_VERSION } = await import('../../src/utils.js');
 
@@ -111,4 +115,68 @@ test('the document is OpenAPI 3.1 at the app version', () => {
 test('the document is valid OpenAPI 3.1', async () => {
     const result = await new Validator().validate(structuredClone(doc));
     assert.ok(result.valid, JSON.stringify(result.errors, null, 2));
+});
+
+// ── Drift guard ────────────────────────────────────────────────────────────
+
+const SERVER_SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+
+// Error codes the scan below cannot see, with where each comes from.
+const ALLOWLIST = [];
+
+// Every error code in the server source: `code: 'X'` in an error body, or
+// 'X' as the third argument of a (res, status, code, ...) helper such as
+// deny() in auth/apiTokens.js or error() in routes/totp.js.
+function scanErrorCodes(dir) {
+    const codes = new Set(ALLOWLIST);
+    const walk = d => {
+        for (const entry of readdirSync(d, { withFileTypes: true })) {
+            const p = join(d, entry.name);
+            if (entry.isDirectory()) walk(p);
+            else if (entry.name.endsWith('.js')) {
+                const src = readFileSync(p, 'utf8');
+                for (const [, c] of src.matchAll(/\bcode:\s*'([A-Z][A-Z0-9_]+)'/g)) codes.add(c);
+                for (const [, c] of src.matchAll(/\(\s*res\s*,\s*\d{3}\s*,\s*'([A-Z][A-Z0-9_]+)'/g)) codes.add(c);
+            }
+        }
+    };
+    walk(dir);
+    return [...codes].sort();
+}
+
+const pairKey = ({ method, path }) => `${method} ${path}`;
+
+test('every mounted route is documented, and nothing else', () => {
+    const mounted = new Set(walkMounts(mounts).map(pairKey));
+    mounted.add('GET /api/openapi.json'); // added by createApp() after the mounts
+    const documented = new Set([...operations()].map(({ method, path }) => `${method.toUpperCase()} ${path}`));
+    const missing = [...mounted].filter(k => !documented.has(k)).sort();
+    const extra = [...documented].filter(k => !mounted.has(k)).sort();
+    assert.deepEqual({ missing, extra }, { missing: [], extra: [] },
+        `missing from document: ${JSON.stringify(missing)}\ndocumented but not mounted: ${JSON.stringify(extra)}`);
+});
+
+test('walkMounts rejects router.all', () => {
+    const router = express.Router();
+    router.all('/x', (req, res) => res.end());
+    assert.throws(() => walkMounts([{ path: '/fake', router }]), /\/api\/fake\/x/);
+});
+
+test('walkMounts rejects a nested router', () => {
+    const inner = express.Router();
+    inner.get('/y', (req, res) => res.end());
+    const router = express.Router();
+    router.use(inner);
+    assert.throws(() => walkMounts([{ path: '/fake', router }]), /nested router/);
+});
+
+test('the scan finds codes passed to a (res, status, code) helper', () => {
+    const codes = scanErrorCodes(SERVER_SRC);
+    assert.ok(codes.includes('INVALID_TOKEN'), 'deny() in auth/apiTokens.js');
+    assert.ok(codes.includes('ALREADY_ENABLED'), 'error() in routes/totp.js');
+    assert.ok(codes.includes('CSRF_MISMATCH'), 'code: literal in auth/middleware.js');
+});
+
+test('documented error codes match the source', () => {
+    assert.deepEqual(KNOWN_ERROR_CODES, scanErrorCodes(SERVER_SRC));
 });

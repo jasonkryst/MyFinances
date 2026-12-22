@@ -5,13 +5,89 @@
 // mounted route, a `columns` field or an error code is missing from it.
 import { TOKEN_DENIED_PATHS } from './auth/apiTokens.js';
 import { APP_VERSION } from '../../src/utils.js';
+import { BANK_IMPORT_MAX_ROWS } from '../../src/bankCsvCore.js';
+import { MAX_LIST_LIMIT as NOTIFICATIONS_MAX } from './routes/notifications.js';
+import { AUDIT_MAX_LIST_LIMIT } from './routes/auditLog.js';
+import { IMPORT_BODY_LIMIT } from './routes/import.js';
+
+const obj = (properties, required) => (required ? { type: 'object', required, properties } : { type: 'object', properties });
+const ok = (schema, description = 'OK') => ({ status: 200, description, schema });
+const NO_CONTENT = { status: 204, description: 'Done' };
+const ID_LIST = obj({ ids: { type: 'array', items: { type: 'integer', minimum: 1 }, description: `1 to ${NOTIFICATIONS_MAX} unique notification ids` } }, ['ids']);
+const FILTER = 'Optional query filters: type (a notification category or all), status (unread, read, active, resolved or all), account (an account id).';
+const API_TOKEN = obj({
+    id: { type: 'string' }, name: { type: 'string' }, prefix: { type: 'string', description: 'The first characters of the token, to recognise it' },
+    scope: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, lastUsedAt: { type: ['string', 'null'], format: 'date-time' }
+});
+const NOTIFICATION = { type: 'object', description: 'One notification (type, title, message, dates, read state).' };
 
 // Routes not built by a factory, keyed 'METHOD /api/path' with {param} segments.
 // Each: { summary, description?, requestBody?: <JSON schema>, response?: { status, description, schema? } }.
-export const CUSTOM_OPERATIONS = {};
+export const CUSTOM_OPERATIONS = {
+    'GET /api/openapi.json': { summary: 'This document', response: ok({ type: 'object' }) },
 
-// Every `code` an error body can carry; the drift test compares it to the source.
-export const KNOWN_ERROR_CODES = [];
+    'GET /api/plan-settings': { summary: 'Get your plan settings', description: 'Strategy, monthly payment, Ledger and Forecast settings, the committed plan and the other per-user settings.', response: ok({ type: 'object' }) },
+    'PATCH /api/plan-settings': { summary: 'Update some plan settings', description: 'Send only the fields to change.', requestBody: { type: 'object' }, response: ok({ type: 'object' }) },
+    'POST /api/plan-settings/milestones': { summary: 'Record a net worth milestone as awarded', requestBody: obj({ milestone: { type: 'integer', minimum: 5000 } }, ['milestone']), response: { status: 201, description: 'Recorded', schema: obj({ milestone: { type: 'integer' } }) } },
+    'DELETE /api/plan-settings/milestones': { summary: 'Forget the awarded net worth milestones', response: NO_CONTENT },
+
+    'POST /api/import': {
+        summary: 'Import a backup',
+        description: `Applies a whole backup in one transaction: a rejected record rolls everything back. Body limit ${IMPORT_BODY_LIMIT}.`,
+        requestBody: obj({ mode: { enum: ['replace', 'merge'] }, data: { type: 'object', description: 'The backup\'s data, as exported' }, strategy: { type: ['object', 'null'] } }, ['mode', 'data']),
+        response: ok(obj({ warnings: { type: 'array', items: {} }, skipped: {} }))
+    },
+    'POST /api/bank-import': {
+        summary: 'Import bank statement rows into an account',
+        description: `The browser parses the CSV; only the date, signed cents and a digest of each description are sent. Up to ${BANK_IMPORT_MAX_ROWS} rows; dryRun previews the matches without saving.`,
+        requestBody: obj({
+            accountId: { type: 'integer', minimum: 1 },
+            rows: { type: 'array', items: obj({ date: { type: 'string', format: 'date' }, cents: { type: 'integer' }, digest: { type: 'string', pattern: '^[0-9a-f]{32}$' }, n: { type: 'integer', minimum: 0 } }, ['date', 'cents', 'digest']) },
+            excluded: { type: 'array', items: { type: 'integer', minimum: 0 }, description: 'Row numbers to leave out' },
+            decisions: { type: 'object', description: "Per row number: 'new', 'skip', 'dismiss' or { link: <item key> }" },
+            dryRun: { type: 'boolean' }
+        }, ['accountId', 'rows']),
+        response: ok(obj({ dryRun: { type: 'boolean' }, counts: { type: 'object' }, results: { type: 'array', items: {} }, created: {} }))
+    },
+
+    'GET /api/notifications': { summary: 'List your notifications', description: `${FILTER} limit: 1 to ${NOTIFICATIONS_MAX}.`, response: ok(obj({ notifications: { type: 'array', items: NOTIFICATION }, unreadCount: { type: 'integer' }, total: { type: 'integer' }, emailConfigured: { type: 'boolean' } })) },
+    'POST /api/notifications/read-all': { summary: 'Mark all matching notifications read', description: FILTER, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' } })) },
+    'POST /api/notifications/read': { summary: 'Mark notifications read', requestBody: ID_LIST, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' }, unreadCount: { type: 'integer' } })) },
+    'POST /api/notifications/unread': { summary: 'Mark notifications unread', requestBody: ID_LIST, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' }, unreadCount: { type: 'integer' } })) },
+    'POST /api/notifications/{id}/read': { summary: 'Mark one notification read', response: ok(NOTIFICATION) },
+    'DELETE /api/notifications': { summary: 'Delete matching notifications', description: FILTER, response: ok(obj({ ok: { type: 'boolean' }, deleted: { type: 'integer' } })) },
+    'POST /api/notifications/check': { summary: 'Check for new notifications now', response: ok({ type: 'object', description: 'ok: true plus what the check found' }) },
+    'POST /api/notifications/test-email': { summary: 'Send yourself a test email', response: ok(obj({ ok: { type: 'boolean' } })) },
+
+    'GET /api/audit-log': {
+        summary: 'List your change history',
+        description: `Newest first. Query: limit (1 to ${AUDIT_MAX_LIST_LIMIT}), before (an entry id, for the next page), table (one audited table, or all).`,
+        response: ok(obj({ entries: { type: 'array', items: obj({ id: { type: 'integer' }, table: { type: 'string' }, rowId: {}, op: { type: 'string' }, before: {}, after: {}, at: { type: 'string', format: 'date-time' } }) }, hasMore: { type: 'boolean' } }))
+    },
+    'DELETE /api/audit-log': { summary: 'Clear your change history', response: NO_CONTENT },
+
+    'GET /api/backups/status': { summary: 'Server backup status', response: ok({ type: 'object', description: 'When the last server backup ran and whether it is current.' }) },
+
+    'GET /api/sessions': { summary: 'List your signed-in sessions', response: ok({ type: 'array', items: obj({ id: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, lastSeenAt: { type: 'string', format: 'date-time' }, browser: { type: 'string' }, os: { type: 'string' }, ip: { type: ['string', 'null'] }, current: { type: 'boolean' } }) }) },
+    'DELETE /api/sessions': { summary: 'Sign out your other sessions', description: 'Requires ?others=1.', response: ok(obj({ revoked: { type: 'integer' } })) },
+    'DELETE /api/sessions/{id}': { summary: 'Sign out one session', response: NO_CONTENT },
+
+    'GET /api/api-tokens': { summary: 'List your API tokens', response: ok({ type: 'array', items: API_TOKEN }) },
+    'POST /api/api-tokens': { summary: 'Create a read-only API token', description: 'The response is the only time the full token is shown.', requestBody: obj({ name: { type: 'string' } }, ['name']), response: { status: 201, description: 'Created', schema: { allOf: [API_TOKEN, obj({ token: { type: 'string' } })] } } },
+    'DELETE /api/api-tokens/{id}': { summary: 'Revoke an API token', response: NO_CONTENT },
+
+    'GET /api/calendar/token': { summary: 'Get your calendar feed token', response: ok(obj({ token: { type: ['string', 'null'] } })) },
+    'POST /api/calendar/token': { summary: 'Create or replace your calendar feed token', description: 'The feed is served at /calendar.ics?token=<token>; a new token stops the old link working.', response: ok(obj({ token: { type: 'string' } })) }
+};
+
+// Every `code` an error body can carry, /auth included; the drift test compares it to the source.
+export const KNOWN_ERROR_CODES = [
+    'ALREADY_ENABLED', 'BAD_REQUEST', 'CONFLICT', 'CSRF_MISMATCH', 'EMAIL_NOT_CONFIGURED', 'EMAIL_SEND_FAILED',
+    'INTERNAL_ERROR', 'INVALID_CODE', 'INVALID_CREDENTIALS', 'INVALID_CURRENT_PASSWORD', 'INVALID_TOKEN', 'IN_USE',
+    'LINK_INVALID', 'NOT_CONFIGURED', 'NOT_ENABLED', 'NOT_FOUND', 'NO_ENROLMENT', 'PAYLOAD_TOO_LARGE',
+    'PENDING_EXPIRED', 'RATE_LIMITED', 'SETUP_COMPLETE', 'TOKEN_FORBIDDEN', 'TOKEN_LIMIT', 'TOKEN_READ_ONLY',
+    'TOTP_UNAVAILABLE', 'UNAUTHENTICATED', 'VALIDATION_FAILED'
+];
 
 const ERROR_REF = { $ref: '#/components/schemas/Error' };
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];
@@ -195,7 +271,10 @@ export function buildOpenApiDocument(mounts) {
                     required: ['code', 'message'],
                     properties: {
                         code: { type: 'string', description: `Stable machine-readable code. Known codes: ${KNOWN_ERROR_CODES.join(', ')}.` },
-                        message: { type: 'string', description: 'Human-readable English text; may be shown to a person and may change.' }
+                        message: { type: 'string', description: 'Human-readable English text; may be shown to a person and may change.' },
+                        reason: { type: 'string', description: 'A rejected new password: why (PASSWORD_TOO_SHORT, PASSWORD_BREACHED, ...).' },
+                        collection: { type: 'string', description: 'POST /api/import: the collection holding the rejected record.' },
+                        index: { type: 'integer', description: 'POST /api/import: the rejected record\'s position in that collection.' }
                     }
                 }
             }
