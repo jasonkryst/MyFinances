@@ -16,6 +16,11 @@ on:
 env:
   COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
 
+# Read-only token (#916): no job writes to the repository, and this stays true
+# even if the repository's default workflow permissions are ever widened.
+permissions:
+  contents: read
+
 # Shared Python/Playwright setup used by every browser-test job.
 # Browser install and stack start are composite actions: .github/actions/install-playwright
 # and .github/actions/start-stack. The Python setup and pytest steps are repeated per job.

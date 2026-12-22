@@ -91,8 +91,12 @@ async function networkFirst(request) {
 
     try {
         // Honour Cache-Control: no-store from the server — don't persist
-        // sensitive responses (e.g. /calendar.ics) in the SW cache.
-        if (!response.headers.get('cache-control')?.includes('no-store')) {
+        // sensitive responses (e.g. /calendar.ics) in the SW cache. Never
+        // store a URL with a query string either (#916): a password-reset link
+        // (/?reset_token=...) would otherwise sit in Cache Storage as a key.
+        // No app asset uses one, and offline navigations fall back to the
+        // cached /index.html above.
+        if (!new URL(request.url).search && !response.headers.get('cache-control')?.includes('no-store')) {
             const cache = await caches.open(CACHE_NAME);
             await cache.put(request, response.clone());
         }

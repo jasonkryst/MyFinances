@@ -3,7 +3,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { randomBytes, createHash } from 'node:crypto';
 import { query } from '../db.js';
-import { hashPassword, verifyPassword } from '../auth/argon2.js';
+import { hashPassword, verifyPassword, verifyAgainstDummy } from '../auth/argon2.js';
 import { createSession, destroySession } from '../auth/sessions.js';
 import { sessionMetaFromRequest } from '../auth/sessionInfo.js';
 import { recordSignIn } from '../auth/newSignIn.js';
@@ -187,7 +187,10 @@ export function createAuthRouter() {
             }
 
             const { rows } = await query(`SELECT id, password_hash, totp_enabled_at FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
-            const ok = rows.length > 0 && await verifyPassword(rows[0].password_hash, password);
+            // #916: an unknown address costs the same argon2 work as a known one.
+            const ok = rows.length > 0
+                ? await verifyPassword(rows[0].password_hash, password)
+                : await verifyAgainstDummy(password);
             if (!ok) {
                 const { failures, delaySeconds } = await recordFailedLogin(throttle);
                 if (delaySeconds > 0) {

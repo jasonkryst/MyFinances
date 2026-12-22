@@ -181,3 +181,31 @@ test('6th reset-password attempt within 15 minutes is rate limited', async () =>
         isolatedServer.close();
     }
 });
+
+test('#916: responses do not advertise Express', async () => {
+    const res = await fetch(`${baseUrl}/health`);
+    assert.equal(res.headers.get('x-powered-by'), null);
+});
+
+test('#916: sign-in with an unknown email takes as long as a wrong password for a real one', async () => {
+    // Its own app, so these four failures stay under the 5-per-address limit.
+    const isolatedServer = createApp().listen(0);
+    const isolatedUrl = `http://127.0.0.1:${isolatedServer.address().port}`;
+    try {
+        const user = await createTestUser();
+        const timed = async (email) => {
+            const t0 = performance.now();
+            const res = await loginTestUser(isolatedUrl, email, 'definitely not the password');
+            assert.equal(res.status, 401);
+            return performance.now() - t0;
+        };
+        await timed('nobody@example.com'); // the first one also builds the throwaway hash
+        const unknown = Math.min(await timed('nobody@example.com'), await timed('someone.else@example.com'));
+        const known = await timed(user.email);
+        // Without the dummy check an unknown email skips argon2 entirely and answers
+        // many times faster; with it both do the same work. Generous for slow runners.
+        assert.ok(unknown >= known * 0.4, `unknown ${unknown.toFixed(1)} ms vs known ${known.toFixed(1)} ms`);
+    } finally {
+        isolatedServer.close();
+    }
+});
