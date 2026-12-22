@@ -317,7 +317,7 @@ test('change-password applies the policy (too short, context, breached)', async 
 
 test('change-password succeeds, signs out other sessions only, and invalidates reset links and the calendar token', async () => {
     const user = await createTestUser();
-    await pool.query("INSERT INTO plan_settings (user_id, calendar_token) VALUES ($1, 'feedtoken')", [user.id]);
+    await pool.query("INSERT INTO plan_settings (user_id, calendar_token_hash) VALUES ($1, 'feedtokenhash')", [user.id]);
     const pendingReset = await insertResetToken(user.id);
     await withApp(async (baseUrl) => {
         const mine = await signIn(baseUrl, user);
@@ -331,8 +331,9 @@ test('change-password succeeds, signs out other sessions only, and invalidates r
         assert.equal((await loginTestUser(baseUrl, user.email, user.password)).status, 401, 'old password no longer works');
         assert.equal((await loginTestUser(baseUrl, user.email, STRONG)).status, 200, 'new password works');
 
-        const { rows } = await pool.query('SELECT calendar_token FROM plan_settings WHERE user_id = $1', [user.id]);
+        const { rows } = await pool.query('SELECT calendar_token, calendar_token_hash FROM plan_settings WHERE user_id = $1', [user.id]);
         assert.equal(rows[0].calendar_token, null);
+        assert.equal(rows[0].calendar_token_hash, null, 'the feed link stops working (#913)');
         assert.equal((await resetPassword(baseUrl, pendingReset, STRONG_2)).status, 400, 'pending reset link is spent');
     });
 });
