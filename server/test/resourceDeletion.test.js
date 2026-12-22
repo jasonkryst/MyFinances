@@ -3,8 +3,8 @@
 // against the real schema and routes, and wipe seeded data the way pgDeleteAll does.
 import { test, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createApp } from '../src/app.js';
+import { createApiMounts } from '../src/apiRoutes.js';
 import { pool } from '../src/db.js';
 import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
 import { RESOURCE_TABLES, RESOURCE_PARENTS, ALL_RESOURCE_PATHS, deletionLayers } from '../../src/resourceDeletion.js';
@@ -84,27 +84,25 @@ test('RESOURCE_PARENTS declares no reference the schema lacks', async () => {
     }
 });
 
+// Each mounted /api path and the table its factory router stores in (#906:
+// read from the routers themselves, not parsed out of app.js).
+function mountedTables() {
+    return Object.fromEntries(createApiMounts().map(m => [`/api${m.path}`, m.router.openapi?.table ?? null]));
+}
+
 test('every collection path is mounted on a route for its declared table', () => {
-    const appSrc = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-    const routerFile = Object.fromEntries([...appSrc.matchAll(/^import (\w+) from '\.\/routes\/(\w+)\.js';/gm)].map(m => [m[1], m[2]]));
-    const mounted = Object.fromEntries([...appSrc.matchAll(/api\.use\('(\/[\w-]+)', (\w+)\)/g)].map(m => [`/api${m[1]}`, routerFile[m[2]]]));
+    const mounted = mountedTables();
     for (const path of ALL_RESOURCE_PATHS) {
-        assert.ok(mounted[path], `${path} is not mounted in server/src/app.js`);
-        const routeSrc = readFileSync(new URL(`../src/routes/${mounted[path]}.js`, import.meta.url), 'utf8');
-        assert.match(routeSrc, new RegExp(`table: '${RESOURCE_TABLES[path]}'`), `${path} is not backed by ${RESOURCE_TABLES[path]}`);
+        assert.ok(path in mounted, `${path} is not mounted (server/src/apiRoutes.js)`);
+        assert.equal(mounted[path], RESOURCE_TABLES[path], `${path} is not backed by ${RESOURCE_TABLES[path]}`);
     }
 });
 
 test('every table-backed route is a declared collection', () => {
     // A new CRUD route left out of RESOURCE_TABLES would never be wiped.
-    const appSrc = readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
-    const routerFile = Object.fromEntries([...appSrc.matchAll(/^import (\w+) from '\.\/routes\/(\w+)\.js';/gm)].map(m => [m[1], m[2]]));
-    const undeclared = [];
-    for (const [, sub, router] of appSrc.matchAll(/api\.use\('(\/[\w-]+)', (\w+)\)/g)) {
-        if (!routerFile[router]) continue;
-        const routeSrc = readFileSync(new URL(`../src/routes/${routerFile[router]}.js`, import.meta.url), 'utf8');
-        if (/table: '/.test(routeSrc) && !RESOURCE_TABLES[`/api${sub}`]) undeclared.push(`/api${sub}`);
-    }
+    const mounted = mountedTables();
+    assert.ok(Object.values(mounted).filter(Boolean).length >= 20, 'found the factory routers');
+    const undeclared = Object.entries(mounted).filter(([path, table]) => table && !RESOURCE_TABLES[path]).map(([path]) => path);
     assert.deepEqual(undeclared, []);
 });
 
