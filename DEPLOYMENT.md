@@ -734,6 +734,14 @@ contains a single quote has to be set as a stack or shell variable. `.env` now h
 a credential, so keep it private (`chmod 600 .env`). It shows up in
 `docker compose config` and `docker inspect` output, so don't paste those publicly.
 
+**Encryption is required (#912).** With `SMTP_SECURE=false` (port 587 or 25) the
+server insists on upgrading the connection with STARTTLS and sends nothing if the
+mail server doesn't offer it, so the SMTP password, reset links and balances never
+cross the network in clear. Every mainstream provider (Gmail, Outlook, Fastmail,
+SES, Mailgun, SendGrid) supports it. For a relay on your own network that has no
+TLS, set `SMTP_REQUIRE_TLS=false`. If the Settings test email fails after upgrading,
+the mail log line says why.
+
 **Upgrading from 7.x:** `secrets/smtp_password.txt` is no longer read; see
 [Upgrading to 8.0.0](#upgrading-to-800) for the steps, including removing the file. If a
 mail-server user is set without a password, the server logs a warning at startup.

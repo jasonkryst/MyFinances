@@ -13,6 +13,8 @@ services:
       SMTP_USER: ""
       SMTP_FROM: "noreply@myfinances.test"
       SMTP_SECURE: "false"
+      # Mailpit has no TLS: the one place STARTTLS may be skipped (#912).
+      SMTP_REQUIRE_TLS: "false"
     depends_on:
       mailpit:
         condition: service_started
