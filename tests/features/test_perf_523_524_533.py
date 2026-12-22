@@ -32,7 +32,9 @@ LAZY = (ROOT / 'src' / 'lazyModules.js').read_text(encoding='utf-8')
 @pytest.mark.feature
 def test_chart_js_is_not_in_the_page_and_keeps_sri():
     """#881: the library loads when the first chart is drawn."""
-    assert 'chart.umd' not in INDEX
+    # The CSP names the file (#914); no tag in the page may load or preload it.
+    tags = re.findall(r'<(?:script|link)\b[^>]*>', INDEX)
+    assert not [t for t in tags if 'chart.umd' in t], 'Chart.js is loaded or preloaded by the page'
     assert re.search(r"script\.integrity = 'sha384-", LAZY) and "script.crossOrigin = 'anonymous'" in LAZY
 
 

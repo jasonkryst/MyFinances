@@ -163,7 +163,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 
 ## Security constraints (enforced by tests in `tests/security/`)
 
-- **Strict CSP** in `index.html`: `script-src 'self' https://cdn.jsdelivr.net`, `style-src 'self'`: no inline `<script>`, no inline `style="..."`, no `eval`/`Function()`. All dynamic styling uses CSS classes or variables (see `styles-csp-classes.css`) toggled via `classList`.
+- **Strict CSP** in `index.html`: `script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js`, `style-src 'self'`: no inline `<script>`, no inline `style="..."`, no `eval`/`Function()`. All dynamic styling uses CSS classes or variables (see `styles-csp-classes.css`) toggled via `classList`.
 - **All user-supplied data rendered via `innerHTML` goes through `escapeHtml()`** (`utils.js`). Prefer `textContent`.
 - **All persisted or imported fields are sanitized** via the `sanitize*` functions; never trust imported JSON or legacy browser data.
 - **Never interpolate raw DOM input text into `innerHTML`**, even from `<input type="date">`: format the parsed value and `escapeHtml()` it (CodeQL `js/xss-through-dom`).

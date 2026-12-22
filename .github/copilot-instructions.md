@@ -161,7 +161,7 @@ Located in `src/debtCalculator.js` (classic script, exposed as global `DebtCalcu
 
 ### Security — CSP-enforced rules
 The `Content-Security-Policy` meta tag in `index.html` sets:
-- `script-src 'self' https://cdn.jsdelivr.net` — **no inline `<script>` tags, no `eval()`, no `new Function()`**.
+- `script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js` — **no inline `<script>` tags, no `eval()`, no `new Function()`**.
 - `style-src 'self'` — **no inline `style="..."` attributes on any element**.
 
 All dynamic styling must go through CSS classes/variables defined in `styles.css` or `styles-csp-classes.css`, toggled via `classList`. Tests in `tests/security/test_csp.py` and `tests/security/test_static_scan.py` enforce these rules.
