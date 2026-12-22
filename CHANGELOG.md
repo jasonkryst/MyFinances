@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.35.5](https://github.com/jasonkryst/MyFinances/compare/v8.35.4...v8.35.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* email to your mail server must be encrypted (STARTTLS is now required) ([08afc49](https://github.com/jasonkryst/MyFinances/commit/08afc496753aa9161522d862b2c06cc90ba228b0))
+
 ## [8.35.4](https://github.com/jasonkryst/MyFinances/compare/v8.35.3...v8.35.4) (2026-12-22)
 
 
