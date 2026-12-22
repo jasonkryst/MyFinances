@@ -114,6 +114,9 @@ services:
       # else needs it.
       TOTP_ENCRYPTION_KEY: ${TOTP_ENCRYPTION_KEY:-}
       SMTP_SECURE: ${SMTP_SECURE:-false}
+      # #912: STARTTLS is required unless SMTP_SECURE=true (TLS from the start,
+      # port 465). false only for a relay on your own network with no TLS.
+      SMTP_REQUIRE_TLS: ${SMTP_REQUIRE_TLS:-true}
       # Set ALLOW_SETUP=true in the environment ONLY during initial account creation.
       # Remove it (or restart the server without it) after setup is complete.
       ALLOW_SETUP: "${ALLOW_SETUP:-}"

@@ -101,6 +101,7 @@ Set these in `.env` (the root `docker-compose.yml` passes them through) or in yo
 | `JOBS_ENABLED` | `true` | `false` starts no background jobs (see "Background jobs"). |
 | `TZ` | `UTC` | Time zone for job periods and backup file names. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`, `SMTP_SECURE` | host unset, port `587`, secure `false` | Email (see "Email notifications"); an unset host disables it. |
+| `SMTP_REQUIRE_TLS` | `true` | With `SMTP_SECURE=false`, the connection must upgrade with STARTTLS or no email is sent (#912). `false` only for a relay on your own network without TLS. |
 | `SECURITY_CHECK_BREACHED_PASSWORDS`, `SECURITY_BREACH_CHECK_URL`, `SECURITY_BREACH_CHECK_TIMEOUT_MS` | off | Breached-password check (see "Password security"). |
 
 `REFRESH_ON_FOCUS_SECONDS` (default 60) is read by the nginx container, not the server: `docker-entrypoint.d/40-ga-env-config.sh` writes it into `env-config.js`, and a returning tab refreshes after that many seconds away.
