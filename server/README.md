@@ -73,6 +73,16 @@ builds `DATABASE_URL` from it at startup, percent-encoded so any character is
 safe; an explicitly set `DATABASE_URL` wins (local dev, test containers). Without
 either, the server exits with an error naming `POSTGRES_PASSWORD`.
 
+The server does not run as that superuser (#911). Before it starts, the
+entrypoint runs `scripts/ensure-app-role.js` (`src/dbAppRole.js`), which creates
+the `myfinances_app` role (no superuser, no CREATEDB or CREATEROLE), gives it
+every table and sequence in `public` (`pgmigrations` included, so migrations
+run as it) and sets its password, derived from `POSTGRES_PASSWORD`. The server
+then connects as `myfinances_app`, and `POSTGRES_PASSWORD` is removed from its
+environment. It runs at every start, so a table restored from an older dump is
+handed over too. Backups keep using the superuser. `DB_APP_ROLE=false` skips it;
+with `DATABASE_URL` set it never runs.
+
 The `postgres-data` volume is the only durability layer for this backend —
 use the root-level `backup.sh`/`backup.ps1` and `restore.sh`/`restore.ps1`
 scripts to back it up; see "Backup and Restore" in the root `DEPLOYMENT.md`.
@@ -110,7 +120,7 @@ Every `/api` route needs a browser session and, for mutating requests, the CSRF 
 | `/api/audit-log` | Change history: `GET`, `DELETE` (see "Change log"). |
 | `/api/sessions` | Active sessions: `GET`, `DELETE /:id`, `DELETE ?others=1`. Cookie session only. |
 | `/api/api-tokens` | Read-only API tokens: `GET`, `POST`, `DELETE /:id`. Cookie session only. |
-| `/api/calendar` | Calendar feed token: `GET /token`, `POST /token`. Cookie session only. |
+| `/api/calendar` | Calendar feed token: `GET /token` (whether one exists), `POST /token` (create or replace; the only response with the token, which is stored as a SHA-256 hash). Cookie session only. |
 | `/calendar.ics` | The token-authenticated public calendar feed (rate-limited, no session). |
 | `/health/session-check` | Session and CSRF probe used by tests. |
 

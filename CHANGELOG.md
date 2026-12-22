@@ -4,6 +4,23 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.35.3](https://github.com/jasonkryst/MyFinances/compare/v8.35.2...v8.35.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* calendar feed links are stored hashed and shown only when created ([c5ca947](https://github.com/jasonkryst/MyFinances/commit/c5ca947827e52668bf89b0468fd91ee410852d7c))
+* calendar feed links are stored hashed and shown only when created ([72d0762](https://github.com/jasonkryst/MyFinances/commit/72d0762af7a76eeb7dd63bd1c8080c33978a7ea1)), refs [#913](https://github.com/jasonkryst/MyFinances/issues/913)
+* the server no longer uses the database superuser ([ec06f88](https://github.com/jasonkryst/MyFinances/commit/ec06f88dea9134dfcc076976dd0405b072c3edb0))
+* the server no longer uses the database superuser ([dd44af3](https://github.com/jasonkryst/MyFinances/commit/dd44af33d89df5f61add3693b890a402c7451ab6)), refs [#911](https://github.com/jasonkryst/MyFinances/issues/911)
+
+## [8.35.2](https://github.com/jasonkryst/MyFinances/compare/v8.35.1...v8.35.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* sign-in cookies are Secure behind an HTTPS proxy, and reset links never use the request's host ([#917](https://github.com/jasonkryst/MyFinances/issues/917)) ([8a8c3e3](https://github.com/jasonkryst/MyFinances/commit/8a8c3e33b6f358e3579a34f4e4bafb1768fecdcb))
+
 ## [8.35.1](https://github.com/jasonkryst/MyFinances/compare/v8.35.0...v8.35.1) (2026-12-22)
 
 

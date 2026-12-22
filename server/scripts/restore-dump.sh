@@ -25,6 +25,11 @@ fi
 
 {
     echo "SET client_min_messages = warning;" # no list of every dropped table
+    # A dump taken since #911 gives its tables to myfinances_app, a role the
+    # server creates at start. Restoring onto a fresh volume before the server
+    # ever ran would fail on it, so make it here (without a password; the
+    # server sets one at its next start).
+    echo "DO \$\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'myfinances_app') THEN CREATE ROLE myfinances_app NOLOGIN; END IF; END \$\$;"
     echo "DROP SCHEMA public CASCADE;"
     echo "CREATE SCHEMA public AUTHORIZATION pg_database_owner;"
     echo "GRANT USAGE ON SCHEMA public TO PUBLIC;"

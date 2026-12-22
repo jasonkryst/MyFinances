@@ -536,6 +536,41 @@ def test_subscription_section_shows_security_warning(app_page):
 
 
 @pytest.mark.security
+def test_subscription_link_is_shown_once_then_only_reported(app_page):
+    """#913: the server stores only a hash of the feed token. The link is shown
+    when it is created; reopening the dialog says a link exists, without it, and
+    offers to create a new one, which works and replaces the old."""
+    page = app_page
+    _open_calendar_modal(page)
+    gen = page.locator('#calendarGenerateTokenBtn')
+    gen.wait_for(state='visible')
+    with page.expect_response(lambda r: r.url.endswith('/api/calendar/token') and r.request.method == 'POST') as created:
+        gen.click()
+    first = created.value.json()['token']
+    url = page.locator('#calendarTokenUrl')
+    page.wait_for_function("document.getElementById('calendarTokenUrl').textContent.includes('token=')")
+    assert first in url.inner_text()
+    assert page.locator('#calendarTokenUrlRow').is_visible()
+
+    page.keyboard.press('Escape')
+    page.wait_for_selector('#calendarFeedModal.hidden', state='attached')
+    with page.expect_response(lambda r: r.url.endswith('/api/calendar/token') and r.request.method == 'GET'):
+        _open_calendar_modal(page)
+    page.locator('#calendarTokenActiveNote').wait_for(state='visible')
+    assert not page.locator('#calendarTokenUrlRow').is_visible()
+    assert first not in page.locator('#calendarFeedModal').inner_text()
+    assert gen.inner_text().strip() == 'Create a new link'
+
+    with page.expect_response(lambda r: r.url.endswith('/api/calendar/token') and r.request.method == 'POST') as replaced:
+        gen.click()
+    second = replaced.value.json()['token']
+    assert second != first
+    page.wait_for_function(f"document.getElementById('calendarTokenUrl').textContent.includes('{second}')")
+    assert not page.locator('#calendarTokenActiveNote').is_visible()
+    assert_no_errors(page)
+
+
+@pytest.mark.security
 def test_ics_xss_payload_in_name_does_not_appear_verbatim(app_page):
     """
     An XSS-style payload in an item name must not appear verbatim in the ICS

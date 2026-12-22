@@ -12,6 +12,8 @@ import { handlePublicCalendar, createCalendarRateLimiter } from './routes/calend
 
 export function createApp() {
     const app = express();
+    // #916: don't advertise the framework (X-Powered-By: Express) on every response.
+    app.disable('x-powered-by');
     // Trust the reverse proxies in front of this service: the bundled nginx
     // (1, the default), plus any proxy in front of it (TRUST_PROXY_HOPS, see
     // trustProxy.js). Without this, express-rate-limit keys off a proxy's IP

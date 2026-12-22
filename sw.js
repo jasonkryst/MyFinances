@@ -3,7 +3,7 @@
 // Kept in sync with APP_VERSION (src/utils.js) by hand -- every version bump
 // must touch this string too, or old cached assets never get evicted.
 // Checked by tests/features/test_pwa.py::test_sw_cache_name_matches_app_version.
-const CACHE_NAME = 'myfinances-v8.35.1'; // x-release-please-version
+const CACHE_NAME = 'myfinances-v8.35.3'; // x-release-please-version
 
 const CDN_URL = 'https://cdn.jsdelivr.net/npm/chart.js';
 
@@ -91,8 +91,12 @@ async function networkFirst(request) {
 
     try {
         // Honour Cache-Control: no-store from the server — don't persist
-        // sensitive responses (e.g. /calendar.ics) in the SW cache.
-        if (!response.headers.get('cache-control')?.includes('no-store')) {
+        // sensitive responses (e.g. /calendar.ics) in the SW cache. Never
+        // store a URL with a query string either (#916): a password-reset link
+        // (/?reset_token=...) would otherwise sit in Cache Storage as a key.
+        // No app asset uses one, and offline navigations fall back to the
+        // cached /index.html above.
+        if (!new URL(request.url).search && !response.headers.get('cache-control')?.includes('no-store')) {
             const cache = await caches.open(CACHE_NAME);
             await cache.put(request, response.clone());
         }
