@@ -13,7 +13,7 @@ const CATEGORY_BY_TYPE = {
     sinkingBehind: 'sinking',
     backupStale: 'backup',
 };
-const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'backup'];
+export const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'backup'];
 const FILTER_STATUSES = ['unread', 'read', 'active', 'resolved', 'all'];
 const DAY_MS = 86400000;
 

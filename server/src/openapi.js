@@ -6,15 +6,22 @@
 import { TOKEN_DENIED_PATHS } from './auth/apiTokens.js';
 import { APP_VERSION } from '../../src/utils.js';
 import { BANK_IMPORT_MAX_ROWS } from '../../src/bankCsvCore.js';
+import { FILTER_CATEGORIES } from '../../src/notificationsFilter.js';
 import { MAX_LIST_LIMIT as NOTIFICATIONS_MAX } from './routes/notifications.js';
-import { AUDIT_MAX_LIST_LIMIT } from './routes/auditLog.js';
+import { AUDIT_MAX_LIST_LIMIT, AUDITED_TABLES } from './routes/auditLog.js';
 import { IMPORT_BODY_LIMIT } from './routes/import.js';
 
 const obj = (properties, required) => (required ? { type: 'object', required, properties } : { type: 'object', properties });
 const ok = (schema, description = 'OK') => ({ status: 200, description, schema });
 const NO_CONTENT = { status: 204, description: 'Done' };
 const ID_LIST = obj({ ids: { type: 'array', items: { type: 'integer', minimum: 1 }, description: `1 to ${NOTIFICATIONS_MAX} unique notification ids` } }, ['ids']);
-const FILTER = 'Optional query filters: type (a notification category or all), status (unread, read, active, resolved or all), account (an account id).';
+// Query parameters: { name, schema, description?, required? }. Path parameters: { name: { schema, description? } }.
+const q = (name, schema, description, required = false) => ({ name, schema, description, required });
+const TYPE_FILTER = q('type', { type: 'string', enum: [...FILTER_CATEGORIES, 'all'] }, 'Only this notification category; all (or none) for every category.');
+const ACCOUNT_FILTER = q('account', { type: 'string', pattern: '^([1-9][0-9]*|all)$' }, 'Only notifications about this account id; all (or none) for every account.');
+const STATUS_FILTER = q('status', { type: 'string', enum: ['unread', 'read', 'active', 'resolved', 'all'] }, 'active means not yet resolved. None means all.');
+const ID_PARAM = { id: { schema: { type: 'integer', minimum: 1 } } };
+const UUID_PARAM = { id: { schema: { type: 'string', format: 'uuid' } } };
 const API_TOKEN = obj({
     id: { type: 'string' }, name: { type: 'string' }, prefix: { type: 'string', description: 'The first characters of the token, to recognise it' },
     scope: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, lastUsedAt: { type: ['string', 'null'], format: 'date-time' }
@@ -22,7 +29,8 @@ const API_TOKEN = obj({
 const NOTIFICATION = { type: 'object', description: 'One notification (type, title, message, dates, read state).' };
 
 // Routes not built by a factory, keyed 'METHOD /api/path' with {param} segments.
-// Each: { summary, description?, requestBody?: <JSON schema>, response?: { status, description, schema? } }.
+// Each: { summary, description?, pathParams? (one per {param}, required), query?, requestBody?: <JSON schema>,
+// response?: { status, description, schema? } }.
 export const CUSTOM_OPERATIONS = {
     'GET /api/openapi.json': { summary: 'This document', response: ok({ type: 'object' }) },
 
@@ -50,18 +58,27 @@ export const CUSTOM_OPERATIONS = {
         response: ok(obj({ dryRun: { type: 'boolean' }, counts: { type: 'object' }, results: { type: 'array', items: {} }, created: {} }))
     },
 
-    'GET /api/notifications': { summary: 'List your notifications', description: `${FILTER} limit: 1 to ${NOTIFICATIONS_MAX}.`, response: ok(obj({ notifications: { type: 'array', items: NOTIFICATION }, unreadCount: { type: 'integer' }, total: { type: 'integer' }, emailConfigured: { type: 'boolean' } })) },
-    'POST /api/notifications/read-all': { summary: 'Mark all matching notifications read', description: FILTER, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' } })) },
+    'GET /api/notifications': {
+        summary: 'List your notifications', description: 'Newest first.',
+        query: [q('limit', { type: 'integer', minimum: 1, maximum: NOTIFICATIONS_MAX }, 'How many to return.'), TYPE_FILTER, STATUS_FILTER, ACCOUNT_FILTER],
+        response: ok(obj({ notifications: { type: 'array', items: NOTIFICATION }, unreadCount: { type: 'integer' }, total: { type: 'integer' }, emailConfigured: { type: 'boolean' } }))
+    },
+    'POST /api/notifications/read-all': { summary: 'Mark all matching notifications read', query: [TYPE_FILTER, ACCOUNT_FILTER], response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' } })) },
     'POST /api/notifications/read': { summary: 'Mark notifications read', requestBody: ID_LIST, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' }, unreadCount: { type: 'integer' } })) },
     'POST /api/notifications/unread': { summary: 'Mark notifications unread', requestBody: ID_LIST, response: ok(obj({ ok: { type: 'boolean' }, updated: { type: 'integer' }, unreadCount: { type: 'integer' } })) },
-    'POST /api/notifications/{id}/read': { summary: 'Mark one notification read', response: ok(NOTIFICATION) },
-    'DELETE /api/notifications': { summary: 'Delete matching notifications', description: FILTER, response: ok(obj({ ok: { type: 'boolean' }, deleted: { type: 'integer' } })) },
+    'POST /api/notifications/{id}/read': { summary: 'Mark one notification read', pathParams: ID_PARAM, response: ok(NOTIFICATION) },
+    'DELETE /api/notifications': { summary: 'Delete all your notifications', response: ok(obj({ ok: { type: 'boolean' }, deleted: { type: 'integer' } })) },
     'POST /api/notifications/check': { summary: 'Check for new notifications now', response: ok({ type: 'object', description: 'ok: true plus what the check found' }) },
     'POST /api/notifications/test-email': { summary: 'Send yourself a test email', response: ok(obj({ ok: { type: 'boolean' } })) },
 
     'GET /api/audit-log': {
         summary: 'List your change history',
-        description: `Newest first. Query: limit (1 to ${AUDIT_MAX_LIST_LIMIT}), before (an entry id, for the next page), table (one audited table, or all).`,
+        description: 'Newest first.',
+        query: [
+            q('limit', { type: 'integer', minimum: 1, maximum: AUDIT_MAX_LIST_LIMIT }, 'How many to return; a larger number is capped.'),
+            q('before', { type: 'string', pattern: '^[0-9]{1,18}$' }, 'An entry id: return older entries, for the next page.'),
+            q('table', { type: 'string', enum: [...AUDITED_TABLES, 'all'] }, 'Only changes to this kind of record.')
+        ],
         response: ok(obj({ entries: { type: 'array', items: obj({ id: { type: 'integer' }, table: { type: 'string' }, rowId: {}, op: { type: 'string' }, before: {}, after: {}, at: { type: 'string', format: 'date-time' } }) }, hasMore: { type: 'boolean' } }))
     },
     'DELETE /api/audit-log': { summary: 'Clear your change history', response: NO_CONTENT },
@@ -69,12 +86,12 @@ export const CUSTOM_OPERATIONS = {
     'GET /api/backups/status': { summary: 'Server backup status', response: ok({ type: 'object', description: 'When the last server backup ran and whether it is current.' }) },
 
     'GET /api/sessions': { summary: 'List your signed-in sessions', response: ok({ type: 'array', items: obj({ id: { type: 'string' }, createdAt: { type: 'string', format: 'date-time' }, lastSeenAt: { type: 'string', format: 'date-time' }, browser: { type: 'string' }, os: { type: 'string' }, ip: { type: ['string', 'null'] }, current: { type: 'boolean' } }) }) },
-    'DELETE /api/sessions': { summary: 'Sign out your other sessions', description: 'Requires ?others=1.', response: ok(obj({ revoked: { type: 'integer' } })) },
-    'DELETE /api/sessions/{id}': { summary: 'Sign out one session', response: NO_CONTENT },
+    'DELETE /api/sessions': { summary: 'Sign out your other sessions', query: [q('others', { type: 'string', enum: ['1'] }, 'Must be 1: this session stays signed in.', true)], response: ok(obj({ revoked: { type: 'integer' } })) },
+    'DELETE /api/sessions/{id}': { summary: 'Sign out one session', pathParams: UUID_PARAM, response: NO_CONTENT },
 
     'GET /api/api-tokens': { summary: 'List your API tokens', response: ok({ type: 'array', items: API_TOKEN }) },
     'POST /api/api-tokens': { summary: 'Create a read-only API token', description: 'The response is the only time the full token is shown.', requestBody: obj({ name: { type: 'string' } }, ['name']), response: { status: 201, description: 'Created', schema: { allOf: [API_TOKEN, obj({ token: { type: 'string' } })] } } },
-    'DELETE /api/api-tokens/{id}': { summary: 'Revoke an API token', response: NO_CONTENT },
+    'DELETE /api/api-tokens/{id}': { summary: 'Revoke an API token', pathParams: UUID_PARAM, response: NO_CONTENT },
 
     'GET /api/calendar/token': { summary: 'Get your calendar feed token', response: ok(obj({ token: { type: ['string', 'null'] } })) },
     'POST /api/calendar/token': { summary: 'Create or replace your calendar feed token', description: 'The feed is served at /calendar.ics?token=<token>; a new token stops the old link working.', response: ok(obj({ token: { type: 'string' } })) }
@@ -158,9 +175,19 @@ function security(method, path) {
         : [{ sessionCookie: [] }];
 }
 
-function pathParameters(path) {
-    return [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({
-        name, in: 'path', required: true, schema: { type: 'string' }
+// One required parameter per {param}; its type comes from the spec, so a new
+// route cannot leave a client guessing what an id looks like.
+function pathParameters(method, path, pathParams = {}) {
+    return [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => {
+        const spec = pathParams[name];
+        if (!spec?.schema) throw new Error(`openapi: ${method} ${path} needs pathParams.${name} ({${name}} has no type)`);
+        return { name, in: 'path', required: true, ...(spec.description && { description: spec.description }), schema: spec.schema };
+    });
+}
+
+function queryParameters(query = []) {
+    return query.map(({ name, schema, description, required }) => ({
+        name, in: 'query', required: Boolean(required), ...(description && { description }), schema
     }));
 }
 
@@ -168,11 +195,11 @@ function json(schema) {
     return { 'application/json': { schema } };
 }
 
-function operation(method, path, { summary, description, requestBody, response }) {
+function operation(method, path, { summary, description, pathParams, query, requestBody, response }) {
     const op = { summary };
     if (description) op.description = description;
     op.security = security(method, path);
-    const params = pathParameters(path);
+    const params = [...pathParameters(method, path, pathParams), ...queryParameters(query)];
     if (params.length) op.parameters = params;
     if (requestBody) op.requestBody = { required: true, content: json(requestBody) };
     const { status = 200, description: okText = 'OK', schema } = response || {};
@@ -224,23 +251,33 @@ function factoryOperation(meta, name, method, routePath, path) {
     const ref = { $ref: `#/components/schemas/${name}` };
     const [one, all] = LABELS[name] || [words(name), words(schemaNameForPlural(path))];
     const key = `${method} ${routePath}`;
-    if (meta.kind === 'crud') {
-        switch (key) {
-            case 'GET /': return { summary: `List your ${all}`, response: { schema: { type: 'array', items: ref } } };
-            case 'POST /': return { summary: `Create ${article(one)}`, requestBody: ref, response: { status: 201, description: 'Created', schema: ref } };
-            case 'PATCH /:id': return { summary: `Update ${article(one)}`, description: 'Send only the fields to change, with rowVersion.', requestBody: ref, response: { schema: ref } };
-            case 'DELETE /:id': return { summary: `Delete ${article(one)}`, response: { status: 204, description: 'Deleted' } };
-            case 'DELETE /': return { summary: `Delete all your ${all}`, response: { status: 204, description: 'Deleted' } };
-        }
-    } else {
-        switch (key) {
-            case 'GET /': return { summary: `List your ${all}`, response: { schema: { type: 'array', items: ref } } };
-            case 'PUT /:key': return { summary: `Set ${article(one)}`, description: `The path key is the entry's ${meta.keyField}.`, requestBody: ref, response: { schema: ref } };
-            case 'DELETE /:key': return { summary: `Delete ${article(one)}`, response: { status: 204, description: 'Deleted' } };
-            case 'DELETE /': return { summary: `Delete all your ${all}`, response: { status: 204, description: 'Deleted' } };
-        }
+    const spec = meta.kind === 'crud' ? crudOperation(key, ref, one, all) : keyedOperation(key, ref, one, all, meta.keyField);
+    if (!spec) return null; // not a route the factory makes: CUSTOM_OPERATIONS must describe it
+    spec.pathParams = meta.kind === 'crud'
+        ? ID_PARAM
+        : { key: { description: `The entry's ${meta.keyField}.`, schema: { type: 'string' } } };
+    return spec;
+}
+
+function crudOperation(key, ref, one, all) {
+    switch (key) {
+        case 'GET /': return { summary: `List your ${all}`, response: { schema: { type: 'array', items: ref } } };
+        case 'POST /': return { summary: `Create ${article(one)}`, requestBody: ref, response: { status: 201, description: 'Created', schema: ref } };
+        case 'PATCH /:id': return { summary: `Update ${article(one)}`, description: 'Send only the fields to change, with rowVersion.', requestBody: ref, response: { schema: ref } };
+        case 'DELETE /:id': return { summary: `Delete ${article(one)}`, response: { status: 204, description: 'Deleted' } };
+        case 'DELETE /': return { summary: `Delete all your ${all}`, response: { status: 204, description: 'Deleted' } };
     }
-    return null; // not a route the factory makes: CUSTOM_OPERATIONS must describe it
+    return null;
+}
+
+function keyedOperation(key, ref, one, all, keyField) {
+    switch (key) {
+        case 'GET /': return { summary: `List your ${all}`, response: { schema: { type: 'array', items: ref } } };
+        case 'PUT /:key': return { summary: `Set ${article(one)}`, description: `The path key is the entry's ${keyField}.`, requestBody: ref, response: { schema: ref } };
+        case 'DELETE /:key': return { summary: `Delete ${article(one)}`, response: { status: 204, description: 'Deleted' } };
+        case 'DELETE /': return { summary: `Delete all your ${all}`, response: { status: 204, description: 'Deleted' } };
+    }
+    return null;
 }
 
 // '/api/recurring-templates/{id}' → 'RecurringTemplates' (for "List your recurring templates").

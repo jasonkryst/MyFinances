@@ -205,3 +205,78 @@ test('a 409 conflict documents the current record', () => {
 test('the sign-in instructions cover the two-factor step', () => {
     assert.match(doc.info.description, /\/auth\/login\/totp/);
 });
+
+// Follow-up to #906: path parameters carry the type each route checks, and the
+// query parameters routes read are parameters a client generator can offer.
+const { AUDITED_TABLES, AUDIT_MAX_LIST_LIMIT: AUDIT_MAX } = await import('../src/routes/auditLog.js');
+const mountsModule = await import('../src/openapi.js');
+const { MAX_LIST_LIMIT: NOTIFICATIONS_MAX } = await import('../src/routes/notifications.js');
+const { FILTER_CATEGORIES } = await import('../../src/notificationsFilter.js');
+
+function param(path, method, name, where) {
+    return (doc.paths[path]?.[method]?.parameters || []).find(p => p.in === where && p.name === name);
+}
+
+test('path parameters are typed as their routes check them', () => {
+    assert.deepEqual(param('/api/accounts/{id}', 'patch', 'id', 'path').schema, { type: 'integer', minimum: 1 });
+    assert.deepEqual(param('/api/notifications/{id}/read', 'post', 'id', 'path').schema, { type: 'integer', minimum: 1 });
+    assert.deepEqual(param('/api/sessions/{id}', 'delete', 'id', 'path').schema, { type: 'string', format: 'uuid' });
+    assert.deepEqual(param('/api/api-tokens/{id}', 'delete', 'id', 'path').schema, { type: 'string', format: 'uuid' });
+    const key = param('/api/net-worth-snapshots/{key}', 'put', 'key', 'path');
+    assert.equal(key.schema.type, 'string');
+    assert.match(key.description, /date/);
+});
+
+test('every path parameter says more than a bare string', () => {
+    for (const { path, method, op } of operations()) {
+        for (const p of (op.parameters || []).filter(x => x.in === 'path')) {
+            const bare = p.schema?.type === 'string' && !p.schema.format && !p.description;
+            assert.ok(p.schema && !bare, `${method.toUpperCase()} ${path}: {${p.name}} needs a type, format or description`);
+        }
+    }
+});
+
+test('a custom route with a path parameter but no type for it is refused', () => {
+    const router = express.Router();
+    router.get('/:thing', () => {});
+    const { CUSTOM_OPERATIONS } = mountsModule;
+    CUSTOM_OPERATIONS['GET /api/zz-probe/{thing}'] = { summary: 'probe' };
+    try {
+        assert.throws(() => buildOpenApiDocument([{ path: '/zz-probe', router }]), /\{thing\}/);
+    } finally {
+        delete CUSTOM_OPERATIONS['GET /api/zz-probe/{thing}'];
+    }
+});
+
+test('notification list filters are query parameters', () => {
+    const limit = param('/api/notifications', 'get', 'limit', 'query');
+    assert.deepEqual(limit.schema, { type: 'integer', minimum: 1, maximum: NOTIFICATIONS_MAX });
+    assert.deepEqual(param('/api/notifications', 'get', 'type', 'query').schema.enum, [...FILTER_CATEGORIES, 'all']);
+    assert.deepEqual(param('/api/notifications', 'get', 'status', 'query').schema.enum, ['unread', 'read', 'active', 'resolved', 'all']);
+    assert.ok(param('/api/notifications', 'get', 'account', 'query'));
+    for (const p of doc.paths['/api/notifications'].get.parameters) assert.equal(p.required, false, p.name);
+});
+
+test('read-all takes the type and account filters but not status', () => {
+    assert.ok(param('/api/notifications/read-all', 'post', 'type', 'query'));
+    assert.ok(param('/api/notifications/read-all', 'post', 'account', 'query'));
+    assert.equal(param('/api/notifications/read-all', 'post', 'status', 'query'), undefined);
+});
+
+test('deleting notifications is documented as deleting all of them', () => {
+    const op = doc.paths['/api/notifications'].delete;
+    assert.equal(op.parameters, undefined, 'the route reads no filter');
+    assert.match(op.summary, /all/i);
+});
+
+test('the change history paging is query parameters', () => {
+    assert.deepEqual(param('/api/audit-log', 'get', 'limit', 'query').schema, { type: 'integer', minimum: 1, maximum: AUDIT_MAX });
+    assert.equal(param('/api/audit-log', 'get', 'before', 'query').schema.type, 'string');
+    assert.deepEqual(param('/api/audit-log', 'get', 'table', 'query').schema.enum, [...AUDITED_TABLES, 'all']);
+});
+
+test('signing out other sessions requires ?others=1', () => {
+    const others = param('/api/sessions', 'delete', 'others', 'query');
+    assert.equal(others.required, true);
+    assert.deepEqual(others.schema, { type: 'string', enum: ['1'] });
+});
