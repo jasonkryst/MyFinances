@@ -492,6 +492,20 @@ docker compose exec postgres psql -U myfinances -d myfinances -c "ALTER ROLE myf
 Then put the same value in `POSTGRES_PASSWORD` (`.env` or the stack variables) and run
 `docker compose up -d`, which restarts the server and the backup service with it.
 
+### The database role the server uses
+
+The server does not connect as `myfinances`, the superuser the Postgres image creates.
+At every start it sets up `myfinances_app`: no superuser, no CREATEDB or CREATEROLE,
+owner of the app's tables (so updates still migrate them), with a password derived from
+`POSTGRES_PASSWORD`. Changing that password as above changes this one at the next start.
+Nothing to do when you update: the first start hands the existing tables over. If a bug
+ever let a request reach the database, this role cannot run programs in the Postgres
+container or read its files; a superuser can. Backups still use `myfinances`.
+
+If the server stops at start with "could not set up the myfinances_app database role",
+its log says why; `DB_APP_ROLE=false` starts it as the superuser, as before, while you
+fix it. A managed database (`DATABASE_URL`) is used exactly as given.
+
 ### Upgrading to 8.0.0
 
 8.0.0 replaces the Docker secret files with environment variables:

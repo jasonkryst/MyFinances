@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.35.2](https://github.com/jasonkryst/MyFinances/compare/v8.35.1...v8.35.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* sign-in cookies are Secure behind an HTTPS proxy, and reset links never use the request's host ([#917](https://github.com/jasonkryst/MyFinances/issues/917)) ([8a8c3e3](https://github.com/jasonkryst/MyFinances/commit/8a8c3e33b6f358e3579a34f4e4bafb1768fecdcb))
+
 ## [8.35.1](https://github.com/jasonkryst/MyFinances/compare/v8.35.0...v8.35.1) (2026-12-22)
 
 
