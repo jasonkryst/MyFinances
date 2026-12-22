@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { query } from '../db.js';
+import { rememberOrigin, requestOrigin } from '../publicUrl.js';
 
 export function generateToken() {
     return crypto.randomBytes(32).toString('base64url');
@@ -33,6 +34,9 @@ export async function requireSession(req, res, next) {
     const lastSeen = rows[0].last_seen_at ? new Date(rows[0].last_seen_at).getTime() : 0;
     if (Date.now() - lastSeen >= LAST_SEEN_THROTTLE_MS) {
         await query('UPDATE sessions SET last_seen_at = now() WHERE id = $1', [sessionId]);
+        // SEC-06: a session lasts days without a new sign-in, so the owner's
+        // current origin is refreshed here too (same throttle; cookie sessions only).
+        await rememberOrigin(req.userId, requestOrigin(req));
     }
     next();
 }

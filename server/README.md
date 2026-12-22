@@ -87,6 +87,7 @@ Set these in `.env` (the root `docker-compose.yml` passes them through) or in yo
 | `SESSION_TTL_DAYS` | `7` | How long a sign-in session stays valid. |
 | `ALLOW_SETUP` | unset | `true` enables `POST /auth/register`; set it only while creating the first account. |
 | `TRUST_PROXY_HOPS` | `1` | Reverse proxies in front of the server; `2` behind one more proxy (see "Locked out" below). |
+| `PUBLIC_URL` | unset | The address the app is opened at (`https://finances.example.com`). Reset emails and calendar-feed links use it; unset, reset links use the origin the owner last signed in on (`users.last_origin`), never the request's `Host`, and no reset email is sent before the first sign-in (`src/publicUrl.js`). |
 | `JOBS_ENABLED` | `true` | `false` starts no background jobs (see "Background jobs"). |
 | `TZ` | `UTC` | Time zone for job periods and backup file names. |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM`, `SMTP_SECURE` | host unset, port `587`, secure `false` | Email (see "Email notifications"); an unset host disables it. |

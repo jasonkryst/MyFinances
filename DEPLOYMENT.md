@@ -366,13 +366,22 @@ for the browser to send them. For production:
 - Add Nginx in front of the stack (see the Nginx section above) with a valid TLS cert
 - Or use Cloudflare Tunnel / Traefik for automatic TLS with zero config
 - The session/CSRF cookies' `Secure` flag is derived **per-request** from whether the
-  request actually arrived over HTTPS (`server/src/app.js` sets `trust proxy` so Express
-  reads nginx's `X-Forwarded-Proto` header; `server/src/routes/auth.js` uses `req.secure`
-  instead of a static env-var check). No manual step or deployment-ordering is required:
-  cookies are correctly non-`Secure` for local plain-HTTP testing and correctly `Secure`
-  the moment HTTPS is actually terminated in front of the stack — either way, automatically.
+  request arrived over HTTPS. The proxy that terminates TLS (Nginx Proxy Manager, Traefik,
+  Caddy, a tunnel) sends `X-Forwarded-Proto: https`; the stack's nginx passes it on (before
+  8.35.2 it replaced it with its own `http`, so cookies were never `Secure` behind a proxy,
+  SEC-05), and Express reads it through `trust proxy`. Plain-HTTP access on your LAN still
+  works: no header, no `Secure` flag. To check, sign in over HTTPS and look at the
+  `Set-Cookie` response header in the browser's developer tools: it must end in `Secure`.
 - If another reverse proxy sits in front of the stack's nginx, set `TRUST_PROXY_HOPS=2` so the server
-  reads the right hop's `X-Forwarded-Proto` and client address (see Troubleshooting).
+  reads the real client address (see Troubleshooting).
+- **Set `PUBLIC_URL`** to the address you open the app at (`PUBLIC_URL=https://finances.example.com` in
+  `.env`). Password-reset emails and calendar-feed links point there. Without it, reset links use the
+  address you last signed in on, and no reset email is sent until you have signed in once on 8.35.2 or later.
+  The links are never built from the request that asks for the reset, whose host anyone reaching the stack
+  could choose (SEC-06).
+- **Turn on HSTS at the TLS proxy** (Nginx Proxy Manager: the host's SSL tab, "Force SSL" and "HSTS Enabled")
+  so browsers never send the session cookie over `http://`, and don't port-forward the stack's own port
+  (32900): publish it only on your LAN, or bind it to `127.0.0.1` when the proxy runs on the same host.
 - **Import size limit.** Restoring or merging a backup (since 8.4.0) is one `POST /api/import` request of up to
   25 MB; every other API request is limited to 1 MB. The stack's nginx has a `location = /api/import` for it
   (`client_max_body_size 25m`, 120 s read timeout). A reverse proxy in front of the stack needs the same limit

@@ -17,6 +17,7 @@ import {
 } from '../auth/totpStore.js';
 import { totpEncryptionKey } from '../auth/totpCrypto.js';
 import { notifyTwoFactor } from './totp.js';
+import { linkOriginFor, requestOrigin } from '../publicUrl.js';
 
 // `secure` is derived per-request from `req.secure` rather than a static
 // NODE_ENV flag: with `trust proxy` set (server/src/app.js), Express derives
@@ -139,7 +140,7 @@ export function createAuthRouter() {
                 return res.status(409).json({ error: { code: 'SETUP_COMPLETE', message: 'Setup is already complete. Please sign in.' } });
             }
 
-            const meta = sessionMetaFromRequest(req);
+            const meta = { ...sessionMetaFromRequest(req), origin: requestOrigin(req) };
             const session = await createSession(rows[0].id, meta);
             // The first device is remembered without an email (#683).
             await recordSignIn(rows[0].id, email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
@@ -201,7 +202,7 @@ export function createAuthRouter() {
             }
             await clearFailedLogins(throttle);
 
-            const meta = sessionMetaFromRequest(req);
+            const meta = { ...sessionMetaFromRequest(req), origin: requestOrigin(req) };
             const session = await createSession(rows[0].id, meta);
             // #683: remember the device; a browser/OS pair never seen before
             // emails the user (notifyNewSignIn). Never blocks or fails sign-in.
@@ -268,7 +269,7 @@ export function createAuthRouter() {
             }
             await clearFailedLogins(throttle);
 
-            const meta = sessionMetaFromRequest(req);
+            const meta = { ...sessionMetaFromRequest(req), origin: requestOrigin(req) };
             const session = await createSession(ticket.userId, meta);
             // The new-device notice waits for the second factor (#683, #682).
             await recordSignIn(ticket.userId, ticket.email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
@@ -316,6 +317,17 @@ export function createAuthRouter() {
             const { rows } = await query(`SELECT id, email FROM users WHERE ${EMAIL_MATCH_SQL} ORDER BY id LIMIT 1`, [email]);
             if (rows.length === 0) return res.json({ ok: true });
 
+            // SEC-06: the link points at PUBLIC_URL or the owner's last-used
+            // origin, never at this request's Host header (which any client
+            // reaching the stack can choose). With neither known, send nothing:
+            // same answer, so the response still reveals no account.
+            const origin = await linkOriginFor(rows[0].id);
+            if (!origin) {
+                console.warn('[auth] password reset requested, but no address is known for the link: '
+                    + 'set PUBLIC_URL (e.g. https://finances.example.com), or sign in once on this version. No email was sent.');
+                return res.json({ ok: true });
+            }
+
             const token = randomBytes(32).toString('hex');
             const tokenHash = createHash('sha256').update(token).digest('hex');
             const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
@@ -325,7 +337,6 @@ export function createAuthRouter() {
                 [rows[0].id, tokenHash, expiresAt]
             );
 
-            const origin = `${req.protocol}://${req.get('host')}`;
             const resetUrl = `${origin}/?reset_token=${token}`;
             try {
                 await sendTemplatedEmail(rows[0].email, 'passwordResetEmail', { resetUrl });
