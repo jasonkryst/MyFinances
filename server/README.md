@@ -96,7 +96,7 @@ Set these in `.env` (the root `docker-compose.yml` passes them through) or in yo
 
 ## API routes
 
-Every `/api` route needs a browser session and, for mutating requests, the CSRF header. `GET`/`HEAD` also accept a read-only API token (see "Change password and sessions"). The routes are mounted in `src/app.js`.
+Every `/api` route needs a browser session and, for mutating requests, the CSRF header. `GET`/`HEAD` also accept a read-only API token (see "Change password and sessions"). The routers are listed in `src/apiRoutes.js` (`createApiMounts()`), which `src/app.js` mounts; `GET /api/openapi.json` describes every route, generated from that list (#906).
 
 | Path | What it holds |
 |---|---|
