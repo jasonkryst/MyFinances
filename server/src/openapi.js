@@ -93,8 +93,8 @@ export const CUSTOM_OPERATIONS = {
     'POST /api/api-tokens': { summary: 'Create a read-only API token', description: 'The response is the only time the full token is shown.', requestBody: obj({ name: { type: 'string' } }, ['name']), response: { status: 201, description: 'Created', schema: { allOf: [API_TOKEN, obj({ token: { type: 'string' } })] } } },
     'DELETE /api/api-tokens/{id}': { summary: 'Revoke an API token', pathParams: UUID_PARAM, response: NO_CONTENT },
 
-    'GET /api/calendar/token': { summary: 'Get your calendar feed token', response: ok(obj({ token: { type: ['string', 'null'] } })) },
-    'POST /api/calendar/token': { summary: 'Create or replace your calendar feed token', description: 'The feed is served at /calendar.ics?token=<token>; a new token stops the old link working.', response: ok(obj({ token: { type: 'string' } })) }
+    'GET /api/calendar/token': { summary: 'Whether you have a calendar feed link', description: 'Only a hash of the token is stored, so the token itself is never returned here (always null); create a new one to see it.', response: ok(obj({ active: { type: 'boolean' }, token: { type: 'null' } })) },
+    'POST /api/calendar/token': { summary: 'Create or replace your calendar feed token', description: 'The feed is served at /calendar.ics?token=<token>. This is the only response that carries the token; a new token stops the old link working.', response: ok(obj({ active: { type: 'boolean' }, token: { type: 'string' } })) }
 };
 
 // Every `code` an error body can carry, /auth included; the drift test compares it to the source.

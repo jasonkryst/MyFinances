@@ -120,7 +120,7 @@ Every `/api` route needs a browser session and, for mutating requests, the CSRF 
 | `/api/audit-log` | Change history: `GET`, `DELETE` (see "Change log"). |
 | `/api/sessions` | Active sessions: `GET`, `DELETE /:id`, `DELETE ?others=1`. Cookie session only. |
 | `/api/api-tokens` | Read-only API tokens: `GET`, `POST`, `DELETE /:id`. Cookie session only. |
-| `/api/calendar` | Calendar feed token: `GET /token`, `POST /token`. Cookie session only. |
+| `/api/calendar` | Calendar feed token: `GET /token` (whether one exists), `POST /token` (create or replace; the only response with the token, which is stored as a SHA-256 hash). Cookie session only. |
 | `/calendar.ics` | The token-authenticated public calendar feed (rate-limited, no session). |
 | `/health/session-check` | Session and CSRF probe used by tests. |
 

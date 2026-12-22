@@ -41,14 +41,16 @@ export function downloadIcs(app) {
     URL.revokeObjectURL(url);
 }
 
-async function fetchToken() {
+// #913: the server keeps only a hash of the feed token, so it can say whether a
+// link exists but never show it again; the link is shown once, when created.
+async function fetchTokenActive() {
     try {
         const res = await fetch('/api/calendar/token');
-        if (!res.ok) { await discardBody(res); return null; }
+        if (!res.ok) { await discardBody(res); return false; }
         const data = await res.json();
-        return data.token || null;
+        return data.active === true;
     } catch {
-        return null;  // offline or aborted: the dialog still opens and the ICS download still works
+        return false;  // offline or aborted: the dialog still opens and the ICS download still works
     }
 }
 
@@ -91,9 +93,18 @@ export function initCalendarFeedModal(app) {
         const urlEl = document.getElementById('calendarTokenUrl');
         const urlRow = document.getElementById('calendarTokenUrlRow');
         const genBtn = document.getElementById('calendarGenerateTokenBtn');
+        const activeNote = document.getElementById('calendarTokenActiveNote');
         if (urlEl) urlEl.textContent = subscriptionUrl(token);
         if (urlRow) urlRow.classList.remove('hidden');
         if (genBtn) genBtn.classList.add('hidden');
+        if (activeNote) activeNote.classList.add('hidden');
+    };
+
+    // A link exists but can't be shown: say so, and offer to replace it.
+    const showActiveLink = () => {
+        const genBtn = document.getElementById('calendarGenerateTokenBtn');
+        document.getElementById('calendarTokenActiveNote')?.classList.remove('hidden');
+        if (genBtn) genBtn.textContent = t('calendarFeed.replace');
     };
 
     const open = async () => {
@@ -109,9 +120,11 @@ export function initCalendarFeedModal(app) {
             const urlRow = document.getElementById('calendarTokenUrlRow');
             const genBtn = document.getElementById('calendarGenerateTokenBtn');
             if (urlRow) urlRow.classList.add('hidden');
+            const urlEl = document.getElementById('calendarTokenUrl');
+            if (urlEl) urlEl.textContent = '';  // a link shown before is not kept on reopen
+            document.getElementById('calendarTokenActiveNote')?.classList.add('hidden');
             if (genBtn) { genBtn.classList.remove('hidden'); genBtn.disabled = false; genBtn.textContent = t('calendarFeed.generate'); }
-            const token = await fetchToken();
-            if (token) setTokenUrl(token);
+            if (await fetchTokenActive()) showActiveLink();
         }
 
         const downloadBtn = document.getElementById('calendarDownloadBtn');
@@ -126,11 +139,12 @@ export function initCalendarFeedModal(app) {
 
     document.getElementById('calendarGenerateTokenBtn')?.addEventListener('click', async () => {
         const btn = document.getElementById('calendarGenerateTokenBtn');
+        const label = btn.textContent;
         btn.disabled = true;
         btn.textContent = t('calendarFeed.generating');
         const token = await postToken();
         if (token) setTokenUrl(token);
-        else { btn.disabled = false; btn.textContent = t('calendarFeed.generate'); }
+        else { btn.disabled = false; btn.textContent = label; }
     });
 
     document.getElementById('calendarCopyUrlBtn')?.addEventListener('click', async () => {
