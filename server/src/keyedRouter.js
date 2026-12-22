@@ -140,5 +140,7 @@ export function createKeyedResource({ table, keyColumn, keyField, columns, sanit
     });
 
     router.crudConfig = { table, columns, sanitize, listForUser, upsertEntry, deleteAllForUser };
+    // Read by the OpenAPI document (#906).
+    router.openapi = { kind: 'keyed', table, keyField, columns, foreignKeys };
     return router;
 }
