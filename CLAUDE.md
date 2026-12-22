@@ -142,7 +142,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - `checkNewPassword()` runs wherever a password is set, **never on login**; the strength meter never goes on the sign-in form; a new rejection reason needs a `password.reason.*` key. [Password security]
 - Emails go through `normalizeEmail()` and `EMAIL_MATCH_SQL`; never compare `users.email` directly. [Sign-in recovery]
 - **Never build an absolute URL from the request's `Host` header** (any client reaching nginx chooses it): an emailed link uses `linkOriginFor(userId)` and other links `configuredPublicOrigin()` (`server/src/publicUrl.js`). A new path that creates a session passes `origin: requestOrigin(req)` in its meta. [Links in emails]
-- A new path that creates a session calls `recordSignIn`. A new `/api` route that reveals or mints a credential joins `TOKEN_DENIED_PATHS`. [Active sessions, Read-only API tokens]
+- A new path that creates a session calls `recordSignIn` and `trustThisDevice` (#915). A new `/api` route that reveals or mints a credential joins `TOKEN_DENIED_PATHS`. [Active sessions, Read-only API tokens, Trusted browsers]
 
 **UI, accessibility and i18n**
 - **Never use `prompt()`/`confirm()`/`alert()`**: the test harness auto-accepts native dialogs. Use the app's modals.

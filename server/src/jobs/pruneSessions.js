@@ -13,6 +13,7 @@ import { query } from '../db.js';
 import { hourPeriodKey } from './periods.js';
 import { AUDIT_LOG_RETENTION_DAYS } from '../audit.js';
 import { pruneLoginThrottle } from '../auth/loginThrottle.js';
+import { pruneTrustedDevices } from '../auth/trustedDevices.js';
 import { prunePendingTotp } from '../auth/totpStore.js';
 
 export const JOB_RUN_RETENTION_DAYS = 90;
@@ -73,9 +74,12 @@ export const pruneSessionsJob = {
         const knownDevicesDeleted = await pruneKnownDevices();
         // #682: expired sign-in tickets and unconfirmed enrolments.
         const totpPendingDeleted = await prunePendingTotp();
+        // #915: trusted-browser cookies past their 180 days.
+        const trustedDevicesDeleted = await pruneTrustedDevices();
         return {
             sessionsDeleted, jobRunsDeleted, notificationsDeleted, auditRowsDeleted,
             loginThrottleDeleted, resetTokensDeleted, knownDevicesDeleted, totpPendingDeleted,
+            trustedDevicesDeleted,
         };
     },
 };
