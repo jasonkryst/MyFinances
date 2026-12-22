@@ -20,6 +20,11 @@ test('a page with sub-tabs but none given gets the default, not canonical', () =
     expect(parseLocation('/liabilities', '')).toEqual({ page: 'liabilities', subTab: 'debts', settings: null, canonical: false });
     expect(parseLocation('/reports', '')).toMatchObject({ subTab: 'calendar', canonical: false });
 });
+test('recurring has Templates and Subscriptions sub-tabs (#939)', () => {
+    expect(buildPath({ page: 'recurring', subTab: 'subscriptions' })).toBe('/recurring/subscriptions');
+    expect(parseLocation('/recurring/subscriptions', '')).toEqual({ page: 'recurring', subTab: 'subscriptions', settings: null, canonical: true });
+    expect(parseLocation('/recurring', '')).toEqual({ page: 'recurring', subTab: 'templates', settings: null, canonical: false });
+});
 test('unknown page or sub-tab falls back, not canonical', () => {
     expect(parseLocation('/nope', '')).toMatchObject({ page: 'health', canonical: false });
     expect(parseLocation('/savings/nope', '')).toMatchObject({ page: 'savings', subTab: 'emergency', canonical: false });

@@ -221,6 +221,7 @@ export class DebtTrackerApp {
         this.editingPersonId = null;
         this.editingRecurringId = null;
         this.savingsSubTab = 'emergency';
+        this.recurringSubTab = 'templates';
         this._reportMonthOffset = 0;
         this._reportRangeMonths = 1;
         this._expenseMonthOffset = 0;

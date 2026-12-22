@@ -1364,6 +1364,13 @@
                 </div>
                 <p class="recurring-intro" data-i18n="recurring.intro">Track recurring non-debt entries — subscriptions, income, reimbursements, and transfers. Each template generates projected ledger entries each month. You can pause a template or skip a specific month at any time.</p>
 
+                <!-- #939: Templates | Subscriptions -->
+                <div class="recurring-subtabs" role="group" aria-label="Recurring views" data-i18n-attr="aria-label:recurring.tabsAria">
+                    <button type="button" class="recurring-subtab-btn active" data-recurring-subtab="templates" aria-pressed="true">🔁 <span data-i18n="recurring.tabTemplates">Templates</span></button>
+                    <button type="button" class="recurring-subtab-btn" data-recurring-subtab="subscriptions" aria-pressed="false">📦 <span data-i18n="recurring.tabSubscriptions">Subscriptions</span></button>
+                </div>
+
+                <div id="recurringTemplatesPanel" class="recurring-subtab-panel" data-subtab="templates">
                 <!-- Add Template Form -->
                 <div class="recurring-form-card">
                     <button class="recurring-form-toggle" id="recurringFormToggle" type="button" aria-expanded="false" aria-controls="recurringFormBody">
@@ -1480,6 +1487,10 @@
                 <div id="recurringUpcomingPanel" aria-live="polite"></div>
                 <!-- Template List -->
                 <div id="recurringList" class="recurring-list"></div>
+                </div>
+
+                <!-- #939: subscription review, rendered by subscriptionReview.js -->
+                <div id="subscriptionsPanel" class="recurring-subtab-panel hidden" data-subtab="subscriptions"></div>
             </section>
 
             <!-- ═══════════════════════════════════════════════════════════ -->

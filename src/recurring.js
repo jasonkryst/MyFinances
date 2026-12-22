@@ -29,6 +29,7 @@ import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, reso
 import { transactionCategories } from './manualSplits.js';
 
 import { sumOccurrenceAmounts } from './recurringCashFlow.js';
+import { applyRecurringSubTab, renderSubscriptionsPanel } from './subscriptionReview.js';
 
 const TYPES = ['subscription', 'income', 'reimbursement', 'transfer'];
 // Stored values stay English ('subscription', 'monthly', ...); labels are looked up at render time.
@@ -229,6 +230,10 @@ export function renderRecurringPage(app) {
     // paid/overdue state is read below.
     // It persists the templates it changes itself.
     reconcileRecurringPaidState(app);
+
+    // #939: Templates | Subscriptions. Both panels render, so a tab switch is instant.
+    applyRecurringSubTab(app);
+    renderSubscriptionsPanel(app);
 
     refreshCategoryDatalist(app);
     renderUpcomingThisMonthPanel(app);

@@ -4719,6 +4719,36 @@ body.dark-mode .liabilities-subtab-btn { color: #cbd5e1; }
 .liabilities-subtab-btn:hover { color: var(--primary-color); }
 .liabilities-subtab-panel { display: none; }
 
+/* #939: Recurring Templates | Subscriptions */
+.recurring-subtabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid #e5e7eb; }
+body.dark-mode .recurring-subtabs { border-bottom-color: #334155; }
+.recurring-subtab-btn { background: none; border: none; padding: 10px 16px; font-size: 0.95rem; font-weight: 600; cursor: pointer; color: #4b5563; border-bottom: 3px solid transparent; }
+body.dark-mode .recurring-subtab-btn { color: #cbd5e1; }
+.recurring-subtab-btn.active, .recurring-subtab-btn:hover { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+.subscriptions-heading { margin: 0 0 4px; }
+.subscriptions-summary { margin: 0 0 14px; color: var(--text-secondary, #4b5563); }
+.subscriptions-table { width: 100%; border-collapse: collapse; }
+.subscriptions-table th, .subscriptions-table td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border-color, #e5e7eb); vertical-align: top; }
+.subscriptions-table thead th { font-size: 0.85rem; color: var(--text-secondary, #4b5563); }
+.subscription-name { background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--primary-color); cursor: pointer; text-align: left; text-decoration: underline; }
+.subscription-annual { font-weight: 600; }
+.subscription-muted { color: var(--text-secondary, #4b5563); font-size: 0.88rem; }
+.subscription-change { color: var(--danger-text); font-size: 0.85rem; font-weight: 400; margin-top: 4px; }
+.subscription-status--trial, .subscription-status--cancel { font-weight: 600; }
+.subscription-review--due { font-weight: 600; }
+.subscriptions-empty { padding: 20px 0; }
+@media (max-width: 768px), (pointer: coarse) {
+    .recurring-subtab-btn { min-height: 44px; min-width: 44px; }
+    .subscription-name { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (max-width: 768px) {
+    .subscriptions-table thead { display: none; }
+    .subscriptions-table, .subscriptions-table tbody, .subscriptions-table tr, .subscriptions-table th, .subscriptions-table td { display: block; width: 100%; box-sizing: border-box; }
+    .subscriptions-table tr { border: 1px solid var(--border-color, #e5e7eb); border-radius: 8px; margin-bottom: 12px; padding: 4px 0; }
+    .subscriptions-table td, .subscriptions-table th { border-bottom: none; padding: 6px 12px; }
+    .subscriptions-table td::before { content: attr(data-label); display: block; font-size: 0.8rem; color: var(--text-secondary, #4b5563); }
+}
+
 
 /* Sinking Funds Form & Card */
 .sinking-form-card { background: var(--card-bg, #fff); border: 1px solid var(--border-color, #e5e7eb); border-radius: 10px; margin-bottom: 24px; overflow: hidden; }

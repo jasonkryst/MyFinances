@@ -1281,6 +1281,8 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
     if (pageName === 'recurring') {
         app.refreshRecurringAccountSelectors();
         if (resetToDefaults) app._recurringListPage = 1; // #330: page 1 on each visit
+        // #939: the requested sub-tab, else Templates on each visit
+        if (subTab || resetToDefaults) app.recurringSubTab = subTab || 'templates';
         app.renderRecurringPage();
     }
     if (pageName === 'reconcile') {
