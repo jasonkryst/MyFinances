@@ -3,39 +3,12 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { requireSession, requireCsrf } from './auth/middleware.js';
 import { createAuthRouter } from './routes/auth.js';
-import accountsRouter from './routes/accounts.js';
-import billsRouter from './routes/bills.js';
-import expensesRouter from './routes/expenses.js';
-import incomesRouter from './routes/incomes.js';
-import bonusesRouter from './routes/bonuses.js';
-import debtsRouter from './routes/debts.js';
-import recurringTemplatesRouter from './routes/recurringTemplates.js';
-import emergencyFundsRouter from './routes/emergencyFunds.js';
-import sinkingFundsRouter from './routes/sinkingFunds.js';
-import reconciliationsRouter from './routes/reconciliations.js';
-import planHistoryRouter from './routes/planHistory.js';
-import retirementSnapshotsRouter from './routes/retirementSnapshots.js';
-import transfersRouter from './routes/transfers.js';
-import manualTransactionsRouter from './routes/manualTransactions.js';
-import postedTransactionsRouter from './routes/postedTransactions.js';
-import balanceHistoryRouter from './routes/balanceHistory.js';
-import netWorthSnapshotsRouter from './routes/netWorthSnapshots.js';
-import settingsRouter from './routes/settings.js';
-import ledgerOverridesRouter from './routes/ledgerOverrides.js';
-import ledgerClearedRouter from './routes/ledgerCleared.js';
-import planSettingsRouter from './routes/planSettings.js';
-import backupsRouter from './routes/backups.js';
-import importRouter from './routes/import.js';
-import bankImportRouter from './routes/bankImport.js';
 import { createTotpRouter } from './routes/totp.js';
-import createNotificationsRouter from './routes/notifications.js';
-import personsRouter from './routes/persons.js';
-import auditLogRouter from './routes/auditLog.js';
-import sessionsRouter from './routes/sessions.js';
-import apiTokensRouter from './routes/apiTokens.js';
 import { requireSessionOrApiToken } from './auth/apiTokens.js';
 import { createApiRateLimiter } from './apiRateLimit.js';
-import calendarRouter, { handlePublicCalendar, createCalendarRateLimiter } from './routes/calendar.js';
+import { createApiMounts } from './apiRoutes.js';
+import { buildOpenApiDocument } from './openapi.js';
+import { handlePublicCalendar, createCalendarRateLimiter } from './routes/calendar.js';
 
 export function createApp() {
     const app = express();
@@ -75,36 +48,15 @@ export function createApp() {
     api.use(requireSessionOrApiToken, requireCsrf);
     // #759: one generous request budget per user (after authentication, so it is keyed by user).
     api.use(createApiRateLimiter());
-    api.use('/accounts', accountsRouter);
-    api.use('/bills', billsRouter);
-    api.use('/expenses', expensesRouter);
-    api.use('/incomes', incomesRouter);
-    api.use('/bonuses', bonusesRouter);
-    api.use('/debts', debtsRouter);
-    api.use('/recurring-templates', recurringTemplatesRouter);
-    api.use('/emergency-funds', emergencyFundsRouter);
-    api.use('/sinking-funds', sinkingFundsRouter);
-    api.use('/reconciliations', reconciliationsRouter);
-    api.use('/plan-history', planHistoryRouter);
-    api.use('/retirement-snapshots', retirementSnapshotsRouter);
-    api.use('/transfers', transfersRouter);
-    api.use('/manual-transactions', manualTransactionsRouter);
-    api.use('/posted-transactions', postedTransactionsRouter);
-    api.use('/balance-history', balanceHistoryRouter);
-    api.use('/net-worth-snapshots', netWorthSnapshotsRouter);
-    api.use('/settings', settingsRouter);
-    api.use('/ledger-overrides', ledgerOverridesRouter);
-    api.use('/ledger-cleared', ledgerClearedRouter);
-    api.use('/persons', personsRouter);
-    api.use('/plan-settings', planSettingsRouter);
-    api.use('/backups', backupsRouter);
-    api.use('/import', importRouter);
-    api.use('/bank-import', bankImportRouter);
-    api.use('/notifications', createNotificationsRouter());
-    api.use('/audit-log', auditLogRouter);
-    api.use('/sessions', sessionsRouter);
-    api.use('/api-tokens', apiTokensRouter);
-    api.use('/calendar', calendarRouter);
+    const mounts = createApiMounts();
+    for (const { path, router } of mounts) api.use(path, router);
+    // #906: the OpenAPI document of the routers just mounted. Not in
+    // createApiMounts(): openapi.js reads that list, and this route describes it.
+    let openApiDocument = null;
+    api.get('/openapi.json', (req, res) => {
+        openApiDocument ??= buildOpenApiDocument(mounts);
+        res.json(openApiDocument);
+    });
     app.use('/api', api);
 
     app.get('/calendar.ics', createCalendarRateLimiter(), handlePublicCalendar);

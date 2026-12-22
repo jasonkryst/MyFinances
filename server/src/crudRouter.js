@@ -285,5 +285,7 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
 
     // Exposed so test/fieldParity.test.js can compare columns to sanitizer output.
     router.crudConfig = { table, columns, sanitize, listForUser, insertRecord, patchRecord, deleteAllForUser };
+    // Read by the OpenAPI document (#906).
+    router.openapi = { kind: 'crud', table, columns, requiredFields, jsonColumns, foreignKeys, foreignKeyArrays };
     return router;
 }
