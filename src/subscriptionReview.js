@@ -5,7 +5,11 @@
 
 import { subscriptionReviewRows } from './subscriptionReviewCore.js';
 import { getAmountOn } from './amountSchedule.js';
-import { formatCurrency, formatShortDate, formatMonthYear, escapeHtml, todayISO } from './utils.js';
+import { formatCurrency, formatShortDate, formatMonthYear, escapeHtml, todayISO, sanitizeDateISO, withBusy } from './utils.js';
+import { pgPatch } from './postgresSync.js';
+import { offerUndo } from './undo.js';
+import { showDeleteConfirmModal } from './ui.js';
+import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
 import { t as tr, plural, getIntlLocale } from './i18n.js';
 import { recordView } from './router.js';
 import { navigateToRecordCard } from './recordNavigation.js';
@@ -73,6 +77,18 @@ function changeHtml(change, pctFmt) {
     return `<div class="subscription-change">↑ ${escapeHtml(text)}</div>`;
 }
 
+function actionsHtml(row) {
+    const t = row.template;
+    const id = escapeHtml(String(t.id));
+    const dates = `<button type="button" class="btn btn-small btn-secondary subscription-action" data-subscription-dates="${id}"
+        aria-label="${escapeHtml(tr('subs.datesAria', { name: t.name }))}">${escapeHtml(tr('subs.dates'))}</button>`;
+    const cancelled = row.status === 'cancelPlanned'
+        ? `<button type="button" class="btn btn-small btn-secondary subscription-action" data-subscription-cancelled="${id}"
+            aria-label="${escapeHtml(tr('subs.cancelledAria', { name: t.name }))}">${escapeHtml(tr('subs.cancelled'))}</button>`
+        : '';
+    return `<div class="subscription-actions">${dates}${cancelled}</div>`;
+}
+
 function rowHtml(row, pctFmt, todayIso) {
     const t = row.template;
     const name = escapeHtml(t.name);
@@ -82,7 +98,9 @@ function rowHtml(row, pctFmt, todayIso) {
         ? escapeHtml(formatShortDate(row.next.date))
         : `<span class="subscription-muted">${escapeHtml(tr('subs.noNextCharge'))}</span>`;
     const review = row.needsReview
-        ? `<span class="subscription-review subscription-review--due">${escapeHtml(tr('subs.notReviewed'))}</span>`
+        ? `<span class="subscription-review subscription-review--due">${escapeHtml(tr('subs.notReviewed'))}</span>
+            <button type="button" class="btn btn-small btn-secondary subscription-action" data-subscription-reviewed="${escapeHtml(String(t.id))}"
+                aria-label="${escapeHtml(tr('subs.reviewedKeepAria', { name: t.name }))}">${escapeHtml(tr('subs.reviewedKeep'))}</button>`
         : `<span class="subscription-review">${escapeHtml(tr('subs.reviewedOn', { month: formatMonthYear(t.lastReviewedOn) }))}</span>`;
     return `<tr class="subscription-row" data-template-id="${escapeHtml(String(t.id))}">
         <th scope="row" class="subscription-cell subscription-cell--name">
@@ -95,7 +113,7 @@ function rowHtml(row, pctFmt, todayIso) {
             <div class="subscription-muted">${amountLine}</div>
         </td>
         <td class="subscription-cell" data-label="${escapeHtml(tr('subs.colNext'))}">${next}</td>
-        <td class="subscription-cell" data-label="${escapeHtml(tr('subs.colStatus'))}">${statusHtml(row)}</td>
+        <td class="subscription-cell" data-label="${escapeHtml(tr('subs.colStatus'))}">${statusHtml(row)}${actionsHtml(row)}</td>
         <td class="subscription-cell subscription-cell--review" data-label="${escapeHtml(tr('subs.colReview'))}">${review}</td>
     </tr>`;
 }
@@ -143,6 +161,16 @@ export function renderSubscriptionsPanel(app) {
             </table>
         </div>`;
 
+    const idOf = (btn, attr) => Number(btn.getAttribute(attr));
+    panel.querySelectorAll('[data-subscription-reviewed]').forEach(btn => {
+        btn.addEventListener('click', () => withBusy(btn, () => markSubscriptionReviewed(app, idOf(btn, 'data-subscription-reviewed'))));
+    });
+    panel.querySelectorAll('[data-subscription-dates]').forEach(btn => {
+        btn.addEventListener('click', () => openSubscriptionDatesModal(app, idOf(btn, 'data-subscription-dates')));
+    });
+    panel.querySelectorAll('[data-subscription-cancelled]').forEach(btn => {
+        btn.addEventListener('click', () => cancelSubscription(app, idOf(btn, 'data-subscription-cancelled')));
+    });
     panel.querySelectorAll('[data-subscription-open]').forEach(btn => {
         btn.addEventListener('click', () => {
             const id = Number(btn.dataset.subscriptionOpen);
@@ -151,4 +179,116 @@ export function renderSubscriptionsPanel(app) {
             navigateToRecordCard(app, 'recurring', id);
         });
     });
+}
+
+function findTemplate(app, id) {
+    return (app.recurringTemplates || []).find(t => t.id === id) || null;
+}
+
+const PATH = id => `/api/recurring-templates/${id}`;
+
+// "Reviewed, keep it": today becomes the last review date.
+export async function markSubscriptionReviewed(app, id) {
+    const t = findTemplate(app, id);
+    if (!t) return;
+    t.lastReviewedOn = todayISO();
+    await pgPatch(app, PATH(id), { lastReviewedOn: t.lastReviewedOn });
+    app.renderRecurringPage();
+}
+
+// Cancelled: the template ends today (inclusive, so a charge dated today still
+// counts), stops being planned for cancellation and moves to Archived. Undo puts
+// all three back.
+export async function cancelSubscription(app, id) {
+    const t = findTemplate(app, id);
+    if (!t) return;
+    const ok = await showDeleteConfirmModal(tr('subs.cancelConfirm', { name: t.name }), tr('subs.cancelled'));
+    if (!ok) return;
+    const before = { endDate: t.endDate ?? null, cancelBy: t.cancelBy ?? null, archived: !!t.archived };
+    const after = { endDate: todayISO(), cancelBy: null, archived: true };
+    Object.assign(t, after);
+    await pgPatch(app, PATH(id), after);
+    app.renderRecurringPage();
+    offerUndo(tr('subs.undoCancelled', { name: t.name || tr('undo.unnamed') }), async () => {
+        const cur = findTemplate(app, id);
+        if (!cur) return;
+        Object.assign(cur, before);
+        await pgPatch(app, PATH(id), before);
+        app.renderRecurringPage();
+    });
+}
+
+const DATES_MODAL_ID = 'subscriptionDatesModal';
+
+// Trial end and cancel-by dates: reminders only; neither changes the forecast.
+export function openSubscriptionDatesModal(app, id) {
+    const t = findTemplate(app, id);
+    if (!t) return;
+    document.getElementById(DATES_MODAL_ID)?.remove();
+
+    const modal = document.createElement('div');
+    modal.id = DATES_MODAL_ID;
+    modal.className = 'modal-overlay flex-visible';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-labelledby', 'subscriptionDatesTitle');
+    modal.setAttribute('aria-describedby', 'subscriptionDatesDesc');
+    modal.setAttribute('tabindex', '-1');
+    modal.innerHTML = `<div class="modal-content">
+        <h3 class="modal-subtitle" id="subscriptionDatesTitle">${escapeHtml(tr('subs.datesTitle', { name: t.name }))}</h3>
+        <p class="modal-description" id="subscriptionDatesDesc">${escapeHtml(tr('subs.datesDesc'))}</p>
+        <div class="form-group modal-form-group">
+            <label for="subscriptionTrialEndsInput">${escapeHtml(tr('subs.trialEndsLabel'))}</label>
+            <input type="date" id="subscriptionTrialEndsInput" class="form-control" value="${escapeHtml(t.trialEndsOn || '')}">
+        </div>
+        <div class="form-group modal-form-group">
+            <label for="subscriptionCancelByInput">${escapeHtml(tr('subs.cancelByLabel'))}</label>
+            <input type="date" id="subscriptionCancelByInput" class="form-control" value="${escapeHtml(t.cancelBy || '')}">
+        </div>
+        <div class="modal-actions">
+            <button type="button" class="btn btn-primary" id="subscriptionDatesSaveBtn">${escapeHtml(tr('common.save'))}</button>
+            <button type="button" class="btn btn-secondary" id="subscriptionDatesCancelBtn">${escapeHtml(tr('common.cancel'))}</button>
+        </div>
+    </div>`;
+    document.body.appendChild(modal);
+
+    const returnTo = rememberFocus(modal);
+    const releaseInert = makeBackgroundInert(modal);
+    let closed = false;
+    const close = () => {
+        if (closed) return;
+        closed = true;
+        releaseInert();
+        modal.remove();
+        const target = returnTo && returnTo.isConnected
+            ? returnTo
+            : document.querySelector(`[data-subscription-dates="${id}"]`);
+        if (target) restoreFocus(target);
+    };
+    const save = () => withBusy(modal, async () => {
+        const trialEndsOn = sanitizeDateISO(modal.querySelector('#subscriptionTrialEndsInput').value) || null;
+        const cancelBy = sanitizeDateISO(modal.querySelector('#subscriptionCancelByInput').value) || null;
+        const cur = findTemplate(app, id);
+        if (cur) {
+            Object.assign(cur, { trialEndsOn, cancelBy });
+            await pgPatch(app, PATH(id), { trialEndsOn, cancelBy });
+        }
+        close();
+        app.renderRecurringPage();
+    });
+    modal.querySelector('#subscriptionDatesSaveBtn').onclick = save;
+    modal.querySelector('#subscriptionDatesCancelBtn').onclick = () => { if (modal.getAttribute('aria-busy') !== 'true') close(); };
+    modal.onclick = e => { if (e.target === modal) close(); };
+    modal.onkeydown = e => {
+        if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+        if (e.key === 'Tab') {
+            const focusable = modal.querySelectorAll('button:not([disabled]), input:not([disabled])');
+            const first = focusable[0], last = focusable[focusable.length - 1];
+            if (!first || !last) return;
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        }
+    };
+    modal.focus();
+    setTimeout(() => modal.querySelector('#subscriptionTrialEndsInput')?.focus(), 30);
 }

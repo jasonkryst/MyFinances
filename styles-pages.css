@@ -4737,9 +4737,12 @@ body.dark-mode .recurring-subtab-btn { color: #cbd5e1; }
 .subscription-status--trial, .subscription-status--cancel { font-weight: 600; }
 .subscription-review--due { font-weight: 600; }
 .subscriptions-empty { padding: 20px 0; }
+.subscription-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.subscription-cell--review .subscription-action { display: block; margin-top: 6px; }
 @media (max-width: 768px), (pointer: coarse) {
     .recurring-subtab-btn { min-height: 44px; min-width: 44px; }
     .subscription-name { min-height: 44px; display: inline-flex; align-items: center; }
+    .subscription-action { min-height: 44px; }
 }
 @media (max-width: 768px) {
     .subscriptions-table thead { display: none; }
