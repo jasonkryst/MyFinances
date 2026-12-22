@@ -13,6 +13,20 @@ if [ -z "${DATABASE_URL:-}" ]; then
     fi
     PG_PASS_ENC=$(node -e 'process.stdout.write(encodeURIComponent(process.env.POSTGRES_PASSWORD.replace(/[\r\n]+$/, "")))')
     export DATABASE_URL="postgres://myfinances:${PG_PASS_ENC}@postgres:5432/myfinances"
+
+    # #911: the server doesn't use that superuser. ensure-app-role.js creates
+    # the unprivileged myfinances_app role (password derived from
+    # POSTGRES_PASSWORD), hands it the app's tables and prints its URL. Then
+    # the superuser password leaves this process's environment, so the server
+    # never holds it. DB_APP_ROLE=false keeps the old behaviour, as a way back.
+    if [ "${DB_APP_ROLE:-true}" != "false" ]; then
+        APP_DATABASE_URL=$(ADMIN_DATABASE_URL="$DATABASE_URL" node scripts/ensure-app-role.js) || {
+            echo "ERROR: could not set up the myfinances_app database role (#911); see the message above. DB_APP_ROLE=false starts the server as the database superuser instead." >&2
+            exit 1
+        }
+        export DATABASE_URL="$APP_DATABASE_URL"
+        unset POSTGRES_PASSWORD APP_DATABASE_URL
+    fi
 fi
 
 # SMTP is optional; email stays off until SMTP_HOST is set

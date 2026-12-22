@@ -73,6 +73,16 @@ builds `DATABASE_URL` from it at startup, percent-encoded so any character is
 safe; an explicitly set `DATABASE_URL` wins (local dev, test containers). Without
 either, the server exits with an error naming `POSTGRES_PASSWORD`.
 
+The server does not run as that superuser (#911). Before it starts, the
+entrypoint runs `scripts/ensure-app-role.js` (`src/dbAppRole.js`), which creates
+the `myfinances_app` role (no superuser, no CREATEDB or CREATEROLE), gives it
+every table and sequence in `public` (`pgmigrations` included, so migrations
+run as it) and sets its password, derived from `POSTGRES_PASSWORD`. The server
+then connects as `myfinances_app`, and `POSTGRES_PASSWORD` is removed from its
+environment. It runs at every start, so a table restored from an older dump is
+handed over too. Backups keep using the superuser. `DB_APP_ROLE=false` skips it;
+with `DATABASE_URL` set it never runs.
+
 The `postgres-data` volume is the only durability layer for this backend —
 use the root-level `backup.sh`/`backup.ps1` and `restore.sh`/`restore.ps1`
 scripts to back it up; see "Backup and Restore" in the root `DEPLOYMENT.md`.
