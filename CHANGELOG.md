@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.35.4](https://github.com/jasonkryst/MyFinances/compare/v8.35.3...v8.35.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* a browser you've signed in on before can't be locked out by someone guessing your password ([819ad40](https://github.com/jasonkryst/MyFinances/commit/819ad40be49fb56238ddf1a59887ca8130ca34de))
+* sign-in no longer reveals which emails have an account, plus small hardening ([f450c23](https://github.com/jasonkryst/MyFinances/commit/f450c2396476f927d2d795caf0eb83ca63b5d2b5))
+* the content security policy trusts only the Chart.js file, not all of jsDelivr ([5790320](https://github.com/jasonkryst/MyFinances/commit/57903202eb30727042f50321ea7fdaa2759d4f03))
+
 ## [8.35.3](https://github.com/jasonkryst/MyFinances/compare/v8.35.2...v8.35.3) (2026-12-22)
 
 
