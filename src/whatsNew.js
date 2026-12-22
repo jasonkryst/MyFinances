@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.35.0 — 2026-12-21',
+        items: [
+            '<strong>API documentation.</strong> If you script against MyFinances with a read-only API token, the full list of endpoints, fields and error codes is now at /api/openapi.json, in the standard OpenAPI format. DEPLOYMENT.md shows how to fetch it.'
+        ]
+    },
+    {
         version: '8.34.0 — 2026-12-17',
         items: [
             '<strong>Commit to a payoff plan.</strong> Calculate a plan on the Plan page and choose "Commit to this plan". Your Ledger, Reports, Forecast, balances and alerts then use its payments, with extra payments, rollovers and lump sums. Nothing changes until you commit, and you can stop at any time.',
