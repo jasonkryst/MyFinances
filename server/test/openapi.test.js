@@ -180,3 +180,28 @@ test('the scan finds codes passed to a (res, status, code) helper', () => {
 test('documented error codes match the source', () => {
     assert.deepEqual(KNOWN_ERROR_CODES, scanErrorCodes(SERVER_SRC));
 });
+
+// ── Review fixes ──────────────────────────────────────────────────────────
+
+test('a route added to a factory router needs a CUSTOM_OPERATIONS entry', () => {
+    const router = express.Router();
+    router.openapi = { kind: 'crud', table: 'fake', columns: { id: 'id' } };
+    router.get('/', (req, res) => res.end());
+    router.post('/bulk', (req, res) => res.end());
+    assert.throws(() => buildOpenApiDocument([{ path: '/fake', router }]), /POST \/api\/fake\/bulk/);
+});
+
+test('toOpenApiPath refuses Express wildcard and optional segments', () => {
+    assert.throws(() => toOpenApiPath('/f', '/files/*rest'), /\/files\/\*rest/);
+    assert.throws(() => toOpenApiPath('/f', '/opt{/:v}'), /\/opt\{\/:v\}/);
+});
+
+test('a 409 conflict documents the current record', () => {
+    // crudRouter.js sends it beside `error`, not inside it.
+    assert.ok(doc.components.schemas.Error.properties.current, 'current');
+    assert.equal(doc.components.schemas.Error.properties.error.properties.current, undefined);
+});
+
+test('the sign-in instructions cover the two-factor step', () => {
+    assert.match(doc.info.description, /\/auth\/login\/totp/);
+});

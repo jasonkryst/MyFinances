@@ -94,6 +94,9 @@ const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'patch'];
 
 // '/accounts' + '/:id' → '/api/accounts/{id}'; Express's '/' adds nothing.
 export function toOpenApiPath(mountPath, routePath) {
+    if (/[*{}?()]/.test(routePath)) {
+        throw new Error(`openapi: route path ${routePath} under /api${mountPath} uses wildcard or optional syntax the document cannot express`);
+    }
     const joined = `/api${mountPath}${routePath === '/' ? '' : routePath}`;
     return joined.replace(/:(\w+)/g, '{$1}');
 }
@@ -237,7 +240,7 @@ function factoryOperation(meta, name, method, routePath, path) {
             case 'DELETE /': return { summary: `Delete all your ${all}`, response: { status: 204, description: 'Deleted' } };
         }
     }
-    return { summary: `${method} ${path}` };
+    return null; // not a route the factory makes: CUSTOM_OPERATIONS must describe it
 }
 
 // '/api/recurring-templates/{id}' → 'RecurringTemplates' (for "List your recurring templates").
@@ -251,6 +254,8 @@ const DESCRIPTION = [
     '',
     '**Session.** `POST /auth/login` with `{ "email", "password" }` sets two cookies: `session` (HttpOnly) and `csrf`.',
     'Send both back; every request other than GET also sends the `csrf` cookie\'s value in the `X-CSRF-Token` header.',
+    'With two-factor sign-in on, login answers `{ "totpRequired": true }` instead; then `POST /auth/login/totp` with `{ "code" }`',
+    '(or `{ "recoveryCode" }`) sets the two cookies. A read-only token avoids both steps.',
     '`POST /auth/logout` ends the session.',
     '',
     '**Read-only API token.** Create one in Settings and send it as `Authorization: Bearer mft_...`.',
@@ -276,7 +281,8 @@ export function buildOpenApiDocument(mounts) {
                         collection: { type: 'string', description: 'POST /api/import: the collection holding the rejected record.' },
                         index: { type: 'integer', description: 'POST /api/import: the rejected record\'s position in that collection.' }
                     }
-                }
+                },
+                current: { type: 'object', description: 'Only on a 409 CONFLICT from PATCH: the record as stored now, with its rowVersion, to retry against.' }
             }
         }
     };
@@ -291,7 +297,11 @@ export function buildOpenApiDocument(mounts) {
         if (!meta) continue; // described in CUSTOM_OPERATIONS
         const name = schemaNameFor(mount.path);
         schemas[name] ??= resourceSchema(meta);
-        add(path, method, operation(method, path, factoryOperation(meta, name, method, routePath, path)));
+        const spec = factoryOperation(meta, name, method, routePath, path);
+        if (spec) add(path, method, operation(method, path, spec));
+        else if (!CUSTOM_OPERATIONS[`${method} ${path}`]) {
+            throw new Error(`openapi: ${method} ${path} was added to a ${meta.kind} router; describe it in CUSTOM_OPERATIONS`);
+        }
     }
     for (const [key, spec] of Object.entries(CUSTOM_OPERATIONS)) {
         const [method, path] = key.split(' ');
