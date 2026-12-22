@@ -27,6 +27,10 @@ export default createCrudResource({
         pauseUntil: 'pause_until',
         skippedMonths: 'skipped_months',
         paidMonths: 'paid_months',
-        amountChanges: 'amount_changes'
+        amountChanges: 'amount_changes',
+        subscriptionReview: 'subscription_review',
+        lastReviewedOn: 'last_reviewed_on',
+        trialEndsOn: 'trial_ends_on',
+        cancelBy: 'cancel_by'
     }
 });

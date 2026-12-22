@@ -675,8 +675,25 @@ export function sanitizeRecurringTemplate(record, idFallback) {
         paidMonths,
         paidAmounts,
         // #678: effective-dated amounts ($0 allowed, per zeroAmountPolicy).
-        amountChanges: sanitizeAmountChanges(record?.amountChanges)
+        amountChanges: sanitizeAmountChanges(record?.amountChanges),
+        // #939: subscription review. null follows the category; 'always' only
+        // means something on a subscription-type template.
+        subscriptionReview: _subscriptionReview(record?.subscriptionReview, type),
+        lastReviewedOn: _isoOrNull(record?.lastReviewedOn),
+        trialEndsOn: _isoOrNull(record?.trialEndsOn),
+        cancelBy: _isoOrNull(record?.cancelBy)
     };
+}
+
+function _isoOrNull(value) {
+    const iso = sanitizeDateISO(value);
+    return iso && isValidIsoDate(iso) ? iso : null;
+}
+
+function _subscriptionReview(value, type) {
+    if (value === 'never') return 'never';
+    if (value === 'always' && type === 'subscription') return 'always';
+    return null;
 }
 
 export function sanitizeEmergencyFund(record, idFallback) {
