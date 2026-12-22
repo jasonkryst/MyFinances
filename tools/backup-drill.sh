@@ -68,6 +68,24 @@ same_counts() {  # BEFORE_FILE LABEL
     echo "$2: all $(wc -l < "$1") tables match"
 }
 
+# #911: the server connects as myfinances_app, which is no superuser and owns
+# every table, pgmigrations included (a restored dump keeps that, and the
+# server hands over anything that isn't at its next start).
+app_role_check() {  # LABEL
+    local out
+    client signin-check || fail "$1: sign-in failed"  # so the server holds a pooled connection now
+    out="$(docker compose exec -T postgres psql -U myfinances -d myfinances -tA -F ' ' -c "
+        select (select string_agg(distinct usename, ',') from pg_stat_activity
+                 where datname = 'myfinances' and backend_type = 'client backend' and pid <> pg_backend_pid()),
+               (select rolsuper from pg_roles where rolname = 'myfinances_app'),
+               (select count(*) from pg_tables where schemaname = 'public' and tableowner <> 'myfinances_app')" | tr -d '\r')"
+    [ "$out" = "myfinances_app f 0" ] || fail "$1: expected the server as myfinances_app (not superuser, owning every table), got: $out"
+    # The superuser password is gone from the server process's environment.
+    out="$(docker compose exec -T server sh -c "tr '\\0' '\\n' < /proc/1/environ | grep -c '^POSTGRES_PASSWORD=' || true" | tr -d '\r')"
+    [ "$out" = 0 ] || fail "$1: the server process still has POSTGRES_PASSWORD"
+    echo "$1: the server uses myfinances_app, which owns every table, and holds no superuser password"
+}
+
 healthcheck() { docker compose exec -T "$@" backup sh /usr/local/bin/backup-healthcheck.sh; }
 
 newest_dump() { docker compose exec -T backup sh -c 'ls -t /backups/myfinances-*.dump | head -n 1' | tr -d '\r'; }
@@ -85,6 +103,7 @@ client seed "$(cat "$ROOT/tools/backup-drill/seed.json")" || fail "seeding throu
 step "2. record every table's row count"
 counts > "$TMP/before.txt"
 grep -q '^accounts 2$' "$TMP/before.txt" || fail "seed did not create 2 accounts: $(cat "$TMP/before.txt")"
+app_role_check "after start-up"
 cat "$TMP/before.txt"
 
 step "3. dump with the backup service's own script"
@@ -130,6 +149,7 @@ step "8. the server starts on the restored database and the user signs in"
 docker compose up -d --no-build server > /dev/null
 wait_healthy server 120
 client signin-check || fail "sign-in on the restored database failed"
+app_role_check "after the restore"
 
 step "9. a cut-off dump is refused or rolled back; nothing changes"
 counts > "$TMP/before9.txt"
