@@ -63,6 +63,19 @@ export function describeNotification(type, params = {}) {
         }
         return `${fund} is behind: ${formatAmount(p.required)}/mo now needed (planned ${formatAmount(p.planned)}) to reach ${formatAmount(p.targetAmount)} by ${formatIsoMonth(p.targetDate)}.`;
     }
+    case 'subscriptionReminder': {
+        // #939: renewal, trial end or cancel-by, worded per reason.
+        const name = p.name || 'A subscription';
+        const days = Number(p.daysUntil);
+        const when = days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+        if (p.reason === 'trialEnd') {
+            return `Your ${name} trial ends ${when}, on ${formatIsoDate(p.date)}; then ${formatAmount(p.amount)} is charged.`;
+        }
+        if (p.reason === 'cancelBy') {
+            return `Cancel ${name} by ${when}, ${formatIsoDate(p.date)}, as you planned.`;
+        }
+        return `${name} renews ${when}, on ${formatIsoDate(p.date)}, for ${formatAmount(p.amount)}.`;
+    }
     case 'backupStale': {
         // #582 part B. This template is English-only and formats dates in UTC.
         const d = typeof p.newestAt === 'string' ? new Date(p.newestAt) : null;
@@ -87,6 +100,7 @@ const SUBJECTS = {
     promoEnding: 'Promotional rate ending',
     statementClosing: 'Card statement closing soon',
     sinkingBehind: 'Sinking fund behind',
+    subscriptionReminder: 'Subscription reminder',
     backupStale: 'Backups have stopped',
 };
 

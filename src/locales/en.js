@@ -2900,4 +2900,10 @@ export default {
     "subs.reviewFollow": "Follow category",
     "subs.reviewAlways": "Always include",
     "subs.reviewNever": "Never include",
+    "notify.unknownSubscription": "A subscription",
+    "notify.msg.subscriptionRenewal": "{name} renews on {date} for {amount}.",
+    "notify.msg.subscriptionTrialEnd": "Your {name} trial ends on {date}; then {amount} is charged.",
+    "notify.msg.subscriptionCancelBy": "Cancel {name} by {date}, as you planned.",
+    "notifyPage.type.subscription": "Subscription reminder",
+    "settings.notify.subscriptionReminder": "A subscription renews within 14 days, or a trial or cancel-by date is within 3 days",
 };

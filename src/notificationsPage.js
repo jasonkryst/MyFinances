@@ -36,7 +36,7 @@ import {
     pruneSelection,
 } from './notificationsFilter.js';
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', backupStale: '💾' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', backupStale: '💾' };
 const HIGHLIGHT_MS = 2000;
 
 let selected = new Set();
@@ -382,6 +382,10 @@ function viewNotification(app, id) {
     if (target.page === 'settings') {
         // #582: Settings is a dialog, not a page; it records its own address.
         app.openSettings({ page: target.settingsPage });
+        return;
+    }
+    if (target.page === 'recurring') {
+        app.switchPage('recurring', { subTab: target.subTab });
         return;
     }
     if (target.page === 'ledger') {

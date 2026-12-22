@@ -2871,4 +2871,10 @@ export default {
     "subs.reviewFollow": "Według kategorii",
     "subs.reviewAlways": "Zawsze uwzględniaj",
     "subs.reviewNever": "Nigdy nie uwzględniaj",
+    "notify.unknownSubscription": "Subskrypcja",
+    "notify.msg.subscriptionRenewal": "{name} odnawia się {date} za {amount}.",
+    "notify.msg.subscriptionTrialEnd": "Okres próbny {name} kończy się {date}; potem zostanie pobrane {amount}.",
+    "notify.msg.subscriptionCancelBy": "Anuluj {name} do {date}, zgodnie z planem.",
+    "notifyPage.type.subscription": "Przypomnienie o subskrypcji",
+    "settings.notify.subscriptionReminder": "Subskrypcja odnawia się w ciągu 14 dni albo koniec okresu próbnego lub termin anulowania wypada w ciągu 3 dni",
 };

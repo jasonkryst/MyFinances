@@ -11,9 +11,10 @@ const CATEGORY_BY_TYPE = {
     promoEnding: 'promo',
     statementClosing: 'statement',
     sinkingBehind: 'sinking',
+    subscriptionReminder: 'subscription',
     backupStale: 'backup',
 };
-export const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'backup'];
+export const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'subscription', 'backup'];
 const FILTER_STATUSES = ['unread', 'read', 'active', 'resolved', 'all'];
 const DAY_MS = 86400000;
 
@@ -145,6 +146,8 @@ export function notificationViewTarget(n) {
     const accountId = notificationAccountId(n);
     if (n?.type === 'promoEnding' || n?.type === 'statementClosing') return { page: 'liabilities', accountId: null };
     if (n?.type === 'sinkingBehind') return { page: 'savings', accountId: null };
+    // #939: a subscription reminder opens Recurring > Subscriptions.
+    if (n?.type === 'subscriptionReminder') return { page: 'recurring', subTab: 'subscriptions', accountId: null };
     // #582: a stale-backup alert opens Settings > Backup & Restore.
     if (n?.type === 'backupStale') return { page: 'settings', settingsPage: 'backup', accountId: null };
     return BILL_TYPES.includes(n?.type)

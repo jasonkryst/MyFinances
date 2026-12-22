@@ -72,7 +72,7 @@ describe('notify filter settings keys', () => {
             if (t !== 'all') expect(typesForCategory(t)).not.toBeNull();
         }
         for (const s of SS.NOTIFY_FILTER_STATUSES) expect(filtersFromSettings({ status: s }).status).toBe(s);
-        expect(SS.NOTIFY_FILTER_TYPES).toHaveLength(9);
+        expect(SS.NOTIFY_FILTER_TYPES).toHaveLength(10);
         expect(SS.NOTIFY_FILTER_STATUSES).toHaveLength(5);
     });
 });

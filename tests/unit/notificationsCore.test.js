@@ -46,7 +46,7 @@ const txsFor = (app, id) => buildProjectedAccountTransactions(app, 2026, 10, 3)[
 describe('getNotificationPrefs', () => {
     test('defaults: every type on, 3 days ahead, both channels, one email per alert', () => {
         expect(getNotificationPrefs(undefined)).toEqual({
-            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, statementClosing: true, sinkingBehind: true, backupStale: true, newSignIn: true,
+            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, statementClosing: true, sinkingBehind: true, subscriptionReminder: true, backupStale: true, newSignIn: true,
             daysAhead: 3, channel: 'both', delivery: 'perEvent',
         });
     });
@@ -410,6 +410,7 @@ describe('balance alerts', () => {
                 debt({ id: 12, accountId: 3, dueDate: 28, promoRate: 0, promoEndDate: '2026-12-31', interestRate: 24.99 }),
                 debt({ id: 13, accountId: 3, dueDate: 28, accountBalance: 1920, creditLimit: 5000, statementDay: 18, balanceAsOf: '2026-11-15' })],
             sinkingFunds: [fund({ id: 30, monthlyAllocation: 200 })],
+            recurringTemplates: [{ id: 40, name: 'Prime', type: 'subscription', category: 'Subscription', amount: 139, frequency: 'yearly', dayOfMonth: 25, startDate: '2025-11-25', accountId: 3 }],
         });
         const types = new Set(events(app).map(e => e.type));
         // backupStale (#582) comes from the server's backup status, not the user's data.
@@ -514,6 +515,37 @@ describe('promoEnding', () => {
 });
 
 // #701: a target-date sinking fund behind its planned pace, or past its date.
+describe('subscriptionReminder (#939)', () => {
+    const prime = (fields = {}) => ({
+        id: 40, name: 'Prime', type: 'subscription', category: 'Subscription', amount: 139, frequency: 'yearly',
+        dayOfMonth: 25, startDate: '2025-11-25', accountId: 1, ...fields,
+    });
+    const subEvents = (app, prefs = DEFAULT_PREFS) => ofType(events(app, prefs), 'subscriptionReminder');
+
+    test('is a notification type', () => {
+        expect(NOTIFICATION_TYPES).toContain('subscriptionReminder');
+    });
+
+    test('a yearly renewal 10 days out alerts once, keyed by its charge date', () => {
+        expect(subEvents(makeApp({ recurringTemplates: [prime()] }))).toEqual([{
+            type: 'subscriptionReminder',
+            dedupeKey: 'subscriptionReminder|renewal|40|2026-11-25',
+            episodeKey: null,
+            params: { reason: 'renewal', templateId: 40, name: 'Prime', date: '2026-11-25', amount: 139, daysUntil: 10 },
+        }]);
+    });
+
+    test('the preference turns it off', () => {
+        const prefs = getNotificationPrefs([{ key: 'notifySubscriptionReminder', value: false }]);
+        expect(prefs.subscriptionReminder).toBe(false);
+        expect(subEvents(makeApp({ recurringTemplates: [prime()] }), prefs)).toEqual([]);
+    });
+
+    test('the setting is allowed', () => {
+        expect(isAllowedSetting('notifySubscriptionReminder', false)).toBe(true);
+    });
+});
+
 describe('sinkingBehind', () => {
     // NOW is 2026-11-15; the default fund targets 2027-05-15 (6 months left), 1800 to go = 300/mo.
     const sinkEvents = (app, prefs = DEFAULT_PREFS, now = NOW) => ofType(events(app, prefs, now), 'sinkingBehind');

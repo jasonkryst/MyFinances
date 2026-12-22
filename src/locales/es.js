@@ -2871,4 +2871,10 @@ export default {
     "subs.reviewFollow": "Según la categoría",
     "subs.reviewAlways": "Incluir siempre",
     "subs.reviewNever": "No incluir nunca",
+    "notify.unknownSubscription": "Una suscripción",
+    "notify.msg.subscriptionRenewal": "{name} se renueva el {date} por {amount}.",
+    "notify.msg.subscriptionTrialEnd": "La prueba de {name} termina el {date}; después se cobra {amount}.",
+    "notify.msg.subscriptionCancelBy": "Cancela {name} antes del {date}, como planeaste.",
+    "notifyPage.type.subscription": "Recordatorio de suscripción",
+    "settings.notify.subscriptionReminder": "Una suscripción se renueva en 14 días o menos, o una fecha de fin de prueba o de cancelación está a 3 días o menos",
 };
