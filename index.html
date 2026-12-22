@@ -2731,8 +2731,10 @@
                 <hr class="modal-divider">
                 <h4 data-i18n="calendarFeed.liveTitle">Live Subscription</h4>
                 <p class="modal-description" data-i18n="calendarFeed.liveDescription">Subscribe in Google Calendar or another app — your feed updates automatically each time it is polled.</p>
+                <p id="calendarTokenActiveNote" class="modal-description hidden" data-i18n="calendarFeed.activeNote">You have a subscription link. For your security it is shown only when it is created. Creating a new link stops the old one working.</p>
                 <button id="calendarGenerateTokenBtn" class="btn" data-i18n="calendarFeed.generate">Generate subscription link</button>
                 <div id="calendarTokenUrlRow" class="hidden">
+                    <p class="modal-description" data-i18n="calendarFeed.shownOnce">Copy this link now: it won't be shown again.</p>
                     <code id="calendarTokenUrl" class="cal-token-url"></code>
                     <div class="cal-token-actions">
                         <button id="calendarCopyUrlBtn" class="btn" data-i18n="calendarFeed.copy">Copy</button>

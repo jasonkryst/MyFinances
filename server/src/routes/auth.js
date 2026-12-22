@@ -18,6 +18,7 @@ import {
 import { totpEncryptionKey } from '../auth/totpCrypto.js';
 import { notifyTwoFactor } from './totp.js';
 import { linkOriginFor, requestOrigin } from '../publicUrl.js';
+import { isTrustedFor, trustThisDevice, forgetTrustedDevices } from '../auth/trustedDevices.js';
 
 // `secure` is derived per-request from `req.secure` rather than a static
 // NODE_ENV flag: with `trust proxy` set (server/src/app.js), Express derives
@@ -144,6 +145,7 @@ export function createAuthRouter() {
             const session = await createSession(rows[0].id, meta);
             // The first device is remembered without an email (#683).
             await recordSignIn(rows[0].id, email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
+            await trustThisDevice(req, res, rows[0].id).catch(err => console.error('[auth] trusting the device failed:', err));
             const csrfToken = generateToken();
             res.cookie('session', session.id, { ...sessionCookieOpts(req), expires: session.expiresAt });
             res.cookie('csrf', csrfToken, { ...csrfCookieOpts(req), expires: session.expiresAt });
@@ -174,8 +176,11 @@ export function createAuthRouter() {
             // so the right password is refused too until the delay passes, and a
             // refused attempt neither counts nor extends it. Unknown addresses are
             // counted the same way, so the answer reveals nothing about accounts.
+            // #915: a browser that has signed in to this account before is not
+            // held up by that lock (anyone who knows the email can re-arm it); the
+            // per-IP limiter above still applies to it.
             const throttle = throttleKey(email);
-            const wait = await lockedSeconds(throttle);
+            const wait = await isTrustedFor(req, { email }) ? 0 : await lockedSeconds(throttle);
             if (wait > 0) {
                 res.set('Retry-After', String(wait));
                 return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many failed sign-in attempts for this account, try again later' } });
@@ -210,6 +215,7 @@ export function createAuthRouter() {
             // #683: remember the device; a browser/OS pair never seen before
             // emails the user (notifyNewSignIn). Never blocks or fails sign-in.
             await recordSignIn(rows[0].id, email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
+            await trustThisDevice(req, res, rows[0].id).catch(err => console.error('[auth] trusting the device failed:', err));
             const csrfToken = generateToken();
             res.cookie('session', session.id, { ...sessionCookieOpts(req), expires: session.expiresAt });
             res.cookie('csrf', csrfToken, { ...csrfCookieOpts(req), expires: session.expiresAt });
@@ -241,7 +247,7 @@ export function createAuthRouter() {
                 return res.status(401).json({ error: { code: 'PENDING_EXPIRED', message: 'That sign-in has expired. Enter your password again.' } });
             }
             const throttle = throttleKey(ticket.email);
-            const wait = await lockedSeconds(throttle);
+            const wait = await isTrustedFor(req, { userId: ticket.userId }) ? 0 : await lockedSeconds(throttle);
             if (wait > 0) {
                 res.set('Retry-After', String(wait));
                 return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many failed sign-in attempts for this account, try again later' } });
@@ -276,6 +282,7 @@ export function createAuthRouter() {
             const session = await createSession(ticket.userId, meta);
             // The new-device notice waits for the second factor (#683, #682).
             await recordSignIn(ticket.userId, ticket.email, meta).catch(err => console.error('[auth] sign-in record failed:', err));
+            await trustThisDevice(req, res, ticket.userId).catch(err => console.error('[auth] trusting the device failed:', err));
             const csrfToken = generateToken();
             clearPending();
             res.cookie('session', session.id, { ...sessionCookieOpts(req), expires: session.expiresAt });
@@ -391,7 +398,8 @@ export function createAuthRouter() {
             // a leaked URL stops working -- user must regenerate from the modal.
             await query('DELETE FROM sessions WHERE user_id = $1', [rows[0].user_id]);
             await query('DELETE FROM totp_pending_logins WHERE user_id = $1', [rows[0].user_id]); // #682
-            await query('UPDATE plan_settings SET calendar_token = NULL WHERE user_id = $1', [rows[0].user_id]);
+            await query('UPDATE plan_settings SET calendar_token = NULL, calendar_token_hash = NULL WHERE user_id = $1', [rows[0].user_id]);
+            await forgetTrustedDevices(rows[0].user_id);
             await query('DELETE FROM api_tokens WHERE user_id = $1', [rows[0].user_id]); // #581
             // #759: a reset proves the owner controls the mailbox, so it also lifts a sign-in throttle.
             await clearFailedLogins(throttleKey(rows[0].email));
@@ -447,7 +455,8 @@ export function createAuthRouter() {
             await query('DELETE FROM sessions WHERE user_id = $1 AND id <> $2', [req.userId, hashToken(req.cookies.session)]);
             await query('DELETE FROM totp_pending_logins WHERE user_id = $1', [req.userId]); // #682
             await query('UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = $1 AND used_at IS NULL', [req.userId]);
-            await query('UPDATE plan_settings SET calendar_token = NULL WHERE user_id = $1', [req.userId]);
+            await query('UPDATE plan_settings SET calendar_token = NULL, calendar_token_hash = NULL WHERE user_id = $1', [req.userId]);
+            await forgetTrustedDevices(req.userId);
             await query('DELETE FROM api_tokens WHERE user_id = $1', [req.userId]); // #581
             res.json({ ok: true });
         } catch (err) {

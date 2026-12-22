@@ -492,6 +492,20 @@ docker compose exec postgres psql -U myfinances -d myfinances -c "ALTER ROLE myf
 Then put the same value in `POSTGRES_PASSWORD` (`.env` or the stack variables) and run
 `docker compose up -d`, which restarts the server and the backup service with it.
 
+### The database role the server uses
+
+The server does not connect as `myfinances`, the superuser the Postgres image creates.
+At every start it sets up `myfinances_app`: no superuser, no CREATEDB or CREATEROLE,
+owner of the app's tables (so updates still migrate them), with a password derived from
+`POSTGRES_PASSWORD`. Changing that password as above changes this one at the next start.
+Nothing to do when you update: the first start hands the existing tables over. If a bug
+ever let a request reach the database, this role cannot run programs in the Postgres
+container or read its files; a superuser can. Backups still use `myfinances`.
+
+If the server stops at start with "could not set up the myfinances_app database role",
+its log says why; `DB_APP_ROLE=false` starts it as the superuser, as before, while you
+fix it. A managed database (`DATABASE_URL`) is used exactly as given.
+
 ### Upgrading to 8.0.0
 
 8.0.0 replaces the Docker secret files with environment variables:
@@ -545,6 +559,7 @@ each release that adds one.
 ### Password checks, sign-in emails and API tokens
 
 - **Breached-password check (optional).** Set `SECURITY_CHECK_BREACHED_PASSWORDS=true` in `.env` to reject new passwords found in Have I Been Pwned. The server needs outbound HTTPS to `api.pwnedpasswords.com` (or set `SECURITY_BREACH_CHECK_URL` to a mirror), sends only a 5-character hash prefix, and accepts the password if the service can't be reached. It is off by default.
+- **Too many wrong passwords.** After 5 failed sign-ins in a row an account refuses sign-in for a while (1 minute, doubling to 15), even with the right password. A browser that has signed in to the account before is not held up by this (it keeps a `trusted_device` cookie for 180 days, renewed at each sign-in), so someone who knows your email can't keep you out. That browser is still limited to 5 failures per 15 minutes from its address. Changing or resetting the password makes every browser earn its trust again by signing in.
 - **Emails need SMTP.** The new-device sign-in email and the notification emails are sent only when SMTP is configured (see "Email Notifications (Optional)" below). Without it, alerts still appear in the app.
 - **Read-only API tokens.** Settings → Security creates tokens that read your data with `GET` requests and an `Authorization: Bearer mft_...` header. A token is a bearer credential: serve the stack over HTTPS and keep tokens as private as a password. The bundled nginx passes the `Authorization` header to the server unchanged, and so do other reverse proxies by default; if yours strips it, tokens will answer `401`.
 - **API documentation.** `GET /api/openapi.json` returns an OpenAPI 3.1 description of every `/api` endpoint: its fields, how to sign in or use a token, and the error codes. It needs a session or a token like the rest of `/api`, so fetch it with your token (`curl -H "Authorization: Bearer mft_..." https://<host>/api/openapi.json`) and open it in any OpenAPI viewer or client generator. Each pull request's CI run also keeps a copy as the `openapi` artifact.
