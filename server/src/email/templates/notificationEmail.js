@@ -72,7 +72,9 @@ export function describeNotification(type, params = {}) {
             return `Your ${name} trial ends ${when}, on ${formatIsoDate(p.date)}; then ${formatAmount(p.amount)} is charged.`;
         }
         if (p.reason === 'cancelBy') {
-            return `Cancel ${name} by ${when}, ${formatIsoDate(p.date)}, as you planned.`;
+            return days > 1
+                ? `Cancel ${name} by ${formatIsoDate(p.date)} (${when}), as you planned.`
+                : `Cancel ${name} by ${when}, ${formatIsoDate(p.date)}, as you planned.`;
         }
         return `${name} renews ${when}, on ${formatIsoDate(p.date)}, for ${formatAmount(p.amount)}.`;
     }

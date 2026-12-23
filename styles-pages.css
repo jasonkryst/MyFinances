@@ -4741,7 +4741,7 @@ body.dark-mode .recurring-subtab-btn { color: #cbd5e1; }
 .subscription-cell--review .subscription-action { display: block; margin-top: 6px; }
 @media (max-width: 768px), (pointer: coarse) {
     .recurring-subtab-btn { min-height: 44px; min-width: 44px; }
-    .subscription-name { min-height: 44px; display: inline-flex; align-items: center; }
+    .subscription-name { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; }
     .subscription-action { min-height: 44px; }
 }
 @media (max-width: 768px) {

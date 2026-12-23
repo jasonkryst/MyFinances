@@ -349,6 +349,8 @@ export function renderRecurringPage(app) {
     if (app._revealRecurringId != null) {
         const p = pageContaining(displayTemplates, t => String(t.id) === String(app._revealRecurringId), DEFAULT_PAGE_SIZE);
         if (p) app._recurringListPage = p;
+        // One reveal per request: left set, it would pin the pager to this page.
+        app._revealRecurringId = null;
     }
     const recurringPage = paginateList(displayTemplates, app._recurringListPage, DEFAULT_PAGE_SIZE);
     app._recurringListPage = recurringPage.page;

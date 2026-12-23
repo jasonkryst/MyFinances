@@ -2878,8 +2878,8 @@ export default {
     "notifyPage.type.subscription": "Recordatorio de suscripción",
     "settings.notify.subscriptionReminder": "Una suscripción se renueva en 14 días o menos, o una fecha de fin de prueba o de cancelación está a 3 días o menos",
     "subs.health.text.one": "Tus suscripciones cuestan {annual} al año, y {count} no se ha revisado en 12 meses.",
-    "subs.health.text.few": "Tus suscripciones cuestan {annual} al año, y {count} sin revisar en 12 meses.",
-    "subs.health.text.many": "Tus suscripciones cuestan {annual} al año, y {count} sin revisar en 12 meses.",
-    "subs.health.text.other": "Tus suscripciones cuestan {annual} al año, y {count} sin revisar en 12 meses.",
+    "subs.health.text.few": "Tus suscripciones cuestan {annual} al año, y {count} no se han revisado en 12 meses.",
+    "subs.health.text.many": "Tus suscripciones cuestan {annual} al año, y {count} no se han revisado en 12 meses.",
+    "subs.health.text.other": "Tus suscripciones cuestan {annual} al año, y {count} no se han revisado en 12 meses.",
     "subs.health.action": "Revisar suscripciones",
 };

@@ -117,11 +117,12 @@ export function subscriptionReviewRows(templates, todayIso) {
                 next: nextCharge(t, todayIso),
                 change: priceChange(t, todayIso),
                 status: reviewStatus(t, todayIso),
+                paused: isPausedOn(t, todayIso),
                 needsReview: needsReview(t, todayIso)
             };
         })
         .sort((a, b) => b.annual - a.annual || String(a.template.name).localeCompare(String(b.template.name)));
-    const counted = rows.filter(r => r.status !== 'paused');
+    const counted = rows.filter(r => !r.paused);
     const annualTotal = round2(counted.reduce((sum, r) => sum + r.annual, 0));
     return {
         rows,

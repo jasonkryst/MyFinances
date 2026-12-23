@@ -2907,8 +2907,8 @@ export default {
     "notifyPage.type.subscription": "Subscription reminder",
     "settings.notify.subscriptionReminder": "A subscription renews within 14 days, or a trial or cancel-by date is within 3 days",
     "subs.health.text.one": "Your subscriptions cost {annual} a year, and {count} has not been reviewed in 12 months.",
-    "subs.health.text.few": "Your subscriptions cost {annual} a year, and {count} not reviewed in 12 months.",
-    "subs.health.text.many": "Your subscriptions cost {annual} a year, and {count} not reviewed in 12 months.",
-    "subs.health.text.other": "Your subscriptions cost {annual} a year, and {count} not reviewed in 12 months.",
+    "subs.health.text.few": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
+    "subs.health.text.many": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
+    "subs.health.text.other": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
     "subs.health.action": "Review subscriptions",
 };

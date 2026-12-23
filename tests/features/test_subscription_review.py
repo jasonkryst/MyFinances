@@ -195,7 +195,7 @@ def test_health_subscription_insight(app_page):
     panel = page.locator("#healthRecommendationsPanel")
     panel.wait_for(timeout=10000)
     item = panel.locator(".health-recommendation-item", has_text="Subscriptions")
-    assert "2 not reviewed in 12 months" in item.inner_text()
+    assert "2 have not been reviewed in 12 months" in item.inner_text()
     assert "$347.76" in item.inner_text()  # 215.88 + 131.88 a year
     item.locator("[data-health-nav]").click()
     page.wait_for_selector("#subscriptionsPanel .subscription-row", timeout=10000)
@@ -209,3 +209,25 @@ def test_health_no_subscription_insight_when_all_reviewed(app_page):
     page.evaluate("() => window.app.switchPage('health')")
     page.locator("#healthRecommendationsPanel").wait_for(timeout=10000)
     assert page.locator("#healthRecommendationsPanel .health-recommendation-item", has_text="Subscriptions").count() == 0
+
+
+# ---- Final review fixes ----
+
+def test_opening_a_subscription_does_not_pin_the_templates_pager(app_page):
+    """Review #1: the name link reveals the template once; the pager stays free afterwards."""
+    page = app_page
+    _seed(page, [NETFLIX])
+    _open_subscriptions(page)
+    _row(page, "SR Netflix").locator(".subscription-name").click()
+    page.wait_for_selector("#recurringTemplatesPanel:not(.hidden) [id^='recurring-card-']", timeout=10000)
+    page.wait_for_function("() => window.app._revealRecurringId == null", timeout=5000)
+
+
+def test_subscription_name_is_44px_wide_on_phones(app_page):
+    """Review #5: a one-letter name still gives a 44x44 tap target."""
+    page = app_page
+    page.set_viewport_size({"width": 390, "height": 844})
+    _seed(page, [_t("X", amount=9)])
+    _open_subscriptions(page)
+    box = _row(page, "X").locator(".subscription-name").bounding_box()
+    assert box["width"] >= 44 and box["height"] >= 44, box

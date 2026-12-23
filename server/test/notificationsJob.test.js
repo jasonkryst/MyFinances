@@ -706,6 +706,8 @@ test('describeNotification words the subscription reminders', () => {
         'Your Adobe trial ends in 3 days, on Dec 29, 2026; then 59.99 is charged.');
     assert.equal(describeNotification('subscriptionReminder', { reason: 'cancelBy', name: 'Gym', date: '2026-11-15', amount: 40, daysUntil: 0 }),
         'Cancel Gym by today, Nov 15, 2026, as you planned.');
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'cancelBy', name: 'Netflix', date: '2026-11-18', amount: 15, daysUntil: 3 }),
+        'Cancel Netflix by Nov 18, 2026 (in 3 days), as you planned.');
     assert.equal(describeNotification('subscriptionReminder', { reason: 'renewal', date: '2026-11-16', amount: 5, daysUntil: 1 }),
         'A subscription renews tomorrow, on Nov 16, 2026, for 5.00.');
 });

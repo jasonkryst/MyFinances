@@ -153,6 +153,14 @@ describe('subscriptionReviewRows', () => {
         expect(r.monthlyTotal).toBe(55);
     });
     test('counts the ones needing review', () => expect(r.needsReviewCount).toBe(2));
+    test('a paused row with a cancel-by or trial date is still left out of the totals (review #2)', () => {
+        const withDates = subscriptionReviewRows([
+            ...templates.slice(0, 3),
+            sub({ id: 5, name: 'Gym', amount: 40, paused: true, cancelBy: '2026-12-01' }),
+            sub({ id: 6, name: 'Box', amount: 30, paused: true, trialEndsOn: '2026-12-30' })
+        ], TODAY);
+        expect(withDates.annualTotal).toBe(660);
+    });
     test('each row carries its figures', () => {
         expect(r.rows[0]).toMatchObject({ annual: 600, monthly: 50, status: 'active', needsReview: false, next: { date: '2027-01-09', amount: 50 }, change: null });
     });
