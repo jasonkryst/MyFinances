@@ -2913,4 +2913,8 @@ export default {
     "subs.health.action": "Review subscriptions",
     "history.table.assets": "Property",
     "reports.nwProperty": "Property",
+    "assets.health.metric": "Home loan-to-value",
+    "assets.health.text": "{name} is {ltv}% loan-to-value. PMI may apply above 80%.",
+    "assets.health.action": "View property",
+    "assets.health.property": "Property: {amount}",
 };

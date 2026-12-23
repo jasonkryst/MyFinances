@@ -2884,4 +2884,8 @@ export default {
     "subs.health.action": "Revisar suscripciones",
     "history.table.assets": "Bienes",
     "reports.nwProperty": "Bienes",
+    "assets.health.metric": "Préstamo sobre el valor de la vivienda",
+    "assets.health.text": "{name} tiene un préstamo del {ltv}% de su valor. Por encima del 80% puede aplicarse un seguro hipotecario (PMI).",
+    "assets.health.action": "Ver bienes",
+    "assets.health.property": "Bienes: {amount}",
 };

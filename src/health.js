@@ -12,7 +12,7 @@ import {
     HOUSING_COST_OVERRIDE, budgetThresholdKey, getFireMultiplier, computeFireNumber, FIRE_MULTIPLIER, FIRE_MULTIPLIER_MAX
 } from './settings.js';
 import { withProjectionCache } from './projectionCache.js';
-import { computeNetWorthAssetsDetail, computeLinkedBalanceOfHeld } from './netWorthCore.js';
+import { computeNetWorthAssetsDetail, computeLinkedBalanceOfHeld, assetEquity } from './netWorthCore.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -262,10 +262,11 @@ function buildRecommendations(data) {
         efWorst,
         hasDebts, debtTimeline, timelineSt, timelineMonths,
         cashFlowSt, net,
-        hasUtilData, utilSt, rawUtilPct
+        hasUtilData, utilSt, rawUtilPct, homeLtv
     } = data;
 
     const candidates = [];
+    if (homeLtv) candidates.push(homeLtv);
 
     if (dtiSt.cls !== 'health-status--green') {
         candidates.push({
@@ -340,6 +341,28 @@ function buildRecommendations(data) {
     return candidates
         .sort((a, b) => b.severity - a.severity)
         .slice(0, 3);
+}
+
+// #936: the unsold home with the highest loan-to-value, when it is above 80%
+// (where lenders usually charge PMI). Null otherwise.
+export function homeLtvRecommendation(app, todayIso) {
+    let best = null;
+    for (const asset of app.assets || []) {
+        if (!asset || asset.subtype !== 'home') continue;
+        const { value, ltv } = assetEquity(app, asset, todayIso);
+        if (value <= 0 || ltv === null || ltv <= 0.8) continue;
+        if (!best || ltv > best.ltv) best = { asset, ltv };
+    }
+    if (!best) return null;
+    const pct = String(Math.round(best.ltv * 100));
+    return {
+        metric: t('assets.health.metric'),
+        value: `${pct}%`,
+        text: t('assets.health.text', { name: best.asset.name, ltv: pct }),
+        actionLabel: t('assets.health.action'),
+        actionPage: 'accounts',
+        severity: 1
+    };
 }
 
 // #939: unreviewed subscriptions, ranked below every metric warning.
@@ -1276,7 +1299,8 @@ function computeHealthWealthAndAdvice(app, m) {
         efWorst,
         hasDebts, debtTimeline, timelineSt, timelineMonths,
         cashFlowSt, net,
-        hasUtilData, utilSt, rawUtilPct
+        hasUtilData, utilSt, rawUtilPct,
+        homeLtv: homeLtvRecommendation(app, todayISO())
     });
 
     // ── Surplus Analysis ──────────────────────────────────────────────────────
@@ -1632,7 +1656,7 @@ function healthInterestBurdenCardHtml(app, m) {
 }
 
 function healthDebtToAssetCardHtml(app, m) {
-    const { dtaAssets, dtaLiabilities, dtaRatio, dtaSt, accounts } = m;
+    const { dtaAssets, propertyAssets, dtaLiabilities, dtaRatio, dtaSt, accounts } = m;
     return `
             <!-- Debt-to-Asset Ratio -->
             <div class="health-metric-card" id="healthDebtToAssetCard" data-card-nav="accounts">
@@ -1653,6 +1677,7 @@ function healthDebtToAssetCardHtml(app, m) {
                     <div class="health-metric-detail">
                         <span>${t('health.dtaLiabilities', { amount: formatCurrency(dtaLiabilities) })}</span>
                         <span>${t('health.dtaAssets', { amount: formatCurrency(dtaAssets) })}</span>
+                        ${propertyAssets > 0 ? `<span>${escapeHtml(t('assets.health.property', { amount: formatCurrency(propertyAssets) }))}</span>` : ''}
                     </div>
                     <a href="#" class="health-link" data-health-nav="accounts">${t('health.dtaViewAccounts')} &rarr;</a>
                 `}

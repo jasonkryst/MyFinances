@@ -2884,4 +2884,8 @@ export default {
     "subs.health.action": "Przejrzyj subskrypcje",
     "history.table.assets": "Majątek",
     "reports.nwProperty": "Majątek",
+    "assets.health.metric": "Kredyt do wartości domu",
+    "assets.health.text": "Kredyt na {name} wynosi {ltv}% wartości. Powyżej 80% może być wymagane ubezpieczenie kredytu (PMI).",
+    "assets.health.action": "Pokaż majątek",
+    "assets.health.property": "Majątek: {amount}",
 };
