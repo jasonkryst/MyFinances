@@ -12,7 +12,7 @@ export const ROUTE_SUB_TABS = {
     recurring: ['templates', 'subscriptions'],
     savings: ['emergency', 'sinking', 'home'],
     strategy: ['strategy', 'scenarios'],
-    reports: ['calendar', 'forecast', 'incomeexp', 'moneyflow', 'networth', 'spending', 'summary', 'variance', 'yearreview']
+    reports: ['calendar', 'forecast', 'incomeexp', 'moneyflow', 'networth', 'spending', 'summary', 'variance', 'yearreview', 'monthreview']
 };
 
 export const DEFAULT_SUB_TAB = { liabilities: 'debts', recurring: 'templates', savings: 'emergency', strategy: 'strategy', reports: 'calendar' };

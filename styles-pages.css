@@ -6536,6 +6536,28 @@ body.dark-mode .change-history-op--create { color: #4ade80; }
 .rpt-month-nav--year #rptPrevMonth,
 .rpt-month-nav--year #rptNextMonth,
 .rpt-month-nav--year #rptMonthLabel { display: none; }
+/* #938: Reports > Monthly review */
+.mr-figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 12px 0 18px; }
+.mr-figure { padding: 12px 14px; border: 1px solid var(--border-color); border-radius: 10px; background: var(--card-bg); min-width: 0; }
+.mr-figure dt { font-size: 0.85rem; color: var(--text-muted); }
+.mr-figure dd { margin: 4px 0 0; display: flex; flex-direction: column; gap: 2px; }
+.mr-value { font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.mr-avg { font-size: 0.82rem; color: var(--text-muted); }
+.mr-section { margin: 0 0 18px; }
+.mr-section h4 { margin: 0 0 6px; font-size: 1rem; }
+.mr-line { margin: 0 0 6px; }
+.mr-note { margin: 0 0 6px; font-size: 0.9rem; color: var(--text-muted); }
+.mr-warn { color: var(--danger-text); font-weight: 600; }
+.mr-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.mr-housekeeping li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mr-fix { flex-shrink: 0; }
+@media (max-width: 768px) {
+    .mr-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 768px), (pointer: coarse) {
+    .mr-fix, #mrPrevMonth, #mrNextMonth { min-height: 44px; min-width: 44px; }
+}
+
 .yr-header { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .yr-year-label { margin: 0; font-size: 1.15rem; min-width: 0; overflow-wrap: anywhere; }
 .yr-headline { font-size: 1.1rem; font-weight: 600; margin: 0 0 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

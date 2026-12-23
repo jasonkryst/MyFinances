@@ -111,6 +111,9 @@ export const MUTATE_SCOPE = {
     'src/spendingRuleCore.js': true,
     // #930: Scenarios (adjustments on a copy, baseline beside scenario).
     'src/scenarioCore.js': true,
+    // #938: monthly review (headline, net worth split, housekeeping, coming up).
+    'src/monthlyReviewCore.js': true,
+    'src/spendingCore.js': true,
     // #456: shared new-password rules (browser meter + server enforcement).
     'src/passwordPolicy.js': true,
     // #564: partial plan-settings PATCH body builder.

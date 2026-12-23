@@ -1307,6 +1307,7 @@
                             <button id="rptTab-moneyflow" class="rpt-tab-btn" data-rptab="moneyflow" role="tab" aria-selected="false" aria-controls="rptPanel-moneyflow">💰 <span data-i18n="reports.tabMoneyFlow">Money Flow</span></button>
                             <button id="rptTab-variance" class="rpt-tab-btn" data-rptab="variance" role="tab" aria-selected="false" aria-controls="rptPanel-variance">📈 <span data-i18n="reports.tabVariance">What Changed</span></button>
                             <button id="rptTab-networth" class="rpt-tab-btn" data-rptab="networth" role="tab" aria-selected="false" aria-controls="rptPanel-networth">📉 <span data-i18n="reports.tabNetWorth">Net Worth</span></button>
+                            <button id="rptTab-monthreview" class="rpt-tab-btn" data-rptab="monthreview" role="tab" aria-selected="false" aria-controls="rptPanel-monthreview">📋 <span data-i18n="reports.tabMonthReview">Monthly review</span></button>
                             <button id="rptTab-yearreview" class="rpt-tab-btn" data-rptab="yearreview" role="tab" aria-selected="false" aria-controls="rptPanel-yearreview">🗓️ <span data-i18n="reports.tabYearReview">Year in review</span></button>
                         </div>
                     </div>
@@ -1364,6 +1365,10 @@
                     <div id="reportsSummary"></div>
                 </div>
 
+                <div class="rpt-tab-panel" id="rptPanel-monthreview" role="tabpanel" aria-labelledby="rptTab-monthreview">
+                    <div id="reportsMonthReview"></div>
+                    <div id="mrAnnounce" class="sr-only" role="status"></div>
+                </div>
                 <div class="rpt-tab-panel" id="rptPanel-yearreview" role="tabpanel" aria-labelledby="rptTab-yearreview">
                     <div id="reportsYearReview"></div>
                     <div id="yrAnnounce" class="sr-only" role="status"></div>

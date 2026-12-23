@@ -51,5 +51,7 @@
     "src/yearReviewCore.js": 73,
     "src/subscriptionReviewCore.js": 87,
     "src/spendingRuleCore.js": 76,
+    "src/monthlyReviewCore.js": 79,
+    "src/spendingCore.js": 69,
     "src/scenarioCore.js": 50
 }

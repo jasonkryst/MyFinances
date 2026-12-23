@@ -2,11 +2,11 @@ import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import {
     escapeHtml, formatCurrency, formatCurrencyCompact, renderChartDataTable, getReportDate, PINNED_COLORS,
     getReportRangeMonths, reportRangeMonthsList, getPriorEquivalentRangeEnd, formatReportRangeLabel,
-    formatMonthLong, formatMonthYear, isTransferLegTx
+    formatMonthLong, formatMonthYear
 } from './utils.js';
 import { t, plural, categoryLabel, getIntlLocale } from './i18n.js';
 import { restoreSavedLedgerFiltersOnce } from './ledger.js';
-import { hasSplits, expandManualSplits } from './manualSplits.js';
+import { spendingCategoryForTx, spendingPartsForTx } from './spendingCore.js';
 
 export const PALETTE = [
     '#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6',
@@ -21,38 +21,8 @@ export function categoryColor(name) {
     return PALETTE[Math.abs(h) % PALETTE.length];
 }
 
-function _catForTx(tx) {
-    if (isTransferLegTx(tx)) return null; // #566: own-account transfers are not spending
-    if (tx.type === 'bill' || tx.type === 'expense') return tx.category || 'Other';
-    // Manual transactions (#584): an outflow is spending in its category.
-    if (tx.type === 'manual') return tx.amount < 0 ? (tx.category || 'Other') : null;
-    if (tx.type === 'recurring' && tx.amount < 0) return tx.category || 'Other';
-    if (tx.type === 'debt') return 'Debt Payments';
-    if (tx.type === 'savings' && tx.amount < 0) return 'Savings'; // ledger always emits negative; guard against future withdrawals
-    return null; // income, bonus, reimbursement — excluded from spending
-}
-
-// Shared with categoryBudgets.js so budgets and actuals bucket identically.
-export function spendingCategoryForTx(tx) {
-    return _catForTx(tx);
-}
-
-// #688: the spending parts of one transaction, as { category, total,
-// transaction }. A split manual outflow contributes one part per split (the
-// drill-down transaction carries that split's own amount); everything else is
-// a single part in its one category.
-export function spendingPartsForTx(tx) {
-    if (tx.type === 'manual' && hasSplits(tx) && !isTransferLegTx(tx)) {
-        if (!(tx.amount < 0)) return [];
-        return expandManualSplits(tx).map(p => ({
-            category: p.category,
-            total: Math.abs(p.amount),
-            transaction: { ...tx, amount: p.amount, category: p.category, splitOfTotal: tx.amount }
-        }));
-    }
-    const category = _catForTx(tx);
-    return category ? [{ category, total: Math.abs(tx.amount || 0), transaction: tx }] : [];
-}
+// Lives in spendingCore.js (pure, shared with the server's monthly review).
+export { spendingCategoryForTx, spendingPartsForTx };
 
 function _aggregate(txs) {
     const m = new Map();
