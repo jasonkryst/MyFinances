@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.38.0](https://github.com/jasonkryst/MyFinances/compare/v8.37.0...v8.38.0) (2026-12-23)
+
+
+### Features
+
+* undo or correct a property sale, plus property fixes ([#946](https://github.com/jasonkryst/MyFinances/issues/946)-[#949](https://github.com/jasonkryst/MyFinances/issues/949)) ([49f7a73](https://github.com/jasonkryst/MyFinances/commit/49f7a7375e2690956f8edb6855b7fd3b43eae264))
+
 ## [8.37.0](https://github.com/jasonkryst/MyFinances/compare/v8.36.0...v8.37.0) (2026-12-23)
 
 
