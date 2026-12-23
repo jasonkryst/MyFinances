@@ -40,13 +40,13 @@ export async function insertSnapshot(userId, snapshot) {
     return rowCount === 1;
 }
 
-// One user's snapshot for `now`. Returns 'empty' (no accounts and no debts:
+// One user's snapshot for `now`. Returns 'empty' (no accounts, debts or property:
 // a $0 snapshot would block the app's capture for the month and hide the
 // Net Worth report's live point), 'exists', 'captured' or 'raced' (another
 // writer stored that date first).
 export async function captureSnapshotForUser(userId, now = new Date()) {
     const app = await loadUserState(userId);
-    if (!(app.accounts?.length) && !(app.debts?.length)) return 'empty';
+    if (!(app.accounts?.length) && !(app.debts?.length) && !(app.assets?.length)) return 'empty';
     if (hasSnapshotInMonth(app.monthlySnapshots, now)) return 'exists';
     const snapshot = computeServerSnapshot(app, now);
     return (await insertSnapshot(userId, snapshot)) ? 'captured' : 'raced';

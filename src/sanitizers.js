@@ -742,7 +742,9 @@ export function sanitizeNetWorthSnapshot(record) {
         netWorth,
         debtPaymentMade: sanitizeFiniteNumber(record?.debtPaymentMade, 0, { min: 0 }),
         incomeReceived: sanitizeFiniteNumber(record?.incomeReceived, 0, { min: 0 }),
-        source: record?.source === 'manual' ? 'manual' : 'auto'
+        source: record?.source === 'manual' ? 'manual' : 'auto',
+        // #936: null = saved before assets existed (the trend overlays property).
+        propertyAssets: sanitizeFiniteNumber(record?.propertyAssets, null, { min: 0 })
     };
 }
 
@@ -1089,6 +1091,60 @@ export function sanitizePlanHistoryDebts(list) {
         });
 }
 
+// #936: physical assets (a home, a vehicle, ...), a collection apart from
+// accounts so no cash figure ever reads them. The value model starts from the
+// latest entered value; the defaults follow the subtype.
+export const ASSET_SUBTYPES = ['home', 'vehicle', 'land', 'valuables', 'other'];
+export const ASSET_VALUE_MODELS = ['manual', 'appreciate', 'depreciate'];
+export const ASSET_HISTORY_CAP = 120;
+const ASSET_DEFAULT_MODEL = { home: 'appreciate', vehicle: 'depreciate' };
+const ASSET_DEFAULT_RATE = { home: 3, vehicle: 15 };
+
+function _assetValueHistory(raw) {
+    const byDate = new Map();
+    for (const e of Array.isArray(raw) ? raw : []) {
+        const date = sanitizeDateISO(e?.date);
+        const value = sanitizeFiniteNumber(e?.value, null, { min: 0 });
+        if (!date || !isValidIsoDate(date) || value === null) continue;
+        byDate.set(date, value); // a later entry for the same date wins
+    }
+    return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+        .slice(-ASSET_HISTORY_CAP)
+        .map(([date, value]) => ({ date, value }));
+}
+
+export function sanitizeAsset(record, idFallback) {
+    const subtype = ASSET_SUBTYPES.includes(record?.subtype) ? record.subtype : 'other';
+    const valueModel = ASSET_VALUE_MODELS.includes(record?.valueModel) ? record.valueModel : (ASSET_DEFAULT_MODEL[subtype] || 'manual');
+    const rawRate = record?.annualRatePct;
+    const defaultRate = valueModel === 'manual' ? 0 : (ASSET_DEFAULT_RATE[subtype] ?? 0);
+    const annualRatePct = rawRate === null || rawRate === undefined || rawRate === ''
+        ? defaultRate
+        : Math.min(50, sanitizeFiniteNumber(rawRate, defaultRate, { min: 0 }));
+    const ids = Array.isArray(record?.linkedDebtIds) ? record.linkedDebtIds : [];
+    const linkedDebtIds = [...new Set(ids.map(id => sanitizeInteger(id, null)).filter(id => id !== null))];
+    const valueAsOf = sanitizeDateISO(record?.valueAsOf);
+    return {
+        id: sanitizeInteger(record?.id, idFallback),
+        name: normalizeText(record?.name, 60),
+        subtype,
+        value: sanitizeFiniteNumber(record?.value, 0, { min: 0 }),
+        valueAsOf: valueAsOf && isValidIsoDate(valueAsOf) ? valueAsOf : null,
+        valueModel,
+        annualRatePct,
+        salvageValue: sanitizeFiniteNumber(record?.salvageValue, null, { min: 0 }),
+        purchasePrice: sanitizeFiniteNumber(record?.purchasePrice, null, { min: 0 }),
+        purchaseDate: _isoOrNull(record?.purchaseDate),
+        linkedDebtIds,
+        valueHistory: _assetValueHistory(record?.valueHistory),
+        soldOn: _isoOrNull(record?.soldOn)
+    };
+}
+
+export function isValidAsset(asset) {
+    return !!asset && !!asset.name && !!asset.valueAsOf;
+}
+
 export function sanitizeRetirementSnapshot(record, idFallback) {
     return {
         id: sanitizeInteger(record?.id, idFallback),
@@ -1171,6 +1227,7 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             'Transaction', (raw, i) => raw?.name ? String(raw.name) : `Transaction #${i + 1}`, warnings),
         postedTransactions: _sanitizeRecordArray(parsed.postedTransactions, sanitizePostedTransaction, now + 9000, isValidPostedTransaction,
             'Posted transaction', (raw, i) => raw?.name ? String(raw.name) : `Posted transaction #${i + 1}`, warnings),
+        assets: _sanitizeRecordArray(parsed.assets, sanitizeAsset, now + 9500, isValidAsset, 'Asset', 'name', warnings),
         retirementTargetDate: sanitizeDateISO(parsed.retirementTargetDate),
         homePurchasePlan: sanitizeHomePurchasePlan(parsed.homePurchasePlan, warnings),
         budgetCategories: sanitizeBudgetCategories(parsed.budgetCategories, warnings),

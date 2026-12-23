@@ -10,6 +10,14 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.37.0 — 2026-12-23',
+        items: [
+            '<strong>Your home and car in net worth.</strong> Accounts has a new Property section: add a home, vehicle, land or valuables with what it is worth, and link the mortgage or car loan it secures to see your equity and loan-to-value.',
+            'Between your updates a home can grow and a car can lose value by a yearly rate you choose, or stay as you entered it. Update value keeps the earlier values in a history chart. Property never counts as cash: the Ledger, Forecast and Surplus leave it out, and so does FIRE progress.',
+            'Net worth on Reports, its history and its projection now include property; months saved before this release are shown with it too. Health shows it on the debt-to-asset card and points out a home loan above 80% of the home\'s value. Mark a property sold to archive its paid-off loans.'
+        ]
+    },
+    {
         version: '8.36.0 — 2026-12-22',
         items: [
             '<strong>Subscription review.</strong> Recurring now has a Subscriptions tab: every item in the Subscription category, with what it costs a year, when it next charges and whether its price went up in the last year. Any other item can be switched in from its edit form.',

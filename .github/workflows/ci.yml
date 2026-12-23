@@ -324,6 +324,7 @@ jobs:
             tests/features/test_pending_saves.py \
             tests/features/test_clear_all_order.py \
             tests/features/test_projection_cache.py \
+            tests/features/test_physical_assets.py \
             --maxfail=15 \
             -v
 

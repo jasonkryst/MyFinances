@@ -67,7 +67,7 @@ const ownedData = () => ({
 describe('CRUD_RESOURCES', () => {
     test('keeps the creation order and has no duplicates', () => {
         expect(CRUD_RESOURCES.map(r => r.field)).toEqual([
-            'incomes', 'debts', 'bonuses', 'bills', 'expenses', 'recurringTemplates', 'emergencyFunds',
+            'incomes', 'debts', 'assets', 'bonuses', 'bills', 'expenses', 'recurringTemplates', 'emergencyFunds',
             'sinkingFunds', 'reconciliations', 'planHistory', 'retirementSnapshots', 'transfers', 'manualTransactions',
             'postedTransactions',
         ]);

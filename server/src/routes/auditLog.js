@@ -8,7 +8,7 @@ export const AUDIT_MAX_LIST_LIMIT = 200;
 
 // The record types the routers log, so a filter is checked before it reaches SQL.
 export const AUDITED_TABLES = [
-    'accounts', 'balance_history', 'bills', 'bonuses', 'debts', 'emergency_funds', 'expenses', 'incomes',
+    'accounts', 'assets', 'balance_history', 'bills', 'bonuses', 'debts', 'emergency_funds', 'expenses', 'incomes',
     'ledger_amount_overrides', 'ledger_cleared_transactions', 'manual_transactions', 'net_worth_snapshots',
     'persons', 'plan_history', 'plan_settings', 'posted_transactions', 'reconciliations', 'recurring_templates',
     'retirement_snapshots', 'settings', 'sinking_funds', 'transfers'

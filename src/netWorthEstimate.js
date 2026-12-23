@@ -91,13 +91,41 @@ export function estimateNetWorthByMonth(entries, monthKeys, baselineAssets) {
     return result;
 }
 
+function propertyFor(propertyOn, key) {
+    const p = typeof propertyOn === 'function' ? Number(propertyOn(key)) : 0;
+    return Number.isFinite(p) && p > 0 ? p : 0;
+}
+
+// A snapshot saved before assets existed has no property total: add the
+// property of its month for display (#936). Nothing is written back.
+export function withSnapshotProperty(snap, key, propertyOn) {
+    if (typeof propertyOn !== 'function' || (snap.propertyAssets !== null && snap.propertyAssets !== undefined)) return snap;
+    const p = propertyFor(propertyOn, key);
+    return {
+        ...snap,
+        totalAssets: round2((Number(snap.totalAssets) || 0) + p),
+        netWorth: round2(snap.netWorth + p),
+        propertyAssets: p,
+        propertyOverlaid: true
+    };
+}
+
+function withEstimateProperty(est, key, propertyOn) {
+    if (typeof propertyOn !== 'function') return est;
+    const p = propertyFor(propertyOn, key);
+    return { ...est, totalAssets: round2(est.totalAssets + p), netWorth: round2(est.netWorth + p), propertyAssets: p };
+}
+
 // Builds the Net Worth trend: real snapshots, estimates for months without
 // one, and (only when no snapshot exists) a live point for the current month.
 // Each point carries kind 'snapshot' | 'estimated' | 'live'.
 //   snapshots: all snapshots (any order); horizon: max months shown
 //   now: { year, month } (month 0-11); live: metrics object or null
 //   excludeDebtIds: debts left out of every estimate (401(k) loans)
-export function buildNetWorthTrend({ snapshots, entries: allEntries, baselineAssets, now, horizon, live, excludeDebtIds = [] }) {
+//   propertyOn(monthKey): property value for the month (#936), or null. It is
+//   added to estimates and to snapshots saved before assets existed
+//   (propertyAssets null); a snapshot that stored a number is never changed.
+export function buildNetWorthTrend({ snapshots, entries: allEntries, baselineAssets, now, horizon, live, excludeDebtIds = [], propertyOn = null }) {
     const skip = new Set(excludeDebtIds);
     const entries = skip.size === 0 || !Array.isArray(allEntries)
         ? allEntries
@@ -130,11 +158,11 @@ export function buildNetWorthTrend({ snapshots, entries: allEntries, baselineAss
     for (const key of keys) {
         const snap = byMonth.get(key);
         if (snap) {
-            points.push({ ...snap, monthKey: key, kind: 'snapshot' });
+            points.push({ ...withSnapshotProperty(snap, key, propertyOn), monthKey: key, kind: 'snapshot' });
         } else if (shown.length === 0 && key === currentKey && live) {
             points.push({ ...live, date: `${key}-01`, monthKey: key, kind: 'live' });
         } else if (estimates.has(key) && !(shown.length === 0 && key === currentKey)) {
-            points.push({ ...estimates.get(key), date: `${key}-01`, monthKey: key, kind: 'estimated' });
+            points.push({ ...withEstimateProperty(estimates.get(key), key, propertyOn), date: `${key}-01`, monthKey: key, kind: 'estimated' });
         }
     }
     return points;

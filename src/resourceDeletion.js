@@ -16,6 +16,7 @@ export const RESOURCE_TABLES = {
     '/api/sinking-funds': 'sinking_funds',
     '/api/reconciliations': 'reconciliations',
     '/api/plan-history': 'plan_history',
+    '/api/assets': 'assets',
     '/api/retirement-snapshots': 'retirement_snapshots',
     '/api/transfers': 'transfers',
     '/api/manual-transactions': 'manual_transactions',

@@ -3,14 +3,14 @@
 import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml, todayISO } from './utils.js';
 // #579: snapshot metrics are shared with the server's monthly snapshot job.
 import { isRetirementLoanTx } from './retirementLoan.js';
-import { computeSnapshotMetrics, buildNetWorthSnapshot, snapshotMonthKey } from './netWorthCore.js';
+import { computeSnapshotMetrics, buildNetWorthSnapshot, snapshotMonthKey, computePropertyAssets, monthValueDate } from './netWorthCore.js';
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { pgPut, pgPost } from './postgresSync.js';
 import { t, getIntlLocale } from './i18n.js';
 import { withProjectionCache } from './projectionCache.js';
 import { committedPlanMonths } from './committedPlan.js';
 import { isStatementPaid } from './debtPayoffSchedule.js';
-import { buildNetWorthTrend } from './netWorthEstimate.js';
+import { buildNetWorthTrend, withSnapshotProperty } from './netWorthEstimate.js';
 import { isHistoryTrackedAccount } from './balanceHistoryCore.js';
 
 function toMonthKey(value) {
@@ -21,7 +21,11 @@ export function getSnapshotSeries(app, months = 12) {
     const snapshots = Array.isArray(app.monthlySnapshots) ? [...app.monthlySnapshots] : [];
     snapshots.sort((a, b) => a.date.localeCompare(b.date));
     const filtered = snapshots.filter(s => Number.isFinite(s.netWorth));
-    return filtered.slice(Math.max(0, filtered.length - months));
+    // A snapshot saved before assets existed gets property added for display
+    // (#936), so totals and changes don't jump when a home is first entered.
+    const propertyOn = propertyOnFor(app, new Date());
+    return filtered.slice(Math.max(0, filtered.length - months))
+        .map(s => withSnapshotProperty(s, toMonthKey(s.date), propertyOn));
 }
 
 // Today's figures computed the way a snapshot would be, without saving
@@ -58,8 +62,19 @@ export function getNetWorthTrend(app, months = 12) {
         baselineAssets: history.length > 0 ? computeUntrackedAssets(app, now) : 0,
         now: { year: now.getFullYear(), month: now.getMonth() },
         horizon: months,
-        live: !hasSnapshot && hasData ? computeLiveNetWorth(app, now) : null
+        live: !hasSnapshot && hasData ? computeLiveNetWorth(app, now) : null,
+        propertyOn: propertyOnFor(app, now)
     });
+}
+
+// Property for a month key (#936): valued on the month's value date (today
+// for the current month), so a trend point matches the live figure.
+function propertyOnFor(app, now) {
+    if (!(app.assets || []).length) return null;
+    return key => {
+        const [y, m] = key.split('-').map(Number);
+        return computePropertyAssets(app, monthValueDate(y, m - 1, now));
+    };
 }
 
 // Projects net worth forward `horizonMonths` from today (issue #335).
@@ -80,7 +95,20 @@ export function computeNetWorthProjection(app, horizonMonths) {
     const year = now.getFullYear(), month = now.getMonth();
 
     const latestSnapshot = getSnapshotSeries(app, 1)[0];
-    const current = latestSnapshot || computeSnapshotMetrics(app, now);
+    // A snapshot saved before assets existed gets its property added (#936).
+    const propertyOn = propertyOnFor(app, now);
+    const current = latestSnapshot
+        ? withSnapshotProperty(latestSnapshot, String(latestSnapshot.date).slice(0, 7), propertyOn)
+        : computeSnapshotMetrics(app, now);
+    // Each future month adds how far property moved from today (appreciation,
+    // depreciation, a sale date): the start already holds today's value.
+    const propertyNow = (app.assets || []).length ? computePropertyAssets(app, monthValueDate(year, month, now)) : 0;
+    const propertyDelta = i => {
+        if (!(app.assets || []).length) return 0;
+        const end = new Date(year, month + i + 1, 0);
+        const iso = `${end.getFullYear()}-${String(end.getMonth() + 1).padStart(2, '0')}-${String(end.getDate()).padStart(2, '0')}`;
+        return computePropertyAssets(app, iso) - propertyNow;
+    };
 
     const { monthlyTotal: monthlyIncome } = computeMonthlyIncomeForMonth(app.incomes, app.bonuses, year, month);
     const txs = getLedgerTransactionsForMonth(app, year, month);
@@ -137,7 +165,7 @@ export function computeNetWorthProjection(app, horizonMonths) {
         points.push({
             year: d.getFullYear(), month: d.getMonth(),
             label: d.toLocaleDateString(getIntlLocale(), { month: 'short', year: 'numeric' }),
-            netWorth: parseFloat(netWorth.toFixed(2)),
+            netWorth: parseFloat((netWorth + propertyDelta(i)).toFixed(2)),
             liabilities: liabilities !== null ? parseFloat(liabilities.toFixed(2)) : null,
             isYearEnd: (i % 12) === 0
         });
@@ -229,6 +257,7 @@ function renderNetWorthWidgetUncached(app) {
             <div class="nw-widget-breakdown">
                 <span>${t('netWorth.widgetAssets')} <strong>${formatCurrency(latest.totalAssets)}</strong></span>
                 <span>${t('netWorth.widgetLiabilities')} <strong>${formatCurrency(latest.totalLiabilities)}</strong></span>
+                ${latest.propertyAssets > 0 ? `<span>${escapeHtml(t('reports.nwProperty'))} <strong>${formatCurrency(latest.propertyAssets)}</strong></span>` : ''}
             </div>
         </div>`;
 }
@@ -309,6 +338,7 @@ function netWorthReportHtml(c) {
             <div class="nw-report-stat"><span>${escapeHtml(t('reports.nwNetChange', { n: horizon }))}</span><strong class="${netChange >= 0 ? 'nw-change--up' : 'nw-change--down'}">${netChange >= 0 ? '+' : '-'}${formatCurrency(Math.abs(netChange))}</strong></div>
             <div class="nw-report-stat"><span>${escapeHtml(t('reports.nwAssetGrowth'))}</span><strong class="${assetGrowth >= 0 ? 'nw-change--up' : 'nw-change--down'}">${assetGrowth >= 0 ? '+' : '-'}${formatCurrency(Math.abs(assetGrowth))}</strong></div>
             <div class="nw-report-stat"><span>${escapeHtml(t('reports.nwDebtReduction'))}</span><strong>${formatCurrency(debtDrop)}</strong></div>
+            ${latest.propertyAssets > 0 ? `<div class="nw-report-stat"><span>${escapeHtml(t('reports.nwProperty'))}</span><strong>${formatCurrency(latest.propertyAssets)}</strong></div>` : ''}
         </div>
         <div class="rpt-charts-row">
             <div class="rpt-chart-card">

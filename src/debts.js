@@ -315,6 +315,30 @@ export async function unarchiveDebt(app, debtId) {
     setDebtArchived(app, debtId, false);
 }
 
+// A loan paid off when its home or vehicle was sold (#936): the balance goes to
+// 0 (an archived debt still counts at its balance) and it is archived as of the
+// sale. A fixed-amount debt ends on that date instead. No Undo: the Sold
+// dialog (or a sold card's Settle loans) asked first.
+export async function settleDebtAtSale(app, debtId, onDate) {
+    const debt = (app.debts || []).find(d => String(d.id) === String(debtId));
+    if (!debt || debt.debtType === 'retirementLoan') return;
+    const fields = { archived: true, archivedOn: onDate, updatedAt: todayISO() };
+    if (debt.debtType === 'fixedAmount') {
+        if (!debt.fixedEndDate || debt.fixedEndDate > onDate) fields.fixedEndDate = onDate;
+    } else {
+        const previous = debt.accountBalance;
+        if (debt.originalBalance == null) fields.originalBalance = previous;
+        debt.accountBalance = 0;
+        fields.accountBalance = 0;
+        fields.balanceAsOf = nextBalanceAsOf(debt, previous, todayISO(), true);
+    }
+    Object.assign(debt, fields);
+    pgPatch(app, `/api/debts/${debt.id}`, fields);
+    if (debt.debtType !== 'fixedAmount') await recordBalanceHistory(app, { kind: 'debt', id: debt.id });
+    recalculateIfConfigured(app);
+    app.updateUI();
+}
+
 // Archive or unarchive, then offer Undo (#577), which flips it back.
 function setDebtArchived(app, debtId, archived, { offer = true, archivedOn = todayISO() } = {}) {
     const debt = app.debts.find(d => d.id === debtId);

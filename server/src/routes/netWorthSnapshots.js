@@ -12,7 +12,8 @@ export default createKeyedResource({
         netWorth: 'net_worth',
         debtPaymentMade: 'debt_payment_made',
         incomeReceived: 'income_received',
-        source: 'source'
+        source: 'source',
+        propertyAssets: 'property_assets'
     },
     sanitize: (body, key) => sanitizeNetWorthSnapshot({ ...body, date: key })
 });

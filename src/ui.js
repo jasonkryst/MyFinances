@@ -20,6 +20,7 @@ const refreshAccountSelectors = lazyFeature('refreshAccountSelectors');
 const refreshLoanForm = lazyFeature('refreshLoanForm');
 const updateAccountFormRetirementVisibility = lazyFeature('updateAccountFormRetirementVisibility');
 const refreshPersonSelectors = lazyFeature('refreshPersonSelectors');
+const renderAssetsSectionFeature = lazyFeature('renderAssetsSection');
 const refreshCategoryDatalist = lazyFeature('refreshCategoryDatalist');
 
 const LAST_SEEN_VERSION_KEY = 'debtTrackerLastSeenVersion';
@@ -1229,6 +1230,7 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
     if (pageName === 'accounts') {
         app.renderAccountsList();
         app.renderNetWorthWidget();
+        renderAssetsSectionFeature(app); // #936: the Property section (lazy)
         refreshPersonSelectors(app);
         updateAccountFormRetirementVisibility();
     }

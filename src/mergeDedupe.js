@@ -73,6 +73,7 @@ const KEY_FNS = {
     retirementSnapshots: r => join([idPart(r?.accountId), dayPart(r?.date)]),
     reconciliations: r => join([idPart(r?.accountId), dayPart(r?.statementEndDate) ?? dayPart(r?.date)]),
     planHistory: r => join([instantPart(r?.createdAt)]),
+    assets: r => join([nameKey(r), idPart(r?.subtype)]),
     manualTransactions: r => join([idPart(r?.accountId), dayPart(r?.date), numPart(r?.amount), nameKey(r)]),
     // One occurrence is one row (#810): the amount, name and posted date are
     // what the user may have edited, so they are not part of the identity. A row
