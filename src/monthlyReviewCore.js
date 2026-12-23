@@ -118,7 +118,7 @@ export function netWorthChange({ year, month, snapshots, savingsAdded } = {}) {
 export function debtProgress({ tx, debts } = {}) {
     let paid = 0;
     for (const row of list(tx)) {
-        if (row && row.type === 'debt' && finite(row.amount) < 0) paid -= row.amount;
+        if (row && row.type === 'debt' && finite(row.amount) < 0) paid -= row.amount; // amount-read-ok: a Ledger row (already dated)
     }
     let interest = 0;
     for (const d of list(debts)) {

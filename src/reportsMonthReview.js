@@ -71,7 +71,7 @@ export function buildMonthReviewInput(app, year, month, today = new Date()) {
         const tx = k === monthKey(year, month) ? months[0].tx : getLedgerTransactionsForMonth(app, y, m);
         for (const row of tx) {
             const id = makeLedgerTransactionId(row);
-            rows.push({ id, name: row.name, date: row.date, amount: row.amount, type: row.type, accountId: row.accountId, cleared: isCleared(app, id) });
+            rows.push({ id, name: row.name, date: row.date, amount: row.amount, type: row.type, accountId: row.accountId, cleared: isCleared(app, id) }); // amount-read-ok: a Ledger row (already dated)
         }
     }
     const next = new Date(year, month + 1, 1);
