@@ -129,6 +129,27 @@ def test_mark_all_read_survives_a_reload(app_page):
     assert len(rows) == 1 and rows[0]['readAt'] is not None
 
 
+ALL_TOGGLES = {
+    '#settingNotifyBillDue': 'notifyBillDue', '#settingNotifyLowBalance': 'notifyLowBalance',
+    '#settingNotifyZeroBalance': 'notifyZeroBalance', '#settingNotifyProjectedLow': 'notifyProjectedLow',
+    '#settingNotifyPromoEnding': 'notifyPromoEnding', '#settingNotifyStatementClosing': 'notifyStatementClosing',
+    '#settingNotifySinkingBehind': 'notifySinkingBehind', '#settingNotifySubscriptionReminder': 'notifySubscriptionReminder',
+    '#settingNotifyMonthlyReview': 'notifyMonthlyReview', '#settingNotifyBackupStale': 'notifyBackupStale',
+    '#settingNotifyNewSignIn': 'notifyNewSignIn',
+}
+
+
+def test_every_toggle_saves(app_page):
+    """Each alert type's switch saves on change (three once looked switchable but never saved)."""
+    page = app_page
+    _open_notifications_settings(page)
+    for box in ALL_TOGGLES:
+        assert page.is_checked(box), f'{box} is on by default'
+        page.uncheck(box)
+    wait_for_api(page, '/api/settings', lambda rows: all(
+        any(r.get('key') == key and r.get('value') is False for r in rows) for key in ALL_TOGGLES.values()))
+
+
 def test_preferences_default_and_persist(app_page):
     page = app_page
     _open_notifications_settings(page)

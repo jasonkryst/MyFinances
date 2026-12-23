@@ -4,7 +4,7 @@
 
 import {
     setSetting,
-    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_STATEMENT_CLOSING, NOTIFY_SINKING_BEHIND, NOTIFY_SUBSCRIPTION_REMINDER, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE,
+    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_STATEMENT_CLOSING, NOTIFY_SINKING_BEHIND, NOTIFY_SUBSCRIPTION_REMINDER, NOTIFY_MONTHLY_REVIEW, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE,
     NOTIFY_DAYS_AHEAD, NOTIFY_DAYS_AHEAD_MAX, NOTIFY_CHANNEL, NOTIFY_DELIVERY,
 } from './settings.js';
 import { getNotificationPrefs } from './notificationsCore.js';
@@ -37,6 +37,7 @@ const TOGGLES = [
     ['settingNotifyStatementClosing', NOTIFY_STATEMENT_CLOSING, 'statementClosing'],
     ['settingNotifySinkingBehind', NOTIFY_SINKING_BEHIND, 'sinkingBehind'],
     ['settingNotifySubscriptionReminder', NOTIFY_SUBSCRIPTION_REMINDER, 'subscriptionReminder'],
+    ['settingNotifyMonthlyReview', NOTIFY_MONTHLY_REVIEW, 'monthlyReview'],
     ['settingNotifyBackupStale', NOTIFY_BACKUP_STALE, 'backupStale'],
     ['settingNotifyNewSignIn', NOTIFY_NEW_SIGN_IN, 'newSignIn'],
 ];
@@ -118,8 +119,9 @@ export function saveNotificationField(app, id) {
 }
 
 export function initNotificationSettings(app) {
-    for (const id of ['settingNotifyBillDue', 'settingNotifyLowBalance', 'settingNotifyZeroBalance', 'settingNotifyProjectedLow', 'settingNotifyPromoEnding', 'settingNotifySinkingBehind', 'settingNotifyNewSignIn',
-        'settingNotifyDaysAhead', 'settingNotifyChannel', 'settingNotifyDelivery']) {
+    // Every toggle comes from TOGGLES, so a new one cannot be left unwired
+    // (statement closing, subscription and backup toggles once were).
+    for (const id of [...TOGGLES.map(([tid]) => tid), 'settingNotifyDaysAhead', 'settingNotifyChannel', 'settingNotifyDelivery']) {
         el(id)?.addEventListener('change', () => saveNotificationField(app, id));
     }
     // Days ahead shows its error while typing; it writes only on change, once valid.

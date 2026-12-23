@@ -46,7 +46,7 @@ const txsFor = (app, id) => buildProjectedAccountTransactions(app, 2026, 10, 3)[
 describe('getNotificationPrefs', () => {
     test('defaults: every type on, 3 days ahead, both channels, one email per alert', () => {
         expect(getNotificationPrefs(undefined)).toEqual({
-            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, statementClosing: true, sinkingBehind: true, subscriptionReminder: true, backupStale: true, newSignIn: true,
+            billDue: true, lowBalance: true, zeroBalance: true, projectedLow: true, promoEnding: true, statementClosing: true, sinkingBehind: true, subscriptionReminder: true, monthlyReview: true, backupStale: true, newSignIn: true,
             daysAhead: 3, channel: 'both', delivery: 'perEvent',
         });
     });
@@ -416,6 +416,8 @@ describe('balance alerts', () => {
         // backupStale (#582) comes from the server's backup status, not the user's data.
         const stale = { state: 'stale', newest: { modifiedAt: '2026-11-01T00:00:00.000Z' }, count: 1, maxAgeHours: 26 };
         for (const e of computeBackupEvents(stale, DEFAULT_PREFS, NOW).events) types.add(e.type);
+        // monthlyReview (#938) goes out from the 2nd to the 7th, for last month.
+        for (const e of computeNotificationEvents(app, new Date(2026, 11, 2, 12)).events) types.add(e.type);
         expect([...types].sort()).toEqual([...NOTIFICATION_TYPES].sort());
     });
 });

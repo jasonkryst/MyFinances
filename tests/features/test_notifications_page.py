@@ -317,6 +317,32 @@ def test_view_bill_alert_opens_filtered_ledger(app_page):
     assert page.input_value('#ledgerAccountFilter') == str(acct_id)
 
 
+_INJECT_JS = """async (n) => {
+    const nc = await import('/src/notificationsCenter.js');
+    const s = nc.getNotificationsState();
+    s.all.unshift({ id: 999998, createdAt: new Date().toISOString(), readAt: null, resolvedAt: null, ...n });
+    nc.renderNotificationsCenter();
+}"""
+
+
+@pytest.mark.parametrize('kind,page_id', [
+    ({'type': 'sinkingBehind', 'params': {'name': 'Car fund', 'kind': 'behind', 'required': 120, 'planned': 50,
+                                          'targetAmount': 1200, 'targetDate': '2027-06-01'}}, 'savingsSection'),
+    ({'type': 'promoEnding', 'params': {'name': 'Promo card', 'promoEndDate': '2027-01-10', 'regularRate': 24.99,
+                                        'balance': 900}}, 'liabilitiesSection'),
+])
+def test_view_opens_the_page_the_alert_is_about(app_page, kind, page_id):
+    """Sinking-fund alerts open Savings and promo alerts Liabilities, not Accounts."""
+    page = app_page
+    _seed_alerts(page)
+    _open_page(page, 4)
+    page.evaluate(_INJECT_JS, kind)
+    _wait_rows(page, 5)
+    page.locator(ROWS, has_text=kind['params']['name']).locator('.notif-row-view').click()
+    page.wait_for_selector(f'#{page_id}.active')
+    assert page.locator('#accountsSection.active').count() == 0
+
+
 def test_empty_state(app_page):
     page = app_page
     _open_page(page)

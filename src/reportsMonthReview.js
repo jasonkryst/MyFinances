@@ -3,38 +3,17 @@
 // copy of the data) and draws it. Lazy, like the other Reports sub-tabs.
 import { t, plural, categoryLabel } from './i18n.js';
 import {
-    escapeHtml, formatCurrency, formatMonthLong, formatShortDate, computeMonthlyIncomeForMonth,
-    computeSavingsRate, todayISO
+    escapeHtml, formatCurrency, formatMonthLong, formatShortDate, todayISO
 } from './utils.js';
-import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
-import { makeLedgerTransactionId } from './projectionCore.js';
-import { isCleared } from './ledgerStateCore.js';
-import { getDebtRateOn } from './promoApr.js';
 import { computeCategoryBudgets } from './categoryBudgets.js';
 import { computeForecastSeries, getForecastAssetAccounts } from './forecast.js';
-import { classifySpending } from './spendingRuleCore.js';
-import { getCategoryGroups, spendingRuleCardHtml, wireSpendingRuleCard } from './spendingRule.js';
+import { spendingRuleCardHtml, wireSpendingRuleCard } from './spendingRule.js';
 import { withProjectionCache } from './projectionCache.js';
 import { restoreSavedLedgerFiltersOnce } from './ledger.js';
-import { buildMonthlyReview, reviewMonthOf, REVIEW_AVG_MONTHS } from './monthlyReviewCore.js';
+import { buildMonthlyReview, reviewMonthOf } from './monthlyReviewCore.js';
+import { buildReviewInputFromState } from './monthlyReviewState.js';
 
 const monthKey = (y, m) => y * 12 + m;
-
-function accountLastUpdated(app, account) {
-    let last = typeof account.updatedAt === 'string' ? account.updatedAt.slice(0, 10) : null;
-    for (const e of app.balanceHistory || []) {
-        if (e && e.accountId === account.id && typeof e.date === 'string' && (!last || e.date > last)) last = e.date.slice(0, 10);
-    }
-    return last;
-}
-
-// Savings & debt that is not a debt payment (#940's classifier): money that
-// went into savings, a sinking fund or a savings account this month.
-function savingsAddedIn(app, tx) {
-    return classifySpending(tx, { accounts: app.accounts, debts: app.debts, incomes: app.incomes, categoryGroups: getCategoryGroups(app) })
-        .filter(r => r.group === 'savings' && r.category !== 'Debt Payments')
-        .reduce((s, r) => s + r.amount, 0);
-}
 
 // The lowest projected balance across your cash accounts in the month after
 // the review (Forecast's "total" series), or null without one.
@@ -49,48 +28,12 @@ function lowestNextMonth(app, year, month, today) {
     return { balance, date: entry.lowDate || null };
 }
 
+// The page's input: the shared state builder plus what only the browser has.
 export function buildMonthReviewInput(app, year, month, today = new Date()) {
-    const todayIso = todayISO();
-    const months = [];
-    for (let i = 0; i <= REVIEW_AVG_MONTHS; i++) {
-        const d = new Date(year, month - i, 1);
-        const y = d.getFullYear();
-        const m = d.getMonth();
-        months.push({
-            year: y, month: m,
-            tx: getLedgerTransactionsForMonth(app, y, m),
-            netIncome: computeMonthlyIncomeForMonth(app.incomes, app.bonuses, y, m).monthlyTotal,
-            savingsRatePct: computeSavingsRate(app, y, m).pct
-        });
-    }
-    // Rows to clear: the reviewed month through today, but never more than
-    // the last three months (housekeeping is about now; an old month would
-    // otherwise rebuild every Ledger month since).
-    const rows = [];
-    const nowKey = monthKey(today.getFullYear(), today.getMonth());
-    for (let k = Math.max(monthKey(year, month), nowKey - 2); k <= nowKey; k++) {
-        const y = Math.floor(k / 12);
-        const m = k % 12;
-        const tx = k === monthKey(year, month) ? months[0].tx : getLedgerTransactionsForMonth(app, y, m);
-        for (const row of tx) {
-            const id = makeLedgerTransactionId(row);
-            rows.push({ id, name: row.name, date: row.date, amount: row.amount, type: row.type, accountId: row.accountId, cleared: isCleared(app, id) }); // amount-read-ok: a Ledger row (already dated)
-        }
-    }
-    const next = new Date(year, month + 1, 1);
-    return {
-        year, month, todayIso, months,
-        snapshots: app.monthlySnapshots || [],
-        savingsAdded: savingsAddedIn(app, months[0].tx),
-        debts: (app.debts || []).filter(d => d && !d.archived)
-            .map(d => ({ id: d.id, balance: Number(d.accountBalance) || 0, ratePct: getDebtRateOn(d, todayIso) })),
+    return buildReviewInputFromState(app, year, month, today, {
         budgetRows: computeCategoryBudgets(app, year, month, 1),
-        rows,
-        accounts: (app.accounts || []).map(a => ({ id: a.id, name: a.name, archived: !!a.archived, lastUpdated: accountLastUpdated(app, a) })),
-        sinkingFunds: app.sinkingFunds || [],
-        nextTx: getLedgerTransactionsForMonth(app, next.getFullYear(), next.getMonth()),
         lowestNext: lowestNextMonth(app, year, month, today)
-    };
+    });
 }
 
 const money = n => escapeHtml(formatCurrency(n));

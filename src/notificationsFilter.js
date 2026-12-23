@@ -12,9 +12,10 @@ const CATEGORY_BY_TYPE = {
     statementClosing: 'statement',
     sinkingBehind: 'sinking',
     subscriptionReminder: 'subscription',
+    monthlyReview: 'review',
     backupStale: 'backup',
 };
-export const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'subscription', 'backup'];
+export const FILTER_CATEGORIES = ['bill', 'lowBalance', 'overdrawn', 'projected', 'promo', 'statement', 'sinking', 'subscription', 'review', 'backup'];
 const FILTER_STATUSES = ['unread', 'read', 'active', 'resolved', 'all'];
 const DAY_MS = 86400000;
 
@@ -25,6 +26,15 @@ export function notificationAccountId(n) {
     if (typeof raw === 'number') id = raw;
     else if (typeof raw === 'string' && /^\d+$/.test(raw.trim())) id = Number(raw.trim());
     return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+// The reviewed month of a monthlyReview notification, or null when its
+// params are not a real month.
+export function reviewMonthParam(params) {
+    const year = params?.year;
+    const month = params?.month;
+    return Number.isInteger(year) && year >= 2000 && year <= 9999 && Number.isInteger(month) && month >= 0 && month <= 11
+        ? { year, month } : null;
 }
 
 export function notificationCategory(type) {
@@ -148,6 +158,8 @@ export function notificationViewTarget(n) {
     if (n?.type === 'sinkingBehind') return { page: 'savings', accountId: null };
     // #939: a subscription reminder opens Recurring > Subscriptions.
     if (n?.type === 'subscriptionReminder') return { page: 'recurring', subTab: 'subscriptions', accountId: null };
+    // #938: the monthly review opens Reports > Monthly review at its month.
+    if (n?.type === 'monthlyReview') return { page: 'reports', subTab: 'monthreview', reviewMonth: reviewMonthParam(n.params), accountId: null };
     // #582: a stale-backup alert opens Settings > Backup & Restore.
     if (n?.type === 'backupStale') return { page: 'settings', settingsPage: 'backup', accountId: null };
     return BILL_TYPES.includes(n?.type)
