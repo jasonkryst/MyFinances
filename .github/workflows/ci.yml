@@ -318,6 +318,7 @@ jobs:
             tests/features/test_income_archive.py \
             tests/features/test_reports_nav_groups.py \
             tests/features/test_category_budgets.py \
+            tests/features/test_spending_rule.py \
             tests/features/test_plan_settings_partial_save.py \
             tests/features/test_row_version_conflicts.py \
             tests/features/test_env_config_script.py \

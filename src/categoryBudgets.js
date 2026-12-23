@@ -16,6 +16,7 @@ import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { spendingCategoryForTx, computeSpendingByCategoryRange } from './spending.js';
 import { BUDGET_CATEGORY_MAX_AMOUNT, BUDGET_CATEGORY_MAX_ENTRIES } from './sanitizers.js';
 import { withProjectionCache } from './projectionCache.js';
+import { spendingRuleCardHtml, wireSpendingRuleCard, categoryGroupSelectHtml, setCategoryGroup } from './spendingRule.js';
 import {
     isValidRolloverMode, isValidRolloverStart, computeRolloverCarry, rolloverMonthsBefore
 } from './budgetRollover.js';
@@ -248,6 +249,7 @@ function _rowHtml(app, name, derived, carryNow) {
         </select>
         <input type="number" class="cb-amount" step="0.01" min="0" placeholder="0.00" aria-label="${escapeHtml(t('catBudgets.amountAria', { name: label }))}" value="${fixed ? escapeHtml(String(entry.amount)) : ''}"${fixed ? '' : ' disabled'}>
         <span class="cb-derived">${fixed ? '' : escapeHtml(t('catBudgets.derivedAmount', { amount: formatCurrency(derivedAmt) }))}</span>
+        ${categoryGroupSelectHtml(app, name, label)}
         <span class="cb-actions">
             <button type="button" class="btn btn-small btn-success cb-save" aria-label="${escapeHtml(t('catBudgets.saveAria', { name: label }))}">${escapeHtml(t('common.save'))}</button>
             <button type="button" class="btn btn-small btn-secondary cb-reset" aria-label="${escapeHtml(t('catBudgets.resetAria', { name: label }))}"${entry ? '' : ' disabled'}>${escapeHtml(t('catBudgets.reset'))}</button>
@@ -279,6 +281,7 @@ export function renderCategoryBudgetsPanel(app) {
         <h3 class="cb-title">${escapeHtml(t('catBudgets.title'))}</h3>
         <p class="cb-help">${escapeHtml(t('catBudgets.help'))}</p>
         <p class="cb-status" role="status">${escapeHtml(_statusMessage)}</p>
+        ${withProjectionCache(app, () => spendingRuleCardHtml(app, now.getFullYear(), now.getMonth()))}
         <div class="cb-list">${rows}</div>
         <div class="cb-add">
             <div class="form-group">
@@ -293,8 +296,19 @@ export function renderCategoryBudgetsPanel(app) {
             <span class="cb-error" id="cbAddError" role="alert"></span>
         </div>`;
     _statusMessage = '';
+    wireSpendingRuleCard(container, app, () => renderCategoryBudgetsPanel(app));
 
     container.onchange = (e) => {
+        // #940: a category's group saves on change, like every setting.
+        const groupSel = e.target.closest('.cb-group');
+        if (groupSel) {
+            const name = groupSel.closest('.cb-row').dataset.category;
+            if (setCategoryGroup(app, name, groupSel.value)) {
+                _statusMessage = t('spendingRule.groupSaved', { name: categoryLabel(name), group: t(`spendingRule.group.${groupSel.value}`) });
+                renderCategoryBudgetsPanel(app);
+            }
+            return;
+        }
         const roSel = e.target.closest('.cb-rollover-mode');
         if (roSel) {
             const start = roSel.closest('.cb-row').querySelector('.cb-rollover-start');

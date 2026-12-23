@@ -88,6 +88,9 @@ describe('isAllowedSetting', () => {
         ['retirementCoastTarget', 0], ['healthHousingCostOverride', 1500], ['ledgerExportColumns', 'date,amount'],
         ['bct:groceries:healthy', 50], ['bct:groceries:warn', 100], ['surplusAccountId', 7],
         ['retirementLoanRanking', 'effective'], ['retirementLoanRanking', 'stated'],
+        ['spendingRule', '50/30/20'], ['spendingRule', '70/20/10'], ['spendingRule', 'custom:55/25/20'],
+        ['scg:dining', 'needs'], ['scg:housing', 'none'], ['scg:my hobby', 'savings'],
+        ['bct:' + 'a'.repeat(60) + ':warn', 5],
     ])('allows %s=%p', (k, v) => expect(isAllowedSetting(k, v)).toBe(true));
 
     test.each([
@@ -99,6 +102,10 @@ describe('isAllowedSetting', () => {
         ['surplusAccountId', null], ['zeroAmountPolicy', 'a'.repeat(5000)],
         ['retirementLoanRanking', 'Effective'], ['retirementLoanRanking', ''], ['retirementLoanRanking', 1],
         ['retirementLoanRanking', null], ['retirementLoanRanking', true], ['junk', 'a'.repeat(5000)], [5, 5],
+        ['spendingRule', '80/10/10'], ['spendingRule', 'custom:50/30/21'], ['spendingRule', { needs: 50, wants: 30, savings: 20 }],
+        ['scg:dining', 'luxury'], ['scg:dining', 1], ['scg:', 'needs'], ['scg:a:b', 'needs'], ['scg:__proto__', 'needs'],
+        ['scg:' + 'a'.repeat(61), 'needs'],
+        ['scg: constructor', 'needs'], ['scg: __proto__ ', 'wants'], ['bct: constructor :warn', 5], ['bct:__proto__:healthy', 5],
     ])('rejects %s=%p', (k, v) => expect(isAllowedSetting(k, v)).toBe(false));
 
     test('delegates to the export schema', () => {

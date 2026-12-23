@@ -40,6 +40,9 @@ export const ZERO_AMOUNT_POLICIES = ['allow', 'warn', 'block'];
 // How a 401(k) loan ranks against other debts: 'effective' (the growth given
 // up in the linked account, falling back to the stated rate) or 'stated'.
 export const RETIREMENT_LOAN_RANKING = 'retirementLoanRanking';
+// #940: the spending rule (a preset or custom:n/n/n) and one scg:<category>
+// group per category (spendingRuleCore.js).
+export const SPENDING_RULE = 'spendingRule';
 export const RETIREMENT_LOAN_RANKINGS = ['effective', 'stated'];
 
 // Duplicate of dataExport.js's LEDGER_EXPORT_COLUMN_KEYS (importing it would
@@ -145,6 +148,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [LEDGER_EXPORT_COLUMNS]: v => typeof v === 'string' && v.length > 0
         && v.split(',').every(c => LEDGER_EXPORT_COLUMN_KEYS_COPY.includes(c)),
     [LEDGER_HIDDEN_COLUMNS]: isValidLedgerHiddenColumns,
+    [SPENDING_RULE]: isValidSpendingRule,
 };
 
 // `bct:<category>:healthy|warn` budget thresholds, percent 0..100. Category
@@ -152,8 +156,76 @@ export const SETTINGS_EXPORT_SCHEMA = {
 export const BCT_KEY_RE = /^bct:([^:]{1,60}):(healthy|warn)$/;
 export const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+// #940: the spending rule's settings: the rule (a preset or custom:n/n/n) and
+// one scg:<category> group per category. The arithmetic is spendingRuleCore.js.
+const _ownKey = (obj, key) => obj != null && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
+
+export const SPENDING_GROUPS = Object.freeze(['needs', 'wants', 'savings']);
+
+export const SPENDING_RULE_PRESETS = Object.freeze({
+    '50/30/20': Object.freeze({ needs: 50, wants: 30, savings: 20 }),
+    '70/20/10': Object.freeze({ needs: 70, wants: 20, savings: 10 }),
+    '60/20/20': Object.freeze({ needs: 60, wants: 20, savings: 20 })
+});
+
+export const SPENDING_RULE_DEFAULT = '50/30/20';
+
+// The values the user's map may hold.
+export const CATEGORY_GROUP_CHOICES = Object.freeze([...SPENDING_GROUPS, 'none']);
+
+// A rule is a plan setting (one string, like every setting): a preset name,
+// or 'custom:<needs>/<wants>/<savings>', percentages 0-100 adding up to 100.
+const CUSTOM_RULE_RE = /^custom:(\d{1,3}(?:\.\d{1,2})?)\/(\d{1,3}(?:\.\d{1,2})?)\/(\d{1,3}(?:\.\d{1,2})?)$/;
+
+function parseCustomRule(rule) {
+    const m = typeof rule === 'string' ? CUSTOM_RULE_RE.exec(rule) : null;
+    if (!m) return null;
+    // Non-negative by the pattern; adding up to 100 to the cent (each part has
+    // at most 2 decimals) also keeps every part at or below 100.
+    const [needs, wants, savings] = m.slice(1).map(Number);
+    return Math.round((needs + wants + savings) * 100) === 10000 ? { needs, wants, savings } : null;
+}
+
+export function isValidSpendingRule(rule) {
+    if (typeof rule !== 'string') return false;
+    return _ownKey(SPENDING_RULE_PRESETS, rule) || parseCustomRule(rule) !== null;
+}
+
+// The setting value for custom percentages, or null when they do not add up.
+export function customRuleValue({ needs, wants, savings } = {}) {
+    const value = `custom:${needs}/${wants}/${savings}`;
+    return parseCustomRule(value) ? value : null;
+}
+
+// The rule's target percentages; anything invalid is 50/30/20.
+export function resolveRuleTargets(rule) {
+    const src = _ownKey(SPENDING_RULE_PRESETS, rule) ? SPENDING_RULE_PRESETS[rule]
+        : parseCustomRule(rule) || SPENDING_RULE_PRESETS[SPENDING_RULE_DEFAULT];
+    return { needs: src.needs, wants: src.wants, savings: src.savings };
+}
+
+// The user's group for a category is one setting per category, keyed like the
+// bct: budget thresholds (lower-cased, so Dining and dining share one).
+export const SPENDING_GROUP_KEY_RE = /^scg:([^:]{1,60})$/;
+
+export function spendingGroupKey(category) {
+    return `scg:${String(category).toLowerCase()}`;
+}
+
+// { lower-cased category: group } from the settings rows, valid keys only.
+export function groupsFromSettings(settings) {
+    const out = {};
+    for (const row of Array.isArray(settings) ? settings : []) {
+        const m = row && typeof row.key === 'string' ? SPENDING_GROUP_KEY_RE.exec(row.key) : null;
+        if (!m || FORBIDDEN_KEYS.has(m[1]) || !CATEGORY_GROUP_CHOICES.includes(row.value)) continue;
+        out[m[1]] = row.value;
+    }
+    return out;
+}
+
+
 export function isKnownSettingKey(key) {
-    return Object.prototype.hasOwnProperty.call(SETTINGS_EXPORT_SCHEMA, key) || BCT_KEY_RE.test(key);
+    return Object.prototype.hasOwnProperty.call(SETTINGS_EXPORT_SCHEMA, key) || BCT_KEY_RE.test(key) || SPENDING_GROUP_KEY_RE.test(key);
 }
 
 // The validators as fixed pairs. The server runs validateExportedSetting on
@@ -171,6 +243,8 @@ export function validateExportedSetting(key, value) {
     if (m && m[1].length <= BCT_CATEGORY_MAX && !FORBIDDEN_KEYS.has(m[1].trim())) {
         return numberIn(0, 100)(value);
     }
+    const g = SPENDING_GROUP_KEY_RE.exec(key);
+    if (g && !FORBIDDEN_KEYS.has(g[1].trim())) return oneOf(CATEGORY_GROUP_CHOICES)(value);
     return false;
 }
 
