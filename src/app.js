@@ -189,6 +189,7 @@ export class DebtTrackerApp {
         this.netWorthMilestonesAwarded = [];
         this.reconciliations = [];
         this.planHistory = [];
+        this.assets = []; // #936: homes, vehicles and other property
         this.retirementSnapshots = [];
         this.transfers = [];
         this.manualTransactions = [];
@@ -421,7 +422,7 @@ export class DebtTrackerApp {
         const serverIsEmpty = [
             this.debts, this.accounts, this.incomes, this.bills, this.expenses,
             this.recurringTemplates, this.emergencyFunds, this.sinkingFunds,
-            this.reconciliations, this.persons, this.transfers, this.manualTransactions, this.balanceHistory,
+            this.reconciliations, this.persons, this.transfers, this.manualTransactions, this.balanceHistory, this.assets,
         ].every(c => !Array.isArray(c) || c.length === 0);
         // Boot waits on the prompt; flag readiness so tooling can tell that apart from a hang.
         this._markReadyBehindGate();

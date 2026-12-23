@@ -42,6 +42,7 @@ export function exportAllJSON(app) {
         manualTransactions: app.manualTransactions || [],
         postedTransactions: app.postedTransactions || [],
         balanceHistory: app.balanceHistory || [],
+        assets: app.assets || [],
         retirementTargetDate: app.retirementTargetDate || null,
         homePurchasePlan: app.homePurchasePlan || null,
         budgetCategories: app.budgetCategories || {},

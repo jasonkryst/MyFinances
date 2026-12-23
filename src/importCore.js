@@ -37,6 +37,8 @@ export const CRUD_RESOURCES = [
     // Incomes precede debts: a 401(k) loan's incomeId needs the income's new id.
     { field: 'incomes',            path: '/api/incomes' },
     { field: 'debts',              path: '/api/debts' },
+    // After debts: an asset's linkedDebtIds need the debts' new ids (#936).
+    { field: 'assets',             path: '/api/assets' },
     { field: 'bonuses',            path: '/api/bonuses' },
     { field: 'bills',              path: '/api/bills' },
     { field: 'expenses',           path: '/api/expenses' },
@@ -125,6 +127,15 @@ function remapRetirementLoan(debt, idMap, incomeIdMap, linkAccounts, linkIncomes
 }
 
 // Map(String(oldId) -> newId) from records zipped with their created rows.
+// #936: an asset's linked debts, mapped to their new ids; an id with no
+// mapping (a debt that was not imported) is dropped.
+export function remapAssetDebtIds(asset, debtIdMap) {
+    if (!asset || !Array.isArray(asset.linkedDebtIds)) return asset;
+    const map = debtIdMap instanceof Map ? debtIdMap : new Map();
+    const ids = asset.linkedDebtIds.map(id => map.get(String(id))).filter(id => id !== undefined && id !== null);
+    return { ...asset, linkedDebtIds: [...new Set(ids)] };
+}
+
 export function idPairs(records, results) {
     const m = new Map();
     (records || []).forEach((r, i) => {
@@ -284,6 +295,7 @@ async function replaceAll(data, store, warnings) {
         if (field === 'postedTransactions') {
             remap = record => remapFk(remapPostedSource(record, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
         }
+        if (field === 'assets') remap = record => remapAssetDebtIds(record, debtIds);
         if (field === 'incomes') {
             const base = remap;
             remap = record => remapIncomeAccountLink(base(record), idMap, linkAccounts, warnings);
@@ -421,6 +433,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
                 if (field === 'postedTransactions') {
                     return remapFk(remapPostedSource(r, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
                 }
+                if (field === 'assets') return remapAssetDebtIds(r, ledgerIdMaps.debts);
                 const remapped = remapFk(r, idMap, personIdMap);
                 if (field === 'debts') return remapRetirementLoan(remapped, idMap, ledgerIdMaps.incomes, linkAccounts, linkIncomes, warnings);
                 return field === 'incomes' ? remapIncomeAccountLink(remapped, idMap, linkAccounts, warnings) : remapped;
