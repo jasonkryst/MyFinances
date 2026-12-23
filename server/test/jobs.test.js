@@ -407,7 +407,7 @@ test('snapshot values for a small dataset match a hand calculation', async () =>
     // 1000 + 2000 pay - 50 card - 15 gym = 2935 assets; 500 owed.
     assert.deepEqual(row, {
         date: NOW.toISOString().slice(0, 10), totalAssets: 2935, totalLiabilities: 500, netWorth: 2435,
-        debtPaymentMade: 50, incomeReceived: 2000, source: 'auto',
+        debtPaymentMade: 50, incomeReceived: 2000, source: 'auto', propertyAssets: 0,
     });
 });
 
@@ -429,6 +429,16 @@ test('a snapshot in another month does not block this month', async () => {
     await api('PUT', '/api/net-worth-snapshots/2026-10-31', { totalAssets: 1, totalLiabilities: 0, netWorth: 1 });
     assert.equal(await captureSnapshotForUser(user.id, NOW), 'captured');
     assert.equal((await storedSnapshots(user.id)).length, 2);
+});
+
+// #936: a home alone is worth a snapshot; it was the one record left out.
+test('a user whose only record is a home gets a snapshot', async () => {
+    const user = await signIn('home-only@example.com');
+    await api('POST', '/api/assets', { name: 'Home', subtype: 'home', value: 250000, valueAsOf: '2026-01-01', valueModel: 'manual' });
+    assert.equal(await captureSnapshotForUser(user.id, NOW), 'captured');
+    const [row] = await storedSnapshots(user.id);
+    assert.equal(row.propertyAssets, 250000);
+    assert.equal(row.netWorth, 250000);
 });
 
 test('a user with no accounts or debts gets no $0 snapshot', async () => {
