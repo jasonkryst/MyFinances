@@ -10,6 +10,7 @@ import {
 import { compareScenario, adjustmentError, ADJUSTMENT_KINDS, MAX_ADJUSTMENTS, HORIZONS } from './scenarioCore.js';
 import { isRetirementLoan } from './retirementLoan.js';
 import { isStatementPaid } from './debtPayoffSchedule.js';
+import { recordView } from './router.js';
 
 const FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'yearly'];
 // The field each rejection points at, per kind.
@@ -313,4 +314,39 @@ function wire(app, root) {
         rerender(app, t('scenarios.cleared'));
         document.getElementById('scnKind')?.focus();
     });
+}
+
+// Plan > Strategy | Scenarios: the tab buttons and panels. Kept here, off the
+// first page, and reached through lazyFeature('showPlanSubTab') from ui.js.
+export function switchPlanSubTab(app, subTab) {
+    const tab = subTab === 'scenarios' ? 'scenarios' : 'strategy';
+    app.planSubTab = tab;
+    const section = document.getElementById('strategySection');
+    if (!section) return;
+    section.querySelectorAll('.plan-subtab-btn').forEach(btn => {
+        const on = btn.dataset.planSubtab === tab;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+    });
+    section.querySelectorAll('.plan-subtab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.subtab !== tab);
+    });
+    if (tab === 'scenarios') renderScenarios(app);
+}
+
+// On each Plan render: wire the buttons once, then show `subTab`, or, with
+// none (an in-place refresh), redraw Scenarios when it is showing.
+export function showPlanSubTab(app, subTab) {
+    const section = document.getElementById('strategySection');
+    section?.querySelectorAll('.plan-subtab-btn').forEach(btn => {
+        if (btn.dataset.subtabWired) return;
+        btn.dataset.subtabWired = 'true';
+        btn.addEventListener('click', () => {
+            const tab = btn.dataset.planSubtab;
+            switchPlanSubTab(app, tab);
+            recordView(app, { page: 'strategy', subTab: tab }, 'push');
+        });
+    });
+    if (subTab) switchPlanSubTab(app, subTab);
+    else if (app.planSubTab === 'scenarios') renderScenarios(app);
 }

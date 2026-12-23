@@ -28,7 +28,7 @@ export { captureNetWorthSnapshot, renderNetWorthWidget } from './reportsNetWorth
 export { renderRecurringPage, addRecurringTemplate, deleteRecurringTemplate, pauseRecurringTemplate, archiveRecurringTemplate, unarchiveRecurringTemplate, skipRecurringOccurrence, openRecurringPauseModal, startEditRecurring, cancelEditRecurring, saveEditRecurring, refreshRecurringAccountSelectors } from './recurring.js';
 export { markRecurringPaid, openRecurringMarkPaidModal, syncRecurringPaidFromLedger, reconcileRecurringPaidState } from './recurringPaid.js';
 export { renderSavingsPage, switchSavingsSubTab, attachSavingsEventListeners } from './savings.js';
-export { renderScenarios } from './scenarios.js';
+export { renderScenarios, showPlanSubTab, switchPlanSubTab } from './scenarios.js';
 export { openKeyboardShortcutsModal } from './keyboardShortcuts.js';
 export { maybeShowSetupWizard, initSettingsModal, openSettings, closeSettings } from './setupWizard.js';
 export { initDataTransferModal, showImportResult, requestImportModeChoice } from './dataTransferModal.js';
