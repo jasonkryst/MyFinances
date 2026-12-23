@@ -101,3 +101,19 @@ test('net-worth-snapshots: property total is null when absent and kept when sent
     assert.deepEqual(rows.map(r => [r.d, r.property_assets === null ? null : Number(r.property_assets)]),
         [['2026-08-01', null], ['2026-09-01', 0], ['2026-10-01', 7.5]]);
 });
+
+// #946: a sale remembers what it settled; PATCH replaces the list and an empty
+// list (Undo sale) clears it. Entries are sanitized, not rejected.
+test('settledLoans round-trips, is sanitized, and clears on PATCH', async () => {
+    const debtId = await createDebt();
+    const created = await (await send('POST', '/api/assets', { name: 'Home', valueAsOf: '2026-01-01', linkedDebtIds: [debtId] })).json();
+    const loans = [{ debtId, accountBalance: 250000, fixedAmount: null, fixedEndDate: null, balanceAsOf: '2026-05-01', archivedOn: null }];
+    const res = await send('PATCH', `/api/assets/${created.id}`, { soldOn: '2026-06-01', settledLoans: [...loans, { debtId: 'junk' }] });
+    assert.equal(res.status, 200);
+    let [row] = await (await send('GET', '/api/assets')).json();
+    assert.deepEqual(row.settledLoans, loans);
+    assert.equal((await send('PATCH', `/api/assets/${created.id}`, { soldOn: null, settledLoans: [] })).status, 200);
+    [row] = await (await send('GET', '/api/assets')).json();
+    assert.deepEqual(row.settledLoans, []);
+    assert.equal(row.soldOn, null);
+});

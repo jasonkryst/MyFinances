@@ -10,6 +10,13 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.38.0 — 2026-12-23',
+        items: [
+            '<strong>Undo a property sale.</strong> A sold home or vehicle now has Undo sale: it moves back to your property, and you can tick each loan the sale settled to put it back exactly as it was. Edit can also correct the sale date.',
+            'Fixes: a fixed-amount loan paid off at a sale no longer counts as a debt, editing a property keeps its link to an archived loan, and Change history can re-create a property whose loan was deleted since.'
+        ]
+    },
+    {
         version: '8.37.0 — 2026-12-23',
         items: [
             '<strong>Your home and car in net worth.</strong> Accounts has a new Property section: add a home, vehicle, land or valuables with what it is worth, and link the mortgage or car loan it secures to see your equity and loan-to-value.',

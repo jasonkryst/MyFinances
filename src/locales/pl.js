@@ -2957,4 +2957,13 @@ export default {
     "assets.aria.settle": "Rozlicz kredyty: {name}",
     "assets.settleTitle": "Rozlicz kredyty: {name}",
     "assets.settleConfirm": "Rozlicz kredyty",
+    "history.droppedLinks": "Pominięto powiązania z kredytami usuniętymi od tego czasu.",
+    "assets.undoSale": "Cofnij sprzedaż",
+    "assets.aria.unsell": "Cofnij sprzedaż: {name}",
+    "assets.undoSaleTitle": "Cofnij sprzedaż: {name}",
+    "assets.undoSaleDesc": "{name} wraca do majątku i znów liczy się do wartości netto. Zaznacz kredyt, aby przywrócić go do stanu sprzed sprzedaży.",
+    "assets.undoSaleLoansLabel": "Kredyty rozliczone przy sprzedaży",
+    "assets.restoreLoan": "{name}: przywróć {amount}",
+    "assets.soldOnLabel": "Data sprzedaży",
+    "assets.errSoldOn": "Wpisz datę sprzedaży. Aby anulować sprzedaż, użyj opcji Cofnij sprzedaż.",
 };

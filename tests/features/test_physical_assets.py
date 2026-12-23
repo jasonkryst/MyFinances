@@ -338,3 +338,103 @@ def test_command_palette_opens_the_asset_card(app_page):
     page.keyboard.press("Enter")
     page.wait_for_function("() => document.activeElement?.dataset?.assetAction === 'edit'", timeout=10000)
     assert page.evaluate("() => location.pathname") == "/accounts"
+
+
+# ---- Follow-ups: #946 undo or correct a sale, #947 fixed-amount loans, #948 archived links ----
+
+FIXED_LOAN = {"id": 9366, "name": "PA Solar Loan", "debtType": "fixedAmount", "fixedAmount": 450,
+              "fixedEndDate": "2029-06-01", "interestRate": 0, "minimumPayment": 0, "dueDate": 3}
+
+
+def _debt(page, name):
+    return page.evaluate("(n) => window.app.debts.find(d => d.name === n)", name)
+
+
+def _sell(page, name, date="2026-12-10"):
+    _click_action(page, name, "sold")
+    modal = page.locator("#assetSoldModal")
+    modal.wait_for(timeout=5000)
+    page.fill("#assetSoldDate", date)
+    modal.locator("[data-modal-save]").click()
+    page.wait_for_selector("#assetSoldModal", state="detached", timeout=5000)
+    page.click("#assetsSection .assets-sold > summary")
+
+
+def test_selling_settles_a_fixed_amount_loan_out_of_liabilities(app_page):
+    page = app_page
+    _seed(page, [_home(linkedDebtIds=[FIXED_LOAN["id"]])], debts=[FIXED_LOAN])
+    _open_accounts(page)
+    _sell(page, "PA Elm St")
+    page.wait_for_function("() => window.app.debts.find(d => d.name === 'PA Solar Loan').archived === true", timeout=5000)
+    loan = _debt(page, "PA Solar Loan")
+    assert loan["fixedAmount"] == 0 and loan["fixedEndDate"] == "2026-12-10"
+    assert "$0.00 liabilities" in _health_card(page, "healthDebtToAssetCard").inner_text()
+
+
+def test_undo_sale_offers_the_settled_loans_unticked_and_restores_a_ticked_one(app_page):
+    page = app_page
+    _seed(page, [_home(linkedDebtIds=[MORTGAGE["id"], FIXED_LOAN["id"]])], debts=[MORTGAGE, FIXED_LOAN])
+    _open_accounts(page)
+    _sell(page, "PA Elm St")
+    page.wait_for_function("() => window.app.assets[0].settledLoans.length === 2", timeout=5000)
+    _card(page, "PA Elm St").locator('[data-asset-action="unsell"]').click()
+    modal = page.locator("#assetUndoSaleModal")
+    modal.wait_for(timeout=5000)
+    boxes = modal.locator(".asset-loans-field input")
+    assert boxes.count() == 2
+    assert not boxes.nth(0).is_checked() and not boxes.nth(1).is_checked()
+    modal.locator(".asset-loan-option", has_text="PA Solar Loan").locator("input").check()
+    modal.locator("[data-modal-save]").click()
+    page.wait_for_selector("#assetUndoSaleModal", state="detached", timeout=5000)
+    # The property is back in the main list; only the ticked loan came back.
+    page.locator("#assetsSection > .assets-list .asset-card", has_text="PA Elm St").wait_for(timeout=5000)
+    assert page.locator("#assetsSection .assets-sold").count() == 0
+    solar = _debt(page, "PA Solar Loan")
+    assert not solar["archived"] and solar["fixedAmount"] == 450 and solar["fixedEndDate"] == "2029-06-01"
+    mortgage = _debt(page, "PA Mortgage")
+    assert mortgage["archived"] is True and mortgage["accountBalance"] == 0
+    page.reload()
+    page.wait_for_function("() => window.app.assets[0]?.soldOn === null && window.app.assets[0].settledLoans.length === 0", timeout=10000)
+    assert_no_errors(page)
+
+
+def test_correcting_the_sale_date_moves_the_settled_loans_archive_date(app_page):
+    page = app_page
+    _seed(page, [_home()])
+    _open_accounts(page)
+    _sell(page, "PA Elm St")
+    _click_action(page, "PA Elm St", "edit")
+    page.wait_for_selector("#assetFormModal", timeout=5000)
+    assert page.input_value("#assetSoldOn") == "2026-12-10"
+    page.fill("#assetSoldOn", "2026-11-20")
+    page.locator("#assetFormModal [data-modal-save]").click()
+    page.wait_for_selector("#assetFormModal", state="detached", timeout=5000)
+    page.wait_for_function("() => window.app.assets[0].soldOn === '2026-11-20'", timeout=5000)
+    assert _debt(page, "PA Mortgage")["archivedOn"] == "2026-11-20"
+
+
+def test_a_sold_date_cannot_be_cleared_from_edit(app_page):
+    page = app_page
+    _seed(page, [_home(soldOn="2026-12-01")])
+    _open_accounts(page)
+    page.click("#assetsSection .assets-sold > summary")
+    _click_action(page, "PA Elm St", "edit")
+    page.wait_for_selector("#assetFormModal", timeout=5000)
+    page.fill("#assetSoldOn", "")
+    page.locator("#assetFormModal [data-modal-save]").click()
+    page.wait_for_selector("#assetSoldOnError:not(.hidden)", timeout=5000)
+    assert page.evaluate("() => window.app.assets[0].soldOn") == "2026-12-01"
+
+
+def test_editing_keeps_the_link_to_an_archived_loan(app_page):
+    page = app_page
+    _seed(page, [_home()], debts=[{**MORTGAGE, "archived": True, "archivedOn": "2026-10-01"}])
+    _open_accounts(page)
+    _click_action(page, "PA Elm St", "edit")
+    page.fill("#assetName", "PA Elm Street")
+    page.locator("#assetFormModal [data-modal-save]").click()
+    page.wait_for_selector("#assetFormModal", state="detached", timeout=5000)
+    page.reload()
+    page.wait_for_function("() => window.app.assets[0]?.name === 'PA Elm Street'", timeout=10000)
+    mortgage_id = _debt(page, "PA Mortgage")["id"]
+    assert page.evaluate("() => window.app.assets[0].linkedDebtIds") == [mortgage_id]

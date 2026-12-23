@@ -375,6 +375,28 @@ def test_recreate_deleted_income_moves_ledger_keys_to_the_new_id(app_page):
     assert _restore_btn(_row(page, 'Deleted', 'Audit Salary')).count() == 0
 
 
+def test_recreate_property_leaves_out_a_loan_deleted_since(app_page):
+    """#949: the deleted property linked a loan that was deleted afterwards. The
+    re-create leaves that link out (the server would refuse it) and says so."""
+    page = app_page
+    home = {'id': 1, 'name': 'Audit Home', 'subtype': 'home', 'value': 300000, 'valueAsOf': '2026-01-01',
+            'valueModel': 'manual', 'linkedDebtIds': [1]}
+    seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt(name='Audit Mortgage')], 'assets': [home]})
+    debt_id = _debt_id(page)
+    asset_id = api(page, 'GET', '/api/assets')['body'][0]['id']
+    clear_log(page)
+    assert api(page, 'DELETE', f'/api/assets/{asset_id}')['status'] == 204
+    assert api(page, 'DELETE', f'/api/debts/{debt_id}')['status'] == 204
+    _reload_to_history(page)
+
+    _restore_btn(_row(page, 'Deleted', 'Audit Home')).click()
+    page.wait_for_function(
+        "() => /Re-created Audit Home\\. Links to loans deleted since were left out\\./.test("
+        "document.getElementById('changeHistoryStatus').textContent)", timeout=10000)
+    assets = api(page, 'GET', '/api/assets')['body']
+    assert [(a['name'], a['linkedDebtIds']) for a in assets] == [('Audit Home', [])]
+
+
 def test_recreate_asks_when_a_record_with_that_name_exists(app_page):
     page = app_page
     seed_state(page, {'accounts': [ACCOUNT], 'debts': [_debt()]})

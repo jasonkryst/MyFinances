@@ -51,7 +51,7 @@ export const MUTATE_SCOPE = {
         'sanitizeLedgerClearedTransactions', 'sanitizeEmergencyFund', 'sanitizeSinkingFund',
         'sanitizeNetWorthSnapshot', 'sanitizeForecastSettings', 'sanitizeLedgerSettings', 'sanitizeSetting', 'sanitizeRetirementSnapshot',
         'withValidIncomeAccountLink', 'sanitizeBalanceHistoryEntry', 'sanitizeReconciliation', 'sanitizePlanHistoryEntry',
-        'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation', 'sanitizeAsset', 'isValidAsset', '_assetValueHistory',
+        'sanitizeManualTransaction', 'isValidManualTransaction', 'isValidTransfer', 'isValidReconciliation', 'sanitizeAsset', 'isValidAsset', '_assetValueHistory', '_assetSettledLoans',
         // #810
         'sanitizePostedTransaction', 'isValidPostedTransaction',
         'isValidRecurringTemplate', 'sanitizeLowBalanceThreshold',

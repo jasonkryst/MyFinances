@@ -130,10 +130,21 @@ function remapRetirementLoan(debt, idMap, incomeIdMap, linkAccounts, linkIncomes
 // #936: an asset's linked debts, mapped to their new ids; an id with no
 // mapping (a debt that was not imported) is dropped.
 export function remapAssetDebtIds(asset, debtIdMap) {
-    if (!asset || !Array.isArray(asset.linkedDebtIds)) return asset;
+    if (!asset || typeof asset !== 'object') return asset;
     const map = debtIdMap instanceof Map ? debtIdMap : new Map();
-    const ids = asset.linkedDebtIds.map(id => map.get(String(id))).filter(id => id !== undefined && id !== null);
-    return { ...asset, linkedDebtIds: [...new Set(ids)] };
+    const mapId = id => map.get(String(id));
+    const out = { ...asset };
+    if (Array.isArray(asset.linkedDebtIds)) {
+        const ids = asset.linkedDebtIds.map(mapId).filter(id => id !== undefined && id !== null);
+        out.linkedDebtIds = [...new Set(ids)];
+    }
+    // #946: a sale's settled loans follow their debts too; one not imported is dropped.
+    if (Array.isArray(asset.settledLoans)) {
+        out.settledLoans = asset.settledLoans
+            .map(e => ({ ...e, debtId: mapId(e?.debtId) }))
+            .filter(e => e.debtId !== undefined && e.debtId !== null);
+    }
+    return out;
 }
 
 export function idPairs(records, results) {

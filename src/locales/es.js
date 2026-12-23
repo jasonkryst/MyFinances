@@ -2957,4 +2957,13 @@ export default {
     "assets.aria.settle": "Liquidar los préstamos de {name}",
     "assets.settleTitle": "Liquidar los préstamos de {name}",
     "assets.settleConfirm": "Liquidar préstamos",
+    "history.droppedLinks": "Se omitieron los vínculos a préstamos eliminados desde entonces.",
+    "assets.undoSale": "Deshacer venta",
+    "assets.aria.unsell": "Deshacer la venta de {name}",
+    "assets.undoSaleTitle": "Deshacer la venta de {name}",
+    "assets.undoSaleDesc": "{name} vuelve a tus bienes y cuenta de nuevo en tu patrimonio neto. Marca un préstamo para devolverlo a como estaba antes de la venta.",
+    "assets.undoSaleLoansLabel": "Préstamos liquidados con la venta",
+    "assets.restoreLoan": "{name}: restaurar {amount}",
+    "assets.soldOnLabel": "Vendido el",
+    "assets.errSoldOn": "Introduce la fecha de venta. Para cancelar la venta, usa Deshacer venta.",
 };

@@ -8,7 +8,7 @@ export default createCrudResource({
     sanitize: validatedSanitizer(sanitizeAsset, isValidAsset, ['name', 'valueAsOf']),
     requiredFields: ['name', 'valueAsOf'],
     foreignKeyArrays: { linkedDebtIds: 'debts' },
-    jsonColumns: ['valueHistory'],
+    jsonColumns: ['valueHistory', 'settledLoans'],
     columns: {
         id: 'id',
         name: 'name',
@@ -22,6 +22,7 @@ export default createCrudResource({
         purchaseDate: 'purchase_date',
         linkedDebtIds: 'linked_debt_ids',
         valueHistory: 'value_history',
-        soldOn: 'sold_on'
+        soldOn: 'sold_on',
+        settledLoans: 'settled_loans'
     }
 });

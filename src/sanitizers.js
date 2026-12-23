@@ -1113,6 +1113,29 @@ function _assetValueHistory(raw) {
         .map(([date, value]) => ({ date, value }));
 }
 
+// #946: each loan a sale settled, with its values before the sale, so Undo
+// sale can put it back exactly. One entry per debt (the first wins).
+export const ASSET_SETTLED_LOANS_CAP = 50;
+function _assetSettledLoans(raw) {
+    const seen = new Set();
+    const out = [];
+    for (const e of Array.isArray(raw) ? raw : []) {
+        const debtId = sanitizeInteger(e?.debtId, null);
+        if (debtId === null || seen.has(debtId)) continue;
+        seen.add(debtId);
+        out.push({
+            debtId,
+            accountBalance: sanitizeFiniteNumber(e?.accountBalance, null, { min: 0 }),
+            fixedAmount: sanitizeFiniteNumber(e?.fixedAmount, null, { min: 0 }),
+            fixedEndDate: _isoOrNull(e?.fixedEndDate),
+            balanceAsOf: _isoOrNull(e?.balanceAsOf),
+            archivedOn: _isoOrNull(e?.archivedOn)
+        });
+        if (out.length === ASSET_SETTLED_LOANS_CAP) break;
+    }
+    return out;
+}
+
 export function sanitizeAsset(record, idFallback) {
     const subtype = ASSET_SUBTYPES.includes(record?.subtype) ? record.subtype : 'other';
     const valueModel = ASSET_VALUE_MODELS.includes(record?.valueModel) ? record.valueModel : (ASSET_DEFAULT_MODEL[subtype] || 'manual');
@@ -1137,7 +1160,8 @@ export function sanitizeAsset(record, idFallback) {
         purchaseDate: _isoOrNull(record?.purchaseDate),
         linkedDebtIds,
         valueHistory: _assetValueHistory(record?.valueHistory),
-        soldOn: _isoOrNull(record?.soldOn)
+        soldOn: _isoOrNull(record?.soldOn),
+        settledLoans: _assetSettledLoans(record?.settledLoans)
     };
 }
 
