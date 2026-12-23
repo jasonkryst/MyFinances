@@ -4,6 +4,27 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.37.0](https://github.com/jasonkryst/MyFinances/compare/v8.36.0...v8.37.0) (2026-12-23)
+
+
+### Features
+
+* a Property section on Accounts for homes and vehicles ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([e86f3e6](https://github.com/jasonkryst/MyFinances/commit/e86f3e6b94cb30c4c07f64efbd6fc6207505ba19))
+* assets in backups, merges and the data reset ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([43d595d](https://github.com/jasonkryst/MyFinances/commit/43d595d4d0150aafab4c45342d13ab221764f1d3))
+* assets resource and snapshot property column ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([827a31f](https://github.com/jasonkryst/MyFinances/commit/827a31f9bb8407c51b171ed7e85f35a4c5ad44b9))
+* Health shows property and flags a home loan above 80% ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([fef6e37](https://github.com/jasonkryst/MyFinances/commit/fef6e371a8133eb6b7c7a542a1886e477d14e0b8))
+* homes and vehicles count in net worth ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([dac2f0d](https://github.com/jasonkryst/MyFinances/commit/dac2f0d36531867cb8a437e5d40a95a707581147))
+* homes, vehicles and other property in net worth ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([9189a26](https://github.com/jasonkryst/MyFinances/commit/9189a2677a9a8ee54d064c2bc79307a9e650d11e))
+* net worth history and projection include property ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([9ea979c](https://github.com/jasonkryst/MyFinances/commit/9ea979c528104a722efe647c835e28c66ea7d5e3))
+
+
+### Bug Fixes
+
+* a home alone gets its monthly net worth snapshot ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([9283fff](https://github.com/jasonkryst/MyFinances/commit/9283fffde82b58d7fdd992191fe54bd49fb9591f))
+* name the Property section only once its heading renders ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([adcb3a9](https://github.com/jasonkryst/MyFinances/commit/adcb3a991f9ea84aceff06ac5d3af23f7f9a2847))
+* property review fixes for loans, snapshots and tests ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([43f0435](https://github.com/jasonkryst/MyFinances/commit/43f0435e28f15a145eabe1cba98f3b2d73435b48))
+* translate the equity line in Spanish and Polish ([#936](https://github.com/jasonkryst/MyFinances/issues/936)) ([db83371](https://github.com/jasonkryst/MyFinances/commit/db833710b8daeb76f758fb7ff39b8e2729769d8a))
+
 ## [8.36.0](https://github.com/jasonkryst/MyFinances/compare/v8.35.5...v8.36.0) (2026-12-23)
 
 
