@@ -175,7 +175,7 @@ describe('planRestore (#685)', () => {
     test('an update is restored to the old values of the changed fields only', () => {
         expect(planRestore(upd(), { id: 4, name: 'Visa', interestRate: 25 })).toEqual({
             kind: 'update', collection: 'debts', path: '/api/debts', patch: { interestRate: 19.9 },
-            name: 'Visa', changedSince: false
+            name: 'Visa', changedSince: false, droppedLinks: 0
         });
     });
     test('a record edited again since is flagged changedSince', () => {
@@ -210,7 +210,7 @@ describe('planRestore (#685)', () => {
         const entry = { id: 3, table: 'incomes', rowId: '7', op: 'delete', before: { id: 7, name: 'Job', amount: 5 }, after: null };
         expect(planRestore(entry, null)).toEqual({
             kind: 'recreate', collection: 'incomes', path: '/api/incomes', ledgerType: 'income',
-            record: { id: 7, name: 'Job', amount: 5 }, name: 'Job'
+            record: { id: 7, name: 'Job', amount: 5 }, name: 'Job', droppedLinks: 0
         });
     });
     test('funds re-create with no Ledger type', () => {
@@ -309,5 +309,43 @@ describe('sameAuditValue', () => {
         expect(sameAuditValue([1, 2], [2, 1])).toBe(false);
         expect(sameAuditValue({ a: 1 }, { a: 1 })).toBe(true);
         expect(sameAuditValue({ a: 1 }, '[object Object]')).toBe(false);
+    });
+});
+
+// #949: a property's links to debts deleted since the change are left out, or
+// the server would refuse the restore (its debt ids must be the user's own).
+describe('planRestore: property links to deleted debts', () => {
+    const before = {
+        id: 4, name: 'Home', subtype: 'home', value: 1, valueAsOf: '2026-01-01', linkedDebtIds: [7, 8],
+        settledLoans: [{ debtId: 7, accountBalance: 5 }, { debtId: 8, accountBalance: 6 }]
+    };
+
+    test('a recreate keeps only links to debts that still exist, and counts the rest', () => {
+        const plan = planRestore({ table: 'assets', op: 'delete', before }, null, { debtIds: ['8'] });
+        expect(plan.kind).toBe('recreate');
+        expect(plan.record.linkedDebtIds).toEqual([8]);
+        expect(plan.record.settledLoans).toEqual([{ debtId: 8, accountBalance: 6 }]);
+        expect(plan.droppedLinks).toBe(2);
+        expect(before.linkedDebtIds).toEqual([7, 8]); // the audit entry is not changed
+    });
+
+    test('an update restoring old links drops the deleted ones', () => {
+        const entry = { table: 'assets', op: 'update', before: { ...before, linkedDebtIds: [7, 8] }, after: { ...before, linkedDebtIds: [] } };
+        const plan = planRestore(entry, { ...before, linkedDebtIds: [] }, { debtIds: [7] });
+        expect(plan.kind).toBe('update');
+        expect(plan.patch.linkedDebtIds).toEqual([7]);
+        expect(plan.droppedLinks).toBe(1);
+    });
+
+    test('nothing dropped: droppedLinks is 0; without debtIds nothing is filtered', () => {
+        expect(planRestore({ table: 'assets', op: 'delete', before }, null, { debtIds: [7, 8] }).droppedLinks).toBe(0);
+        const plain = planRestore({ table: 'assets', op: 'delete', before }, null);
+        expect(plain.record.linkedDebtIds).toEqual([7, 8]);
+        expect(plain.droppedLinks).toBe(0);
+    });
+
+    test('other tables are never filtered', () => {
+        const debt = { id: 9, name: 'Card', linkedDebtIds: [7] };
+        expect(planRestore({ table: 'debts', op: 'delete', before: debt }, null, { debtIds: [] }).record.linkedDebtIds).toEqual([7]);
     });
 });

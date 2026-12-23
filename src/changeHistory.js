@@ -127,8 +127,13 @@ function findCurrent(entry) {
 // The Restore / Re-create button for an entry, or null when there is nothing to
 // restore (see planRestore). It acts on the loaded app state, so a record this
 // tab has not loaded yet offers nothing until the next refresh.
+// #949: the debts that exist now, so a property's links to deleted ones are left out.
+function restoreOptions() {
+    return { debtIds: ((window.app || {}).debts || []).map(d => d.id) };
+}
+
 function restoreAction(entry, name) {
-    const plan = planRestore(entry, findCurrent(entry));
+    const plan = planRestore(entry, findCurrent(entry), restoreOptions());
     if (plan.kind === 'none') return null;
     if (plan.kind === 'recreate' && recreated.has(entry.id)) return null;
     const key = plan.kind === 'update' ? 'history.restoreBtn' : 'history.recreateBtn';
@@ -150,7 +155,7 @@ function hasSameName(app, plan) {
 
 async function runRestore(entry, btn) {
     const app = window.app;
-    const plan = planRestore(entry, findCurrent(entry));
+    const plan = planRestore(entry, findCurrent(entry), restoreOptions());
     if (!app || plan.kind === 'none') { await loadChangeHistory(); return; }
     const label = plan.name || tableLabel(entry.table);
     if (plan.kind === 'update' && plan.changedSince) {
@@ -173,7 +178,8 @@ async function runRestore(entry, btn) {
         if (typeof app.refreshCurrentPageData === 'function') app.refreshCurrentPageData();
     }
     await loadChangeHistory();
-    setStatus(t(done ? (plan.kind === 'update' ? 'history.restored' : 'history.recreated') : 'history.restoreFailed', { name: label }));
+    const status = t(done ? (plan.kind === 'update' ? 'history.restored' : 'history.recreated') : 'history.restoreFailed', { name: label });
+    setStatus(done && plan.droppedLinks > 0 ? `${status} ${t('history.droppedLinks')}` : status);
 }
 
 // Puts the old values back through the normal route (row version and conflict

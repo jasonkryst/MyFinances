@@ -2986,4 +2986,13 @@ export default {
     "assets.aria.settle": "Settle the loans of {name}",
     "assets.settleTitle": "Settle the loans of {name}",
     "assets.settleConfirm": "Settle loans",
+    "history.droppedLinks": "Links to loans deleted since were left out.",
+    "assets.undoSale": "Undo sale",
+    "assets.aria.unsell": "Undo the sale of {name}",
+    "assets.undoSaleTitle": "Undo the sale of {name}",
+    "assets.undoSaleDesc": "{name} moves back to your property and counts in net worth again. Tick a loan to put it back as it was before the sale.",
+    "assets.undoSaleLoansLabel": "Loans the sale settled",
+    "assets.restoreLoan": "{name}: put back {amount}",
+    "assets.soldOnLabel": "Sold on",
+    "assets.errSoldOn": "Enter the sale date. To cancel the sale, use Undo sale.",
 };

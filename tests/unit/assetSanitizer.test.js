@@ -8,7 +8,7 @@ describe('sanitizeAsset', () => {
         expect(sanitizeAsset(base, 1)).toEqual({
             id: 1, name: 'Car', subtype: 'vehicle', value: 20000, valueAsOf: '2026-01-01',
             valueModel: 'depreciate', annualRatePct: 15, salvageValue: null,
-            purchasePrice: null, purchaseDate: null, linkedDebtIds: [], valueHistory: [], soldOn: null
+            purchasePrice: null, purchaseDate: null, linkedDebtIds: [], valueHistory: [], soldOn: null, settledLoans: []
         });
     });
 
@@ -82,5 +82,35 @@ describe('sanitizeParsedState assets', () => {
         expect(out.assets).toHaveLength(1);
         expect(out.assets[0].name).toBe('Car');
         expect(warnings.some(w => w.kind === 'rejected' && w.recordType === 'Asset')).toBe(true);
+    });
+});
+
+// #946: what a sale settled, so Undo sale can put each loan back exactly.
+describe('sanitizeAsset settledLoans', () => {
+    const loan = { debtId: 7, accountBalance: 250000, fixedAmount: null, fixedEndDate: null, balanceAsOf: '2026-11-01', archivedOn: null };
+
+    test('keeps each loan\'s values before the sale', () => {
+        expect(sanitizeAsset({ ...base, settledLoans: [loan] }, 1).settledLoans).toEqual([loan]);
+    });
+
+    test('a fixed-amount loan keeps its amount and end date', () => {
+        const fixed = { debtId: 8, accountBalance: null, fixedAmount: 450, fixedEndDate: '2028-05-01', balanceAsOf: null, archivedOn: null };
+        expect(sanitizeAsset({ ...base, settledLoans: [fixed] }, 1).settledLoans).toEqual([fixed]);
+    });
+
+    test('drops entries without a usable debt id, and duplicates of one debt (the first wins)', () => {
+        const out = sanitizeAsset({ ...base, settledLoans: [null, 'x', { debtId: 'abc' }, loan, { ...loan, accountBalance: 1 }] }, 1).settledLoans;
+        expect(out).toEqual([loan]);
+    });
+
+    test('bad numbers and dates become null; a negative balance clamps to 0', () => {
+        const out = sanitizeAsset({ ...base, settledLoans: [{ debtId: '9', accountBalance: -5, fixedAmount: 'x', fixedEndDate: '2026-13-40', balanceAsOf: 'soon', archivedOn: 7 }] }, 1).settledLoans;
+        expect(out).toEqual([{ debtId: 9, accountBalance: 0, fixedAmount: null, fixedEndDate: null, balanceAsOf: null, archivedOn: null }]);
+    });
+
+    test('not an array, or missing, is an empty list; at most 50 loans are kept', () => {
+        expect(sanitizeAsset({ ...base, settledLoans: 'nope' }, 1).settledLoans).toEqual([]);
+        const many = Array.from({ length: 60 }, (_, i) => ({ ...loan, debtId: i + 1 }));
+        expect(sanitizeAsset({ ...base, settledLoans: many }, 1).settledLoans).toHaveLength(50);
     });
 });

@@ -8,7 +8,7 @@ import { assetValueOn, assetEquity } from './netWorthCore.js';
 import { sanitizeAsset, ASSET_SUBTYPES } from './sanitizers.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal } from './ui.js';
-import { settleDebtAtSale } from './debts.js';
+import { settleDebtAtSale, restoreSettledDebt, moveSettledDebtDate } from './debts.js';
 import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
 import { t } from './i18n.js';
 
@@ -90,6 +90,7 @@ function cardHtml(app, asset, today) {
             ${action('edit', t('common.edit'))}
             ${sold ? '' : action('sold', t('assets.sold'))}
             ${unsettled ? action('settle', t('assets.settleLoans')) : ''}
+            ${asset.soldOn ? action('unsell', t('assets.undoSale')) : ''}
             ${action('delete', t('common.delete'))}
         </div>
     </article>`;
@@ -124,6 +125,7 @@ export function renderAssetsSection(app) {
             else if (act === 'history') openValueHistoryModal(app, id);
             else if (act === 'edit') openAssetForm(app, id);
             else if (act === 'sold' || act === 'settle') openSoldModal(app, id);
+            else if (act === 'unsell') openUndoSaleModal(app, id);
             else if (act === 'delete') deleteAsset(app, id);
         });
     }
@@ -249,6 +251,7 @@ export function openAssetForm(app, id) {
         <div class="asset-salvage-group">${field('assetSalvage', t('assets.salvageLabel'), numberInput('assetSalvage', a.salvageValue), null)}</div>
         ${field('assetPurchasePrice', t('assets.purchasePriceLabel'), numberInput('assetPurchasePrice', a.purchasePrice), null)}
         ${field('assetPurchaseDate', t('assets.purchaseDateLabel'), dateInput('assetPurchaseDate', a.purchaseDate), null)}
+        ${existing?.soldOn ? field('assetSoldOn', t('assets.soldOnLabel'), dateInput('assetSoldOn', existing.soldOn), t('assets.errSoldOn')) : ''}
         <fieldset class="asset-loans-field"><legend>${escapeHtml(t('assets.linkLoansLabel'))}</legend>${loanBoxes}</fieldset>`;
     const modal = openModal({
         id: 'assetFormModal',
@@ -263,10 +266,16 @@ export function openAssetForm(app, id) {
             else { clearFieldInvalid(nameInput, nameErr); nameErr.classList.add('hidden'); }
             const value = readAmount(m, 'assetValue');
             const valueAsOf = readDate(m, 'assetValueAsOf');
-            if (!name || value === null || !valueAsOf) return false;
+            // #946: a sold property's date can be corrected, not cleared (that is Undo sale).
+            const soldOn = existing?.soldOn ? readDate(m, 'assetSoldOn') : null;
+            if (!name || value === null || !valueAsOf || (existing?.soldOn && !soldOn)) return false;
             // Only debts that still exist: a deleted debt's id would be refused.
             const debtIds = new Set((app.debts || []).map(d => String(d.id)));
             const checked = [...m.querySelectorAll('.asset-loans-field input:checked')].map(i => i.value).filter(v => debtIds.has(v)).map(Number);
+            // #948: links the form does not offer (an archived loan, one another
+            // property counts) are kept, as long as the debt still exists.
+            const offered = new Set(debts.map(d => String(d.id)));
+            const kept = (existing?.linkedDebtIds || []).filter(i => debtIds.has(String(i)) && !offered.has(String(i))).map(Number);
             const model = m.querySelector('#assetModel').value;
             const fields = sanitizeAsset({
                 ...(existing || {}),
@@ -276,9 +285,13 @@ export function openAssetForm(app, id) {
                 salvageValue: model === 'depreciate' ? optionalNumber(m, 'assetSalvage') : null,
                 purchasePrice: optionalNumber(m, 'assetPurchasePrice'),
                 purchaseDate: sanitizeDateISO(m.querySelector('#assetPurchaseDate').value) || null,
-                linkedDebtIds: checked
+                linkedDebtIds: [...kept, ...checked],
+                ...(existing?.soldOn ? { soldOn } : {})
             }, existing?.id);
             delete fields.id;
+            if (existing?.soldOn && soldOn !== existing.soldOn) {
+                for (const e of existing.settledLoans || []) moveSettledDebtDate(app, e.debtId, existing.soldOn, soldOn);
+            }
             if (existing) {
                 Object.assign(existing, fields);
                 await pgPatch(app, PATH(existing.id), fields);
@@ -364,12 +377,15 @@ export function openSoldModal(app, id) {
             // A sale still to come pays nothing off yet: its loans stay as they are.
             const ticked = soldOn <= todayISO()
                 ? [...m.querySelectorAll('.asset-loans-field input:checked')].map(i => i.value) : [];
-            cur.soldOn = soldOn;
-            await pgPatch(app, PATH(cur.id), { soldOn });
+            // #946: remember what each loan was, so Undo sale can put it back.
+            const settled = [];
             for (const debtId of ticked) {
-                const debt = (app.debts || []).find(d => String(d.id) === debtId);
-                if (debt && !debt.archived) await settleDebtAtSale(app, debt.id, soldOn);
+                const before = await settleDebtAtSale(app, debtId, soldOn);
+                if (before) settled.push(before);
             }
+            const settledLoans = sanitizeAsset({ ...cur, settledLoans: [...(cur.settledLoans || []), ...settled] }, cur.id).settledLoans;
+            Object.assign(cur, { soldOn, settledLoans });
+            await pgPatch(app, PATH(cur.id), { soldOn, settledLoans });
             refreshAfterChange(app);
             return true;
         }
@@ -383,6 +399,42 @@ export function openSoldModal(app, id) {
     };
     soldDate.addEventListener('input', syncFuture);
     soldDate.addEventListener('change', syncFuture);
+}
+
+// #946: Undo sale moves the property back to the main list. Each loan the sale
+// settled can be put back as it was, one checkbox each, unticked: it may
+// really have been paid off. Loans unarchived or deleted since are not offered.
+export function openUndoSaleModal(app, id) {
+    const asset = findAsset(app, id);
+    if (!asset?.soldOn) return;
+    const debtsById = new Map((app.debts || []).map(d => [String(d.id), d]));
+    const restorable = (asset.settledLoans || []).filter(e => debtsById.get(String(e.debtId))?.archived);
+    const boxes = restorable.map(e => {
+        const debt = debtsById.get(String(e.debtId));
+        const amount = formatCurrency(Number(debt.debtType === 'fixedAmount' ? e.fixedAmount : e.accountBalance) || 0);
+        return `<label class="asset-loan-option"><input type="checkbox" value="${escapeHtml(String(e.debtId))}"> ${escapeHtml(t('assets.restoreLoan', { name: debt.name, amount }))}</label>`;
+    }).join('');
+    openModal({
+        id: 'assetUndoSaleModal',
+        title: t('assets.undoSaleTitle', { name: asset.name }),
+        saveLabel: t('assets.undoSale'),
+        bodyHtml: `<p class="modal-description">${escapeHtml(t('assets.undoSaleDesc', { name: asset.name }))}</p>
+            ${restorable.length ? `<fieldset class="asset-loans-field"><legend>${escapeHtml(t('assets.undoSaleLoansLabel'))}</legend>${boxes}</fieldset>` : ''}`,
+        focusSelector: '[data-modal-save]',
+        returnSelector: '#addAssetBtn',
+        onSave: async m => {
+            const cur = findAsset(app, id);
+            if (!cur) return true;
+            const ticked = new Set([...m.querySelectorAll('.asset-loans-field input:checked')].map(i => i.value));
+            for (const e of cur.settledLoans || []) {
+                if (ticked.has(String(e.debtId))) await restoreSettledDebt(app, e);
+            }
+            Object.assign(cur, { soldOn: null, settledLoans: [] });
+            await pgPatch(app, PATH(cur.id), { soldOn: null, settledLoans: [] });
+            refreshAfterChange(app);
+            return true;
+        }
+    });
 }
 
 // Month starts from the earliest anchor (or purchase) to today, plus today.
