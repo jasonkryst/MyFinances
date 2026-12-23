@@ -110,6 +110,8 @@ export function renderAssetsSection(app) {
         <p class="assets-intro">${escapeHtml(t('assets.intro'))}</p>
         <div class="assets-list">${held.length ? held.map(a => cardHtml(app, a, today)).join('') : `<p class="assets-empty">${escapeHtml(t('assets.empty'))}</p>`}</div>
         ${sold.length ? `<details class="assets-sold"><summary>${escapeHtml(t('assets.soldList', { count: String(sold.length) }))}</summary><div class="assets-list">${sold.map(a => cardHtml(app, a, today)).join('')}</div></details>` : ''}`;
+    // Named by its heading only once the heading exists (lazy render).
+    host.setAttribute('aria-labelledby', 'assetsSectionTitle');
     if (!host.dataset.wired) {
         host.dataset.wired = 'true';
         host.addEventListener('click', e => {

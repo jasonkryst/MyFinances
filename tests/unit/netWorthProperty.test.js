@@ -38,6 +38,34 @@ describe('buildNetWorthTrend property overlay', () => {
         expect(pts.find(x => x.monthKey === '2026-03').netWorth).toBe(1000);
     });
 
+    test('a snapshot that stored null (explicitly) is overlaid too', () => {
+        const pts = buildNetWorthTrend({ ...base, snapshots: [snap('2026-03-01', 1000, { propertyAssets: null })], propertyOn: () => 5000 });
+        expect(pts.find(x => x.monthKey === '2026-03')).toMatchObject({ netWorth: 6000, propertyAssets: 5000, propertyOverlaid: true });
+    });
+
+    test('without propertyOn no point gains a property field', () => {
+        const s = buildNetWorthTrend({ ...base, snapshots: [snap('2026-03-01', 1000, { propertyAssets: null })] }).find(x => x.monthKey === '2026-03');
+        const e = buildNetWorthTrend({ ...base, entries: [debtEntry(1, '2026-08-01', 500)] }).find(x => x.monthKey === '2026-08');
+        expect(s.propertyOverlaid).toBeUndefined();
+        expect(s.propertyAssets).toBeNull();
+        expect(e.kind).toBe('estimated');
+        expect(e.propertyAssets).toBeUndefined();
+    });
+
+    test('estimated months add the property to total assets as well', () => {
+        const pts = buildNetWorthTrend({ ...base, entries: [debtEntry(1, '2026-08-01', 500)], propertyOn: () => 7000 });
+        const e = pts.find(x => x.monthKey === '2026-08');
+        expect(e.totalAssets).toBe(7000);
+        expect(e.netWorth).toBe(6500);
+    });
+
+    test('a negative or non-finite property value counts as 0', () => {
+        for (const bad of [-5000, Infinity, NaN]) {
+            const pts = buildNetWorthTrend({ ...base, snapshots: [snap('2026-03-01', 1000)], propertyOn: () => bad });
+            expect(pts.find(x => x.monthKey === '2026-03')).toMatchObject({ netWorth: 1000, propertyAssets: 0 });
+        }
+    });
+
     test('the live point is left alone (it already counts property)', () => {
         const live = { totalAssets: 10, totalLiabilities: 0, netWorth: 10, propertyAssets: 0 };
         const pts = buildNetWorthTrend({ ...base, live, propertyOn: () => 5000 });
