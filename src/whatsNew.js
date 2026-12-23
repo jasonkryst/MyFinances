@@ -10,10 +10,15 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.41.0 — 2026-12-23',
+        items: [
+            '<strong>Monthly review notification.</strong> Early each month a notification (and an email, if your server sends email) gives last month\'s headline figures (income, spending, savings rate and net worth change) with a link to the full review. It never includes account names or balances. Turn it off in Settings → Notifications.'
+        ]
+    },
+    {
         version: '8.40.0 — 2026-12-23',
         items: [
-            '<strong>Monthly review.</strong> Reports → Monthly review looks back at last month: income, spending, what was left and your savings rate against your 3-month average; how your net worth changed (debt paid down, savings added, market and value changes); debt progress; budgets you went over; your spending rule; the categories that moved most; and what is coming up next month. A housekeeping list shows rows still to clear, balances that need updating and sinking funds behind schedule, each with a button to fix it.',
-            '<strong>Monthly review notification.</strong> Early each month a notification (and an email, if your server sends email) gives last month\'s headline figures (income, spending, savings rate and net worth change) with a link to the full review. It never includes account names or balances. Turn it off in Settings → Notifications.'
+            '<strong>Monthly review.</strong> Reports → Monthly review looks back at last month: income, spending, what was left and your savings rate against your 3-month average; how your net worth changed (debt paid down, savings added, market and value changes); debt progress; budgets you went over; your spending rule; the categories that moved most; and what is coming up next month. A housekeeping list shows rows still to clear, balances that need updating and sinking funds behind schedule, each with a button to fix it.'
         ]
     },
     {
