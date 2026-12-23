@@ -8,6 +8,131 @@ import { isTransferLegTx } from './utils.js';
 import { isRetirementLoanTx } from './retirementLoan.js';
 import { computeAccountBalance, getLedgerTransactionsForMonth } from './projectionCore.js';
 
+// ── Physical assets (#936) ───────────────────────────────────────────────────
+// A home, a vehicle, land or valuables: a collection apart from accounts, so no
+// cash figure (Ledger, Forecast, Surplus, transfers) ever reads it. Its value on
+// a date starts from the latest value the user entered on or before that date
+// (the earliest one, held flat, for an earlier date) and follows the model.
+
+const DAY_MS = 86400000;
+
+function isoDayNumber(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) / DAY_MS : null;
+}
+
+function cents(n) {
+    return Math.round(n * 100) / 100;
+}
+
+// The entered values, oldest first: the history plus the current pair.
+function assetAnchors(asset) {
+    const out = [];
+    for (const e of Array.isArray(asset.valueHistory) ? asset.valueHistory : []) {
+        const day = isoDayNumber(e?.date);
+        const value = Number(e?.value);
+        if (day !== null && Number.isFinite(value)) out.push({ day, value });
+    }
+    const day = isoDayNumber(asset.valueAsOf);
+    const value = Number(asset.value);
+    if (day !== null && Number.isFinite(value)) out.push({ day, value });
+    return out.sort((a, b) => a.day - b.day);
+}
+
+export function assetValueOn(asset, isoDate) {
+    if (!asset) return 0;
+    const day = isoDayNumber(isoDate);
+    if (day === null) return 0;
+    const sold = isoDayNumber(asset.soldOn);
+    if (sold !== null && sold <= day) return 0;
+    const bought = isoDayNumber(asset.purchaseDate);
+    if (bought !== null && day < bought) return 0;
+    const anchors = assetAnchors(asset);
+    if (anchors.length === 0) return 0;
+    let anchor = anchors[0];
+    for (const a of anchors) if (a.day <= day) anchor = a;
+    const years = Math.max(0, day - anchor.day) / 365;
+    const rate = Math.max(0, Number(asset.annualRatePct) || 0) / 100;
+    let value = anchor.value;
+    if (asset.valueModel === 'appreciate') value = anchor.value * Math.pow(1 + rate, years);
+    else if (asset.valueModel === 'depreciate') {
+        const floor = Math.max(0, Number(asset.salvageValue) || 0);
+        value = Math.max(Math.min(floor, anchor.value), anchor.value * Math.pow(1 - Math.min(rate, 1), years));
+    }
+    return Math.max(0, cents(value));
+}
+
+// The debt ids each asset may count: a debt linked to more than one asset
+// counts only in the lowest-id one, so equity never counts a loan twice.
+function linkOwners(assets) {
+    const owner = new Map();
+    const byId = [...(assets || [])].filter(Boolean).sort((a, b) => Number(a.id) - Number(b.id));
+    for (const a of byId) {
+        for (const id of Array.isArray(a.linkedDebtIds) ? a.linkedDebtIds : []) {
+            if (!owner.has(String(id))) owner.set(String(id), String(a.id));
+        }
+    }
+    return owner;
+}
+
+function debtOwedBalance(debt) {
+    const bal = debt.debtType === 'fixedAmount' ? Number(debt.fixedAmount) : Number(debt.accountBalance);
+    return Math.max(0, Number.isFinite(bal) ? bal : 0);
+}
+
+export function assetLinkedBalance(app, asset) {
+    if (!asset) return 0;
+    const owner = linkOwners(app.assets);
+    const debtsById = new Map((app.debts || []).map(d => [String(d.id), d]));
+    let total = 0;
+    for (const id of Array.isArray(asset.linkedDebtIds) ? asset.linkedDebtIds : []) {
+        if (owner.has(String(id)) && owner.get(String(id)) !== String(asset.id)) continue;
+        const debt = debtsById.get(String(id));
+        if (!debt || debt.archived || debt.debtType === 'retirementLoan') continue;
+        total += debtOwedBalance(debt);
+    }
+    return cents(total);
+}
+
+export function assetEquity(app, asset, isoDate) {
+    const value = assetValueOn(asset, isoDate);
+    const linkedBalance = assetLinkedBalance(app, asset);
+    return {
+        value,
+        linkedBalance,
+        equity: cents(value - linkedBalance),
+        ltv: value > 0 ? linkedBalance / value : null
+    };
+}
+
+export function computePropertyAssets(app, isoDate) {
+    let total = 0;
+    for (const asset of app.assets || []) total += assetValueOn(asset, isoDate);
+    return cents(total);
+}
+
+// The linked loans of the assets held on that date. FIRE progress leaves out
+// a held asset and its loan together (a home you live in does not fund
+// retirement; its mortgage is not counted against you either).
+export function computeLinkedBalanceOfHeld(app, isoDate) {
+    let total = 0;
+    for (const asset of app.assets || []) {
+        if (assetValueOn(asset, isoDate) > 0) total += assetLinkedBalance(app, asset);
+    }
+    return cents(total);
+}
+
+// The day a month's property value is taken on: its last day, or today for
+// the current month.
+export function monthValueDate(year, month, now = new Date()) {
+    const pad = n => String(n).padStart(2, '0');
+    if (year === now.getFullYear() && month === now.getMonth()) {
+        return `${year}-${pad(month + 1)}-${pad(now.getDate())}`;
+    }
+    const last = new Date(year, month + 1, 0).getDate();
+    return `${year}-${pad(month + 1)}-${pad(last)}`;
+}
+
 // The one asset total behind net worth (Reports' snapshot and Health's live net
 // worth and debt-to-asset ratio): every account whose projected balance for the
 // month is above zero, plus the 401(k) loan payroll deductions that left a
@@ -17,8 +142,10 @@ import { computeAccountBalance, getLedgerTransactionsForMonth } from './projecti
 // counted (balance <= 0), never reduced assets, so it is not added back.
 // `balanceOf(accountId)` defaults to the pure projection (Health passes the
 // app's cached one); `txs` are the month's Ledger rows when the caller already
-// has them. Returns { totalAssets (unrounded), countedAccountIds }.
-export function computeNetWorthAssetsDetail(app, year, month, { balanceOf, txs } = {}) {
+// has them. Property (#936) is valued on the month's value date (`now` for
+// the current month) and included. Returns { totalAssets (unrounded),
+// countedAccountIds, propertyAssets }.
+export function computeNetWorthAssetsDetail(app, year, month, { balanceOf, txs, now } = {}) {
     const balance = balanceOf || ((id) => computeAccountBalance(app, id, year, month));
     let totalAssets = 0;
     const countedAccountIds = new Set();
@@ -29,15 +156,17 @@ export function computeNetWorthAssetsDetail(app, year, month, { balanceOf, txs }
             countedAccountIds.add(String(account.id));
         }
     }
+    const propertyAssets = computePropertyAssets(app, monthValueDate(year, month, now || new Date()));
+    totalAssets += propertyAssets;
     // The ledger is only needed for the loan add-back: skip it when there is no loan.
-    if (!(app.debts || []).some(d => d && d.debtType === 'retirementLoan')) return { totalAssets, countedAccountIds };
+    if (!(app.debts || []).some(d => d && d.debtType === 'retirementLoan')) return { totalAssets, countedAccountIds, propertyAssets };
     const rows = txs || getLedgerTransactionsForMonth(app, year, month);
     for (const tx of rows) {
         if (isRetirementLoanTx(app, tx) && tx.accountId !== null && countedAccountIds.has(String(tx.accountId))) {
             totalAssets += Math.abs(tx.amount || 0);
         }
     }
-    return { totalAssets, countedAccountIds };
+    return { totalAssets, countedAccountIds, propertyAssets };
 }
 
 export function computeNetWorthAssets(app, year, month, options) {
@@ -50,7 +179,7 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
 
     const txs = getLedgerTransactionsForMonth(app, year, month);
     // Assets include the loan add-back (see computeNetWorthAssetsDetail).
-    const { totalAssets } = computeNetWorthAssetsDetail(app, year, month, { txs });
+    const { totalAssets, propertyAssets } = computeNetWorthAssetsDetail(app, year, month, { txs, now: snapshotDate });
 
     let totalLiabilities = 0;
     for (const debt of app.debts || []) {
@@ -82,7 +211,8 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
         totalLiabilities: parseFloat(totalLiabilities.toFixed(2)),
         netWorth: parseFloat((totalAssets - totalLiabilities).toFixed(2)),
         debtPaymentMade: parseFloat(debtPaymentMade.toFixed(2)),
-        incomeReceived: parseFloat(incomeReceived.toFixed(2))
+        incomeReceived: parseFloat(incomeReceived.toFixed(2)),
+        propertyAssets: parseFloat(propertyAssets.toFixed(2))
     };
 }
 

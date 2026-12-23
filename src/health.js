@@ -12,7 +12,7 @@ import {
     HOUSING_COST_OVERRIDE, budgetThresholdKey, getFireMultiplier, computeFireNumber, FIRE_MULTIPLIER, FIRE_MULTIPLIER_MAX
 } from './settings.js';
 import { withProjectionCache } from './projectionCache.js';
-import { computeNetWorthAssets } from './netWorthCore.js';
+import { computeNetWorthAssetsDetail, computeLinkedBalanceOfHeld } from './netWorthCore.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -1221,7 +1221,8 @@ function computeHealthWealthAndAdvice(app, m) {
     // ── Debt-to-Asset Ratio ────────────────────────────────────────────────────
     // The same asset total as Reports (counted accounts plus the 401(k) loan
     // add-back), so net worth here is neutral to the loan's deductions too.
-    const dtaAssets = computeNetWorthAssets(app, year, month, { balanceOf: id => app.computeAccountBalance(id, year, month) });
+    // Property (#936) is in this total; propertyAssets is its share.
+    const { totalAssets: dtaAssets, propertyAssets } = computeNetWorthAssetsDetail(app, year, month, { balanceOf: id => app.computeAccountBalance(id, year, month) });
     const dtaLiabilities = (app.debts || []).reduce((s, d) => {
         if (d.debtType === 'retirementLoan') return s; // owed to yourself
         const bal = d.debtType === 'fixedAmount' ? (d.fixedAmount || 0) : (d.accountBalance || 0);
@@ -1237,7 +1238,9 @@ function computeHealthWealthAndAdvice(app, m) {
     const fmtNum = n => String(parseFloat(n.toFixed(2)));
     const fireRateDisplay = fmtNum(100 / fireMultiplier);
     const fireMultDisplay = fmtNum(fireMultiplier);
-    const currentNetWorth = dtaAssets - dtaLiabilities;
+    // FIRE leaves out property and the loans linked to it (#936): a home you
+    // live in does not fund retirement, and its mortgage is not held against you.
+    const currentNetWorth = dtaAssets - dtaLiabilities - propertyAssets + computeLinkedBalanceOfHeld(app, todayISO());
     const fireStatus = currentNetWorth >= fireNumber
         ? { cls: 'health-status--green', label: 'FI Already!' }
         : net > 0 ?
@@ -1285,7 +1288,7 @@ function computeHealthWealthAndAdvice(app, m) {
     const gaugeGray = document.body.classList.contains('dark-mode') ? '#334155' : '#e2e8f0';
 
     const monthYearLong = now.toLocaleDateString(getIntlLocale(), { month: 'long', year: 'numeric' });
-    return { monthlyInterest, ibRatio, ibPct, ibSt, dtaAssets, dtaLiabilities, dtaRatio, dtaSt, annualExpenses, fireMultiplier, fireNumber, fmtNum, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus, todayIso, highestAprDebt, efWorst, recommendations, accounts, surplusAcctId, surplusWindow, surplusCushion, gaugeGray, monthYearLong };
+    return { monthlyInterest, ibRatio, ibPct, ibSt, dtaAssets, propertyAssets, dtaLiabilities, dtaRatio, dtaSt, annualExpenses, fireMultiplier, fireNumber, fmtNum, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus, todayIso, highestAprDebt, efWorst, recommendations, accounts, surplusAcctId, surplusWindow, surplusCushion, gaugeGray, monthYearLong };
 }
 
 function computeHealthMetrics(app) {
