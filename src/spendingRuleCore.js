@@ -6,13 +6,13 @@
 // of each group is taken of net income (computeMonthlyIncomeForMonth).
 import { expandManualSplits, hasSplits } from './manualSplits.js';
 import { isRetirementLoan, debtMinimumPayment } from './retirementLoan.js';
-import { SPENDING_GROUPS, CATEGORY_GROUP_CHOICES, resolveRuleTargets } from './spendingRuleSettings.js';
+import { SPENDING_GROUPS, CATEGORY_GROUP_CHOICES, resolveRuleTargets } from './settingsSchema.js';
 
 // Re-exported so callers need one import.
 export {
-    SPENDING_GROUPS, SPENDING_RULE_PRESETS, DEFAULT_SPENDING_RULE, CATEGORY_GROUP_CHOICES, SPENDING_GROUP_KEY_RE,
+    SPENDING_GROUPS, SPENDING_RULE_PRESETS, SPENDING_RULE_DEFAULT, CATEGORY_GROUP_CHOICES, SPENDING_GROUP_KEY_RE,
     isValidSpendingRule, customRuleValue, resolveRuleTargets, spendingGroupKey, groupsFromSettings
-} from './spendingRuleSettings.js';
+} from './settingsSchema.js';
 
 // Suggested groups for the built-in categories; the user's map overrides
 // each one, and 'none' takes a category out of the rule.

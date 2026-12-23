@@ -73,7 +73,8 @@ export const MUTATE_SCOPE = {
         'getCoastFireTarget', 'getZeroAmountPolicy', 'getRetirementLoanRanking', 'buildSettingsExport', 'parseSettingsImport',
     ],
     // #569: the shared settings key/value allowlist (browser export + server).
-    'src/settingsSchema.js': ['validateExportedSetting', 'isAllowedSetting', 'isValidLedgerHiddenColumns'],
+    'src/settingsSchema.js': ['validateExportedSetting', 'isAllowedSetting', 'isValidLedgerHiddenColumns',
+        'parseCustomRule', 'isValidSpendingRule', 'customRuleValue', 'resolveRuleTargets', 'spendingGroupKey', 'groupsFromSettings'],
     // #651: account-id settings follow their account on import.
     'src/settingsRemap.js': true,
     'src/retirementCalculator.js': [
@@ -108,7 +109,6 @@ export const MUTATE_SCOPE = {
     'src/subscriptionReviewCore.js': true,
     // #940: spending rule (groups, rule targets, debt and transfer classification).
     'src/spendingRuleCore.js': true,
-    'src/spendingRuleSettings.js': true,
     // #456: shared new-password rules (browser meter + server enforcement).
     'src/passwordPolicy.js': true,
     // #564: partial plan-settings PATCH body builder.

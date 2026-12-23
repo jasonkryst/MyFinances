@@ -10,15 +10,15 @@ import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { getSetting, setSetting } from './settings.js';
 import { SPENDING_RULE } from './settingsSchema.js';
 import {
-    SPENDING_GROUPS, SPENDING_RULE_PRESETS, DEFAULT_SPENDING_RULE, CATEGORY_GROUP_CHOICES,
+    SPENDING_GROUPS, SPENDING_RULE_PRESETS, SPENDING_RULE_DEFAULT, CATEGORY_GROUP_CHOICES,
     categoryGroup, computeSpendingRule, customRuleValue, groupsFromSettings, isValidSpendingRule,
     resolveRuleTargets, spendingGroupKey, needsOverLimit, NEEDS_INSIGHT_LIMIT_PCT
 } from './spendingRuleCore.js';
 import { withProjectionCache } from './projectionCache.js';
 
 export function getSpendingRule(app) {
-    const value = getSetting(app, SPENDING_RULE, DEFAULT_SPENDING_RULE);
-    return isValidSpendingRule(value) ? value : DEFAULT_SPENDING_RULE;
+    const value = getSetting(app, SPENDING_RULE, SPENDING_RULE_DEFAULT);
+    return isValidSpendingRule(value) ? value : SPENDING_RULE_DEFAULT;
 }
 
 export function getCategoryGroups(app) {
