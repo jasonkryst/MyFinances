@@ -1,0 +1,199 @@
+// #940: the spending rule (50/30/20 and friends): which group each Ledger row
+// lands in, and the actual share of net income against the rule's target.
+import {
+    SPENDING_GROUPS, SPENDING_RULE_PRESETS, DEFAULT_CATEGORY_GROUPS,
+    resolveRuleTargets, categoryGroup, classifySpending, computeSpendingRule, isValidSpendingRule
+} from '../../src/spendingRuleCore.js';
+
+const ACCOUNTS = [
+    { id: 1, name: 'Checking', type: 'Checking' },
+    { id: 2, name: 'Emergency', type: 'Savings' },
+    { id: 3, name: 'Brokerage', type: 'Investment' },
+    { id: 4, name: '401k', type: 'Retirement', retirementSubtype: '401k' },
+    { id: 5, name: 'High yield', type: 'Savings' }
+];
+const DEBTS = [
+    { id: 10, name: 'Card', debtType: 'creditCard', minimumPayment: 50 },
+    { id: 11, name: '401k loan', debtType: 'retirementLoan', incomeId: 1 }
+];
+const ctx = (extra = {}) => ({ accounts: ACCOUNTS, debts: DEBTS, incomes: [], categoryGroups: {}, ...extra });
+
+describe('resolveRuleTargets', () => {
+    test('the presets, and 50/30/20 by default', () => {
+        expect(resolveRuleTargets(undefined)).toEqual({ needs: 50, wants: 30, savings: 20 });
+        expect(resolveRuleTargets('70/20/10')).toEqual({ needs: 70, wants: 20, savings: 10 });
+        expect(resolveRuleTargets('60/20/20')).toEqual({ needs: 60, wants: 20, savings: 20 });
+        expect(Object.keys(SPENDING_RULE_PRESETS)).toEqual(['50/30/20', '70/20/10', '60/20/20']);
+    });
+    test('custom percentages that add up to 100', () => {
+        expect(resolveRuleTargets({ needs: 55, wants: 25, savings: 20 })).toEqual({ needs: 55, wants: 25, savings: 20 });
+    });
+    test('anything else falls back to 50/30/20', () => {
+        for (const bad of ['80/10/10', { needs: 50, wants: 30, savings: 30 }, { needs: -10, wants: 90, savings: 20 },
+            { needs: 'x', wants: 50, savings: 50 }, { needs: 50, wants: 50 }, null, 7, []]) {
+            expect(resolveRuleTargets(bad)).toEqual({ needs: 50, wants: 30, savings: 20 });
+        }
+    });
+    test('isValidSpendingRule accepts presets and custom rules adding up to 100 only', () => {
+        expect(isValidSpendingRule('50/30/20')).toBe(true);
+        expect(isValidSpendingRule({ needs: 33.5, wants: 33.5, savings: 33 })).toBe(true);
+        expect(isValidSpendingRule({ needs: 50, wants: 30, savings: 21 })).toBe(false);
+        expect(isValidSpendingRule({ needs: 50, wants: 30, savings: 20, extra: 1 })).toBe(false);
+        expect(isValidSpendingRule({ needs: 101, wants: 0, savings: -1 })).toBe(false);
+        expect(isValidSpendingRule('nonsense')).toBe(false);
+    });
+});
+
+describe('categoryGroup', () => {
+    test('defaults for the built-in categories', () => {
+        expect(SPENDING_GROUPS).toEqual(['needs', 'wants', 'savings']);
+        expect(categoryGroup('Housing', {})).toBe('needs');
+        expect(categoryGroup('Groceries', {})).toBe('needs');
+        expect(categoryGroup('Dining', {})).toBe('wants');
+        expect(categoryGroup('Travel', {})).toBe('wants');
+        expect(categoryGroup('Savings', {})).toBe('savings');
+        expect(DEFAULT_CATEGORY_GROUPS.Insurance).toBe('needs');
+    });
+    test("the user's choice wins, and an unknown category has no group", () => {
+        expect(categoryGroup('Dining', { Dining: 'needs' })).toBe('needs');
+        expect(categoryGroup('Hobbies', { Hobbies: 'wants' })).toBe('wants');
+        expect(categoryGroup('Hobbies', {})).toBe(null);
+        expect(categoryGroup('Other', {})).toBe(null);
+    });
+    test("'none' takes a default category out of the rule; junk values are ignored", () => {
+        expect(categoryGroup('Housing', { Housing: 'none' })).toBe(null);
+        expect(categoryGroup('Housing', { Housing: 'luxury' })).toBe('needs');
+        expect(categoryGroup('constructor', {})).toBe(null);
+        expect(categoryGroup('toString', null)).toBe(null);
+    });
+});
+
+describe('classifySpending', () => {
+    test('bills, recurring and manual outflows go to their category group', () => {
+        const rows = classifySpending([
+            { type: 'bill', amount: -1200, category: 'Housing' },
+            { type: 'recurring', amount: -80, category: 'Dining' },
+            { type: 'manual', amount: -40, category: 'Hobbies' },
+            { type: 'expense', amount: -15, category: 'Travel' }
+        ], ctx());
+        expect(rows).toEqual([
+            { group: 'needs', category: 'Housing', amount: 1200 },
+            { group: 'wants', category: 'Dining', amount: 80 },
+            { group: null, category: 'Hobbies', amount: 40 },
+            { group: 'wants', category: 'Travel', amount: 15 }
+        ]);
+    });
+    test('income, bonuses, reimbursements and manual inflows are not spending', () => {
+        expect(classifySpending([
+            { type: 'income', amount: 3000 },
+            { type: 'bonus', amount: 500 },
+            { type: 'recurring', amount: 20, category: 'Reimbursement' },
+            { type: 'manual', amount: 75, category: 'Dining' }
+        ], ctx())).toEqual([]);
+    });
+    test('a split manual outflow counts each split in its own group', () => {
+        const rows = classifySpending([{
+            type: 'manual', amount: -100, category: 'Groceries',
+            splits: [{ category: 'Groceries', amount: -70 }, { category: 'Dining', amount: -30 }]
+        }], ctx());
+        expect(rows).toEqual([
+            { group: 'needs', category: 'Groceries', amount: 70 },
+            { group: 'wants', category: 'Dining', amount: 30 }
+        ]);
+    });
+    test('a debt payment is Needs up to its minimum and Savings & debt above it, per debt per month', () => {
+        const rows = classifySpending([
+            { type: 'debt', sourceId: 10, amount: -30 },
+            { type: 'debt', sourceId: 10, amount: -100 }
+        ], ctx());
+        expect(rows).toEqual([
+            { group: 'needs', category: 'Debt Payments', amount: 30 },
+            { group: 'needs', category: 'Debt Payments', amount: 20 },
+            { group: 'savings', category: 'Debt Payments', amount: 80 }
+        ]);
+    });
+    test('a payment on a debt with no minimum, or one no longer listed, is all extra', () => {
+        const rows = classifySpending([
+            { type: 'debt', sourceId: 99, amount: -40 }
+        ], ctx());
+        expect(rows).toEqual([{ group: 'savings', category: 'Debt Payments', amount: 40 }]);
+    });
+    test('a 401(k) loan payment counts as Savings & debt', () => {
+        expect(classifySpending([{ type: 'debt', sourceId: 11, amount: -150 }], ctx()))
+            .toEqual([{ group: 'savings', category: 'Debt Payments', amount: 150 }]);
+    });
+    test('sinking fund and savings contributions count as Savings & debt', () => {
+        expect(classifySpending([{ type: 'savings', amount: -200, category: 'Savings' }], ctx()))
+            .toEqual([{ group: 'savings', category: 'Savings', amount: 200 }]);
+    });
+    test('a transfer counts once, on the leg arriving in a savings, investment or retirement account', () => {
+        const rows = classifySpending([
+            { type: 'transfer', accountId: 1, counterpartAccountId: 2, amount: -300 },
+            { type: 'transfer', accountId: 2, counterpartAccountId: 1, amount: 300 },
+            { type: 'recurring', isTransferLeg: true, accountId: 1, counterpartAccountId: 3, amount: -100, category: 'Transfer' },
+            { type: 'recurring', isTransferLeg: true, accountId: 3, counterpartAccountId: 1, amount: 100, category: 'Transfer' },
+            { type: 'transfer', accountId: 4, counterpartAccountId: 1, amount: 50 }
+        ], ctx());
+        expect(rows).toEqual([
+            { group: 'savings', category: 'Transfer', amount: 300 },
+            { group: 'savings', category: 'Transfer', amount: 100 },
+            { group: 'savings', category: 'Transfer', amount: 50 }
+        ]);
+    });
+    test('other transfers are ignored: out of savings, between checking accounts, or savings to savings', () => {
+        expect(classifySpending([
+            { type: 'transfer', accountId: 1, counterpartAccountId: 2, amount: 300 },
+            { type: 'transfer', accountId: 2, counterpartAccountId: 5, amount: 300 },
+            { type: 'transfer', accountId: 1, counterpartAccountId: 99, amount: 20 },
+            { type: 'transfer', accountId: 99, counterpartAccountId: 1, amount: 20 }
+        ], ctx())).toEqual([]);
+    });
+    test('missing or non-numeric amounts are skipped', () => {
+        expect(classifySpending([{ type: 'bill', amount: 'x', category: 'Housing' }, null, { type: 'bill', category: 'Housing' }], ctx()))
+            .toEqual([]);
+        expect(classifySpending(null, ctx())).toEqual([]);
+    });
+});
+
+describe('computeSpendingRule', () => {
+    const txs = [
+        { type: 'bill', amount: -1500, category: 'Housing' },
+        { type: 'recurring', amount: -1000, category: 'Dining' },
+        { type: 'debt', sourceId: 10, amount: -250 },
+        { type: 'manual', amount: -250, category: 'Hobbies' }
+    ];
+    test('actual share of net income against the target, with the dollar gap', () => {
+        const r = computeSpendingRule(txs, { ...ctx(), netIncome: 5000, rule: '50/30/20' });
+        expect(r.netIncome).toBe(5000);
+        expect(r.groups).toEqual([
+            { group: 'needs', actual: 1550, pct: 31, targetPct: 50, target: 2500, gap: -950 },
+            { group: 'wants', actual: 1000, pct: 20, targetPct: 30, target: 1500, gap: -500 },
+            { group: 'savings', actual: 200, pct: 4, targetPct: 20, target: 1000, gap: -800 }
+        ]);
+        expect(r.uncategorized).toEqual({ actual: 250, pct: 5, categories: [{ category: 'Hobbies', total: 250 }] });
+    });
+    test('the group shares add up to the categorized share of net income', () => {
+        const r = computeSpendingRule(txs, { ...ctx(), netIncome: 5000 });
+        const sum = r.groups.reduce((s, g) => s + g.actual, 0);
+        expect(sum + r.uncategorized.actual).toBe(3000);
+        expect(r.groups.reduce((s, g) => s + g.pct, 0)).toBeCloseTo(55, 6);
+    });
+    test('over target gives a positive gap', () => {
+        const r = computeSpendingRule([{ type: 'recurring', amount: -1900, category: 'Dining' }], { ...ctx(), netIncome: 5000 });
+        expect(r.groups[1]).toEqual({ group: 'wants', actual: 1900, pct: 38, targetPct: 30, target: 1500, gap: 400 });
+    });
+    test('no net income: shares are null, targets 0', () => {
+        const r = computeSpendingRule(txs, { ...ctx(), netIncome: 0 });
+        expect(r.groups.every(g => g.pct === null && g.target === 0)).toBe(true);
+        expect(r.uncategorized.pct).toBe(null);
+        expect(computeSpendingRule(txs, { ...ctx(), netIncome: NaN }).netIncome).toBe(0);
+    });
+    test('uncategorized categories are listed largest first', () => {
+        const r = computeSpendingRule([
+            { type: 'manual', amount: -10, category: 'Hobbies' },
+            { type: 'manual', amount: -30, category: 'Other' },
+            { type: 'manual', amount: -15, category: 'Hobbies' }
+        ], { ...ctx(), netIncome: 1000 });
+        expect(r.uncategorized.categories).toEqual([{ category: 'Other', total: 30 }, { category: 'Hobbies', total: 25 }]);
+    });
+});
