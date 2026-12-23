@@ -67,6 +67,7 @@ export function computeReportsSummaryMetrics(app, rangeType, baseDate = getRepor
         netWorth: endSnapshot.netWorth,
         totalAssets: endSnapshot.totalAssets,
         totalLiabilities: endSnapshot.totalLiabilities,
+        propertyAssets: Number(endSnapshot.propertyAssets) || 0,
         netChange: startSnapshot ? parseFloat((endSnapshot.netWorth - startSnapshot.netWorth).toFixed(2)) : null,
         assetGrowth: startSnapshot ? parseFloat((endSnapshot.totalAssets - startSnapshot.totalAssets).toFixed(2)) : null,
         debtDrop: startSnapshot ? parseFloat((startSnapshot.totalLiabilities - endSnapshot.totalLiabilities).toFixed(2)) : null
@@ -127,6 +128,7 @@ export function renderReportsSummary(app) {
                 <tr><td>${escapeHtml(t('reports.colNetWorth'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.netWorth)}</td></tr>
                 <tr><td>${escapeHtml(t('reports.sumTotalAssets'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.totalAssets)}</td></tr>
                 <tr><td>${escapeHtml(t('reports.sumTotalLiabilities'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.totalLiabilities)}</td></tr>
+                ${metrics.netWorth.propertyAssets > 0 ? `<tr><td>${escapeHtml(t('reports.nwProperty'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.propertyAssets)}</td></tr>` : ''}
                 ${metrics.netWorth.netChange !== null ? `<tr><td>${escapeHtml(t('reports.sumNetChange'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.netChange)}</td></tr>` : ''}
                 ${metrics.netWorth.debtDrop !== null ? `<tr><td>${escapeHtml(t('reports.nwDebtReduction'))}</td><td class="text-right">${formatCurrency(metrics.netWorth.debtDrop)}</td></tr>` : ''}
             </tbody>
