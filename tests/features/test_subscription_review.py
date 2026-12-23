@@ -184,3 +184,28 @@ def test_edit_form_review_switch(app_page):
     page.wait_for_selector("#subscriptionsPanel .subscription-row", timeout=10000)
     assert _row_names(page) == ["SR Electric"]
     assert_no_errors(page)
+
+
+# ---- Task 6: Health points out unreviewed subscriptions ----
+
+def test_health_subscription_insight(app_page):
+    page = app_page
+    _seed(page, [NETFLIX, _t("SR Music", amount=10.99)])
+    page.evaluate("() => window.app.switchPage('health')")
+    panel = page.locator("#healthRecommendationsPanel")
+    panel.wait_for(timeout=10000)
+    item = panel.locator(".health-recommendation-item", has_text="Subscriptions")
+    assert "2 not reviewed in 12 months" in item.inner_text()
+    assert "$347.76" in item.inner_text()  # 215.88 + 131.88 a year
+    item.locator("[data-health-nav]").click()
+    page.wait_for_selector("#subscriptionsPanel .subscription-row", timeout=10000)
+    assert _path(page) == "/recurring/subscriptions"
+    assert_no_errors(page)
+
+
+def test_health_no_subscription_insight_when_all_reviewed(app_page):
+    page = app_page
+    _seed(page, [_t("SR Music", amount=10.99, lastReviewedOn="2026-06-01")])
+    page.evaluate("() => window.app.switchPage('health')")
+    page.locator("#healthRecommendationsPanel").wait_for(timeout=10000)
+    assert page.locator("#healthRecommendationsPanel .health-recommendation-item", has_text="Subscriptions").count() == 0

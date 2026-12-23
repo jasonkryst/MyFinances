@@ -2877,4 +2877,9 @@ export default {
     "notify.msg.subscriptionCancelBy": "Anuluj {name} do {date}, zgodnie z planem.",
     "notifyPage.type.subscription": "Przypomnienie o subskrypcji",
     "settings.notify.subscriptionReminder": "Subskrypcja odnawia się w ciągu 14 dni albo koniec okresu próbnego lub termin anulowania wypada w ciągu 3 dni",
+    "subs.health.text.one": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie była przeglądana od 12 miesięcy.",
+    "subs.health.text.few": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie były przeglądane od 12 miesięcy.",
+    "subs.health.text.many": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie było przeglądanych od 12 miesięcy.",
+    "subs.health.text.other": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie było przeglądanych od 12 miesięcy.",
+    "subs.health.action": "Przejrzyj subskrypcje",
 };
