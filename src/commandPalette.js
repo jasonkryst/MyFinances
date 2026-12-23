@@ -130,7 +130,7 @@ function buildCommands(app) {
 // behind a "show" toggle). `figure` is the amount the record's card shows.
 
 const RECORD_ICONS = {
-    account: '🏦', debt: '💳', income: '💰', recurring: '🔁', emergency: '🛟', sinking: '🎯', person: '👤',
+    account: '🏦', debt: '💳', income: '💰', recurring: '🔁', emergency: '🛟', sinking: '🎯', person: '👤', asset: '🏠',
 };
 
 // Where each type lives and how to find its card: the Edit button carries the id.
@@ -142,6 +142,7 @@ export const RECORD_TARGETS = {
     emergency: { page: 'savings', sub: 'emergency', edit: id => `[data-emergency-action="edit"][data-emergency-id="${id}"]`, card: '.emergency-card' },
     sinking: { page: 'savings', sub: 'sinking', edit: id => `[data-sinking-action="edit"][data-sinking-id="${id}"]`, card: '.sinking-card' },
     person: { page: 'people', edit: id => `[data-person-action="edit"][data-person-id="${id}"]`, card: '.income-card' },
+    asset: { page: 'accounts', edit: id => `[data-asset-action="edit"][data-asset-id="${id}"]`, card: '.asset-card' },
 };
 
 export function buildRecordEntries(app) {
@@ -168,6 +169,7 @@ export function buildRecordEntries(app) {
     }
     for (const f of app.sinkingFunds || []) if (!f.archived) add('sinking', f, f.name, Number(f.currentAmount));
     for (const p of app.persons || []) add('person', p, p.name, null);
+    for (const a of app.assets || []) if (!(a.soldOn && a.soldOn <= today)) add('asset', a, a.name, Number(a.value));
     return entries;
 }
 

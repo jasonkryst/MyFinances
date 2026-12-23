@@ -107,6 +107,6 @@ describe('matchRecords', () => {
     });
 
     test('type order covers every palette record type', () => {
-        expect(RECORD_TYPE_ORDER).toEqual(['account', 'debt', 'income', 'recurring', 'emergency', 'sinking', 'person']);
+        expect(RECORD_TYPE_ORDER).toEqual(['account', 'asset', 'debt', 'income', 'recurring', 'emergency', 'sinking', 'person']);
     });
 });

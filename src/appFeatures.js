@@ -7,6 +7,7 @@
 export { addDebt, deleteDebt, archiveDebt, unarchiveDebt, showUpdateBalanceModal, updateDebtBalance, saveEdit, cancelEdit, renderDebtsList, startEdit, cancelInlineEdit, saveInlineEdit } from './debts.js';
 export { refreshLoanForm } from './retirementLoanForm.js';
 export { showAccelerateModal } from './debtBreakEven.js';
+export { renderAssetsSection } from './assets.js';
 export { refreshAccountSelectors, updateAccountFormRetirementVisibility, renderAccountsList, addAccount, deleteAccount, startEditAccount, cancelEditAccount, saveEditAccount, archiveAccount, unarchiveAccount, renderAccountBalanceBreakdown } from './accounts.js';
 export { renderBudgetPage, addBill, deleteBill, startEditBill, cancelEditBill, addExpense, deleteExpense, startEditExpense, saveEditExpense, cancelEditExpense } from './bills.js';
 export { renderBalanceChart, renderPieChart, renderProgressChart, renderDebtDistributionChart, renderDebtToIncomeChart, renderPayoffGanttChart } from './charts.js';

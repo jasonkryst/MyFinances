@@ -4,7 +4,7 @@
 // this module only folds, matches, ranks, groups and caps them.
 
 // Group order in the palette, and the only types matchRecords accepts.
-export const RECORD_TYPE_ORDER = ['account', 'debt', 'income', 'recurring', 'emergency', 'sinking', 'person'];
+export const RECORD_TYPE_ORDER = ['account', 'asset', 'debt', 'income', 'recurring', 'emergency', 'sinking', 'person'];
 
 // At most this many records per type, so one long list can't push the rest off.
 export const MAX_RECORDS_PER_TYPE = 5;

@@ -6765,3 +6765,33 @@ body.dark-mode .server-backup-badge--warn { background: #7f1d1d; color: #fca5a5;
 body.dark-mode .server-backup-badge--neutral { background: #334155; color: #e2e8f0; }
 .server-backup-line { margin: 4px 0; overflow-wrap: anywhere; }
 .server-backup-error { color: var(--danger-text); }
+
+/* Physical assets (#936): the Property section on the Accounts page. */
+.assets-section { margin-top: 28px; }
+.assets-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.assets-header h3 { margin: 0; }
+.assets-intro { margin: 6px 0 12px; }
+.assets-empty { margin: 8px 0; }
+.asset-card { background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px; padding: 16px 18px; margin-bottom: 12px; }
+.asset-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.asset-name { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; min-width: 0; }
+.asset-model { font-size: 0.9rem; }
+.asset-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 8px 16px; margin: 12px 0; }
+.asset-figures > div { min-width: 0; }
+.asset-figures dt { font-size: 0.85rem; font-weight: 600; }
+.asset-figures dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.asset-loans { list-style: none; margin: 0; padding: 0; }
+.asset-note { margin: 4px 0; font-size: 0.9rem; }
+.asset-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.assets-sold { margin-top: 12px; }
+.assets-sold > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.asset-modal { max-width: 520px; }
+.asset-loans-field { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.asset-loan-option { display: flex; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
+.asset-chart-wrap { position: relative; height: 240px; }
+.asset-history-heading { margin: 12px 0 4px; }
+.asset-history-list { margin: 0; padding-left: 20px; }
+@media (max-width: 768px), (pointer: coarse) {
+    .asset-actions .btn, .assets-header .btn, .assets-sold > summary { min-height: 44px; min-width: 44px; }
+    .asset-loan-option { min-height: 44px; }
+}
