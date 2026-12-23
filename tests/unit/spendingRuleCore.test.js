@@ -2,7 +2,8 @@
 // lands in, and the actual share of net income against the rule's target.
 import {
     SPENDING_GROUPS, SPENDING_RULE_PRESETS, DEFAULT_CATEGORY_GROUPS,
-    resolveRuleTargets, categoryGroup, classifySpending, computeSpendingRule, isValidSpendingRule
+    resolveRuleTargets, categoryGroup, classifySpending, computeSpendingRule, isValidSpendingRule,
+    customRuleValue, spendingGroupKey, groupsFromSettings, SPENDING_GROUP_KEY_RE
 } from '../../src/spendingRuleCore.js';
 
 const ACCOUNTS = [
@@ -26,20 +27,24 @@ describe('resolveRuleTargets', () => {
         expect(Object.keys(SPENDING_RULE_PRESETS)).toEqual(['50/30/20', '70/20/10', '60/20/20']);
     });
     test('custom percentages that add up to 100', () => {
-        expect(resolveRuleTargets({ needs: 55, wants: 25, savings: 20 })).toEqual({ needs: 55, wants: 25, savings: 20 });
+        expect(resolveRuleTargets('custom:55/25/20')).toEqual({ needs: 55, wants: 25, savings: 20 });
+        expect(resolveRuleTargets('custom:33.5/33.5/33')).toEqual({ needs: 33.5, wants: 33.5, savings: 33 });
+        expect(customRuleValue({ needs: 55, wants: 25, savings: 20 })).toBe('custom:55/25/20');
+        expect(customRuleValue({ needs: 55, wants: 25, savings: 21 })).toBe(null);
     });
     test('anything else falls back to 50/30/20', () => {
-        for (const bad of ['80/10/10', { needs: 50, wants: 30, savings: 30 }, { needs: -10, wants: 90, savings: 20 },
-            { needs: 'x', wants: 50, savings: 50 }, { needs: 50, wants: 50 }, null, 7, []]) {
+        for (const bad of ['80/10/10', 'custom:50/30/30', 'custom:-10/90/20', 'custom:x/50/50', 'custom:50/50',
+            'custom:50/30/20/0', 'custom:1e2/0/0', 'custom: 50/30/20', { needs: 50, wants: 30, savings: 20 }, null, 7, []]) {
             expect(resolveRuleTargets(bad)).toEqual({ needs: 50, wants: 30, savings: 20 });
         }
     });
     test('isValidSpendingRule accepts presets and custom rules adding up to 100 only', () => {
         expect(isValidSpendingRule('50/30/20')).toBe(true);
-        expect(isValidSpendingRule({ needs: 33.5, wants: 33.5, savings: 33 })).toBe(true);
-        expect(isValidSpendingRule({ needs: 50, wants: 30, savings: 21 })).toBe(false);
-        expect(isValidSpendingRule({ needs: 50, wants: 30, savings: 20, extra: 1 })).toBe(false);
-        expect(isValidSpendingRule({ needs: 101, wants: 0, savings: -1 })).toBe(false);
+        expect(isValidSpendingRule('custom:33.5/33.5/33')).toBe(true);
+        expect(isValidSpendingRule('custom:100/0/0')).toBe(true);
+        expect(isValidSpendingRule('custom:50/30/21')).toBe(false);
+        expect(isValidSpendingRule('custom:101/0/-1')).toBe(false);
+        expect(isValidSpendingRule('custom:' + '1'.repeat(300) + '/0/0')).toBe(false);
         expect(isValidSpendingRule('nonsense')).toBe(false);
     });
 });
@@ -195,5 +200,33 @@ describe('computeSpendingRule', () => {
             { type: 'manual', amount: -15, category: 'Hobbies' }
         ], { ...ctx(), netIncome: 1000 });
         expect(r.uncategorized.categories).toEqual([{ category: 'Other', total: 30 }, { category: 'Hobbies', total: 25 }]);
+    });
+});
+
+describe('category group settings', () => {
+    test('one scg: key per category, lower-cased like the bct: thresholds', () => {
+        expect(spendingGroupKey('Dining')).toBe('scg:dining');
+        expect(SPENDING_GROUP_KEY_RE.test('scg:dining')).toBe(true);
+        expect(SPENDING_GROUP_KEY_RE.test('scg:')).toBe(false);
+        expect(SPENDING_GROUP_KEY_RE.test('scg:' + 'x'.repeat(61))).toBe(false);
+    });
+    test('groupsFromSettings reads valid scg: keys only', () => {
+        const groups = groupsFromSettings([
+            { key: 'scg:dining', value: 'needs' },
+            { key: 'scg:housing', value: 'none' },
+            { key: 'scg:travel', value: 'luxury' },
+            { key: 'scg:__proto__', value: 'wants' },
+            { key: 'bct:dining:warn', value: 80 },
+            null
+        ]);
+        expect(groups).toEqual({ dining: 'needs', housing: 'none' });
+        expect(Object.getPrototypeOf(groups)).toBe(Object.prototype);
+        expect(groupsFromSettings(undefined)).toEqual({});
+    });
+    test('categoryGroup matches the settings map whatever the case', () => {
+        const groups = groupsFromSettings([{ key: 'scg:dining', value: 'needs' }, { key: 'scg:housing', value: 'none' }]);
+        expect(categoryGroup('Dining', groups)).toBe('needs');
+        expect(categoryGroup('Housing', groups)).toBe(null);
+        expect(categoryGroup('Travel', groups)).toBe('wants');
     });
 });

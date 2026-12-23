@@ -1,4 +1,5 @@
-// Pure (no imports, DOM-free) setting-key constants and the settings schema.
+import { isValidSpendingRule, SPENDING_GROUP_KEY_RE, CATEGORY_GROUP_CHOICES } from './spendingRuleCore.js';
+// Pure (DOM-free; imports only other pure modules) setting-key constants and the settings schema.
 // Shared by the browser (settings.js re-exports it) and the server
 // (server/src/sanitizers/index.js), which rejects any setting that
 // isAllowedSetting() refuses (#569). A new setting constant must be added to
@@ -40,6 +41,9 @@ export const ZERO_AMOUNT_POLICIES = ['allow', 'warn', 'block'];
 // How a 401(k) loan ranks against other debts: 'effective' (the growth given
 // up in the linked account, falling back to the stated rate) or 'stated'.
 export const RETIREMENT_LOAN_RANKING = 'retirementLoanRanking';
+// #940: the spending rule (a preset or custom:n/n/n) and one scg:<category>
+// group per category (spendingRuleCore.js).
+export const SPENDING_RULE = 'spendingRule';
 export const RETIREMENT_LOAN_RANKINGS = ['effective', 'stated'];
 
 // Duplicate of dataExport.js's LEDGER_EXPORT_COLUMN_KEYS (importing it would
@@ -145,6 +149,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [LEDGER_EXPORT_COLUMNS]: v => typeof v === 'string' && v.length > 0
         && v.split(',').every(c => LEDGER_EXPORT_COLUMN_KEYS_COPY.includes(c)),
     [LEDGER_HIDDEN_COLUMNS]: isValidLedgerHiddenColumns,
+    [SPENDING_RULE]: isValidSpendingRule,
 };
 
 // `bct:<category>:healthy|warn` budget thresholds, percent 0..100. Category
@@ -153,7 +158,7 @@ export const BCT_KEY_RE = /^bct:([^:]{1,60}):(healthy|warn)$/;
 export const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 export function isKnownSettingKey(key) {
-    return Object.prototype.hasOwnProperty.call(SETTINGS_EXPORT_SCHEMA, key) || BCT_KEY_RE.test(key);
+    return Object.prototype.hasOwnProperty.call(SETTINGS_EXPORT_SCHEMA, key) || BCT_KEY_RE.test(key) || SPENDING_GROUP_KEY_RE.test(key);
 }
 
 // The validators as fixed pairs. The server runs validateExportedSetting on
@@ -171,6 +176,8 @@ export function validateExportedSetting(key, value) {
     if (m && m[1].length <= BCT_CATEGORY_MAX && !FORBIDDEN_KEYS.has(m[1].trim())) {
         return numberIn(0, 100)(value);
     }
+    const g = SPENDING_GROUP_KEY_RE.exec(key);
+    if (g && !FORBIDDEN_KEYS.has(g[1].trim())) return oneOf(CATEGORY_GROUP_CHOICES)(value);
     return false;
 }
 

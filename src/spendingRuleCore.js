@@ -38,33 +38,61 @@ const TRANSFER_CATEGORY = 'Transfer';
 const own = (obj, key) => obj != null && typeof obj === 'object' && Object.prototype.hasOwnProperty.call(obj, key);
 const cents = n => Math.round(n * 100) / 100;
 
-// A preset name, or { needs, wants, savings }: finite percentages 0-100 that
-// add up to 100 (to the cent), and no other keys.
+// A rule is a plan setting (one string, like every setting): a preset name,
+// or 'custom:<needs>/<wants>/<savings>', percentages 0-100 adding up to 100.
+const CUSTOM_RULE_RE = /^custom:(\d{1,3}(?:\.\d{1,2})?)\/(\d{1,3}(?:\.\d{1,2})?)\/(\d{1,3}(?:\.\d{1,2})?)$/;
+
+function parseCustomRule(rule) {
+    const m = typeof rule === 'string' ? CUSTOM_RULE_RE.exec(rule) : null;
+    if (!m) return null;
+    const [needs, wants, savings] = m.slice(1).map(Number);
+    if ([needs, wants, savings].some(v => v > 100)) return null;
+    return Math.abs(needs + wants + savings - 100) < 0.005 ? { needs, wants, savings } : null;
+}
+
 export function isValidSpendingRule(rule) {
-    if (typeof rule === 'string') return own(SPENDING_RULE_PRESETS, rule);
-    if (!rule || typeof rule !== 'object' || Array.isArray(rule)) return false;
-    const keys = Object.keys(rule);
-    if (keys.length !== SPENDING_GROUPS.length || !SPENDING_GROUPS.every(g => keys.includes(g))) return false;
-    let sum = 0;
-    for (const g of SPENDING_GROUPS) {
-        const v = rule[g];
-        if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 100) return false;
-        sum += v;
-    }
-    return Math.abs(sum - 100) < 0.005;
+    if (typeof rule !== 'string') return false;
+    return own(SPENDING_RULE_PRESETS, rule) || parseCustomRule(rule) !== null;
+}
+
+// The setting value for custom percentages, or null when they do not add up.
+export function customRuleValue({ needs, wants, savings } = {}) {
+    const value = `custom:${needs}/${wants}/${savings}`;
+    return parseCustomRule(value) ? value : null;
 }
 
 // The rule's target percentages; anything invalid is 50/30/20.
 export function resolveRuleTargets(rule) {
-    if (!isValidSpendingRule(rule)) return { ...SPENDING_RULE_PRESETS[DEFAULT_SPENDING_RULE] };
-    const src = typeof rule === 'string' ? SPENDING_RULE_PRESETS[rule] : rule;
+    const src = own(SPENDING_RULE_PRESETS, rule) ? SPENDING_RULE_PRESETS[rule]
+        : parseCustomRule(rule) || SPENDING_RULE_PRESETS[DEFAULT_SPENDING_RULE];
     return { needs: src.needs, wants: src.wants, savings: src.savings };
+}
+
+// The user's group for a category is one setting per category, keyed like the
+// bct: budget thresholds (lower-cased, so Dining and dining share one).
+export const SPENDING_GROUP_KEY_RE = /^scg:([^:]{1,60})$/;
+const FORBIDDEN_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
+
+export function spendingGroupKey(category) {
+    return `scg:${String(category).toLowerCase()}`;
+}
+
+// { lower-cased category: group } from the settings rows, valid keys only.
+export function groupsFromSettings(settings) {
+    const out = {};
+    for (const row of Array.isArray(settings) ? settings : []) {
+        const m = row && typeof row.key === 'string' ? SPENDING_GROUP_KEY_RE.exec(row.key) : null;
+        if (!m || FORBIDDEN_NAMES.has(m[1]) || !CATEGORY_GROUP_CHOICES.includes(row.value)) continue;
+        out[m[1]] = row.value;
+    }
+    return out;
 }
 
 // The group of a category, or null when it has none.
 export function categoryGroup(category, groups) {
     const name = String(category ?? '');
-    const chosen = own(groups, name) ? groups[name] : undefined;
+    const lower = name.toLowerCase();
+    const chosen = own(groups, name) ? groups[name] : own(groups, lower) ? groups[lower] : undefined;
     if (chosen === 'none') return null;
     if (SPENDING_GROUPS.includes(chosen)) return chosen;
     return own(DEFAULT_CATEGORY_GROUPS, name) ? DEFAULT_CATEGORY_GROUPS[name] : null;
