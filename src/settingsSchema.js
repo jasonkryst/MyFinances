@@ -180,9 +180,10 @@ const CUSTOM_RULE_RE = /^custom:(\d{1,3}(?:\.\d{1,2})?)\/(\d{1,3}(?:\.\d{1,2})?)
 function parseCustomRule(rule) {
     const m = typeof rule === 'string' ? CUSTOM_RULE_RE.exec(rule) : null;
     if (!m) return null;
+    // Non-negative by the pattern; adding up to 100 to the cent (each part has
+    // at most 2 decimals) also keeps every part at or below 100.
     const [needs, wants, savings] = m.slice(1).map(Number);
-    if ([needs, wants, savings].some(v => v > 100)) return null;
-    return Math.abs(needs + wants + savings - 100) < 0.005 ? { needs, wants, savings } : null;
+    return Math.round((needs + wants + savings) * 100) === 10000 ? { needs, wants, savings } : null;
 }
 
 export function isValidSpendingRule(rule) {

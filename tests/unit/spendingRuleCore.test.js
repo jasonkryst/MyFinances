@@ -246,3 +246,84 @@ describe('needsOverLimit (Health insight)', () => {
         expect(needsOverLimit([null, month(80)])).toBe(false);
     });
 });
+
+describe('mutation-driven edges', () => {
+    test('the suggested groups, exactly', () => {
+        expect(DEFAULT_CATEGORY_GROUPS).toEqual({
+            'Housing': 'needs', 'Rent / Mortgage': 'needs', 'Utilities': 'needs', 'Groceries': 'needs',
+            'Food': 'needs', 'Insurance': 'needs', 'Health': 'needs', 'Childcare': 'needs',
+            'Transportation': 'needs', 'Transport': 'needs', 'Education': 'needs',
+            'Dining': 'wants', 'Entertainment': 'wants', 'Shopping': 'wants', 'Travel': 'wants',
+            'Subscriptions': 'wants', 'Subscription': 'wants', 'Clothing': 'wants', 'Gifts': 'wants', 'Personal': 'wants',
+            'Savings': 'savings'
+        });
+    });
+    test('a custom rule adds up to 100 to the cent', () => {
+        expect(isValidSpendingRule('custom:33.33/33.33/33.33')).toBe(false);
+        expect(isValidSpendingRule('custom:33.34/33.33/33.33')).toBe(true);
+        expect(isValidSpendingRule('custom:100.01/0/0')).toBe(false);
+    });
+    test('a rule that is not a string is never valid, even one that would stringify to a valid one', () => {
+        expect(isValidSpendingRule(['50/30/20'])).toBe(false);
+        expect(isValidSpendingRule(['custom:60/20/20'])).toBe(false);
+        expect(resolveRuleTargets(['custom:60/20/20'])).toEqual({ needs: 50, wants: 30, savings: 20 });
+    });
+    test('null entries in accounts and debts are ignored', () => {
+        const rows = classifySpending([{ type: 'debt', sourceId: 10, amount: -60 }],
+            { accounts: [null, ...ACCOUNTS], debts: [null, ...DEBTS], incomes: [] });
+        expect(rows).toEqual([
+            { group: 'needs', category: 'Debt Payments', amount: 50 },
+            { group: 'savings', category: 'Debt Payments', amount: 10 }
+        ]);
+    });
+    test('amounts that are not finite numbers are skipped', () => {
+        expect(classifySpending([
+            { type: 'bill', amount: '-50', category: 'Housing' },
+            { type: 'bill', amount: -Infinity, category: 'Housing' },
+            { type: 'bill', amount: NaN, category: 'Housing' },
+            { type: 'bill', amount: 0, category: 'Housing' }
+        ], ctx())).toEqual([]);
+    });
+    test('a refund on a debt does not raise what counts as its minimum', () => {
+        expect(classifySpending([
+            { type: 'debt', sourceId: 10, amount: 20 },
+            { type: 'debt', sourceId: 10, amount: -60 }
+        ], ctx())).toEqual([
+            { group: 'needs', category: 'Debt Payments', amount: 50 },
+            { group: 'savings', category: 'Debt Payments', amount: 10 }
+        ]);
+    });
+    test('a 401(k) loan with a minimum still counts entirely as Savings & debt', () => {
+        const loan = { id: 12, debtType: 'retirementLoan', incomeId: 1, accountBalance: 5000, paycheckPayment: 100 };
+        const rows = classifySpending([{ type: 'debt', sourceId: 12, amount: -200 }],
+            { ...ctx(), debts: [loan], incomes: [{ id: 1, frequency: 'monthly' }] });
+        expect(rows).toEqual([{ group: 'savings', category: 'Debt Payments', amount: 200 }]);
+    });
+    test('missing categories: Savings for a contribution, Other for spending', () => {
+        expect(classifySpending([{ type: 'savings', amount: -40 }, { type: 'bill', amount: -15 }], ctx())).toEqual([
+            { group: 'savings', category: 'Savings', amount: 40 },
+            { group: null, category: 'Other', amount: 15 }
+        ]);
+    });
+    test('only manual rows are split; other types and unknown types are not', () => {
+        const splits = [{ category: 'Groceries', amount: -70 }, { category: 'Dining', amount: -30 }];
+        expect(classifySpending([
+            { type: 'bill', amount: -100, category: 'Housing', splits },
+            { type: 'mystery', amount: -100, category: 'Housing', splits },
+            { type: 'income', amount: -100, category: 'Housing' }
+        ], ctx())).toEqual([{ group: 'needs', category: 'Housing', amount: 100 }]);
+    });
+    test('a negative or infinite net income counts as none', () => {
+        for (const netIncome of [-500, Infinity]) {
+            const r = computeSpendingRule([{ type: 'bill', amount: -100, category: 'Housing' }], { ...ctx(), netIncome });
+            expect(r.netIncome).toBe(0);
+            expect(r.groups[0].pct).toBe(null);
+        }
+    });
+    test('needsOverLimit looks at the last two months only, and needs their groups', () => {
+        const month = pct => ({ groups: [{ group: 'needs', pct }] });
+        expect(needsOverLimit([month(10), month(80), month(80)])).toBe(true);
+        expect(needsOverLimit([month(80), month(80), month(10)])).toBe(false);
+        expect(needsOverLimit([{}, month(80)])).toBe(false);
+    });
+});
