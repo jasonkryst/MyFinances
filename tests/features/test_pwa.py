@@ -91,7 +91,7 @@ def test_manifest_shortcuts_structure(manifest_json):
 
 def _router_addresses():
     """Every address `buildPath` in src/router.js can produce (no ?settings),
-    read from its route tables: '/', '/plan', '/ledger', '/reports/calendar' ..."""
+    read from its route tables: '/', '/plan/strategy', '/ledger', '/reports/calendar' ..."""
     with open(os.path.join(PROJECT_ROOT, 'src', 'router.js'), 'r', encoding='utf-8') as f:
         src = f.read()
     pages_src = re.search(r"ROUTE_PAGES = \[(.*?)\]", src, re.S).group(1)
@@ -113,10 +113,10 @@ def _router_addresses():
 @pytest.mark.feature
 def test_manifest_shortcut_urls_use_known_page_names(manifest_json):
     """Each shortcut is exactly an address the router's `buildPath` can produce
-    (#730): Health is `/`, Plan is `/plan`, Reports is `/reports/calendar`..."""
+    (#730): Health is `/`, Plan is `/plan/strategy`, Reports is `/reports/calendar`..."""
     from urllib.parse import urlparse
     addresses = _router_addresses()
-    assert {'/', '/plan', '/ledger', '/reports/calendar'} <= addresses, sorted(addresses)
+    assert {'/', '/plan/strategy', '/ledger', '/reports/calendar'} <= addresses, sorted(addresses)
     for shortcut in manifest_json.get('shortcuts', []):
         url = shortcut.get('url', '')
         parsed = urlparse(url)

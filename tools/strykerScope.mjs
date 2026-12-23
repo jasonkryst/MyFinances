@@ -109,6 +109,8 @@ export const MUTATE_SCOPE = {
     'src/subscriptionReviewCore.js': true,
     // #940: spending rule (groups, rule targets, debt and transfer classification).
     'src/spendingRuleCore.js': true,
+    // #930: Scenarios (adjustments on a copy, baseline beside scenario).
+    'src/scenarioCore.js': true,
     // #938: monthly review (headline, net worth split, housekeeping, coming up).
     'src/monthlyReviewCore.js': true,
     'src/spendingCore.js': true,

@@ -1254,6 +1254,9 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
         app.attachSavingsEventListeners();
     }
     if (pageName === 'strategy') {
+        // #930: the requested sub-tab, else Strategy on each visit; an
+        // in-place refresh redraws Scenarios when it is showing (scenarios.js).
+        lazyFeature('showPlanSubTab')(app, subTab || (resetToDefaults ? 'strategy' : null));
         app.renderStrategyIncomeWidget(); app.renderPlanHistory();
         if (app._planDisplayPending && app.lastPaymentPlan && app.lastSummary) {
             // #525: the plan restored at boot, shown on the first visit.

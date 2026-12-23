@@ -1027,6 +1027,14 @@
                     <button type="button" class="page-print-btn" id="strategyPrintBtn" title="Print this page" aria-label="Print the Payment Plan page" data-i18n-attr="title:common.printTitle,aria-label:strategy.printAria">🖨️ <span data-i18n="common.print">Print</span></button>
                 </div>
 
+                <!-- #930: Plan > Strategy | Scenarios -->
+                <div class="plan-subtabs" role="group" aria-label="Plan views" data-i18n-attr="aria-label:plan.subtabsAria">
+                    <button type="button" class="plan-subtab-btn active" data-plan-subtab="strategy" aria-pressed="true">📋 <span data-i18n="plan.tabStrategy">Strategy</span></button>
+                    <button type="button" class="plan-subtab-btn" data-plan-subtab="scenarios" aria-pressed="false">🔀 <span data-i18n="plan.tabScenarios">Scenarios</span></button>
+                </div>
+
+                <div class="plan-subtab-panel" id="planPanel-strategy" data-subtab="strategy">
+
                 <!-- ── Strategy controls ─────────────────────────────────── -->
                 <div class="strategy-controls">
                     <div class="form-group">
@@ -1259,6 +1267,12 @@
                         <div id="amortizationTableWrapper"></div>
                         <button id="exportAmortizationBtn" class="btn btn-secondary export-amortization-margin" data-i18n="strategy.exportCsvBtn">Export as CSV</button>
                     </div>
+                </div>
+                </div>
+
+                <div class="plan-subtab-panel hidden" id="planPanel-scenarios" data-subtab="scenarios">
+                    <div id="scenariosRoot"></div>
+                    <div id="scenariosAnnounce" class="sr-only" role="status"></div>
                 </div>
             </section>
 
