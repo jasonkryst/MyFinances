@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.41.0](https://github.com/jasonkryst/MyFinances/compare/v8.40.0...v8.41.0) (2026-12-23)
+
+
+### Features
+
+* a monthly review notification and email ([#938](https://github.com/jasonkryst/MyFinances/issues/938)) ([bb7bb87](https://github.com/jasonkryst/MyFinances/commit/bb7bb872b236bcf60f9246f3469e27580dbc4278))
+
 ## [8.40.0](https://github.com/jasonkryst/MyFinances/compare/v8.39.0...v8.40.0) (2026-12-23)
 
 
