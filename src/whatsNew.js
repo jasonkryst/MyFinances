@@ -10,6 +10,13 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.40.0 — 2026-12-23',
+        items: [
+            '<strong>Scenarios.</strong> Payment Plan has a new Scenarios tab for trying a change before you make it: an income that changes or stops, a new recurring cost or income, a one-off, an extra debt payment or a refinance. See your plan as it is beside the plan with the changes: each account\'s lowest balance, the first month cash would go below zero, your debt-free date, the interest still to pay and your net worth in 12 months and 5 years, with a chart of your cash.',
+            'A scenario is never saved and changes nothing: leave the page and it is gone.'
+        ]
+    },
+    {
         version: '8.39.0 — 2026-12-23',
         items: [
             '<strong>Spending rule.</strong> Liabilities → Expenses now compares your month with a rule like 50/30/20: how much of your net income went to needs, wants, and savings and debt, against the target, with how far over or under you are. Pick 50/30/20, 70/20/10, 60/20/20 or your own split, and choose the group of each category. Extra debt payments and money moved into savings count as saving. Health tells you when needs take more than 60% of your income two months running.'

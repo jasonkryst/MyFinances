@@ -8,6 +8,12 @@ test('strategy lives at /plan', () => {
     expect(buildPath({ page: 'strategy' })).toBe('/plan');
     expect(parseLocation('/plan', '').page).toBe('strategy');
 });
+test('Plan has Strategy and Scenarios sub-tabs; a bare /plan opens Strategy (#930)', () => {
+    expect(buildPath({ page: 'strategy', subTab: 'scenarios' })).toBe('/plan/scenarios');
+    expect(parseLocation('/plan/scenarios', '')).toEqual({ page: 'strategy', subTab: 'scenarios', settings: null, canonical: true });
+    expect(parseLocation('/plan', '')).toMatchObject({ subTab: 'strategy', canonical: false });
+    expect(parseLocation('/plan/nope', '')).toMatchObject({ subTab: 'strategy', canonical: false });
+});
 test.each(ROUTE_PAGES)('%s round-trips', (page) => {
     const subTab = ROUTE_SUB_TABS[page]?.[0] ?? null;
     const path = buildPath({ page, subTab });
@@ -56,7 +62,7 @@ test('parseLocation reads settings as a parameter, not a substring (#734)', () =
     expect(parseLocation('/', '?a=1&settings&b=2')).toMatchObject({ settings: '', canonical: true });
 });
 test('legacy ?page= maps to the path address', () => {
-    expect(parseLocation('/', '?page=strategy')).toEqual({ page: 'strategy', subTab: null, settings: null, canonical: false });
+    expect(parseLocation('/', '?page=strategy')).toEqual({ page: 'strategy', subTab: 'strategy', settings: null, canonical: false });
     expect(parseLocation('/', '?page=reports')).toMatchObject({ page: 'reports', subTab: 'calendar', canonical: false });
     expect(parseLocation('/', '?page=bogus')).toMatchObject({ page: 'health', canonical: false });
 });
@@ -177,8 +183,8 @@ test('applyLocation switches without pushing and canonicalises with replace', ()
     const { calls } = fakeBrowser('/', '?page=strategy');
     const app = fakeApp(undefined);
     applyLocation(app);
-    expect(app.switched).toEqual([['strategy', { subTab: null, resetToDefaults: true }]]);
-    expect(calls).toEqual([['replace', '/plan']]);
+    expect(app.switched).toEqual([['strategy', { subTab: 'strategy', resetToDefaults: true }]]);
+    expect(calls).toEqual([['replace', '/plan/strategy']]);
 });
 
 test('applyLocation leaves a canonical address alone and skips the current view', () => {
@@ -778,7 +784,7 @@ test('a canonical rewrite keeps unrelated parameters and drops only the legacy ?
     const app = fakeApp('health');
     initRouter(app);
     applyLocation(app);
-    expect(calls).toContainEqual(['replace', '/plan?foo=1']);
+    expect(calls).toContainEqual(['replace', '/plan/strategy?foo=1']);
 });
 
 test('a repeated ?settings is not canonical and collapses to one (#747)', () => {
@@ -795,7 +801,7 @@ test('a render that throws inside applyLocation still canonicalises, flushes and
     expect(() => applyLocation(app)).toThrow('render failed');
     // The address was still rewritten in place, and applying was reset, so the
     // next record is not swallowed.
-    expect(calls).toContainEqual(['replace', '/plan']);
+    expect(calls).toContainEqual(['replace', '/plan/strategy']);
     app._currentPage = 'ledger';
     recordView(app, { page: 'ledger' });
     expect(calls).toContainEqual(['push', '/ledger']);

@@ -71,7 +71,7 @@ def test_tab_navigates_and_marks_current(app_page):
 
     _tab(page, "strategy").click()
     page.wait_for_selector("#strategySection.active", timeout=5000)
-    assert page.evaluate("() => location.pathname") == "/plan"
+    assert page.evaluate("() => location.pathname") == "/plan/strategy"
     assert _current_tabs(page) == ["strategy"]
 
 

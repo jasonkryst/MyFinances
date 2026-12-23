@@ -858,6 +858,38 @@ function updatePaymentMethodVisibility() {
     }
 }
 
+// #930: Plan > Strategy | Scenarios. Scenarios loads lazily, on first use.
+export function switchPlanSubTab(app, subTab) {
+    const tab = subTab === 'scenarios' ? 'scenarios' : 'strategy';
+    app.planSubTab = tab;
+    const section = document.getElementById('strategySection');
+    if (!section) return;
+    section.querySelectorAll('.plan-subtab-btn').forEach(btn => {
+        const on = btn.dataset.planSubtab === tab;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+    });
+    section.querySelectorAll('.plan-subtab-panel').forEach(panel => {
+        panel.classList.toggle('hidden', panel.dataset.subtab !== tab);
+    });
+    if (tab === 'scenarios') lazyFeature('renderScenarios')(app);
+}
+
+function attachPlanSubTabListeners(app) {
+    const section = document.getElementById('strategySection');
+    if (!section) return;
+    // Static markup: each button is wired once.
+    section.querySelectorAll('.plan-subtab-btn').forEach(btn => {
+        if (btn.dataset.subtabWired) return;
+        btn.dataset.subtabWired = 'true';
+        btn.addEventListener('click', () => {
+            const subTab = btn.dataset.planSubtab;
+            switchPlanSubTab(app, subTab);
+            recordView(app, { page: 'strategy', subTab }, 'push');
+        });
+    });
+}
+
 export function switchLiabilitiesSubTab(app, subTab) {
     app.liabilitiesSubTab = subTab;
     const section = document.getElementById('liabilitiesSection');
@@ -1254,6 +1286,11 @@ function renderPageDataUncached(app, pageName, { resetToDefaults, subTab }) {
         app.attachSavingsEventListeners();
     }
     if (pageName === 'strategy') {
+        attachPlanSubTabListeners(app);
+        // The requested sub-tab, else Strategy on each visit; an in-place
+        // refresh redraws Scenarios when it is showing.
+        if (subTab || resetToDefaults) switchPlanSubTab(app, subTab || 'strategy');
+        else if (app.planSubTab === 'scenarios') lazyFeature('renderScenarios')(app);
         app.renderStrategyIncomeWidget(); app.renderPlanHistory();
         if (app._planDisplayPending && app.lastPaymentPlan && app.lastSummary) {
             // #525: the plan restored at boot, shown on the first visit.

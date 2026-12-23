@@ -11,10 +11,11 @@ export const ROUTE_SUB_TABS = {
     liabilities: ['debts', 'expenses'],
     recurring: ['templates', 'subscriptions'],
     savings: ['emergency', 'sinking', 'home'],
+    strategy: ['strategy', 'scenarios'],
     reports: ['calendar', 'forecast', 'incomeexp', 'moneyflow', 'networth', 'spending', 'summary', 'variance', 'yearreview']
 };
 
-export const DEFAULT_SUB_TAB = { liabilities: 'debts', recurring: 'templates', savings: 'emergency', reports: 'calendar' };
+export const DEFAULT_SUB_TAB = { liabilities: 'debts', recurring: 'templates', savings: 'emergency', strategy: 'strategy', reports: 'calendar' };
 
 // page name -> first path segment (everything else is identical)
 const SEGMENT_BY_PAGE = Object.fromEntries(ROUTE_PAGES.map(p => [p, p]));
@@ -226,6 +227,7 @@ export function currentSubTab(app, page, requested = null) {
     if (page === 'liabilities') return app.liabilitiesSubTab || DEFAULT_SUB_TAB.liabilities;
     if (page === 'savings') return app.savingsSubTab || DEFAULT_SUB_TAB.savings;
     if (page === 'recurring') return app.recurringSubTab || DEFAULT_SUB_TAB.recurring;
+    if (page === 'strategy') return app.planSubTab || DEFAULT_SUB_TAB.strategy;
     if (page === 'reports') {
         const active = document.querySelector('.rpt-tab-btn--active');
         return (active && active.getAttribute('data-rptab')) || DEFAULT_SUB_TAB.reports;

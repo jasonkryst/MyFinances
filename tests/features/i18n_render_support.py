@@ -1494,6 +1494,46 @@ TRANSLATED_PAGES = {
             await new Promise(r => setTimeout(r, 400));
         }""",
     ),
+    # #930: Plan > Scenarios, one change of each kind (one that cannot apply),
+    # then a form error.
+    'strategy-scenarios': (
+        _PLAN_ROOTS,
+        """async () => {
+            const app = window.app;
+            const d = new Date(); d.setMonth(d.getMonth() + 2);
+            const iso = d.toISOString().slice(0, 10);
+            // The empty-state run has no accounts or incomes: skipped changes then.
+            const acct = app.accounts.length ? app.accounts[0].id : 0;
+            const income = app.incomes.length ? app.incomes[0].id : 0;
+            app._scenario = { horizon: 24, kind: 'oneOff', adjustments: [
+                { kind: 'incomeChange', incomeId: income, from: iso, amount: 1000 },
+                { kind: 'incomeChange', incomeId: income, from: iso, ends: true },
+                { kind: 'newRecurring', name: '⟦Gym⟧', amount: 40, frequency: 'monthly', start: iso, end: null, accountId: acct },
+                { kind: 'newRecurring', name: '⟦Gig⟧', isIncome: true, amount: 300, frequency: 'weekly', start: iso, end: iso, accountId: acct },
+                { kind: 'oneOff', name: '⟦Roof⟧', date: iso, amount: -90000, accountId: acct },
+                { kind: 'oneOff', name: '⟦Gift⟧', date: iso, amount: 500, accountId: acct },
+                { kind: 'debtExtra', debtId: 1, amount: 100 },
+                { kind: 'refinance', debtId: 2, from: iso, ratePct: 4 },
+                { kind: 'debtExtra', debtId: 999, amount: 100 },
+            ] };
+            app.switchPage('strategy', { subTab: 'scenarios' });
+            await new Promise(r => setTimeout(r, 400));
+        }""",
+    ),
+    'strategy-scenarios-error': (
+        _PLAN_ROOTS,
+        """async () => {
+            window.app._scenario = null;
+            window.app.switchPage('strategy', { subTab: 'scenarios' });
+            await new Promise(r => setTimeout(r, 400));
+            const kind = document.getElementById('scnKind');
+            if (!kind) return; // nothing to change in the empty state
+            if ([...kind.options].some(o => o.value === 'newRecurring')) {
+                kind.value = 'newRecurring'; kind.dispatchEvent(new Event('change'));
+            }
+            document.getElementById('scnAdd').click();
+        }""",
+    ),
     'strategy-refi': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('5') + "}"),
     'strategy-refi-worse': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('30') + "}"),
     'strategy-refi-nochange': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('24') + "}"),

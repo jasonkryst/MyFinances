@@ -281,6 +281,7 @@ jobs:
             tests/features/test_health_credit_factors.py \
             tests/features/test_refinance_scenario.py \
             tests/features/test_committed_plan.py \
+            tests/features/test_scenarios.py \
             --maxfail=15 \
             -v
 

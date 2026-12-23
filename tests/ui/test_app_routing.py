@@ -67,7 +67,7 @@ def _nav(page, name, section_id):
 def test_nav_click_sets_address(app_page):
     page = app_page
     _nav(page, "strategy", "strategySection")
-    assert page.url.endswith("/plan")
+    assert page.url.endswith("/plan/strategy")
 
 
 def test_back_and_forward_between_pages(app_page):
@@ -123,9 +123,9 @@ def test_legacy_page_param_redirects(app_page):
     page.goto(BASE + "?page=strategy", wait_until="networkidle", timeout=60000)
     wait_for_app_ready(page)
     page.wait_for_selector("#strategySection.active", timeout=5000)
-    page.wait_for_function("() => location.pathname === '/plan'", timeout=5000)
-    assert page.url.endswith("/plan")
-    # The goto adds one entry; the rewrite to /plan replaces it.
+    page.wait_for_function("() => location.pathname === '/plan/strategy'", timeout=5000)
+    assert page.url.endswith("/plan/strategy")
+    # The goto adds one entry; the rewrite to /plan/strategy replaces it.
     assert _history_length(page) == before + 1
 
 
