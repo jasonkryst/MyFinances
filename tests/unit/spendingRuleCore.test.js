@@ -3,7 +3,7 @@
 import {
     SPENDING_GROUPS, SPENDING_RULE_PRESETS, DEFAULT_CATEGORY_GROUPS,
     resolveRuleTargets, categoryGroup, classifySpending, computeSpendingRule, isValidSpendingRule,
-    customRuleValue, spendingGroupKey, groupsFromSettings, SPENDING_GROUP_KEY_RE
+    customRuleValue, spendingGroupKey, groupsFromSettings, SPENDING_GROUP_KEY_RE, needsOverLimit, NEEDS_INSIGHT_LIMIT_PCT
 } from '../../src/spendingRuleCore.js';
 
 const ACCOUNTS = [
@@ -228,5 +228,21 @@ describe('category group settings', () => {
         expect(categoryGroup('Dining', groups)).toBe('needs');
         expect(categoryGroup('Housing', groups)).toBe(null);
         expect(categoryGroup('Travel', groups)).toBe('wants');
+    });
+});
+
+describe('needsOverLimit (Health insight)', () => {
+    const month = pct => ({ netIncome: pct === null ? 0 : 1000, groups: [{ group: 'needs', pct }, { group: 'wants', pct: 10 }] });
+    test('true only when Needs is above 60% in both months', () => {
+        expect(NEEDS_INSIGHT_LIMIT_PCT).toBe(60);
+        expect(needsOverLimit([month(61), month(75)])).toBe(true);
+        expect(needsOverLimit([month(60), month(75)])).toBe(false);
+        expect(needsOverLimit([month(75), month(59.9)])).toBe(false);
+    });
+    test('no income in a month, too few months, or junk: false', () => {
+        expect(needsOverLimit([month(null), month(80)])).toBe(false);
+        expect(needsOverLimit([month(80)])).toBe(false);
+        expect(needsOverLimit(null)).toBe(false);
+        expect(needsOverLimit([null, month(80)])).toBe(false);
     });
 });

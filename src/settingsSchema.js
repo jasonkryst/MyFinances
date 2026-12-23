@@ -1,4 +1,4 @@
-import { isValidSpendingRule, SPENDING_GROUP_KEY_RE, CATEGORY_GROUP_CHOICES } from './spendingRuleCore.js';
+import { isValidSpendingRule, SPENDING_GROUP_KEY_RE, CATEGORY_GROUP_CHOICES } from './spendingRuleSettings.js';
 // Pure (DOM-free; imports only other pure modules) setting-key constants and the settings schema.
 // Shared by the browser (settings.js re-exports it) and the server
 // (server/src/sanitizers/index.js), which rejects any setting that

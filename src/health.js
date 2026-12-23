@@ -381,17 +381,26 @@ function subscriptionRecommendation(subscriptions) {
     };
 }
 
-// #939: the subscription insight only ever fills a free slot (it ranks last),
-// so it is added after Health paints and its core loads on demand: the
-// first-paint module budget (tests/unit/firstPaintModules.test.js) stays put.
-async function addSubscriptionInsight(app, section, m) {
+// #939, #940: the subscription and spending-rule insights only ever fill a
+// free slot (they rank last), so they are added after Health paints and their
+// modules load on demand: the first-paint module budget
+// (tests/unit/firstPaintModules.test.js) stays put. One pass for both, so
+// neither redraw overwrites the other.
+async function addLateInsights(app, section, m) {
     const panel = section.querySelector('#healthRecommendationsPanel');
     if (!panel || m.recommendations.length >= 3) return;
-    const { subscriptionReviewRows } = await import('./subscriptionReviewCore.js');
+    const [{ subscriptionReviewRows }, { needsRecommendation }] = await Promise.all([
+        import('./subscriptionReviewCore.js'), import('./spendingRule.js')
+    ]);
     if (!panel.isConnected) return;
-    const rec = subscriptionRecommendation(subscriptionReviewRows(app.recurringTemplates, m.todayIso));
-    if (!rec) return;
-    panel.outerHTML = renderRecommendationsPanel([...m.recommendations, rec]);
+    // A signal for tests that wait on "no late insight" (#940).
+    section.dataset.lateInsights = 'done';
+    const late = [
+        needsRecommendation(app),
+        subscriptionRecommendation(subscriptionReviewRows(app.recurringTemplates, m.todayIso))
+    ].filter(Boolean);
+    if (!late.length) return;
+    panel.outerHTML = renderRecommendationsPanel([...m.recommendations, ...late].slice(0, 3));
     wireHealthNavLinks(app, section.querySelector('#healthRecommendationsPanel'));
 }
 
@@ -1980,5 +1989,5 @@ function renderHealthDashboardUncached(app) {
     wireHealthFireControls(app, section, m);
     wireHealthCardActions(app, section, m);
     wireHealthSurplusControls(app, section, m);
-    addSubscriptionInsight(app, section, m).catch(err => console.error('Subscription insight failed:', err));
+    addLateInsights(app, section, m).catch(err => console.error('Late Health insights failed:', err));
 }

@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.39.0 — 2026-12-23',
+        items: [
+            '<strong>Spending rule.</strong> Liabilities → Expenses now compares your month with a rule like 50/30/20: how much of your net income went to needs, wants, and savings and debt, against the target, with how far over or under you are. Pick 50/30/20, 70/20/10, 60/20/20 or your own split, and choose the group of each category. Extra debt payments and money moved into savings count as saving. Health tells you when needs take more than 60% of your income two months running.'
+        ]
+    },
+    {
         version: '8.38.0 — 2026-12-23',
         items: [
             '<strong>Undo a property sale.</strong> A sold home or vehicle now has Undo sale: it moves back to your property, and you can tick each loan the sale settled to put it back exactly as it was. Edit can also correct the sale date.',
