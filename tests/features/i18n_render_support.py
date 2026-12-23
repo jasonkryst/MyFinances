@@ -1713,6 +1713,29 @@ TRANSLATED_PAGES = {
             await app.renderReportsPage();
 """),
     ),
+    # #938: last month with a snapshot on both sides (so the net worth split is
+    # scanned), then the running month (its "still running" note).
+    'reports-monthreview': (
+        _REPORTS_ROOTS,
+        _reports_setup('monthreview', """
+            const app = window.app;
+            const now = new Date();
+            const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+            app.monthlySnapshots = [...(app.monthlySnapshots || []),
+                { date: iso(new Date(now.getFullYear(), now.getMonth() - 1, 0)), totalAssets: 9000, totalLiabilities: 3000, netWorth: 6000 },
+                { date: iso(new Date(now.getFullYear(), now.getMonth(), 0)), totalAssets: 9500, totalLiabilities: 2800, netWorth: 6700 }];
+            app._monthReview = null;
+            await app.renderReportsPage();
+"""),
+    ),
+    'reports-monthreview-running': (
+        _REPORTS_ROOTS,
+        _reports_setup('monthreview', """
+            const now = new Date();
+            window.app._monthReview = { year: now.getFullYear(), month: now.getMonth() };
+            await window.app.renderReportsPage();
+"""),
+    ),
 }
 
 SCAN_JS = """

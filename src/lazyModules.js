@@ -156,9 +156,10 @@ export function loadReportsSubModules() {
         import('./reportsCashFlow.js'),
         import('./reportsVariance.js'),
         import('./reportsSummary.js'),
-        import('./reportsYearReview.js')
-    ]).then(([calendar, sankey, cashFlow, variance, summary, yearReview]) => ({
-        calendar, sankey, cashFlow, variance, summary, yearReview
+        import('./reportsYearReview.js'),
+        import('./reportsMonthReview.js')
+    ]).then(([calendar, sankey, cashFlow, variance, summary, yearReview, monthReview]) => ({
+        calendar, sankey, cashFlow, variance, summary, yearReview, monthReview
     })));
 }
 

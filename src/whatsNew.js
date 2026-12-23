@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.40.0 — 2026-12-23',
+        items: [
+            '<strong>Monthly review.</strong> Reports → Monthly review looks back at last month: income, spending, what was left and your savings rate against your 3-month average; how your net worth changed (debt paid down, savings added, market and value changes); debt progress; budgets you went over; your spending rule; the categories that moved most; and what is coming up next month. A housekeeping list shows rows still to clear, balances that need updating and sinking funds behind schedule, each with a button to fix it.'
+        ]
+    },
+    {
         version: '8.39.0 — 2026-12-23',
         items: [
             '<strong>Spending rule.</strong> Liabilities → Expenses now compares your month with a rule like 50/30/20: how much of your net income went to needs, wants, and savings and debt, against the target, with how far over or under you are. Pick 50/30/20, 70/20/10, 60/20/20 or your own split, and choose the group of each category. Extra debt payments and money moved into savings count as saving. Health tells you when needs take more than 60% of your income two months running.'

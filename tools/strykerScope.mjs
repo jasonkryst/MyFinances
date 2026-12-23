@@ -109,6 +109,9 @@ export const MUTATE_SCOPE = {
     'src/subscriptionReviewCore.js': true,
     // #940: spending rule (groups, rule targets, debt and transfer classification).
     'src/spendingRuleCore.js': true,
+    // #938: monthly review (headline, net worth split, housekeeping, coming up).
+    'src/monthlyReviewCore.js': true,
+    'src/spendingCore.js': true,
     // #456: shared new-password rules (browser meter + server enforcement).
     'src/passwordPolicy.js': true,
     // #564: partial plan-settings PATCH body builder.
