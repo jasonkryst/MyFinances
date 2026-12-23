@@ -184,16 +184,37 @@ function isRecord(v) {
 //     record is gone), 'unchanged' (it already has the old values) or 'no-data'
 // `changedSince` is true when the record no longer matches what this change
 // produced, so restoring would also overwrite a later edit.
-export function planRestore(entry, current) {
+// #949: a property's links to debts deleted since (its linkedDebtIds and the
+// loans a sale settled) are left out of what is restored: the server refuses
+// a debt id the user no longer has. Returns the cleaned copy and how many
+// links were dropped. Without `debtIds` nothing is filtered.
+function withoutStaleDebtLinks(table, record, debtIds) {
+    if (table !== 'assets' || !debtIds || !isRecord(record)) return { record, dropped: 0 };
+    const known = new Set([...debtIds].map(String));
+    const out = { ...record };
+    let dropped = 0;
+    if (Array.isArray(record.linkedDebtIds)) {
+        out.linkedDebtIds = record.linkedDebtIds.filter(id => known.has(String(id)));
+        dropped += record.linkedDebtIds.length - out.linkedDebtIds.length;
+    }
+    if (Array.isArray(record.settledLoans)) {
+        out.settledLoans = record.settledLoans.filter(e => known.has(String(e?.debtId)));
+        dropped += record.settledLoans.length - out.settledLoans.length;
+    }
+    return { record: out, dropped };
+}
+
+export function planRestore(entry, current, { debtIds = null } = {}) {
     const target = entry ? RESTORABLE_TABLES[entry.table] : null;
     if (!target) return { kind: 'none', reason: 'unsupported' };
     const name = recordName(entry);
     if (entry.op === 'delete') {
         if (!target.recreate) return { kind: 'none', reason: 'unsupported' };
         if (!isRecord(entry.before)) return { kind: 'none', reason: 'no-data' };
+        const { record, dropped } = withoutStaleDebtLinks(entry.table, entry.before, debtIds);
         return {
             kind: 'recreate', collection: target.collection, path: target.path,
-            ledgerType: target.ledgerType, record: entry.before, name
+            ledgerType: target.ledgerType, record, name, droppedLinks: dropped
         };
     }
     if (entry.op !== 'update') return { kind: 'none', reason: 'unsupported' };
@@ -202,10 +223,11 @@ export function planRestore(entry, current) {
     const fields = changedFields(entry.before, entry.after).filter(f => !HIDDEN_AUDIT_FIELDS.includes(f));
     if (fields.length === 0) return { kind: 'none', reason: 'no-data' };
     if (fields.every(f => sameAuditValue(current[f], entry.before[f]))) return { kind: 'none', reason: 'unchanged' };
-    const patch = {};
-    for (const f of fields) patch[f] = entry.before[f] === undefined ? null : entry.before[f];
+    const raw = {};
+    for (const f of fields) raw[f] = entry.before[f] === undefined ? null : entry.before[f];
+    const { record: patch, dropped } = withoutStaleDebtLinks(entry.table, raw, debtIds);
     return {
-        kind: 'update', collection: target.collection, path: target.path, patch, name,
+        kind: 'update', collection: target.collection, path: target.path, patch, name, droppedLinks: dropped,
         changedSince: fields.some(f => !sameAuditValue(current[f], entry.after[f]))
     };
 }

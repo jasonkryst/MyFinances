@@ -62,6 +62,23 @@ describe('assets in the import', () => {
     });
 });
 
+describe('settled loans in the import (#946)', () => {
+    test('replace: settledLoans follow their debts to the new ids; unknown ones are dropped', async () => {
+        const h = makeStore();
+        const d = data();
+        d.assets[0].soldOn = '2026-06-01';
+        d.assets[0].settledLoans = [
+            { debtId: 11, accountBalance: 9000, fixedAmount: null, fixedEndDate: null, balanceAsOf: null, archivedOn: null },
+            { debtId: 99, accountBalance: 5, fixedAmount: null, fixedEndDate: null, balanceAsOf: null, archivedOn: null },
+        ];
+        await runImport({ mode: 'replace', data: d, store: h.store });
+        const car = h.created.debts.find(x => x.input.name === 'Car loan').row.id;
+        expect(h.created.assets[0].input.settledLoans).toEqual([
+            { debtId: car, accountBalance: 9000, fixedAmount: null, fixedEndDate: null, balanceAsOf: null, archivedOn: null },
+        ]);
+    });
+});
+
 describe('assets merge key', () => {
     test('name (case-insensitive) and subtype', () => {
         expect(mergeKeyFor('assets', { name: ' Home ', subtype: 'home' })).toBe(mergeKeyFor('assets', { name: 'home', subtype: 'home' }));
