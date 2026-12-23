@@ -97,7 +97,7 @@ Success: a user with a $400k home and a $300k mortgage adds the home and links t
 | salvageValue | number ≥ 0 or null | used only when depreciating |
 | purchasePrice | number ≥ 0 or null | informational, shown on the card |
 | purchaseDate | ISO date or null | informational |
-| linkedDebtIds | int[] | debts; FK array, nulled out when a debt is deleted. A debt can be linked to only one asset. `isValidAsset` rejects a debt already linked to another unsold asset, and the add/edit form leaves such debts out. *(My call: so equity never counts a loan twice.)* |
+| linkedDebtIds | int[] | debts; FK array, nulled out when a debt is deleted. A debt can be linked to only one asset. The add/edit form leaves out debts already linked to another unsold asset, and equity counts a debt only in the lowest-id asset that links it (a per-record validator cannot see the other assets). *(My call: so equity never counts a loan twice.)* |
 | valueHistory | JSON `[{date, value}]` | earlier entered values; sorted, deduped by date, at most 120 entries |
 | soldOn | ISO date or null | counts strictly before this date |
 
