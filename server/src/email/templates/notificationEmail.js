@@ -78,6 +78,21 @@ export function describeNotification(type, params = {}) {
         }
         return `${name} renews ${when}, on ${formatIsoDate(p.date)}, for ${formatAmount(p.amount)}.`;
     }
+    case 'monthlyReview': {
+        // #938: the headline figures only (owner decision): never a name or a
+        // per-account balance.
+        const year = Number(p.year);
+        const month = Number(p.month);
+        const label = Number.isInteger(year) && Number.isInteger(month) && month >= 0 && month <= 11
+            ? monthFmt.format(new Date(Date.UTC(year, month, 1))) : 'Last month';
+        const rate = Math.round(Number(p.savingsRatePct) || 0);
+        const change = Number(p.netWorthChange);
+        const worth = p.netWorthChange !== null && p.netWorthChange !== undefined && Number.isFinite(change)
+            ? ` Net worth ${change >= 0 ? 'rose' : 'fell'} by ${formatAmount(Math.abs(change))}.` : '';
+        const tidy = Number(p.housekeepingCount) > 0
+            ? ` ${Number(p.housekeepingCount)} housekeeping item${Number(p.housekeepingCount) === 1 ? '' : 's'} to look at.` : '';
+        return `${label} in review: income ${formatAmount(Number(p.income) || 0)}, spending ${formatAmount(Number(p.spending) || 0)}, savings rate ${rate}%.${worth}${tidy}`;
+    }
     case 'backupStale': {
         // #582 part B. This template is English-only and formats dates in UTC.
         const d = typeof p.newestAt === 'string' ? new Date(p.newestAt) : null;
@@ -103,21 +118,33 @@ const SUBJECTS = {
     statementClosing: 'Card statement closing soon',
     sinkingBehind: 'Sinking fund behind',
     subscriptionReminder: 'Subscription reminder',
+    monthlyReview: 'Your monthly review',
     backupStale: 'Backups have stopped',
 };
 
-export default function notificationEmail({ items = [] } = {}) {
+// #938: the link to the full review, only from a trusted origin
+// (linkOriginFor: PUBLIC_URL or the owner's last sign-in origin, never a
+// request's Host header).
+export function reviewLink(origin) {
+    if (typeof origin !== 'string' || !/^https?:\/\/[^\s"'<>]+$/.test(origin)) return null;
+    return `${origin.replace(/\/+$/, '')}/reports/monthreview`;
+}
+
+export default function notificationEmail({ items = [], origin = null } = {}) {
     const list = Array.isArray(items) ? items : [];
     const lines = list.map(i => describeNotification(i?.type, i?.params));
+    const link = list.some(i => i?.type === 'monthlyReview') ? reviewLink(origin) : null;
     const subject = list.length === 1
         ? `MyFinances: ${SUBJECTS[list[0]?.type] || 'Alert'}`
         : `MyFinances: ${list.length} alerts`;
     const footer = 'You can change which alerts you get in Settings > Notifications.';
+    const linkHtml = link ? `<p><a href="${escapeHtml(link)}">Open the full review</a></p>` : '';
+    const linkText = link ? `\n\nOpen the full review: ${link}` : '';
     const html = list.length === 1
-        ? `<p>${escapeHtml(lines[0])}</p><p style="color:#64748b;font-size:12px;">${escapeHtml(footer)}</p>`
-        : `<ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul><p style="color:#64748b;font-size:12px;">${escapeHtml(footer)}</p>`;
+        ? `<p>${escapeHtml(lines[0])}</p>${linkHtml}<p style="color:#64748b;font-size:12px;">${escapeHtml(footer)}</p>`
+        : `<ul>${lines.map(l => `<li>${escapeHtml(l)}</li>`).join('')}</ul>${linkHtml}<p style="color:#64748b;font-size:12px;">${escapeHtml(footer)}</p>`;
     const text = list.length === 1
-        ? `${lines[0]}\n\n${footer}`
-        : `${lines.map(l => `- ${l}`).join('\n')}\n\n${footer}`;
+        ? `${lines[0]}${linkText}\n\n${footer}`
+        : `${lines.map(l => `- ${l}`).join('\n')}${linkText}\n\n${footer}`;
     return { subject, html, text };
 }

@@ -134,7 +134,7 @@ ALL_TOGGLES = {
     '#settingNotifyZeroBalance': 'notifyZeroBalance', '#settingNotifyProjectedLow': 'notifyProjectedLow',
     '#settingNotifyPromoEnding': 'notifyPromoEnding', '#settingNotifyStatementClosing': 'notifyStatementClosing',
     '#settingNotifySinkingBehind': 'notifySinkingBehind', '#settingNotifySubscriptionReminder': 'notifySubscriptionReminder',
-    '#settingNotifyBackupStale': 'notifyBackupStale',
+    '#settingNotifyMonthlyReview': 'notifyMonthlyReview', '#settingNotifyBackupStale': 'notifyBackupStale',
     '#settingNotifyNewSignIn': 'notifyNewSignIn',
 }
 

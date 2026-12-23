@@ -36,7 +36,7 @@ import {
     pruneSelection,
 } from './notificationsFilter.js';
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', backupStale: '💾' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', monthlyReview: '📋', backupStale: '💾' };
 const HIGHLIGHT_MS = 2000;
 
 let selected = new Set();
@@ -386,6 +386,12 @@ function viewNotification(app, id) {
     }
     if (target.page === 'recurring') {
         app.switchPage('recurring', { subTab: target.subTab });
+        return;
+    }
+    if (target.page === 'reports') {
+        // #938: open the review at the month it is about.
+        if (target.reviewMonth) app._monthReview = target.reviewMonth;
+        app.switchPage('reports', { subTab: target.subTab });
         return;
     }
     if (target.page === 'ledger') {

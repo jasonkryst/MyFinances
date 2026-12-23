@@ -79,6 +79,8 @@ export const PROMO_ALERT_DAYS = 60;
 export const NOTIFY_SINKING_BEHIND = 'notifySinkingBehind';
 // #939: a subscription renews, a trial ends or a cancel-by date is close.
 export const NOTIFY_SUBSCRIPTION_REMINDER = 'notifySubscriptionReminder';
+// #938: last month's review, early each month (headline figures only).
+export const NOTIFY_MONTHLY_REVIEW = 'notifyMonthlyReview';
 // #683: email when the account is signed in to from a new browser/OS pair.
 export const NOTIFY_NEW_SIGN_IN = 'notifyNewSignIn';
 // #582 part B: the server's backups stopped (or none was ever found).
@@ -139,6 +141,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [NOTIFY_STATEMENT_CLOSING]: isBool,
     [NOTIFY_SINKING_BEHIND]: isBool,
     [NOTIFY_SUBSCRIPTION_REMINDER]: isBool,
+    [NOTIFY_MONTHLY_REVIEW]: isBool,
     [NOTIFY_NEW_SIGN_IN]: isBool,
     [NOTIFY_BACKUP_STALE]: isBool,
     [NOTIFY_DAYS_AHEAD]: numberIn(0, NOTIFY_DAYS_AHEAD_MAX, { integer: true }),

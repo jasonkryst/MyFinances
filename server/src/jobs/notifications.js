@@ -17,6 +17,8 @@ import { isEmailConfigured } from '../email/transport.js';
 import { sendTemplatedEmail } from '../email/send.js';
 import { loadUserState } from './loadUserState.js';
 import { hourPeriodKey } from './periods.js';
+import { linkOriginFor } from '../publicUrl.js';
+import { monthlyReviewKeyFor } from '../../../src/monthlyReviewState.js';
 
 export const MAX_EMAIL_ATTEMPTS = 3;
 export const EMAIL_RETRY_HOURS = 48;
@@ -56,6 +58,8 @@ export async function sendPendingEmails(userId, delivery, log = console) {
     const { rows: users } = await query('SELECT email FROM users WHERE id = $1', [userId]);
     if (!users.length) return { sent: 0, failed: 0 };
     const to = users[0].email;
+    // #938: the monthly review links to the page; only a trusted origin.
+    const origin = rows.some(r => r.type === 'monthlyReview') ? await linkOriginFor(userId, { log }) : null;
 
     const batches = delivery === 'digest' ? [rows] : rows.map(r => [r]);
     let sent = 0;
@@ -63,7 +67,7 @@ export async function sendPendingEmails(userId, delivery, log = console) {
     for (const batch of batches) {
         const ids = batch.map(r => r.id);
         try {
-            await sendTemplatedEmail(to, 'notificationEmail', { items: batch.map(r => ({ type: r.type, params: r.params })) });
+            await sendTemplatedEmail(to, 'notificationEmail', { items: batch.map(r => ({ type: r.type, params: r.params })), origin });
             await query(
                 `UPDATE notifications SET email_status = 'sent', email_attempts = email_attempts + 1 WHERE id = ANY($1::bigint[])`,
                 [ids]
@@ -90,6 +94,16 @@ export async function sendPendingEmails(userId, delivery, log = console) {
 export async function checkNotificationsForUser(userId, now = new Date(), log = console, backupStatus = null) {
     const app = await loadUserState(userId);
     const prefs = getNotificationPrefs(app.settings);
+    // #938: the monthly review is built once per month: skip the work (a
+    // projection over five months) on every later hourly run.
+    if (prefs.monthlyReview) {
+        const key = monthlyReviewKeyFor(now);
+        if (!key) prefs.monthlyReview = false;
+        else {
+            const { rows: had } = await query('SELECT 1 FROM notifications WHERE user_id = $1 AND dedupe_key = $2', [userId, key]);
+            if (had.length) prefs.monthlyReview = false;
+        }
+    }
     const own = withProjectionCache(app, () => computeNotificationEvents(app, now, prefs));
     const backup = computeBackupEvents(backupStatus, prefs, now, SERVER_STARTED_AT);
     const events = [...own.events, ...backup.events];
