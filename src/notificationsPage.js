@@ -400,6 +400,11 @@ function viewNotification(app, id) {
         app.switchPage('ledger');
         return;
     }
+    if (target.page !== 'accounts') {
+        // Savings (sinking funds) and Liabilities (promo rates, statements).
+        app.switchPage(target.page);
+        return;
+    }
     app.switchPage('accounts');
     highlightAccountCard(target.accountId);
 }
