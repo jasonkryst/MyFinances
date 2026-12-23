@@ -151,3 +151,16 @@ def test_with_nothing_to_tidy_the_review_says_so(app_page):
     assert page.locator("#mrHousekeepingDone").inner_text() == "Nothing to tidy up. Nice work."
     assert page.locator("#mrHousekeeping").count() == 0
     assert page.locator("#mrChanges").count() == 0
+
+
+def test_housekeeping_looks_back_three_months_at_most(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    for _ in range(3):
+        page.click("#mrPrevMonth")
+    page.wait_for_function("() => document.getElementById('mrMonthLabel').textContent === 'August 2026'", timeout=5000)
+    hk = page.locator("#mrHousekeeping")
+    # October through December only: November's rent is listed, August's is not.
+    assert hk.locator("li", has_text="MR Rent 11").count() == 1
+    assert hk.locator("li", has_text="MR Rent 8").count() == 0

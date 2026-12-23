@@ -63,9 +63,12 @@ export function buildMonthReviewInput(app, year, month, today = new Date()) {
             savingsRatePct: computeSavingsRate(app, y, m).pct
         });
     }
-    // Rows to clear: the reviewed month through today.
+    // Rows to clear: the reviewed month through today, but never more than
+    // the last three months (housekeeping is about now; an old month would
+    // otherwise rebuild every Ledger month since).
     const rows = [];
-    for (let k = monthKey(year, month); k <= monthKey(today.getFullYear(), today.getMonth()); k++) {
+    const nowKey = monthKey(today.getFullYear(), today.getMonth());
+    for (let k = Math.max(monthKey(year, month), nowKey - 2); k <= nowKey; k++) {
         const y = Math.floor(k / 12);
         const m = k % 12;
         const tx = k === monthKey(year, month) ? months[0].tx : getLedgerTransactionsForMonth(app, y, m);
