@@ -117,7 +117,7 @@ describe('netWorthCore', () => {
             ],
         });
         expect(computeSnapshotMetrics(app, NOW)).toEqual({
-            totalAssets: 2935, totalLiabilities: 750, netWorth: 2185, debtPaymentMade: 50, incomeReceived: 2000, propertyAssets: 0,
+            totalAssets: 2935, totalLiabilities: 750, netWorth: 2185, debtPaymentMade: 50, incomeReceived: 2000, propertyAssets: null,
         });
     });
 
@@ -145,7 +145,7 @@ describe('netWorthCore', () => {
 
     test('an empty dataset is all zeros', () => {
         expect(computeSnapshotMetrics({}, NOW)).toEqual({
-            totalAssets: 0, totalLiabilities: 0, netWorth: 0, debtPaymentMade: 0, incomeReceived: 0, propertyAssets: 0,
+            totalAssets: 0, totalLiabilities: 0, netWorth: 0, debtPaymentMade: 0, incomeReceived: 0, propertyAssets: null,
         });
     });
 

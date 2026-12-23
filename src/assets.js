@@ -71,6 +71,8 @@ function cardHtml(app, asset, today) {
         ? `<p class="asset-note">${escapeHtml(t('assets.soldOnNote', { date: formatShortDate(asset.soldOn) }))}</p>` : '';
     const action = (key, label) => `<button type="button" class="btn btn-secondary btn-small" data-asset-action="${key}" data-asset-id="${escapeHtml(String(asset.id))}" aria-label="${escapeHtml(t(`assets.aria.${key}`, { name: asset.name }))}">${escapeHtml(label)}</button>`;
     const sold = isSoldBy(asset, today);
+    // A sale dated ahead settled nothing: once it closes, its loans are settled here.
+    const unsettled = sold && loans.length > 0;
     return `<article class="asset-card" data-asset-card="${escapeHtml(String(asset.id))}">
         <div class="asset-card-head">
             <h4 class="asset-name"><span aria-hidden="true">${ICONS[asset.subtype] || ICONS.other}</span> ${name}</h4>
@@ -87,6 +89,7 @@ function cardHtml(app, asset, today) {
             ${action('history', t('assets.valueHistory'))}
             ${action('edit', t('common.edit'))}
             ${sold ? '' : action('sold', t('assets.sold'))}
+            ${unsettled ? action('settle', t('assets.settleLoans')) : ''}
             ${action('delete', t('common.delete'))}
         </div>
     </article>`;
@@ -118,7 +121,7 @@ export function renderAssetsSection(app) {
             if (act === 'update') openUpdateValueModal(app, id);
             else if (act === 'history') openValueHistoryModal(app, id);
             else if (act === 'edit') openAssetForm(app, id);
-            else if (act === 'sold') openSoldModal(app, id);
+            else if (act === 'sold' || act === 'settle') openSoldModal(app, id);
             else if (act === 'delete') deleteAsset(app, id);
         });
     }
@@ -342,11 +345,12 @@ export function openSoldModal(app, id) {
     if (!asset) return;
     const loans = linkedDebts(app, asset).filter(d => !d.archived);
     const loanBoxes = loans.map(d => `<label class="asset-loan-option"><input type="checkbox" value="${escapeHtml(String(d.id))}" checked> ${escapeHtml(t('assets.archiveLoan', { name: d.name }))}</label>`).join('');
+    const settling = isSoldBy(asset, todayISO());
     const modal = openModal({
         id: 'assetSoldModal',
-        title: t('assets.soldTitle', { name: asset.name }),
-        saveLabel: t('assets.soldConfirm'),
-        bodyHtml: `${field('assetSoldDate', t('assets.soldDateLabel'), dateInput('assetSoldDate', todayISO()), t('assets.errDate'))}
+        title: t(settling ? 'assets.settleTitle' : 'assets.soldTitle', { name: asset.name }),
+        saveLabel: t(settling ? 'assets.settleConfirm' : 'assets.soldConfirm'),
+        bodyHtml: `${field('assetSoldDate', t('assets.soldDateLabel'), dateInput('assetSoldDate', asset.soldOn || todayISO()), t('assets.errDate'))}
             ${loans.length ? `<fieldset class="asset-loans-field"><legend>${escapeHtml(t('assets.soldLoansLabel'))}</legend>${loanBoxes}<p class="asset-note hidden" id="assetSoldFutureNote">${escapeHtml(t('assets.soldFutureNote'))}</p></fieldset>` : ''}
             <p class="modal-description">${escapeHtml(t('assets.soldMoneyNote'))}</p>`,
         returnSelector: '#addAssetBtn',

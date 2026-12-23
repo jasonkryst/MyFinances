@@ -407,7 +407,7 @@ test('snapshot values for a small dataset match a hand calculation', async () =>
     // 1000 + 2000 pay - 50 card - 15 gym = 2935 assets; 500 owed.
     assert.deepEqual(row, {
         date: NOW.toISOString().slice(0, 10), totalAssets: 2935, totalLiabilities: 500, netWorth: 2435,
-        debtPaymentMade: 50, incomeReceived: 2000, source: 'auto', propertyAssets: 0,
+        debtPaymentMade: 50, incomeReceived: 2000, source: 'auto', propertyAssets: null,
     });
 });
 

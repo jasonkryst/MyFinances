@@ -318,7 +318,7 @@ export async function unarchiveDebt(app, debtId) {
 // A loan paid off when its home or vehicle was sold (#936): the balance goes to
 // 0 (an archived debt still counts at its balance) and it is archived as of the
 // sale. A fixed-amount debt ends on that date instead. No Undo: the Sold
-// dialog asked first, and its asset can be edited back.
+// dialog (or a sold card's Settle loans) asked first.
 export async function settleDebtAtSale(app, debtId, onDate) {
     const debt = (app.debts || []).find(d => String(d.id) === String(debtId));
     if (!debt || debt.debtType === 'retirementLoan') return;

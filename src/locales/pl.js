@@ -2953,4 +2953,8 @@ export default {
     "palette.type.asset": "Majątek",
     "assets.soldFutureNote": "Data sprzedaży jeszcze nie nadeszła: zarchiwizuj kredyty, gdy sprzedaż dojdzie do skutku.",
     "palette.group.asset": "Majątek",
+    "assets.settleLoans": "Rozlicz kredyty",
+    "assets.aria.settle": "Rozlicz kredyty: {name}",
+    "assets.settleTitle": "Rozlicz kredyty: {name}",
+    "assets.settleConfirm": "Rozlicz kredyty",
 };

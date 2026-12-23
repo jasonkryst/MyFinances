@@ -214,6 +214,24 @@ def test_a_future_sale_date_leaves_the_loan_alone(app_page):
     assert "Sells on" in _card(page, "PA Elm St").inner_text()
 
 
+def test_a_sold_card_settles_loans_left_by_a_sale_dated_ahead(app_page):
+    page = app_page
+    _seed(page, [_home(soldOn="2026-12-01")])
+    _open_accounts(page)
+    card = page.locator("#assetsSection .assets-sold .asset-card", has_text="PA Elm St")
+    page.click("#assetsSection .assets-sold > summary")
+    card.locator('[data-asset-action="settle"]').click()
+    modal = page.locator("#assetSoldModal")
+    modal.wait_for(timeout=5000)
+    assert page.input_value("#assetSoldDate") == "2026-12-01"
+    assert modal.locator(".asset-loans-field input").is_checked()
+    modal.locator("[data-modal-save]").click()
+    page.wait_for_selector("#assetSoldModal", state="detached", timeout=5000)
+    debt = page.evaluate("() => window.app.debts.find(d => d.name === 'PA Mortgage')")
+    assert debt["archived"] is True and debt["accountBalance"] == 0 and debt["archivedOn"] == "2026-12-01"
+    assert page.locator('#assetsSection [data-asset-action="settle"]').count() == 0
+
+
 def test_a_future_sale_date_keeps_the_card_in_the_list(app_page):
     page = app_page
     _seed(page, [_home(soldOn="2027-03-01")])
@@ -246,9 +264,13 @@ def test_editing_after_the_linked_loan_was_deleted_still_saves(app_page):
 def test_no_account_picker_lists_an_asset(app_page):
     page = app_page
     _seed(page, [_home()])
-    for target in ("accounts", "ledger", "liabilities", "recurring"):
+    # Each page's own account picker lists the account once it is filled.
+    for target, picker in (("ledger", "#ledgerAccountFilter"), ("liabilities", "#debtAccount"),
+                           ("recurring", "#recurringAccount")):
         page.evaluate("(p) => window.app.switchPage(p)", target)
-        page.wait_for_timeout(300)  # sleep-ok: let each lazy page fill its pickers
+        page.wait_for_function(
+            "(sel) => [...(document.querySelector(sel)?.options || [])].some(o => o.textContent.includes('PA Checking'))",
+            arg=picker, timeout=10000)
         options = page.evaluate("() => [...document.querySelectorAll('select option')].map(o => o.textContent)")
         assert not any("PA Elm St" in o for o in options), target
 
@@ -260,8 +282,16 @@ def test_a_refresh_waits_while_the_update_value_dialog_is_open(app_page):
     _click_action(page, "PA Elm St", "update")
     page.fill("#assetNewValue", "123456")
     page.evaluate("() => document.activeElement.blur()")
-    page.evaluate("() => window.app.refreshFromServer && window.app.refreshFromServer()")
-    page.wait_for_timeout(500)  # sleep-ok: a refresh that ignored the dialog would have redrawn by now
+    # A return to the tab asks for a refresh; the open dialog makes it wait.
+    page.evaluate("""() => {
+        window.__ENV__ = Object.assign(window.__ENV__ || {}, { REFRESH_ON_FOCUS_SECONDS: 0 });
+        let vis = 'hidden';
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => vis });
+        document.dispatchEvent(new Event('visibilitychange'));
+        vis = 'visible';
+        document.dispatchEvent(new Event('visibilitychange'));
+    }""")
+    page.wait_for_function("() => document.documentElement.dataset.refreshDeferred === 'modal-open'", timeout=5000)
     assert page.input_value("#assetNewValue") == "123456"
     assert page.locator("#assetUpdateValueModal").is_visible()
     # Saving after the refresh lands on the record the refresh loaded.

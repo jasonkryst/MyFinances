@@ -2953,4 +2953,8 @@ export default {
     "palette.type.asset": "Bien",
     "assets.soldFutureNote": "La fecha de venta aún no ha llegado: archiva los préstamos cuando se cierre la venta.",
     "palette.group.asset": "Bienes",
+    "assets.settleLoans": "Liquidar préstamos",
+    "assets.aria.settle": "Liquidar los préstamos de {name}",
+    "assets.settleTitle": "Liquidar los préstamos de {name}",
+    "assets.settleConfirm": "Liquidar préstamos",
 };

@@ -2982,4 +2982,8 @@ export default {
     "palette.type.asset": "Property",
     "assets.soldFutureNote": "The sale date is still to come: archive the loans once the sale closes.",
     "palette.group.asset": "Property",
+    "assets.settleLoans": "Settle loans",
+    "assets.aria.settle": "Settle the loans of {name}",
+    "assets.settleTitle": "Settle the loans of {name}",
+    "assets.settleConfirm": "Settle loans",
 };

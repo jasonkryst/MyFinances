@@ -63,10 +63,14 @@ export function assetValueOn(asset, isoDate) {
 }
 
 // The debt ids each asset may count: a debt linked to more than one asset
-// counts only in the lowest-id one, so equity never counts a loan twice.
-function linkOwners(assets) {
+// counts only in one, so equity never counts a loan twice: an asset still held
+// on `isoDate` before one sold by then (a sale frees its loans for the next
+// home or car), then the lowest id.
+function linkOwners(assets, isoDate) {
     const owner = new Map();
-    const byId = [...(assets || [])].filter(Boolean).sort((a, b) => Number(a.id) - Number(b.id));
+    const soldBy = a => !!(isoDate && a.soldOn && a.soldOn <= isoDate);
+    const byId = [...(assets || [])].filter(Boolean)
+        .sort((a, b) => (soldBy(a) - soldBy(b)) || (Number(a.id) - Number(b.id)));
     for (const a of byId) {
         for (const id of Array.isArray(a.linkedDebtIds) ? a.linkedDebtIds : []) {
             if (!owner.has(String(id))) owner.set(String(id), String(a.id));
@@ -80,9 +84,9 @@ function debtOwedBalance(debt) {
     return Math.max(0, Number.isFinite(bal) ? bal : 0);
 }
 
-export function assetLinkedBalance(app, asset) {
+export function assetLinkedBalance(app, asset, isoDate = null) {
     if (!asset) return 0;
-    const owner = linkOwners(app.assets);
+    const owner = linkOwners(app.assets, isoDate);
     const debtsById = new Map((app.debts || []).map(d => [String(d.id), d]));
     let total = 0;
     for (const id of Array.isArray(asset.linkedDebtIds) ? asset.linkedDebtIds : []) {
@@ -96,7 +100,7 @@ export function assetLinkedBalance(app, asset) {
 
 export function assetEquity(app, asset, isoDate) {
     const value = assetValueOn(asset, isoDate);
-    const linkedBalance = assetLinkedBalance(app, asset);
+    const linkedBalance = assetLinkedBalance(app, asset, isoDate);
     return {
         value,
         linkedBalance,
@@ -117,7 +121,7 @@ export function computePropertyAssets(app, isoDate) {
 export function computeLinkedBalanceOfHeld(app, isoDate) {
     let total = 0;
     for (const asset of app.assets || []) {
-        if (assetValueOn(asset, isoDate) > 0) total += assetLinkedBalance(app, asset);
+        if (assetValueOn(asset, isoDate) > 0) total += assetLinkedBalance(app, asset, isoDate);
     }
     return cents(total);
 }
@@ -212,7 +216,9 @@ export function computeSnapshotMetrics(app, snapshotDate = new Date()) {
         netWorth: parseFloat((totalAssets - totalLiabilities).toFixed(2)),
         debtPaymentMade: parseFloat(debtPaymentMade.toFixed(2)),
         incomeReceived: parseFloat(incomeReceived.toFixed(2)),
-        propertyAssets: parseFloat(propertyAssets.toFixed(2))
+        // null until the user has any property: "not tracked yet", so a home
+        // added later is overlaid on it for display (withSnapshotProperty).
+        propertyAssets: (app.assets || []).length ? parseFloat(propertyAssets.toFixed(2)) : null
     };
 }
 

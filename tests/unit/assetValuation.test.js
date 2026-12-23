@@ -138,7 +138,7 @@ describe('property in net worth', () => {
         expect(m.propertyAssets).toBeLessThan(401000);
         const plain = computeSnapshotMetrics(baseApp(), new Date(2026, 0, 15));
         expect(m.netWorth - plain.netWorth).toBeCloseTo(m.propertyAssets, 2);
-        expect(plain.propertyAssets).toBe(0);
+        expect(plain.propertyAssets).toBeNull(); // no property tracked yet
     });
 
     test('no cash figure changes: account balances and Ledger rows are the same with an asset', () => {
@@ -148,5 +148,40 @@ describe('property in net worth', () => {
             expect(computeAccountBalance(withHome, 1, y, m)).toBe(computeAccountBalance(plain, 1, y, m));
             expect(getLedgerTransactionsForMonth(withHome, y, m)).toEqual(getLedgerTransactionsForMonth(plain, y, m));
         }
+    });
+});
+
+// Final review (#936): a loan freed by a sale and linked to a new asset counts there.
+describe('a loan relinked after a sale', () => {
+    const loan = { id: 7, name: 'Car loan', debtType: 'loan', accountBalance: 8000 };
+    const sold = { ...car, id: 5, soldOn: '2026-06-01', linkedDebtIds: [7] };
+    const next = { ...car, id: 9, name: 'New car', linkedDebtIds: [7] };
+    const app = { assets: [sold, next], debts: [loan] };
+
+    test('counts in the asset still held, not the sold one', () => {
+        expect(assetEquity(app, next, '2026-12-15').linkedBalance).toBe(8000);
+        expect(assetEquity(app, sold, '2026-12-15').linkedBalance).toBe(0);
+    });
+
+    test('before the sale the lower id still owns it', () => {
+        expect(assetEquity(app, sold, '2026-03-01').linkedBalance).toBe(8000);
+        expect(assetEquity(app, next, '2026-03-01').linkedBalance).toBe(0);
+    });
+});
+
+// Final review (#936): a snapshot taken before the user has any property says
+// "not tracked" (null), so a home added later is overlaid on it like the
+// snapshots saved before 8.37.0 instead of leaving a dip in the trend.
+describe('snapshot property before any asset exists', () => {
+    const now = new Date(2026, 11, 15, 12);
+    const base = { accounts: [{ id: 1, name: 'C', type: 'Checking', startingBalance: 100 }], debts: [], incomes: [], bills: [], expenses: [], recurringTemplates: [] };
+
+    test('is null with no assets', () => {
+        expect(computeSnapshotMetrics({ ...base, assets: [] }, now).propertyAssets).toBeNull();
+        expect(computeSnapshotMetrics({ ...base }, now).propertyAssets).toBeNull();
+    });
+
+    test('is a number, even 0, once an asset exists', () => {
+        expect(computeSnapshotMetrics({ ...base, assets: [{ ...home, soldOn: '2026-01-02' }] }, now).propertyAssets).toBe(0);
     });
 });
