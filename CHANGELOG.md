@@ -4,6 +4,19 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.39.0](https://github.com/jasonkryst/MyFinances/compare/v8.38.0...v8.39.0) (2026-12-23)
+
+
+### Features
+
+* spending rule (needs, wants, savings & debt) on Category budgets ([#940](https://github.com/jasonkryst/MyFinances/issues/940)) ([eb2e940](https://github.com/jasonkryst/MyFinances/commit/eb2e9408ad2c34864be4bb1b050b83b65acc1839))
+* spending rule card, category groups and Health insight ([#940](https://github.com/jasonkryst/MyFinances/issues/940)) ([eee2881](https://github.com/jasonkryst/MyFinances/commit/eee2881617016bfe8689d27cce0750e7345d0af2))
+
+
+### Bug Fixes
+
+* keep the first page within its module budget ([#940](https://github.com/jasonkryst/MyFinances/issues/940)) ([1cdf2e4](https://github.com/jasonkryst/MyFinances/commit/1cdf2e465a4834a5e49e6cf333927b0a3ac42b6f))
+
 ## [8.38.0](https://github.com/jasonkryst/MyFinances/compare/v8.37.0...v8.38.0) (2026-12-23)
 
 
