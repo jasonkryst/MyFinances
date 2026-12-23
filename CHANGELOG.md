@@ -4,6 +4,24 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.36.0](https://github.com/jasonkryst/MyFinances/compare/v8.35.5...v8.36.0) (2026-12-23)
+
+
+### Features
+
+* Health points out subscriptions not reviewed in a year ([fc52b49](https://github.com/jasonkryst/MyFinances/commit/fc52b4986acad64c8a23968510b39ea84da318aa))
+* reminders before subscription renewals, trial ends and cancel-by dates ([345fba8](https://github.com/jasonkryst/MyFinances/commit/345fba89e345d6c430f31c015505f4f6bfa8bfa8))
+* review, trial and cancel actions for subscriptions ([5e29a60](https://github.com/jasonkryst/MyFinances/commit/5e29a60eddc64856d617f7f61831120d8b7c3cd1))
+* store subscription review fields on recurring templates ([ed793f0](https://github.com/jasonkryst/MyFinances/commit/ed793f01eed68a305084b1c78e37ccf0374d120b))
+* subscription review calculations ([677cca9](https://github.com/jasonkryst/MyFinances/commit/677cca918d4e5d1c473f29726109b16a54312829))
+* subscription review on the Recurring page ([bf8cd29](https://github.com/jasonkryst/MyFinances/commit/bf8cd29be873672047bfb807d021633631d4be9f))
+* Subscriptions tab on the Recurring page ([8443f21](https://github.com/jasonkryst/MyFinances/commit/8443f219cf0347f207b69563fc5b197e541c7ecd))
+
+
+### Bug Fixes
+
+* subscription review polish from the branch review ([43d58d1](https://github.com/jasonkryst/MyFinances/commit/43d58d168f2f9d53faffb60b56c4d83dab17421b))
+
 ## [8.35.5](https://github.com/jasonkryst/MyFinances/compare/v8.35.4...v8.35.5) (2026-12-22)
 
 
