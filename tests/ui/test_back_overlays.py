@@ -140,7 +140,7 @@ EDITS = [
      '[data-account-action="edit"][data-account-id="{id}"]', "#ac-name-"),
     ("income", "income", "incomeSection", "/income", "incomes", "/api/incomes", "Back Salary",
      '[data-income-action="edit"][data-income-id="{id}"]', "#ie-name-"),
-    ("recurring", "recurring", "recurringSection", "/recurring", "recurringTemplates", "/api/recurring-templates",
+    ("recurring", "recurring", "recurringSection", "/recurring/templates", "recurringTemplates", "/api/recurring-templates",
      "Back Rent", '[data-recurring-action="edit"][data-recurring-id="{id}"]', "#re-name-"),
     ("people", "people", "peopleSection", "/people", "persons", "/api/persons", "Back Person",
      '[data-person-action="edit"][data-person-id="{id}"]', "#pe-name-"),
