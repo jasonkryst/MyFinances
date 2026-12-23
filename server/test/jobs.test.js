@@ -343,6 +343,7 @@ async function browserShapedState() {
         sinkingFunds: '/api/sinking-funds', reconciliations: '/api/reconciliations', planHistory: '/api/plan-history',
         retirementSnapshots: '/api/retirement-snapshots', transfers: '/api/transfers',
         manualTransactions: '/api/manual-transactions', postedTransactions: '/api/posted-transactions', balanceHistory: '/api/balance-history',
+        assets: '/api/assets',
     };
     const app = {};
     for (const [field, path] of Object.entries(ENDPOINTS)) app[field] = await api('GET', path);
@@ -357,11 +358,12 @@ async function browserShapedState() {
 async function storedSnapshots(userId) {
     const { rows } = await pool.query(
         `SELECT to_char(date, 'YYYY-MM-DD') AS date, total_assets, total_liabilities, net_worth,
-                debt_payment_made, income_received, source
+                debt_payment_made, income_received, source, property_assets
          FROM net_worth_snapshots WHERE user_id = $1 ORDER BY date`, [userId]);
     return rows.map(r => ({
         date: r.date, totalAssets: r.total_assets, totalLiabilities: r.total_liabilities, netWorth: r.net_worth,
         debtPaymentMade: r.debt_payment_made, incomeReceived: r.income_received, source: r.source,
+        propertyAssets: r.property_assets,
     }));
 }
 

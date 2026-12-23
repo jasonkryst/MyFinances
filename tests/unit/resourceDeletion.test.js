@@ -36,7 +36,6 @@ describe('the declared collections', () => {
             '/api/posted-transactions': accounts,
             '/api/ledger-overrides': accounts,
             '/api/balance-history': ['/api/accounts', '/api/debts'],
-            '/api/assets': ['/api/debts'],
         });
     });
 

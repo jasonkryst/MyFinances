@@ -1,6 +1,6 @@
 // #936: assets in backups. linkedDebtIds follow the debts to their new ids,
 // a merge dedupes an asset by name and subtype, and the full reset deletes
-// assets before the debts they link to.
+// assets (linkedDebtIds is an array with no database foreign key, so no order).
 import { runImport, CRUD_RESOURCES } from '../../src/importCore.js';
 import { mergeKeyFor } from '../../src/mergeDedupe.js';
 import { deletionLayers, RESOURCE_PARENTS, RESOURCE_TABLES } from '../../src/resourceDeletion.js';
@@ -71,12 +71,10 @@ describe('assets merge key', () => {
 });
 
 describe('assets in the data reset', () => {
-    test('assets are a collection deleted before debts', () => {
+    test('assets are a collection the reset deletes', () => {
         expect(RESOURCE_TABLES['/api/assets']).toBe('assets');
-        expect(RESOURCE_PARENTS['/api/assets']).toEqual(['/api/debts']);
-        const layers = deletionLayers();
-        const layerOf = p => layers.findIndex(l => l.includes(p));
-        expect(layerOf('/api/assets')).toBeLessThan(layerOf('/api/debts'));
+        expect(RESOURCE_PARENTS['/api/assets']).toBeUndefined();
+        expect(deletionLayers().flat()).toContain('/api/assets');
     });
 });
 

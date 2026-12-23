@@ -52,7 +52,6 @@ export const RESOURCE_PARENTS = {
     '/api/posted-transactions': ['/api/accounts'],
     '/api/ledger-overrides': ['/api/accounts'],
     '/api/balance-history': ['/api/accounts', '/api/debts'],
-    '/api/assets': ['/api/debts'],
 };
 
 // Split `paths` into layers that can each be deleted in parallel: every layer
