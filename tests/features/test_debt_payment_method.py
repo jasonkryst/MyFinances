@@ -7,7 +7,7 @@ pays off and stays out of the payoff plan.
 import pytest
 
 from tests.conftest import (
-    expect_alert_and_dismiss, open_debt_form, seed_state, submit_debt_form, wait_for_api,
+    expect_alert_and_dismiss, open_debt_form, pin_clock, seed_state, submit_debt_form, wait_for_api,
 )
 
 NOTE_BELOW = 'Your fixed amount ($50.00) is below the minimum, so the minimum is used.'
@@ -63,6 +63,9 @@ def _saved(name, method, amount):
 @pytest.mark.feature
 def test_statement_balance_saved_and_projected(app_page):
     page = app_page
+    # The Ledger opens on "Around Today (±7 days)": pin the day so the card's
+    # due date (the 15th) is in that window whatever day CI runs.
+    pin_clock(page, '2026-12-15')
     seed_state(page, _state())
     _go_debts(page)
     _fill(page, 'Full Card')
