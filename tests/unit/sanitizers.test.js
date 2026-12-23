@@ -887,7 +887,7 @@ describe('sanitizeSinkingFund', () => {
 describe('sanitizeNetWorthSnapshot', () => {
     test('passes through a well-formed record', () => {
         const result = sanitizeNetWorthSnapshot({ date: '2026-09-30', totalAssets: 50000, totalLiabilities: 20000, netWorth: 30000, debtPaymentMade: 500, incomeReceived: 4000, source: 'auto' });
-        expect(result).toEqual({ date: '2026-09-30', totalAssets: 50000, totalLiabilities: 20000, netWorth: 30000, debtPaymentMade: 500, incomeReceived: 4000, source: 'auto' });
+        expect(result).toEqual({ date: '2026-09-30', totalAssets: 50000, totalLiabilities: 20000, netWorth: 30000, debtPaymentMade: 500, incomeReceived: 4000, source: 'auto', propertyAssets: null });
     });
 
     test('returns null when date is missing or malformed', () => {

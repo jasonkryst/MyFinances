@@ -2911,4 +2911,6 @@ export default {
     "subs.health.text.many": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
     "subs.health.text.other": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
     "subs.health.action": "Review subscriptions",
+    "history.table.assets": "Property",
+    "reports.nwProperty": "Property",
 };

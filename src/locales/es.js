@@ -2882,4 +2882,6 @@ export default {
     "subs.health.text.many": "Tus suscripciones cuestan {annual} al año, y {count} no se han revisado en 12 meses.",
     "subs.health.text.other": "Tus suscripciones cuestan {annual} al año, y {count} no se han revisado en 12 meses.",
     "subs.health.action": "Revisar suscripciones",
+    "history.table.assets": "Bienes",
+    "reports.nwProperty": "Bienes",
 };

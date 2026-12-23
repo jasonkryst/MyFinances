@@ -25,6 +25,7 @@ const SAMPLE = {
     incomes: { name: 'I', firstPayDate: '2026-01-01' },
     persons: { name: 'P' },
     planHistory: { monthlyPayment: 1, strategy: 'avalanche' },
+    assets: { name: 'Home', valueAsOf: '2026-01-01' },
     reconciliations: { accountId: 1, statementBalance: 1 },
     recurringTemplates: { name: 'R' },
     retirementSnapshots: { accountId: 1 },

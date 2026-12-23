@@ -248,7 +248,8 @@ describe('RESTORABLE_TABLES and the exact none results (#685)', () => {
             transfers: { collection: 'transfers', path: '/api/transfers', recreate: true, ledgerType: 'transfer' },
             manual_transactions: { collection: 'manualTransactions', path: '/api/manual-transactions', recreate: true, ledgerType: 'manual' },
             emergency_funds: { collection: 'emergencyFunds', path: '/api/emergency-funds', recreate: true, ledgerType: null },
-            sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null }
+            sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null },
+            assets: { collection: 'assets', path: '/api/assets', recreate: true, ledgerType: null }
         });
     });
     test('the none results are exact', () => {

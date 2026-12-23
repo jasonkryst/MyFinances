@@ -2882,4 +2882,6 @@ export default {
     "subs.health.text.many": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie było przeglądanych od 12 miesięcy.",
     "subs.health.text.other": "Twoje subskrypcje kosztują {annual} rocznie, a {count} nie było przeglądanych od 12 miesięcy.",
     "subs.health.action": "Przejrzyj subskrypcje",
+    "history.table.assets": "Majątek",
+    "reports.nwProperty": "Majątek",
 };
