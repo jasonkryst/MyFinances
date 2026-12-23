@@ -22,6 +22,8 @@
 // static (reportsNetWorth.js, forecast.js, spending.js, and the ui.js /
 // postgresSync.js / people.js circular-import cycle).
 
+import { ensurePageStrings } from './i18n.js';
+
 const _cache = new Map();    // key -> in-flight/resolved Promise<module namespace>
 const _resolved = new Map(); // key -> resolved module namespace, once settled
 
@@ -50,6 +52,12 @@ export function loadOnce(key, importFn) {
     return _cache.get(key);
 }
 
+// A lazily loaded app module, ready only once its English strings are too
+// (#962: they are in locales/enPages.js, off the first page).
+function loadModule(key, importFn) {
+    return loadOnce(key, () => Promise.all([importFn(), ensurePageStrings()]).then(([mod]) => mod));
+}
+
 /**
  * Synchronously read an already-resolved lazy module's namespace, or null if
  * it hasn't finished loading yet. Used by "secondary" wrapper methods that
@@ -69,7 +77,7 @@ export function getResolvedModule(key) {
 // load and then run (their results arrive as a promise), so a click in that
 // short window still works instead of throwing.
 export function loadAppFeatures() {
-    return loadOnce('appFeatures', () => import('./appFeatures.js'));
+    return loadModule('appFeatures', () => import('./appFeatures.js'));
 }
 
 const _pendingFeatures = new Proxy({}, {
@@ -87,56 +95,56 @@ export function lazyFeature(name) {
 }
 
 export function loadRetirementModule() {
-    return loadOnce('retirement', () => import('./retirement.js'));
+    return loadModule('retirement', () => import('./retirement.js'));
 }
 
 export function loadReconciliationModule() {
-    return loadOnce('reconciliation', () => import('./reconciliation.js'));
+    return loadModule('reconciliation', () => import('./reconciliation.js'));
 }
 
 // What's New (#881): the release highlights, loaded when the window opens.
 export function loadWhatsNewModule() {
-    return loadOnce('whatsNew', () => import('./whatsNew.js'));
+    return loadModule('whatsNew', () => import('./whatsNew.js'));
 }
 
 export function loadTransfersModule() {
-    return loadOnce('transfers', () => import('./transfers.js'));
+    return loadModule('transfers', () => import('./transfers.js'));
 }
 
 // Manual one-off transactions (#584): the Add/Edit modal, loaded on first use.
 export function loadManualTransactionsModule() {
-    return loadOnce('manualTransactions', () => import('./manualTransactions.js'));
+    return loadModule('manualTransactions', () => import('./manualTransactions.js'));
 }
 
 // Bank CSV import (#269): the import window, loaded on first use.
 export function loadBankImportModule() {
-    return loadOnce('bankImport', () => import('./bankImport.js'));
+    return loadModule('bankImport', () => import('./bankImport.js'));
 }
 
 // Two-factor sign-in, second step of the sign-in gate (#682): loaded only for an
 // account that has it on.
 export function loadLoginGateTotpModule() {
-    return loadOnce('loginGateTotp', () => import('./loginGateTotp.js'));
+    return loadModule('loginGateTotp', () => import('./loginGateTotp.js'));
 }
 
 // Two-factor sign-in panel (#682): loaded the first time the Security page opens.
 export function loadTwoFactorSettingsModule() {
-    return loadOnce('twoFactorSettings', () => import('./twoFactorSettings.js'));
+    return loadModule('twoFactorSettings', () => import('./twoFactorSettings.js'));
 }
 
 // Notifications page (#643): reached only from the bell's "View all" and the
 // command palette, so it loads on first visit.
 export function loadNotificationsPageModule() {
-    return loadOnce('notificationsPage', () => import('./notificationsPage.js'));
+    return loadModule('notificationsPage', () => import('./notificationsPage.js'));
 }
 
 // Settings > Change history (#580): loaded the first time the page opens.
 export function loadChangeHistoryModule() {
-    return loadOnce('changeHistory', () => import('./changeHistory.js'));
+    return loadModule('changeHistory', () => import('./changeHistory.js'));
 }
 
 export function loadStrategyCalendarModule() {
-    return loadOnce('strategyCalendar', () => import('./strategyCalendar.js'));
+    return loadModule('strategyCalendar', () => import('./strategyCalendar.js'));
 }
 
 /**
@@ -150,7 +158,7 @@ export function loadStrategyCalendarModule() {
  * either way).
  */
 export function loadReportsSubModules() {
-    return loadOnce('reportsSubModules', () => Promise.all([
+    return loadModule('reportsSubModules', () => Promise.all([
         import('./reportsCalendar.js'),
         import('./reportsMoneyFlowSankey.js'),
         import('./reportsCashFlow.js'),

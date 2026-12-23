@@ -25,8 +25,10 @@ LOCALES_URL = BASE_URL.rstrip('/') + '/src/locales/'
 
 PSEUDO_ES_MODULE = """
 import en from './en.js';
+import enPages from './enPages.js';
 const out = {};
-for (const [k, v] of Object.entries(en)) out[k] = '⟦' + v + '⟧';
+// #962: the English table is en.js plus the page strings in enPages.js.
+for (const [k, v] of Object.entries({ ...en, ...enPages })) out[k] = '⟦' + v + '⟧';
 export default out;
 """
 

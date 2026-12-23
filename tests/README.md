@@ -331,11 +331,11 @@ tests/
 
 #### test_i18n_coverage.py (issue #317)
 - **Tests:** Translation completeness guards
-- **Coverage:** `es.js`/`pl.js` have exactly `en.js`'s keys, the same `{placeholder}` tokens and no empty values; no value is identical to English unless listed in `SAME_AS_ENGLISH`. `setLocale` re-renders the open page.
+- **Coverage:** `es.js`/`pl.js` have exactly the English keys (`en.js` plus `enPages.js`, #962), the same `{placeholder}` tokens and no empty values; no value is identical to English unless listed in `SAME_AS_ENGLISH`. `setLocale` re-renders the open page.
 
 #### test_i18n_render_guard.py and test_i18n_render_guard_empty.py (issues #317, #527)
 - **Tests:** Pseudo-locale render scan, split out of `test_i18n_coverage.py` and then by data state: seeded plus the two control tests in `test_i18n_render_guard.py` (shard `test-features-l`), empty in `test_i18n_render_guard_empty.py` (shard `test-features-m`). Pages, seeds, scanner and fixture are in `i18n_render_support.py`
-- **Coverage:** `es.js` is replaced with `en.js` wrapped in `⟦…⟧`, each page in `TRANSLATED_PAGES` is rendered with seeded and with empty data, and any text node, `aria-label`, `title` or `placeholder` outside brackets fails the test. A negative control proves the scan catches an injected English string.
+- **Coverage:** `es.js` is replaced with the English strings (`en.js` and `enPages.js`) wrapped in `⟦…⟧`, each page in `TRANSLATED_PAGES` is rendered with seeded and with empty data, and any text node, `aria-label`, `title` or `placeholder` outside brackets fails the test. A negative control proves the scan catches an injected English string.
 - **Adding a page:** convert it, then add its roots and render/open steps to `TRANSLATED_PAGES`. Every page and modal is covered as of 6.64.0, with seeds `SEEDED_STATE`, `LIABILITIES_STATE`, `PLAN_STATE`, `REPORTS_STATE` and `LEDGER_STATE` (the last two cover every Ledger transaction source).
 - **Status:** ✅ PASSING
 
