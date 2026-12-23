@@ -3120,4 +3120,8 @@ export default {
     "monthReview.upNone": "W przyszłym miesiącu nie ma dużych płatności.",
     "monthReview.lowest": "Najniższe prognozowane saldo w przyszłym miesiącu: {amount}.",
     "monthReview.lowestOn": "Najniższe prognozowane saldo w przyszłym miesiącu: {amount}, dnia {date}.",
+    "notify.msg.monthlyReview": "Podsumowanie za {month} jest gotowe: dochód {income}, wydatki {spending}, stopa oszczędności {rate}.",
+    "notify.msg.monthlyReviewNoMonth": "Podsumowanie poprzedniego miesiąca jest gotowe: dochód {income}, wydatki {spending}, stopa oszczędności {rate}.",
+    "settings.notify.monthlyReview": "Podsumowanie poprzedniego miesiąca jest gotowe (na początku każdego miesiąca)",
+    "notifyPage.type.review": "Podsumowanie miesiąca",
 };

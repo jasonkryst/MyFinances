@@ -2,7 +2,7 @@
 const {
     notificationAccountId, notificationCategory, normalizeNotificationFilters,
     filterNotifications, groupNotificationsByDay, summarizeNotifications,
-    notificationViewTarget, pruneSelection, typesForCategory,
+    notificationViewTarget, pruneSelection, typesForCategory, reviewMonthParam,
 } = require('../../src/notificationsFilter.js');
 
 const at = (y, m, d, h = 0, mi = 0) => new Date(y, m - 1, d, h, mi).toISOString();
@@ -30,7 +30,7 @@ describe('notificationCategory', () => {
     test.each([
         ['billDueSoon', 'bill'], ['billDueToday', 'bill'], ['lowBalance', 'lowBalance'],
         ['zeroBalance', 'overdrawn'], ['projectedLow', 'projected'], ['promoEnding', 'promo'], ['statementClosing', 'statement'], ['sinkingBehind', 'sinking'],
-        ['backupStale', 'backup'], ['subscriptionReminder', 'subscription'],
+        ['backupStale', 'backup'], ['subscriptionReminder', 'subscription'], ['monthlyReview', 'review'],
         ['nope', 'other'], [undefined, 'other'], ['toString', 'other'],
     ])('%s -> %s', (t, c) => expect(notificationCategory(t)).toBe(c));
 });
@@ -44,6 +44,7 @@ describe('typesForCategory', () => {
         ['sinking', ['sinkingBehind']],
         ['backup', ['backupStale']],
         ['subscription', ['subscriptionReminder']],
+        ['review', ['monthlyReview']],
     ])('%s -> %j', (c, expected) => expect(typesForCategory(c)).toEqual(expected));
 
     test.each(['all', 'other', 'nope', undefined, null, 'toString'])('%s -> null', c => {
@@ -187,4 +188,28 @@ describe('pruneSelection', () => {
         expect(pruneSelection(new Set(), [{ id: 1 }]).size).toBe(0);
         expect(pruneSelection(new Set([1]), null).size).toBe(0);
     });
+});
+
+describe('monthly review (#938)', () => {
+    test('opens Reports > Monthly review at its month', () => {
+        expect(notificationViewTarget(mk(1, 'monthlyReview', { params: { year: 2026, month: 10 } })))
+            .toEqual({ page: 'reports', subTab: 'monthreview', reviewMonth: { year: 2026, month: 10 }, accountId: null });
+    });
+
+    test('a bad month opens the page without one', () => {
+        expect(notificationViewTarget(mk(1, 'monthlyReview', { params: { year: '2026', month: 12 } })).reviewMonth).toBeNull();
+    });
+
+    test.each([
+        [{ year: 2026, month: 0 }, { year: 2026, month: 0 }],
+        [{ year: 2026, month: 11 }, { year: 2026, month: 11 }],
+        [{ year: 2026, month: 12 }, null],
+        [{ year: 2026, month: -1 }, null],
+        [{ year: 2026, month: 1.5 }, null],
+        [{ year: 1999, month: 3 }, null],
+        [{ year: 10000, month: 3 }, null],
+        [{ year: '2026', month: '3' }, null],
+        [null, null],
+        [undefined, null],
+    ])('reviewMonthParam(%j) -> %j', (params, expected) => expect(reviewMonthParam(params)).toEqual(expected));
 });

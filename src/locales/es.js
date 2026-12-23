@@ -3120,4 +3120,8 @@ export default {
     "monthReview.lowestOn": "Saldo proyectado más bajo el mes que viene: {amount} el {date}.",
     "monthReview.hkMore.few": "Y {count} movimientos más sin conciliar en el Libro Mayor.",
     "monthReview.hkMore.many": "Y {count} movimientos más sin conciliar en el Libro Mayor.",
+    "notify.msg.monthlyReview": "Tu resumen de {month} está listo: ingresos {income}, gastos {spending}, tasa de ahorro {rate}.",
+    "notify.msg.monthlyReviewNoMonth": "El resumen del mes pasado está listo: ingresos {income}, gastos {spending}, tasa de ahorro {rate}.",
+    "settings.notify.monthlyReview": "El resumen del mes pasado está listo (a principios de cada mes)",
+    "notifyPage.type.review": "Resumen mensual",
 };

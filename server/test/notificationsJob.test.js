@@ -7,7 +7,10 @@ import { _setTransportOverride, _clearTransportOverride } from '../src/email/tra
 import { checkNotificationsForUser, notificationsJob, MAX_EMAIL_ATTEMPTS } from '../src/jobs/notifications.js';
 import { pruneSessionsJob, NOTIFICATION_RETENTION_DAYS } from '../src/jobs/pruneSessions.js';
 import { runJob } from '../src/jobs/runner.js';
-import notificationEmail, { describeNotification, formatAmount, formatIsoDate } from '../src/email/templates/notificationEmail.js';
+import notificationEmail, { describeNotification, formatAmount, formatIsoDate, reviewLink } from '../src/email/templates/notificationEmail.js';
+import { loadUserState } from '../src/jobs/loadUserState.js';
+import { buildReviewInputFromState } from '../../src/monthlyReviewState.js';
+import { buildMonthlyReview, emailSummary } from '../../src/monthlyReviewCore.js';
 
 // Issue #211: bill-due and balance notifications.
 
@@ -817,4 +820,93 @@ test('stale, fresh, then stale again on the same day raises a second backup aler
     const list = (await rows(user.id)).filter(n => n.type === 'backupStale');
     assert.equal(list.length, 2);
     assert.equal(list[1].resolved_at, null);
+});
+
+// ─── Monthly review (#938) ───────────────────────────────────────────────────
+
+const REVIEW_DAY = new Date(2026, 11, 2, 9); // Wednesday 2 Dec 2026: November's review
+
+async function seedReviewMonth() {
+    const account = await api('POST', '/api/accounts', { name: 'Private Checking', type: 'Checking', startingBalance: 5000 });
+    await api('POST', '/api/incomes', { name: 'Acme Payroll', amount: 4000, frequency: 'monthly', firstPayDate: '2026-01-01', accountId: account.id });
+    await api('POST', '/api/expenses', { name: 'Landlord Smith', budgetAmount: 1500, date: '2026-11-05', category: 'Housing', accountId: account.id });
+    return account;
+}
+
+test('the monthly review is raised once for last month, with the figures the page computes', async () => {
+    const user = await signIn();
+    await seedReviewMonth();
+    const r = await checkNotificationsForUser(user.id, REVIEW_DAY, quietLog);
+    assert.equal(r.created, 1);
+    const review = (await rows(user.id)).filter(x => x.type === 'monthlyReview');
+    assert.equal(review.length, 1);
+    assert.equal(review[0].dedupe_key, 'monthlyReview|2026-11');
+    assert.equal(review[0].episode_key, null);
+
+    // The same pure functions as Reports > Monthly review, over the same data.
+    const app = await loadUserState(user.id);
+    const expected = emailSummary(buildMonthlyReview(buildReviewInputFromState(app, 2026, 10, REVIEW_DAY)));
+    assert.deepEqual(review[0].params, JSON.parse(JSON.stringify(expected)));
+    assert.equal(review[0].params.income, 4000);
+    assert.equal(review[0].params.spending, 1500);
+
+    // Idempotent: later runs in the window add nothing.
+    assert.equal((await checkNotificationsForUser(user.id, REVIEW_DAY, quietLog)).created, 0);
+    assert.equal((await checkNotificationsForUser(user.id, new Date(2026, 11, 5, 9), quietLog)).created, 0);
+});
+
+test('no monthly review outside the 2nd to the 7th, when turned off, or for an empty month', async () => {
+    const user = await signIn();
+    await seedReviewMonth();
+    await checkNotificationsForUser(user.id, new Date(2026, 11, 1, 23), quietLog);
+    await checkNotificationsForUser(user.id, new Date(2026, 11, 8, 0), quietLog);
+    assert.equal((await rows(user.id)).filter(x => x.type === 'monthlyReview').length, 0, 'outside the window');
+
+    await setSetting('notifyMonthlyReview', false);
+    await checkNotificationsForUser(user.id, REVIEW_DAY, quietLog);
+    assert.equal((await rows(user.id)).filter(x => x.type === 'monthlyReview').length, 0, 'turned off');
+
+    const empty = await signIn('empty@example.com');
+    await checkNotificationsForUser(empty.id, REVIEW_DAY, quietLog);
+    assert.equal((await rows(empty.id)).filter(x => x.type === 'monthlyReview').length, 0, 'nothing to review');
+});
+
+test('the monthly review email carries the headline and a link, never a name', async () => {
+    const transport = recordingTransport();
+    useSmtp(transport);
+    const before = process.env.PUBLIC_URL;
+    process.env.PUBLIC_URL = 'https://finances.example.com/';
+    try {
+        const user = await signIn();
+        await seedReviewMonth();
+        const r = await checkNotificationsForUser(user.id, REVIEW_DAY, quietLog);
+        assert.equal(r.sent, 1);
+        const mail = transport.sent.find(m => m.subject === 'MyFinances: Your monthly review');
+        assert.ok(mail, 'the review email went out');
+        assert.match(mail.text, /^Nov 2026 in review: income 4,000\.00, spending 1,500\.00, savings rate \d+%\./);
+        assert.ok(mail.text.includes('Open the full review: https://finances.example.com/reports/monthreview'));
+        assert.ok(mail.html.includes('<a href="https://finances.example.com/reports/monthreview">Open the full review</a>'));
+        for (const name of ['Private Checking', 'Acme Payroll', 'Landlord Smith']) {
+            assert.ok(!mail.text.includes(name) && !mail.html.includes(name), `${name} is not in the email`);
+        }
+    } finally {
+        if (before === undefined) delete process.env.PUBLIC_URL; else process.env.PUBLIC_URL = before;
+    }
+});
+
+test('describeNotification words the monthly review; reviewLink takes only a plain http(s) origin', () => {
+    assert.equal(describeNotification('monthlyReview', { year: 2026, month: 10, income: 4000, spending: 1500, savingsRatePct: 12.4, netWorthChange: -250, housekeepingCount: 1 }),
+        'Nov 2026 in review: income 4,000.00, spending 1,500.00, savings rate 12%. Net worth fell by 250.00. 1 housekeeping item to look at.');
+    assert.equal(describeNotification('monthlyReview', { year: 2026, month: 10, income: 0, spending: 0, savingsRatePct: 0, netWorthChange: null, housekeepingCount: 0 }),
+        'Nov 2026 in review: income 0.00, spending 0.00, savings rate 0%.');
+    assert.equal(describeNotification('monthlyReview', { month: 12 }),
+        'Last month in review: income 0.00, spending 0.00, savings rate 0%.');
+    assert.equal(reviewLink('https://a.example/'), 'https://a.example/reports/monthreview');
+    assert.equal(reviewLink('http://192.168.1.5:32900'), 'http://192.168.1.5:32900/reports/monthreview');
+    for (const bad of ['javascript:alert(1)', 'https://x"><script>', 'ftp://a.example', '', null, 42]) {
+        assert.equal(reviewLink(bad), null, String(bad));
+    }
+    // Without a review in the batch, no link.
+    const plain = notificationEmail({ items: [{ type: 'zeroBalance', params: { accountName: 'A', balance: -1 } }], origin: 'https://a.example' });
+    assert.ok(!plain.text.includes('Open the full review'));
 });

@@ -3149,4 +3149,8 @@ export default {
     "monthReview.lowestOn": "Lowest projected balance next month: {amount} on {date}.",
     "monthReview.hkMore.few": "And {count} more uncleared rows in the Ledger.",
     "monthReview.hkMore.many": "And {count} more uncleared rows in the Ledger.",
+    "notify.msg.monthlyReview": "Your {month} review is ready: income {income}, spending {spending}, savings rate {rate}.",
+    "notify.msg.monthlyReviewNoMonth": "Last month's review is ready: income {income}, spending {spending}, savings rate {rate}.",
+    "settings.notify.monthlyReview": "Last month's review is ready (early each month)",
+    "notifyPage.type.review": "Monthly review",
 };

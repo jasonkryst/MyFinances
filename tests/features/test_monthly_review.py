@@ -9,7 +9,7 @@ the spending rule; the biggest category changes; housekeeping with a link to
 fix each item; and next month's largest items.
 """
 
-from tests.conftest import pin_clock, seed_state
+from tests.conftest import pin_clock, seed_state, wait_for_api
 
 TODAY = "2026-12-02"
 ACCOUNT = {"id": 9501, "name": "MR Checking", "type": "Checking", "startingBalance": 20000}
@@ -164,3 +164,34 @@ def test_housekeeping_looks_back_three_months_at_most(app_page):
     # October through December only: November's rent is listed, August's is not.
     assert hk.locator("li", has_text="MR Rent 11").count() == 1
     assert hk.locator("li", has_text="MR Rent 8").count() == 0
+
+
+def test_the_review_notification_opens_its_month(app_page):
+    """The monthly review notification (#938) opens Reports > Monthly review at the month it is about."""
+    page = app_page
+    _seed(page)
+    page.evaluate("() => window.app.switchPage('notifications')")
+    page.wait_for_function("() => document.documentElement.dataset.notificationsPageReady === 'true'")
+    page.evaluate("""async () => {
+        const nc = await import('/src/notificationsCenter.js');
+        const s = nc.getNotificationsState();
+        s.all.unshift({ id: 999997, type: 'monthlyReview', createdAt: new Date().toISOString(), readAt: null, resolvedAt: null,
+            params: { year: 2026, month: 9, income: 5000, spending: 1800, net: 3200, savingsRatePct: 10, netWorthChange: null, housekeepingCount: 0 } });
+        nc.renderNotificationsCenter();
+    }""")
+    row = page.locator("#notificationsPageList .notif-row", has_text="review is ready")
+    assert "income $5,000.00, spending $1,800.00, savings rate 10%" in row.inner_text()
+    row.locator(".notif-row-view").click()
+    page.wait_for_function("() => document.getElementById('mrMonthLabel')?.textContent === 'October 2026'", timeout=10000)
+    assert page.evaluate("() => location.pathname").endswith("/reports/monthreview")
+
+
+def test_the_review_can_be_turned_off_in_settings(app_page):
+    page = app_page
+    page.evaluate("() => window.app.openSettings({ page: 'notifications' })")
+    box = page.locator("#settingNotifyMonthlyReview")
+    box.wait_for(state="visible", timeout=5000)
+    assert box.is_checked(), "on by default"
+    box.uncheck()
+    wait_for_api(page, "/api/settings",
+                 lambda rows: any(r.get("key") == "notifyMonthlyReview" and r.get("value") is False for r in rows))

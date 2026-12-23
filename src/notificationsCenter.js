@@ -10,7 +10,7 @@ import { escapeHtml, formatCurrency, formatShortDate, formatShortDateTime, forma
 import { getCsrfCookie } from './storage.js';
 import { getSetting, setSetting } from './settings.js';
 import { NOTIFY_FILTER_TYPE, NOTIFY_FILTER_STATUS, NOTIFY_FILTER_ACCOUNT } from './settingsSchema.js';
-import { filtersFromSettings, filtersToSettings, filtersToQuery, filterNotifications } from './notificationsFilter.js';
+import { filtersFromSettings, filtersToSettings, filtersToQuery, filterNotifications, reviewMonthParam } from './notificationsFilter.js';
 import { notePopoverOpened, claimEscape } from './router.js';
 
 // unreadCount is the bell's count: unread alerts matching the saved Type and
@@ -154,6 +154,17 @@ export function notificationMessage(type, params = {}) {
         if (p.reason === 'cancelBy') return t('notify.msg.subscriptionCancelBy', vars);
         return t('notify.msg.subscriptionRenewal', vars);
     }
+    case 'monthlyReview': {
+        // #938: the headline figures only, never names or balances.
+        const month = reviewMonthParam(p);
+        const vars = {
+            month: month ? formatMonthYear(`${month.year}-${String(month.month + 1).padStart(2, '0')}-01`) : '',
+            income: formatCurrency(Number(p.income) || 0),
+            spending: formatCurrency(Number(p.spending) || 0),
+            rate: `${Math.round(Number(p.savingsRatePct) || 0)}%`
+        };
+        return t(month ? 'notify.msg.monthlyReview' : 'notify.msg.monthlyReviewNoMonth', vars);
+    }
     case 'backupStale':
         // #582: the newest backup's time in the viewer's locale and time zone.
         return p.state === 'missing' || !p.newestAt || Number.isNaN(new Date(p.newestAt).getTime())
@@ -164,13 +175,14 @@ export function notificationMessage(type, params = {}) {
     }
 }
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', backupStale: '💾' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', monthlyReview: '📋', backupStale: '💾' };
 
 // Where clicking an alert goes: bills to the Ledger, balances to Accounts.
 export function notificationTargetPage(type) {
     if (type === 'promoEnding' || type === 'statementClosing') return 'liabilities';
     if (type === 'sinkingBehind') return 'savings';
     if (type === 'subscriptionReminder') return 'recurring';
+    if (type === 'monthlyReview') return 'reports';
     if (type === 'backupStale') return 'settings';
     return type === 'billDueToday' || type === 'billDueSoon' ? 'ledger' : 'accounts';
 }
@@ -509,7 +521,12 @@ export function initNotificationsCenter(app) {
         if (page === 'settings') app.openSettings({ page: 'backup' });
         // #939: a subscription reminder opens the Subscriptions sub-tab.
         else if (type === 'subscriptionReminder') app.switchPage('recurring', { subTab: 'subscriptions' });
-        else app.switchPage(page);
+        // #938: the monthly review opens at the month it is about.
+        else if (type === 'monthlyReview') {
+            const month = reviewMonthParam(state.items.find(n => n.id === id)?.params);
+            if (month) app._monthReview = month;
+            app.switchPage('reports', { subTab: 'monthreview' });
+        } else app.switchPage(page);
     });
     document.addEventListener('click', (e) => {
         if (!wrap.contains(e.target)) close();
