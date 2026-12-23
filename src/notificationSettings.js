@@ -118,8 +118,9 @@ export function saveNotificationField(app, id) {
 }
 
 export function initNotificationSettings(app) {
-    for (const id of ['settingNotifyBillDue', 'settingNotifyLowBalance', 'settingNotifyZeroBalance', 'settingNotifyProjectedLow', 'settingNotifyPromoEnding', 'settingNotifySinkingBehind', 'settingNotifyNewSignIn',
-        'settingNotifyDaysAhead', 'settingNotifyChannel', 'settingNotifyDelivery']) {
+    // Every toggle comes from TOGGLES, so a new one cannot be left unwired
+    // (statement closing, subscription and backup toggles once were).
+    for (const id of [...TOGGLES.map(([tid]) => tid), 'settingNotifyDaysAhead', 'settingNotifyChannel', 'settingNotifyDelivery']) {
         el(id)?.addEventListener('change', () => saveNotificationField(app, id));
     }
     // Days ahead shows its error while typing; it writes only on change, once valid.
