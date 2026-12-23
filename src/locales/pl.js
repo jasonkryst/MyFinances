@@ -2909,7 +2909,7 @@ export default {
     "assets.linkedLoans": "Powiązane kredyty",
     "assets.noLoans": "Brak",
     "assets.equity": "Kapitał własny",
-    "assets.equityLine": "{equity} · LTV {ltv}",
+    "assets.equityLine": "{equity} · kredyt/wartość {ltv}",
     "assets.sellsOn": "Sprzedaż {date}",
     "assets.soldOnNote": "Sprzedano {date}",
     "assets.updateValue": "Aktualizuj wartość",
