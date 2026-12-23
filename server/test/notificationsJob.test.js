@@ -682,6 +682,36 @@ test('describeNotification words the sinking fund alerts', () => {
         'A sinking fund passed its target date (May 1, 2026) with 1,200.00 still to save.');
 });
 
+// ─── Subscription reminders (#939) ───────────────────────────────────────────
+
+test('a yearly subscription renewing in 10 days alerts once, and a repeat check raises nothing', async () => {
+    const user = await signIn();
+    const account = await api('POST', '/api/accounts', { name: 'Checking', type: 'Checking', startingBalance: 2000 });
+    const tmpl = await api('POST', '/api/recurring-templates', {
+        name: 'Prime', type: 'subscription', category: 'Subscription', amount: 139, frequency: 'yearly',
+        dayOfMonth: 25, startDate: '2025-11-25', accountId: account.id,
+    });
+    assert.equal((await checkNotificationsForUser(user.id, NOW, quietLog)).created, 1);
+    const subRows = (await rows(user.id)).filter(r => r.type === 'subscriptionReminder');
+    assert.equal(subRows.length, 1);
+    assert.equal(subRows[0].dedupe_key, `subscriptionReminder|renewal|${tmpl.id}|2026-11-25`);
+    assert.equal((await checkNotificationsForUser(user.id, NOW, quietLog)).created, 0);
+    assert.equal((await checkNotificationsForUser(user.id, TOMORROW, quietLog)).created, 0);
+});
+
+test('describeNotification words the subscription reminders', () => {
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'renewal', name: 'Prime', date: '2026-11-25', amount: 139, daysUntil: 10 }),
+        'Prime renews in 10 days, on Nov 25, 2026, for 139.00.');
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'trialEnd', name: 'Adobe', date: '2026-12-29', amount: 59.99, daysUntil: 3 }),
+        'Your Adobe trial ends in 3 days, on Dec 29, 2026; then 59.99 is charged.');
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'cancelBy', name: 'Gym', date: '2026-11-15', amount: 40, daysUntil: 0 }),
+        'Cancel Gym by today, Nov 15, 2026, as you planned.');
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'cancelBy', name: 'Netflix', date: '2026-11-18', amount: 15, daysUntil: 3 }),
+        'Cancel Netflix by Nov 18, 2026 (in 3 days), as you planned.');
+    assert.equal(describeNotification('subscriptionReminder', { reason: 'renewal', date: '2026-11-16', amount: 5, daysUntil: 1 }),
+        'A subscription renews tomorrow, on Nov 16, 2026, for 5.00.');
+});
+
 // ─── Stale backups (#582 part B) ─────────────────────────────────────────────
 
 const STALE = { state: 'stale', newest: { name: 'myfinances-x.dump', modifiedAt: '2026-11-13T02:00:00.000Z', sizeBytes: 10, ageMinutes: 3000 }, count: 2, maxAgeHours: 26 };

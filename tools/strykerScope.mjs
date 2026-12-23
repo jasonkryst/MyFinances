@@ -104,6 +104,8 @@ export const MUTATE_SCOPE = {
     'src/sinkingFundSchedule.js': true,
     // #689: Year in review insight rules.
     'src/yearReviewCore.js': true,
+    // #939: subscription review (cost, next charge, price change, reminders).
+    'src/subscriptionReviewCore.js': true,
     // #456: shared new-password rules (browser meter + server enforcement).
     'src/passwordPolicy.js': true,
     // #564: partial plan-settings PATCH body builder.

@@ -29,6 +29,7 @@ import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, reso
 import { transactionCategories } from './manualSplits.js';
 
 import { sumOccurrenceAmounts } from './recurringCashFlow.js';
+import { applyRecurringSubTab, renderSubscriptionsPanel } from './subscriptionReview.js';
 
 const TYPES = ['subscription', 'income', 'reimbursement', 'transfer'];
 // Stored values stay English ('subscription', 'monthly', ...); labels are looked up at render time.
@@ -230,6 +231,10 @@ export function renderRecurringPage(app) {
     // It persists the templates it changes itself.
     reconcileRecurringPaidState(app);
 
+    // #939: Templates | Subscriptions. Both panels render, so a tab switch is instant.
+    applyRecurringSubTab(app);
+    renderSubscriptionsPanel(app);
+
     refreshCategoryDatalist(app);
     renderUpcomingThisMonthPanel(app);
 
@@ -344,6 +349,8 @@ export function renderRecurringPage(app) {
     if (app._revealRecurringId != null) {
         const p = pageContaining(displayTemplates, t => String(t.id) === String(app._revealRecurringId), DEFAULT_PAGE_SIZE);
         if (p) app._recurringListPage = p;
+        // One reveal per request: left set, it would pin the pager to this page.
+        app._revealRecurringId = null;
     }
     const recurringPage = paginateList(displayTemplates, app._recurringListPage, DEFAULT_PAGE_SIZE);
     app._recurringListPage = recurringPage.page;
@@ -581,12 +588,43 @@ function _buildEditCard(app, t) {
                 <label>${escapeHtml(tr('recurring.endLabel'))}</label>
                 <input type="date" id="re-end-${t.id}" value="${t.endDate || ''}">
             </div>
+            ${t.type === 'subscription' ? _subscriptionFieldsHtml(t) : ''}
         </div>
         <div class="recurring-edit-actions">
             <button class="btn btn-primary btn-small" data-recurring-action="save" data-recurring-id="${t.id}" aria-label="${escapeHtml(tr('recurring.saveAria', { name: t.name }))}">${escapeHtml(tr('common.save'))}</button>
             <button class="btn btn-secondary btn-small" data-recurring-action="cancel" aria-label="${escapeHtml(tr('recurring.cancelAria', { name: t.name }))}">${escapeHtml(tr('common.cancel'))}</button>
         </div>
     </div>`;
+}
+
+// #939: subscription review fields, only on Subscription / Expense templates.
+function _subscriptionFieldsHtml(t) {
+    const opt = (value, key) => `<option value="${value}" ${(t.subscriptionReview || '') === value ? 'selected' : ''}>${escapeHtml(tr(key))}</option>`;
+    return `<div class="form-group recurring-edit-field">
+                <label for="re-subreview-${t.id}">${escapeHtml(tr('subs.reviewSwitchLabel'))}</label>
+                <select id="re-subreview-${t.id}">${opt('', 'subs.reviewFollow')}${opt('always', 'subs.reviewAlways')}${opt('never', 'subs.reviewNever')}</select>
+            </div>
+            <div class="form-group recurring-edit-field">
+                <label for="re-trial-${t.id}">${escapeHtml(tr('subs.trialEndsLabel'))}</label>
+                <input type="date" id="re-trial-${t.id}" value="${escapeHtml(t.trialEndsOn || '')}">
+            </div>
+            <div class="form-group recurring-edit-field">
+                <label for="re-cancelby-${t.id}">${escapeHtml(tr('subs.cancelByLabel'))}</label>
+                <input type="date" id="re-cancelby-${t.id}" value="${escapeHtml(t.cancelBy || '')}">
+            </div>`;
+}
+
+// The edited subscription fields, or {} when the form did not show them.
+function _readSubscriptionFields(id, type) {
+    const sel = document.getElementById(`re-subreview-${id}`);
+    if (!sel) return {};
+    const choice = sel.value === 'always' || sel.value === 'never' ? sel.value : null;
+    return {
+        // Same rule as the sanitizer: 'always' only applies to a subscription.
+        subscriptionReview: choice === 'always' && type !== 'subscription' ? null : choice,
+        trialEndsOn: sanitizeDateISO(document.getElementById(`re-trial-${id}`)?.value) || null,
+        cancelBy: sanitizeDateISO(document.getElementById(`re-cancelby-${id}`)?.value) || null
+    };
 }
 
 // ─── CRUD ─────────────────────────────────────────────────────────────────────
@@ -814,7 +852,8 @@ export async function saveEditRecurring(app, id) {
     app.recurringTemplates[idx] = {
         ...app.recurringTemplates[idx],
         name, type, ...amountEdit, frequency, dayOfMonth, weekendRule, category,
-        accountId, targetAccountId, startDate, endDate
+        accountId, targetAccountId, startDate, endDate,
+        ..._readSubscriptionFields(id, type)
     };
 
     app.editingRecurringId = null;

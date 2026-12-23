@@ -32,6 +32,13 @@ function buildCommands(app) {
         nav('people', 'nav.people', '👨‍👩‍👧‍👦'),
         nav('liabilities', 'nav.liabilities', '💳'),
         nav('recurring', 'nav.recurring', '🔁'),
+        {
+            label: `${t('nav.recurring')} — ${t('recurring.tabSubscriptions')}`,
+            hint: page,
+            icon: '📦',
+            leavesSettings: true,
+            run: () => app.switchPage('recurring', { subTab: 'subscriptions' })
+        },
         nav('savings', 'nav.savings', '💰'),
         {
             label: `${t('nav.savings')} — ${t('savings.tabHome')}`,

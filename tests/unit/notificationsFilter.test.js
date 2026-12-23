@@ -30,7 +30,7 @@ describe('notificationCategory', () => {
     test.each([
         ['billDueSoon', 'bill'], ['billDueToday', 'bill'], ['lowBalance', 'lowBalance'],
         ['zeroBalance', 'overdrawn'], ['projectedLow', 'projected'], ['promoEnding', 'promo'], ['statementClosing', 'statement'], ['sinkingBehind', 'sinking'],
-        ['backupStale', 'backup'],
+        ['backupStale', 'backup'], ['subscriptionReminder', 'subscription'],
         ['nope', 'other'], [undefined, 'other'], ['toString', 'other'],
     ])('%s -> %s', (t, c) => expect(notificationCategory(t)).toBe(c));
 });
@@ -43,6 +43,7 @@ describe('typesForCategory', () => {
         ['projected', ['projectedLow']],
         ['sinking', ['sinkingBehind']],
         ['backup', ['backupStale']],
+        ['subscription', ['subscriptionReminder']],
     ])('%s -> %j', (c, expected) => expect(typesForCategory(c)).toEqual(expected));
 
     test.each(['all', 'other', 'nope', undefined, null, 'toString'])('%s -> null', c => {
@@ -168,6 +169,10 @@ describe('notificationViewTarget', () => {
         expect(notificationViewTarget(mk(1, 'zeroBalance'))).toEqual({ page: 'accounts', accountId: 1 });
         expect(notificationViewTarget(mk(1, 'sinkingBehind', { params: {} }))).toEqual({ page: 'savings', accountId: null });
         expect(notificationViewTarget(null)).toEqual({ page: 'accounts', accountId: null });
+    });
+
+    test('a subscription reminder opens Recurring, Subscriptions (#939)', () => {
+        expect(notificationViewTarget(mk(1, 'subscriptionReminder', { params: { reason: 'renewal' } }))).toEqual({ page: 'recurring', subTab: 'subscriptions', accountId: null });
     });
 
     test('a stale-backup alert opens Settings, Backup & Restore (#582)', () => {

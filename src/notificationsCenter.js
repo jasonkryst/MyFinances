@@ -147,6 +147,13 @@ export function notificationMessage(type, params = {}) {
             date: isoToDate(p.targetDate) ? formatMonthYear(p.targetDate) : '',
         });
     }
+    case 'subscriptionReminder': {
+        const name = p.name || t('notify.unknownSubscription');
+        const vars = { name, date: dateText(p.date), amount: formatCurrency(Number(p.amount) || 0), days: Number(p.daysUntil) || 0 };
+        if (p.reason === 'trialEnd') return t('notify.msg.subscriptionTrialEnd', vars);
+        if (p.reason === 'cancelBy') return t('notify.msg.subscriptionCancelBy', vars);
+        return t('notify.msg.subscriptionRenewal', vars);
+    }
     case 'backupStale':
         // #582: the newest backup's time in the viewer's locale and time zone.
         return p.state === 'missing' || !p.newestAt || Number.isNaN(new Date(p.newestAt).getTime())
@@ -157,12 +164,13 @@ export function notificationMessage(type, params = {}) {
     }
 }
 
-const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', backupStale: '💾' };
+const ICONS = { billDueToday: '📅', billDueSoon: '🗓️', lowBalance: '⚠️', zeroBalance: '⛔', projectedLow: '📉', promoEnding: '⏳', statementClosing: '💳', sinkingBehind: '🎯', subscriptionReminder: '📦', backupStale: '💾' };
 
 // Where clicking an alert goes: bills to the Ledger, balances to Accounts.
 export function notificationTargetPage(type) {
     if (type === 'promoEnding' || type === 'statementClosing') return 'liabilities';
     if (type === 'sinkingBehind') return 'savings';
+    if (type === 'subscriptionReminder') return 'recurring';
     if (type === 'backupStale') return 'settings';
     return type === 'billDueToday' || type === 'billDueSoon' ? 'ledger' : 'accounts';
 }
@@ -499,6 +507,8 @@ export function initNotificationsCenter(app) {
         const page = notificationTargetPage(type);
         // #582: Settings is a dialog, not a page.
         if (page === 'settings') app.openSettings({ page: 'backup' });
+        // #939: a subscription reminder opens the Subscriptions sub-tab.
+        else if (type === 'subscriptionReminder') app.switchPage('recurring', { subTab: 'subscriptions' });
         else app.switchPage(page);
     });
     document.addEventListener('click', (e) => {

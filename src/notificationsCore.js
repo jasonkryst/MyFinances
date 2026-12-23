@@ -17,13 +17,14 @@ import { isRetirementLoanTx } from './retirementLoan.js';
 import { daysUntilPromoEnd } from './promoApr.js';
 import { computeStatementHint } from './debtPayoffSchedule.js';
 import { getSinkingAlertState } from './sinkingFundSchedule.js';
+import { subscriptionReminderEvents } from './subscriptionReviewCore.js';
 import {
-    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_STATEMENT_CLOSING, NOTIFY_SINKING_BEHIND, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE, PROMO_ALERT_DAYS,
+    NOTIFY_BILL_DUE, NOTIFY_LOW_BALANCE, NOTIFY_ZERO_BALANCE, NOTIFY_PROJECTED_LOW, NOTIFY_PROMO_ENDING, NOTIFY_STATEMENT_CLOSING, NOTIFY_SINKING_BEHIND, NOTIFY_SUBSCRIPTION_REMINDER, NOTIFY_NEW_SIGN_IN, NOTIFY_BACKUP_STALE, PROMO_ALERT_DAYS,
     NOTIFY_DAYS_AHEAD, NOTIFY_DAYS_AHEAD_DEFAULT, NOTIFY_DAYS_AHEAD_MAX,
     NOTIFY_CHANNEL, NOTIFY_CHANNELS, NOTIFY_DELIVERY, NOTIFY_DELIVERIES,
 } from './settingsSchema.js';
 
-export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'statementClosing', 'sinkingBehind', 'backupStale'];
+export const NOTIFICATION_TYPES = ['billDueSoon', 'billDueToday', 'lowBalance', 'zeroBalance', 'projectedLow', 'promoEnding', 'statementClosing', 'sinkingBehind', 'subscriptionReminder', 'backupStale'];
 
 // Account types whose balance is never alerted on: liabilities (a balance
 // there is money owed) and retirement accounts (statement-driven, #245).
@@ -56,6 +57,7 @@ export function getNotificationPrefs(settings) {
         promoEnding: flag(NOTIFY_PROMO_ENDING),
         statementClosing: flag(NOTIFY_STATEMENT_CLOSING),
         sinkingBehind: flag(NOTIFY_SINKING_BEHIND),
+        subscriptionReminder: flag(NOTIFY_SUBSCRIPTION_REMINDER),
         backupStale: flag(NOTIFY_BACKUP_STALE),
         // #683: not an event type; read by the server at sign-in.
         newSignIn: flag(NOTIFY_NEW_SIGN_IN),
@@ -283,6 +285,12 @@ export function computeNotificationEvents(app, now = new Date(), prefs = getNoti
                 },
             });
         }
+    }
+
+    // #939: subscription renewals (yearly and biennial), trial ends and
+    // cancel-by dates; one alert per template, reason and date.
+    if (prefs.subscriptionReminder) {
+        events.push(...subscriptionReminderEvents(app.recurringTemplates, todayIso));
     }
 
     return { events, activeEpisodes };

@@ -4,7 +4,7 @@ import { isStatementPaid, computeStatementHint } from './debtPayoffSchedule.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { ledgerBalanceState, surplusWindowFromLedger } from './ledgerStateCore.js';
-import { t, getIntlLocale } from './i18n.js';
+import { t, plural, getIntlLocale } from './i18n.js';
 import { getLedgerTransactions } from './ledgerTransactions.js';
 import { computeRecurringCashFlowForMonth } from './recurringCashFlow.js';
 import {
@@ -342,6 +342,36 @@ function buildRecommendations(data) {
         .slice(0, 3);
 }
 
+// #939: unreviewed subscriptions, ranked below every metric warning.
+function subscriptionRecommendation(subscriptions) {
+    if (!subscriptions || subscriptions.needsReviewCount <= 0) return null;
+    return {
+        metric: t('subs.title'),
+        value: t('subs.perYear', { amount: formatCurrency(subscriptions.annualTotal) }),
+        text: plural('subs.health.text', subscriptions.needsReviewCount, {
+            count: subscriptions.needsReviewCount, annual: formatCurrency(subscriptions.annualTotal)
+        }),
+        actionLabel: t('subs.health.action'),
+        actionPage: 'recurring',
+        actionSubTab: 'subscriptions',
+        severity: 0.5
+    };
+}
+
+// #939: the subscription insight only ever fills a free slot (it ranks last),
+// so it is added after Health paints and its core loads on demand: the
+// first-paint module budget (tests/unit/firstPaintModules.test.js) stays put.
+async function addSubscriptionInsight(app, section, m) {
+    const panel = section.querySelector('#healthRecommendationsPanel');
+    if (!panel || m.recommendations.length >= 3) return;
+    const { subscriptionReviewRows } = await import('./subscriptionReviewCore.js');
+    if (!panel.isConnected) return;
+    const rec = subscriptionRecommendation(subscriptionReviewRows(app.recurringTemplates, m.todayIso));
+    if (!rec) return;
+    panel.outerHTML = renderRecommendationsPanel([...m.recommendations, rec]);
+    wireHealthNavLinks(app, section.querySelector('#healthRecommendationsPanel'));
+}
+
 function recommendationSeverityCls(severity) {
     if (severity >= 2) return 'health-recommendation-item--red';
     if (severity >= 1.5) return 'health-recommendation-item--orange';
@@ -368,7 +398,7 @@ function renderRecommendationsPanel(recommendations) {
                         <span class="health-recommendation-value">${escapeHtml(r.value)}</span>
                     </div>
                     <p class="health-recommendation-text">${escapeHtml(r.text)}</p>
-                    <a href="#" class="health-link" data-health-nav="${escapeHtml(r.actionPage)}">${escapeHtml(r.actionLabel)} &rarr;</a>
+                    <a href="#" class="health-link" data-health-nav="${escapeHtml(r.actionPage)}"${r.actionSubTab ? ` data-health-subtab="${escapeHtml(r.actionSubTab)}"` : ''}>${escapeHtml(r.actionLabel)} &rarr;</a>
                 </li>`).join('')}
         </ol>
     </div>`;
@@ -1780,13 +1810,20 @@ function renderHealthGauges(app, section, m) {
     });
 }
 
-function wireHealthNav(app, section, m) {
-    section.querySelectorAll('[data-health-nav]').forEach(link => {
+function wireHealthNavLinks(app, root) {
+    if (!root) return;
+    root.querySelectorAll('[data-health-nav]').forEach(link => {
         link.addEventListener('click', e => {
             e.preventDefault();
-            app.switchPage(link.dataset.healthNav);
+            const subTab = link.dataset.healthSubtab;
+            if (subTab) app.switchPage(link.dataset.healthNav, { subTab });
+            else app.switchPage(link.dataset.healthNav);
         });
     });
+}
+
+function wireHealthNav(app, section, m) {
+    wireHealthNavLinks(app, section);
 
     section.querySelectorAll('[data-card-nav]').forEach(card => {
         card.addEventListener('click', e => {
@@ -1915,4 +1952,5 @@ function renderHealthDashboardUncached(app) {
     wireHealthFireControls(app, section, m);
     wireHealthCardActions(app, section, m);
     wireHealthSurplusControls(app, section, m);
+    addSubscriptionInsight(app, section, m).catch(err => console.error('Subscription insight failed:', err));
 }

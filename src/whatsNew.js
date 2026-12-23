@@ -10,6 +10,14 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.36.0 — 2026-12-22',
+        items: [
+            '<strong>Subscription review.</strong> Recurring now has a Subscriptions tab: every item in the Subscription category, with what it costs a year, when it next charges and whether its price went up in the last year. Any other item can be switched in from its edit form.',
+            'Mark one "Reviewed, keep it", note when a free trial ends or when you plan to cancel, and press Cancelled to stop it from today. Health points out subscriptions you have not reviewed in a year.',
+            'New reminders (on unless you turn them off in Settings > Notifications): 14 days before a yearly renewal, and 3 days before a trial ends or a cancel-by date.'
+        ]
+    },
+    {
         version: '8.35.0 — 2026-12-21',
         items: [
             '<strong>API documentation.</strong> If you script against MyFinances with a read-only API token, the full list of endpoints, fields and error codes is now at /api/openapi.json, in the standard OpenAPI format. DEPLOYMENT.md shows how to fetch it.'
