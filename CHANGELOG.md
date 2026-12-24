@@ -4,6 +4,20 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.46.0](https://github.com/jasonkryst/MyFinances/compare/v8.45.0...v8.46.0) (2026-12-24)
+
+
+### Features
+
+* retirement income streams (Social Security, pensions, annuities) ([#929](https://github.com/jasonkryst/MyFinances/issues/929)) ([4ccfd65](https://github.com/jasonkryst/MyFinances/commit/4ccfd651e3e1712e5d563406f3be5509400d3d27))
+* retirement income streams on the Retirement page ([#929](https://github.com/jasonkryst/MyFinances/issues/929)) ([cd6f027](https://github.com/jasonkryst/MyFinances/commit/cd6f027e55556d1ee84a13b92699871aa63fa223))
+
+
+### Bug Fixes
+
+* a dialog's first-field focus no longer pulls focus from a field in use ([cc1b560](https://github.com/jasonkryst/MyFinances/commit/cc1b560144f782908d7528ada126ada71470dcfc))
+* retirement income review fixes ([#929](https://github.com/jasonkryst/MyFinances/issues/929)) ([d1d9174](https://github.com/jasonkryst/MyFinances/commit/d1d91748a4ca79a0bea4a7d2c7783d392d9a5947))
+
 ## [8.45.0](https://github.com/jasonkryst/MyFinances/compare/v8.44.0...v8.45.0) (2026-12-24)
 
 
