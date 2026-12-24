@@ -296,3 +296,18 @@ def test_health_without_a_target_date_says_not_started(app_page):
     line = page.locator("#healthFireCard #healthFireGuaranteed")
     line.wait_for(timeout=10000)
     assert "1 income stream that has not started yet is left out." in line.inner_text()
+
+
+def test_opening_the_form_never_takes_focus_from_a_field_already_in_use(app_page):
+    """The dialog's first-field focus must not fire after the user has moved on (CI-only flake on #977)."""
+    page = app_page
+    _seed(page)
+    _open(page)
+    focused = page.evaluate("""async () => {
+        document.getElementById('retireIncomeAdd').click();
+        const amount = document.querySelector('#retireIncomeFormModal [data-option-amount]');
+        amount.focus();
+        await new Promise(r => setTimeout(r, 120));
+        return document.activeElement === amount;
+    }""")
+    assert focused

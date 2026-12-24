@@ -228,7 +228,8 @@ function openModal({ id, title, bodyHtml, onSave, returnSelector }) {
         }
     };
     modal.focus();
-    setTimeout(() => modal.querySelector('input, select')?.focus(), 30);
+    // Only while focus is still on the dialog itself: never pull it from a field already in use.
+    setTimeout(() => { if (document.activeElement === modal) modal.querySelector('input, select')?.focus(); }, 30);
     return modal;
 }
 
