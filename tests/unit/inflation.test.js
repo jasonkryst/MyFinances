@@ -67,3 +67,26 @@ describe('sanitizeInflationRate', () => {
         expect(INFLATION_RATE_DEFAULT).toBe(2.5);
     });
 });
+
+describe('edge inputs (from the CI mutation report)', () => {
+    test('a blank or missing rate is the default, not 0%', () => {
+        expect(sanitizeInflationRate(null)).toBe(2.5);
+        expect(sanitizeInflationRate('')).toBe(2.5);
+        expect(sanitizeInflationRate(undefined)).toBe(2.5);
+        expect(sanitizeInflationRate('0')).toBe(0);
+    });
+
+    test('an unreadable distance or rate means no change', () => {
+        expect(inflationFactor(NaN, 3)).toBe(1);
+        expect(inflationFactor(12, 'abc')).toBe(1);
+        expect(inflationFactor(12, NaN)).toBe(1);
+        expect(inflationFactor(-12, 3)).toBe(1);
+    });
+
+    test('an unreadable amount is 0 either way', () => {
+        expect(toNominalDollars(NaN, 12, 3)).toBe(0);
+        expect(toNominalDollars('abc', 12, 3)).toBe(0);
+        expect(toRealDollars(undefined, 12, 3)).toBe(0);
+        expect(toNominalDollars('1000', 12, 3)).toBeCloseTo(1030, 8);
+    });
+});
