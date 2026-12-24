@@ -294,6 +294,7 @@ export function renderAccountBalanceBreakdown(app, accountId, triggerEl = null) 
         restoreSavedLedgerFiltersOnce(app, { skip: ['clearedFilter', 'pageSize'] });
         app._ledgerAccountFilter = accountId;
         app._ledgerCategoryFilter = 'all';
+        app._ledgerTagFilter = 'all';
         app._ledgerClearedFilter = 'all';
         app._ledgerDateRange = 'all';
         app._ledgerPage = 1;

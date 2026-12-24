@@ -14,6 +14,7 @@ import { openPostedDateModal } from './ledgerPostedDateModal.js';
 import { LEDGER_EXPORT_COLUMN_KEYS } from './dataExport.js';
 import { sanitizeLedgerSettings } from './sanitizers.js';
 import { transactionCategories } from './manualSplits.js';
+import { collectTags, tagChipsHtml } from './tags.js';
 
 // #688: the badge of a split manual transaction. The visible text is "Split
 // (n)"; the categories follow in screen-reader-only text so the accessible
@@ -215,7 +216,8 @@ const SAVED_LEDGER_FILTER_FIELDS = [
     ['dateRange', '_ledgerDateRange'],
     ['clearedFilter', '_ledgerClearedFilter'],
     ['pageSize', '_ledgerPageSize'],
-    ['categoryFilter', '_ledgerCategoryFilter']
+    ['categoryFilter', '_ledgerCategoryFilter'],
+    ['tagFilter', '_ledgerTagFilter'] // #932
 ];
 
 // The server copy of the filters is already in app (loadFromPostgres, #571).
@@ -273,6 +275,7 @@ function readLedgerViewState(app) {
     let selectedDateRange = app._ledgerDateRange || 'around7';
     let selectedClearedFilter = app._ledgerClearedFilter || 'all';
     let selectedCategory = app._ledgerCategoryFilter || 'all';
+    let selectedTag = app._ledgerTagFilter || 'all';
     let selectedPageSize = parseInt(app._ledgerPageSize, 10);
     if (![10, 25, 50, 100].includes(selectedPageSize)) {
         selectedPageSize = 25;
@@ -282,6 +285,7 @@ function readLedgerViewState(app) {
         selectedDateRange = app._ledgerDateRange || 'around7';
         selectedClearedFilter = app._ledgerClearedFilter || 'all';
         selectedCategory = app._ledgerCategoryFilter || 'all';
+        selectedTag = app._ledgerTagFilter || 'all';
         selectedPageSize = parseInt(app._ledgerPageSize, 10);
         if (![10, 25, 50, 100].includes(selectedPageSize)) selectedPageSize = 25;
     }
@@ -296,6 +300,7 @@ function readLedgerViewState(app) {
     if (selectedDateRange !== 'around7') activeFilterCount++;
     if (selectedClearedFilter !== 'all') activeFilterCount++;
     if (selectedCategory !== 'all') activeFilterCount++;
+    if (selectedTag !== 'all') activeFilterCount++;
     // #586: the search term (session-only) counts as an active filter.
     const searchTerm = typeof app._ledgerSearch === 'string' ? app._ledgerSearch : '';
     if (searchTerm.trim()) activeFilterCount++;
@@ -307,11 +312,11 @@ function readLedgerViewState(app) {
     // its own dropdown.
     const allCategories = [...new Set(getLedgerTransactions(app).flatMap(tx => transactionCategories(tx)))].sort();
 
-    return { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedPageSize, currentPage, transactions, clearableUncleared, activeFilterCount, searchTerm, allCategories };
+    return { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedTag, selectedPageSize, currentPage, transactions, clearableUncleared, activeFilterCount, searchTerm, allCategories };
 }
 
 function buildLedgerFilterHtml(app, s) {
-    const { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedPageSize, clearableUncleared, activeFilterCount, searchTerm, allCategories } = s;
+    const { accounts, selectedAccount, selectedDateRange, selectedClearedFilter, selectedCategory, selectedTag, selectedPageSize, clearableUncleared, activeFilterCount, searchTerm, allCategories } = s;
     let filterHtml = '';
     const filtersOpen = isCollapsibleOpen('ledgerFiltersBody');
     filterHtml += `<div class="filter-controls">`;
@@ -334,6 +339,18 @@ function buildLedgerFilterHtml(app, s) {
                 <option value="all">${escapeHtml(t('ledger.allCategories'))}</option>`;
         for (const cat of allCategories) {
             filterHtml += `<option value="${escapeHtml(cat)}"${selectedCategory === cat ? ' selected' : ''}>${escapeHtml(categoryLabel(cat))}</option>`;
+        }
+        filterHtml += `</select></div>`;
+    }
+    // #932: shown once any record has a tag, or while a saved tag filter is set.
+    const allTags = collectTags(app);
+    if (selectedTag !== 'all' && !allTags.some(tag => tag.toLowerCase() === selectedTag.toLowerCase())) allTags.push(selectedTag);
+    if (allTags.length > 0) {
+        filterHtml += `<div class="fd-field"><label for="ledgerTagFilter" class="filter-label">${escapeHtml(t('filters.tag'))}</label>
+            <select id="ledgerTagFilter" class="select-styled">
+                <option value="all">${escapeHtml(t('ledger.allTags'))}</option>`;
+        for (const tag of allTags) {
+            filterHtml += `<option value="${escapeHtml(tag)}"${selectedTag.toLowerCase() === tag.toLowerCase() ? ' selected' : ''}>${escapeHtml(tag)}</option>`;
         }
         filterHtml += `</select></div>`;
     }
@@ -575,7 +592,7 @@ function ledgerRowNameCell(app, tx, r, s) {
         : isManual
             ? `${escapeHtml(tx.name || '')} <span class="ledger-manual-badge">${escapeHtml(t('ledger.manualBadge'))}</span>${splitBadgeHtml(tx)}`
             : `${isRecurringTransfer ? '⇄ ' : ''}${escapeHtml(tx.name || '')}${txPersonPill ? `<br>${txPersonPill}` : ''}${navIcon}`;
-    return { reconInfoIcon, txPersonPill, navableTypes, NAV_TITLE_KEYS, NAV_ARIA_KEYS, navIcon, isRecurringTransfer, nameCell };
+    return { reconInfoIcon, txPersonPill, navableTypes, NAV_TITLE_KEYS, NAV_ARIA_KEYS, navIcon, isRecurringTransfer, nameCell: nameCell + tagChipsHtml(tx.tags) };
 }
 
 function ledgerRowActions(app, tx, r, s) {
@@ -716,6 +733,7 @@ function wireLedgerFilterControls(app, container, s) {
     if (crossNavBackBtn) {
         crossNavBackBtn.onclick = () => {
             app._ledgerCategoryFilter = 'all';
+            app._ledgerTagFilter = 'all';
             // switchPage() restores the pre-cross-nav account/date filters
             // and clears _ledgerCrossNavLabel — see ui.js.
             app.switchPage('reports', { subTab: 'spending' });
@@ -747,6 +765,15 @@ function wireLedgerFilterControls(app, container, s) {
     if (acctFilter) {
         acctFilter.onchange = (e) => {
             app._ledgerAccountFilter = e.target.value;
+            app._ledgerPage = 1;
+            persistLedgerFilters(app);
+            renderLedgerPage(app);
+        };
+    }
+    const tagFilterEl = container.querySelector('#ledgerTagFilter');
+    if (tagFilterEl) {
+        tagFilterEl.onchange = (e) => {
+            app._ledgerTagFilter = e.target.value;
             app._ledgerPage = 1;
             persistLedgerFilters(app);
             renderLedgerPage(app);
@@ -796,6 +823,7 @@ function wireLedgerFilterControls(app, container, s) {
             app._ledgerDateRange = 'around7';
             app._ledgerClearedFilter = 'all';
             app._ledgerCategoryFilter = 'all';
+            app._ledgerTagFilter = 'all';
             app._ledgerSearch = '';
             // The stored copy (page size included) is removed below, so reset
             // page size too; otherwise it reverted only on the next reload (#544).

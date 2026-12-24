@@ -244,6 +244,47 @@ export function remapIncomePersonRef(income, personIdMap) {
 
 export const MAX_LOAN_PAYMENTS = 1200;
 
+// #932: tags on manual transactions, recurring templates, debts and posted
+// rows. Each tag is 1 to 30 characters with its inner spaces collapsed; ',' and
+// ';' are dropped (the CSV export joins tags with '; '); a repeat that differs
+// only in case is dropped, the first spelling kept; at most 10.
+export const TAG_MAX_COUNT = 10;
+export const TAG_MAX_LENGTH = 30;
+
+export function sanitizeTag(value) {
+    if (typeof value !== 'string') return '';
+    return normalizeText(value.replace(/[,;]/g, ' ').replace(/\s+/g, ' '), TAG_MAX_LENGTH * 2).trim().slice(0, TAG_MAX_LENGTH).trim();
+}
+
+export function sanitizeTags(value) {
+    const list = Array.isArray(value) ? value : [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of list) {
+        const tag = sanitizeTag(raw);
+        const key = tag.toLowerCase();
+        if (!tag || seen.has(key)) continue;
+        seen.add(key);
+        out.push(tag);
+        if (out.length === TAG_MAX_COUNT) break;
+    }
+    return out;
+}
+
+// #932: rename or merge one tag in a record's list. Every spelling of `from`,
+// and of `to` itself, becomes `to` exactly, so a merge into an existing tag
+// leaves one spelling. Returns the new list, or null when `from` is not there
+// (or either name is empty once cleaned).
+export function renameTagInList(tags, from, to) {
+    const want = sanitizeTag(from).toLowerCase();
+    const next = sanitizeTag(to);
+    if (!want || !next || !Array.isArray(tags)) return null;
+    const lower = tag => (typeof tag === 'string' ? sanitizeTag(tag).toLowerCase() : '');
+    if (!tags.some(tag => lower(tag) === want)) return null;
+    const nextKey = next.toLowerCase();
+    return sanitizeTags(tags.map(tag => (lower(tag) === want || lower(tag) === nextKey ? next : tag)));
+}
+
 export function sanitizeDebt(record, idFallback) {
     const debtType = record?.debtType === 'fixedAmount' || record?.debtType === 'retirementLoan' ? record.debtType : 'creditCard';
     const isLoan = debtType === 'retirementLoan';
@@ -334,7 +375,8 @@ export function sanitizeDebt(record, idFallback) {
         paymentMethod: hasPaymentMethod ? record.paymentMethod : 'minimum',
         paymentAmount: hasPaymentMethod ? rawPaymentAmount : null,
         statementDay,
-        statements
+        statements,
+        tags: sanitizeTags(record?.tags)
     };
 }
 
@@ -681,7 +723,8 @@ export function sanitizeRecurringTemplate(record, idFallback) {
         subscriptionReview: _subscriptionReview(record?.subscriptionReview, type),
         lastReviewedOn: _isoOrNull(record?.lastReviewedOn),
         trialEndsOn: _isoOrNull(record?.trialEndsOn),
-        cancelBy: _isoOrNull(record?.cancelBy)
+        cancelBy: _isoOrNull(record?.cancelBy),
+        tags: sanitizeTags(record?.tags)
     };
 }
 
@@ -772,6 +815,7 @@ export function sanitizeLedgerSettings(record, dateRangeDefault = 'around7') {
         sortDir: record?.sortDir === 'asc' ? 'asc' : 'desc',
         clearedFilter: ['all', 'uncleared', 'cleared'].includes(record?.clearedFilter) ? record.clearedFilter : 'all',
         categoryFilter: normalizeText(record?.categoryFilter, 40) || 'all',
+        tagFilter: record?.tagFilter === 'all' ? 'all' : (sanitizeTag(record?.tagFilter) || 'all'), // #932
         pageSize: LEDGER_PAGE_SIZES.includes(pageSize) ? pageSize : 25
     };
 }
@@ -945,6 +989,7 @@ export function sanitizeManualTransaction(record, idFallback) {
         category: normalizeText(record?.category, 40) || 'Other',
         memo: normalizeText(record?.memo, 200),
         splits: sanitizeManualSplits(record?.splits),
+        tags: sanitizeTags(record?.tags),
         createdAt
     };
 }
@@ -1009,6 +1054,7 @@ export function sanitizePostedTransaction(record, idFallback) {
         autoPosted: record?.autoPosted === true,
         bankRef: _optionalText(record?.bankRef, 100),
         counterpartAccountId: sanitizeInteger(record?.counterpartAccountId, null),
+        tags: sanitizeTags(record?.tags),
         createdAt
     };
 }

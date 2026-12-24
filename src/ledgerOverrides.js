@@ -2,7 +2,10 @@
 
 import { formatCurrency, parseFiniteOrNull, formatShortDate } from './utils.js';
 import { pgPut, pgDelete } from './postgresSync.js';
-import { syncPostedAmount } from './postedSync.js';
+import { syncPostedAmount, syncPostedTags } from './postedSync.js';
+import { getPostedIndex } from './postedTransactions.js';
+import { buildTagSources } from './ledgerStateCore.js';
+import { ensureTagField, setTagField, readTagField } from './tags.js';
 import { showAlertModal, confirmZeroAmountAllowed } from './ui.js';
 import { t } from './i18n.js';
 
@@ -63,9 +66,25 @@ export function openLedgerOverrideModal(app, tx, onApplied) {
     dateEl.textContent = tx.date ? formatShortDate(tx.date) : '';
     originalEl.textContent = formatCurrency(tx.originalAmount);
     input.value = Number(tx.amount || 0).toFixed(2);
-    if (memoInput) {
-        const existingMemo = (tx.transactionId && (app.ledgerAmountOverrides || {})[tx.transactionId]?.memo) || '';
-        memoInput.value = existingMemo;
+    const existingMemo = (tx.transactionId && (app.ledgerAmountOverrides || {})[tx.transactionId]?.memo) || '';
+    if (memoInput) memoInput.value = existingMemo;
+    // #932: a posted (cleared) row can carry its own tags, beside the ones its
+    // recurring item or debt gives every occurrence (shown as a hint).
+    const tagRoot = document.getElementById('ledgerOverrideTags');
+    const postedRow = getPostedIndex(app).byKey.get(tx.transactionId) || null;
+    document.getElementById('ledgerOverrideTagsInherited')?.classList.add('hidden');
+    if (tagRoot) {
+        tagRoot.classList.toggle('hidden', !postedRow);
+        if (postedRow) {
+            ensureTagField(app, tagRoot);
+            setTagField(app, tagRoot, postedRow.tags || []);
+            const inherited = buildTagSources(app)[tx.type]?.get(String(tx.sourceId)) || [];
+            const hint = document.getElementById('ledgerOverrideTagsInherited');
+            if (hint) {
+                hint.textContent = inherited.length ? t('ledger.tagsInherited', { tags: inherited.join(', ') }) : '';
+                hint.classList.toggle('hidden', !inherited.length);
+            }
+        }
     }
 
     const close = () => {
@@ -81,6 +100,14 @@ export function openLedgerOverrideModal(app, tx, onApplied) {
             return;
         }
         if (parsed === 0 && !(await confirmZeroAmountAllowed(app, tx.name))) return;
+        const tagsChanged = postedRow && tagRoot ? syncPostedTags(app, tx.transactionId, readTagField(tagRoot) || []) : false;
+        const memo = memoInput ? memoInput.value : '';
+        // A change to the tags alone writes no amount override.
+        if (tagsChanged && parsed === Math.round(Number(tx.amount || 0) * 100) / 100 && memo === existingMemo) {
+            close();
+            if (typeof onApplied === 'function') onApplied();
+            return;
+        }
         setLedgerAmountOverride(app, tx.transactionId, parsed, {
             originalAmount: tx.originalAmount,
             transactionName: tx.name,

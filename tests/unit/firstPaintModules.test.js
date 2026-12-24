@@ -36,7 +36,10 @@ const MAX_MODULES = 54;
 // Raised from 850 KB to 1000 KB (1 MB) on 2026-12-01 by the owner for the posted-date
 // and late-item work, which added to the always-loaded projection closure.
 // Lowered to 950 on 2026-12-16 when What's New left the closure (#881).
-const MAX_RAW_KB = 950;
+// Raised from 950 back to 1000 KB (1 MB) on 2026-12-23 by the owner for growth
+// (tags #932, inflation #928, retirement income #929); the plan to keep it there
+// is #965.
+const MAX_RAW_KB = 1000;
 
 // Modules only a page other than Health (or a form/modal) needs.
 const MUST_BE_LAZY = [

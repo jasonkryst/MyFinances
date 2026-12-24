@@ -45,7 +45,7 @@ describe('buildPlanSettingsPatch: positive', () => {
         const { body } = buildPlanSettingsPatch(makeApp(), ['ledgerSettings', 'forecastSettings']);
         expect(body.ledgerSettings).toEqual({
             accountFilter: '7', dateRange: 'next30', sortKey: 'amount', sortDir: 'asc', clearedFilter: 'cleared',
-            categoryFilter: 'Housing', pageSize: 50
+            categoryFilter: 'Housing', tagFilter: 'all', pageSize: 50
         });
         expect(body.forecastSettings).toEqual({ rangeMonths: 6, accountId: '7', notableThresholdPct: 150 });
     });
@@ -86,7 +86,7 @@ describe('buildPlanSettingsPatch: positive', () => {
         const { body } = buildPlanSettingsPatch({}, ['ledgerSettings', 'forecastSettings', 'retirementTargetDate',
             'homePurchasePlan', 'budgetCategories', 'perMonthStimulus']);
         expect(body).toEqual({
-            ledgerSettings: { accountFilter: 'all', dateRange: 'around7', sortKey: 'date', sortDir: 'desc', clearedFilter: 'all', categoryFilter: 'all', pageSize: 25 },
+            ledgerSettings: { accountFilter: 'all', dateRange: 'around7', sortKey: 'date', sortDir: 'desc', clearedFilter: 'all', categoryFilter: 'all', tagFilter: 'all', pageSize: 25 },
             forecastSettings: { rangeMonths: 1, accountId: 'total', notableThresholdPct: 130 },
             retirementTargetDate: null,
             homePurchasePlan: null,

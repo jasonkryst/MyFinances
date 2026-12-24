@@ -60,7 +60,7 @@ async function patchLedger(ledgerSettings) {
 
 test('PATCH ledgerSettings round-trips categoryFilter and pageSize (#571)', async () => {
     const sent = { accountFilter: '7', dateRange: 'next30', sortKey: 'amount', sortDir: 'asc',
-        clearedFilter: 'cleared', categoryFilter: 'Housing', pageSize: 50 };
+        clearedFilter: 'cleared', categoryFilter: 'Housing', tagFilter: 'Denver trip', pageSize: 50 };
     assert.deepEqual(await patchLedger(sent), sent);
     const got = await (await fetch(`${baseUrl}/api/plan-settings`, { headers: { Cookie: cookies } })).json();
     assert.deepEqual(got.ledgerSettings, sent);

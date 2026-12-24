@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.44.0 — 2026-12-24',
+        items: [
+            '<strong>Tags.</strong> Give a one-off transaction, a recurring item or a debt up to 10 tags, such as "Denver trip", "tax deductible" or "dog", to follow costs that cross categories. The Ledger shows each row\'s tags and can filter by one (the filter is saved with the others), and the CSV export has a Tags column. Reports > Spending can group by tag, the Year in review totals a tag over the year, a cleared Ledger row can take its own tags, and Settings > Advanced renames a tag everywhere (or merges two).'
+        ]
+    },
+    {
         version: '8.43.0 — 2026-12-24',
         items: [
             '<strong>Save a scenario.</strong> On Payment Plan, Scenarios, name your changes and save them to compare again later. A saved scenario keeps only the changes: each time you open it, it is worked out again from your accounts, income and debts as they are then.',

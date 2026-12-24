@@ -139,6 +139,11 @@ export function loadNotificationsPageModule() {
 }
 
 // Settings > Change history (#580): loaded the first time the page opens.
+// #932: the tag manager on Settings > Advanced.
+export function loadTagManagerModule() {
+    return loadModule('tagManager', () => import('./tagManager.js'));
+}
+
 export function loadChangeHistoryModule() {
     return loadModule('changeHistory', () => import('./changeHistory.js'));
 }

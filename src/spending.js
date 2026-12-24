@@ -7,6 +7,8 @@ import {
 import { t, plural, categoryLabel, getIntlLocale } from './i18n.js';
 import { restoreSavedLedgerFiltersOnce } from './ledger.js';
 import { spendingCategoryForTx, spendingPartsForTx } from './spendingCore.js';
+import { buildTagSources, getTransactionTags } from './ledgerStateCore.js';
+import { collectTags } from './tags.js';
 
 export const PALETTE = [
     '#6366f1', '#f59e0b', '#10b981', '#ef4444', '#8b5cf6',
@@ -150,32 +152,171 @@ function _openSpendingDrilldown(app, catData, year, month, triggerEl = null) {
     if (viewLedgerBtn) {
         viewLedgerBtn.onclick = () => {
             close();
-            // Migrate any pre-#571 device filters first (without the saved
-            // Status or page size, which this link has never applied, #645).
-            // The account/date/category filters as they stand (the server
-            // copy, #571) are then remembered so they can be restored (not
-            // left stuck at 'all') once the user leaves or the Ledger page
-            // is re-saved while this view is still active; see
-            // persistLedgerFilters() in ledger.js.
-            restoreSavedLedgerFiltersOnce(app, { skip: ['clearedFilter', 'pageSize'] });
-            app._ledgerPreCrossNavAccount = app._ledgerAccountFilter ?? 'all';
-            app._ledgerPreCrossNavDateRange = app._ledgerDateRange ?? 'around7';
-            app._ledgerPreCrossNavCategory = app._ledgerCategoryFilter ?? 'all';
-
-            app._ledgerCategoryFilter = catData.category;
-            app._ledgerClearedFilter = 'all';
-            app._ledgerAccountFilter = 'all';
-            app._ledgerDateRange = 'all';
-            app._ledgerPage = 1;
-            // Shows every month for this category (dateRange is 'all', not
-            // scoped to monthLabel) — the label must not imply otherwise.
-            app._ledgerCrossNavLabel = categoryLabel(catData.category);
-            app.switchPage('ledger');
+            openLedgerFiltered(app, { category: catData.category, label: categoryLabel(catData.category) });
         };
     }
     modal.onclick = e => { if (e.target === modal) close(); };
     modal.addEventListener('keydown', handleKeydown);
     modal.focus();
+}
+
+// #932: spending by tag. A row counts toward each of its tags (from
+// getTransactionTags, the same tags the Ledger filter matches), so the tag
+// totals can add up to more than the spending total; untagged spending is
+// reported on its own. A split transaction counts once, at its whole amount.
+export function computeSpendingByTagRange(app, year, month, rangeMonths = 1) {
+    return spendingByTag(app, reportRangeMonthsList(year, month, Math.max(1, rangeMonths))
+        .map(({ year: y, month: m }) => getLedgerTransactionsForMonth(app, y, m)));
+}
+
+// The sum behind both Spending by tag and the Year in review's tagged spending,
+// over lists of Ledger rows (one list per month).
+export function spendingByTag(app, monthsTx) {
+    const sources = buildTagSources(app);
+    const byKey = new Map();
+    let untagged = 0;
+    for (const txs of monthsTx) {
+        for (const tx of txs || []) {
+            const parts = spendingPartsForTx(tx);
+            if (!parts.length) continue;
+            const amount = parts.reduce((sum, p) => sum + p.total, 0);
+            const tags = getTransactionTags(app, tx, sources);
+            if (!tags.length) { untagged += amount; continue; }
+            for (const tag of tags) {
+                const key = tag.toLowerCase();
+                if (!byKey.has(key)) byKey.set(key, { tag, total: 0, count: 0 });
+                const bucket = byKey.get(key);
+                bucket.total += amount;
+                bucket.count += 1;
+            }
+        }
+    }
+    const tags = [...byKey.values()].sort((a, b) => b.total - a.total || a.tag.localeCompare(b.tag));
+    return { tags, untagged };
+}
+
+// Opens the Ledger on every month of one category or one tag. The filters as
+// they stand are remembered first, so leaving the Ledger restores them (#571;
+// see persistLedgerFilters() in ledger.js).
+export function openLedgerFiltered(app, { category = 'all', tag = 'all', label }) {
+    // Migrate any pre-#571 device filters first (without the saved Status or
+    // page size, which this link has never applied, #645).
+    restoreSavedLedgerFiltersOnce(app, { skip: ['clearedFilter', 'pageSize'] });
+    app._ledgerPreCrossNavAccount = app._ledgerAccountFilter ?? 'all';
+    app._ledgerPreCrossNavDateRange = app._ledgerDateRange ?? 'around7';
+    app._ledgerPreCrossNavCategory = app._ledgerCategoryFilter ?? 'all';
+    app._ledgerPreCrossNavTag = app._ledgerTagFilter ?? 'all';
+    app._ledgerCategoryFilter = category;
+    app._ledgerTagFilter = tag;
+    app._ledgerClearedFilter = 'all';
+    app._ledgerAccountFilter = 'all';
+    app._ledgerDateRange = 'all';
+    app._ledgerPage = 1;
+    // Shows every month (dateRange is 'all'): the label must not imply one month.
+    app._ledgerCrossNavLabel = label;
+    app.switchPage('ledger');
+}
+
+// "Group by" shows once any record has a tag (or tag mode is already on).
+function _groupBySelectHtml(mode) {
+    return `<label class="spending-group-label" for="spendingGroupBy">${escapeHtml(t('reports.spendGroupBy'))}
+                <select id="spendingGroupBy" class="select-styled">
+                    <option value="category"${mode === 'tag' ? '' : ' selected'}>${escapeHtml(t('reports.spendGroupCategory'))}</option>
+                    <option value="tag"${mode === 'tag' ? ' selected' : ''}>${escapeHtml(t('reports.spendGroupTag'))}</option>
+                </select>
+            </label>`;
+}
+
+function _bindSpendingControls(app) {
+    const group = document.getElementById('spendingGroupBy');
+    if (group) {
+        group.onchange = () => {
+            app._spendingGroupBy = group.value === 'tag' ? 'tag' : 'category';
+            renderReportsSpending(app);
+        };
+    }
+    const modeSelect = document.getElementById('spendingComparisonMode');
+    if (modeSelect) {
+        modeSelect.onchange = () => {
+            app._spendingYoYMode = modeSelect.value === 'year';
+            renderReportsSpending(app);
+        };
+    }
+    const rangeSelect = document.getElementById('spendingRangeMonths');
+    if (rangeSelect) {
+        rangeSelect.onchange = () => {
+            app._reportRangeMonths = parseInt(rangeSelect.value, 10) || 1;
+            renderReportsSpending(app);
+        };
+    }
+}
+
+function _rangeAndCompareHtml(rangeMonths, yoyMode) {
+    return `<label class="spending-range-toggle-label" for="spendingRangeMonths">${escapeHtml(t('reports.rangeLabel'))}
+                <select id="spendingRangeMonths" class="select-styled">
+                    <option value="1"${rangeMonths === 1 ? ' selected' : ''}>${escapeHtml(t('reports.rangeSingle'))}</option>
+                    <option value="3"${rangeMonths === 3 ? ' selected' : ''}>${escapeHtml(t('reports.rangeQuarter'))}</option>
+                    <option value="6"${rangeMonths === 6 ? ' selected' : ''}>${escapeHtml(t('reports.rangeHalf'))}</option>
+                    <option value="12"${rangeMonths === 12 ? ' selected' : ''}>${escapeHtml(t('reports.rangeYear'))}</option>
+                </select>
+            </label>
+            <label class="spending-yoy-toggle-label" for="spendingComparisonMode">${escapeHtml(t('reports.spendCompare'))}
+                <select id="spendingComparisonMode" class="select-styled">
+                    <option value="month"${yoyMode ? '' : ' selected'}>${escapeHtml(rangeMonths > 1 ? t('reports.spendVsPriorPeriod') : t('reports.spendVsLastMonth'))}</option>
+                    <option value="year"${yoyMode ? ' selected' : ''}>${escapeHtml(rangeMonths > 1 ? t('reports.spendVsSamePeriod') : t('reports.spendVsSameMonth'))}</option>
+                </select>
+            </label>`;
+}
+
+// #932: Spending grouped by tag: a ranked list (no doughnut: tags overlap, so
+// slices of one whole would mislead). A row opens the Ledger on that tag.
+function _renderSpendingByTag(app, container, { year, month, rangeMonths, monthLabel }) {
+    const yoyMode = !!app._spendingYoYMode;
+    const { tags, untagged } = computeSpendingByTagRange(app, year, month, rangeMonths);
+    const base = yoyMode ? { year: year - 1, month } : getPriorEquivalentRangeEnd(year, month, rangeMonths);
+    const baselineLabel = formatReportRangeLabel(base.year, base.month, rangeMonths);
+    const before = new Map(computeSpendingByTagRange(app, base.year, base.month, rangeMonths).tags
+        .map(x => [x.tag.toLowerCase(), x.total]));
+    const rows = tags.map((x, i) => {
+        const prior = before.get(x.tag.toLowerCase());
+        const change = prior > 0 ? (x.total - prior) / prior : null;
+        const changeHTML = _changeBadgeHTML(change, baselineLabel,
+            change !== null && change >= 0 ? 'spending-ranked-change--up' : 'spending-ranked-change--down');
+        return `<div class="spending-ranked-row" data-spending-tag="${escapeHtml(x.tag)}" role="button" tabindex="0" aria-label="${escapeHtml(t('reports.spendViewTagAria', { tag: x.tag }))}">
+            <span class="spending-ranked-rank">${i + 1}.</span>
+            <span class="spending-ranked-name">${escapeHtml(x.tag)} <span class="spending-tag-count">${escapeHtml(plural('reports.spendTxCount', x.count))}</span></span>
+            <span class="spending-ranked-total">${formatCurrency(x.total)}</span>
+            ${changeHTML}
+            <span class="spending-ranked-chevron" aria-hidden="true">›</span>
+        </div>`;
+    }).join('');
+    const body = tags.length
+        ? `<p class="spending-tag-note">${escapeHtml(t('reports.spendTagNote'))}</p>
+        <div class="spending-ranked-list spending-ranked-list--tags" id="spendingRankedList">${rows}</div>`
+        : `<p class="spending-empty">${escapeHtml(t('reports.spendTagEmpty', { label: monthLabel }))}</p>`;
+    container.innerHTML = `
+        <div class="spending-summary-strip">
+            <span>${escapeHtml(monthLabel)}</span>
+            ${_rangeAndCompareHtml(rangeMonths, yoyMode)}
+            ${_groupBySelectHtml('tag')}
+        </div>
+        ${body}
+        <p class="spending-untagged" id="spendingUntagged">${escapeHtml(t('reports.spendUntagged', { amount: formatCurrency(untagged) }))}</p>`;
+    _bindSpendingControls(app);
+    const list = document.getElementById('spendingRankedList');
+    if (!list) return;
+    const open = row => openLedgerFiltered(app, { tag: row.getAttribute('data-spending-tag'), label: row.getAttribute('data-spending-tag') });
+    list.addEventListener('click', e => {
+        const row = e.target.closest('[data-spending-tag]');
+        if (row) open(row);
+    });
+    list.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const row = e.target.closest('[data-spending-tag]');
+        if (!row) return;
+        e.preventDefault();
+        open(row);
+    });
 }
 
 function _hexToRgba(hex, alpha) {
@@ -208,6 +349,12 @@ export function renderReportsSpending(app) {
     const year = d.getFullYear(), month = d.getMonth();
     const rangeMonths = getReportRangeMonths(app);
     const monthLabel = formatReportRangeLabel(year, month, rangeMonths);
+
+    if (app._spendingGroupBy === 'tag') {
+        _renderSpendingByTag(app, container, { year, month, rangeMonths, monthLabel });
+        return;
+    }
+    const groupSelect = collectTags(app).length ? _groupBySelectHtml('category') : '';
 
     const categories = computeSpendingByCategoryRange(app, year, month, rangeMonths);
 
@@ -257,20 +404,8 @@ export function renderReportsSpending(app) {
         <div class="spending-summary-strip">
             <span>${escapeHtml(t('reports.spendTotal'))} <strong>${formatCurrency(total)}</strong> · ${escapeHtml(monthLabel)}</span>
             ${totalBadge}
-            <label class="spending-range-toggle-label" for="spendingRangeMonths">${escapeHtml(t('reports.rangeLabel'))}
-                <select id="spendingRangeMonths" class="select-styled">
-                    <option value="1"${rangeMonths === 1 ? ' selected' : ''}>${escapeHtml(t('reports.rangeSingle'))}</option>
-                    <option value="3"${rangeMonths === 3 ? ' selected' : ''}>${escapeHtml(t('reports.rangeQuarter'))}</option>
-                    <option value="6"${rangeMonths === 6 ? ' selected' : ''}>${escapeHtml(t('reports.rangeHalf'))}</option>
-                    <option value="12"${rangeMonths === 12 ? ' selected' : ''}>${escapeHtml(t('reports.rangeYear'))}</option>
-                </select>
-            </label>
-            <label class="spending-yoy-toggle-label" for="spendingComparisonMode">${escapeHtml(t('reports.spendCompare'))}
-                <select id="spendingComparisonMode" class="select-styled">
-                    <option value="month"${yoyMode ? '' : ' selected'}>${escapeHtml(rangeMonths > 1 ? t('reports.spendVsPriorPeriod') : t('reports.spendVsLastMonth'))}</option>
-                    <option value="year"${yoyMode ? ' selected' : ''}>${escapeHtml(rangeMonths > 1 ? t('reports.spendVsSamePeriod') : t('reports.spendVsSameMonth'))}</option>
-                </select>
-            </label>
+            ${_rangeAndCompareHtml(rangeMonths, yoyMode)}
+            ${groupSelect}
         </div>
         <div class="spending-hero-row">
             <div class="spending-pie-wrap"><canvas id="rptSpendingPieChart"></canvas></div>
@@ -281,21 +416,7 @@ export function renderReportsSpending(app) {
             <div class="spending-bar-wrap"><canvas id="rptSpendingBarChart"></canvas></div>
         </div>`;
 
-    const modeSelect = document.getElementById('spendingComparisonMode');
-    if (modeSelect) {
-        modeSelect.onchange = () => {
-            app._spendingYoYMode = modeSelect.value === 'year';
-            renderReportsSpending(app);
-        };
-    }
-
-    const rangeSelect = document.getElementById('spendingRangeMonths');
-    if (rangeSelect) {
-        rangeSelect.onchange = () => {
-            app._reportRangeMonths = parseInt(rangeSelect.value, 10) || 1;
-            renderReportsSpending(app);
-        };
-    }
+    _bindSpendingControls(app);
 
     const rankedList = document.getElementById('spendingRankedList');
     if (rankedList) {
