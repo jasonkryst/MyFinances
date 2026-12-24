@@ -1,18 +1,106 @@
 // JSON/CSV export and import.
 
-import { APP_VERSION, normalizeText, sanitizeFiniteNumber } from './utils.js';
+import { APP_VERSION, normalizeText, sanitizeFiniteNumber, discardBody } from './utils.js';
+import { t, plural } from './i18n.js';
+import { getCsrfCookie } from './storage.js';
+import { requestLogin } from './loginGate.js';
 import { getFilteredSortedLedgerTransactions } from './ledgerTransactions.js';
 import { sanitizeParsedState } from './sanitizers.js';
 import { transactionCategories } from './manualSplits.js';
-import { replaceForPostgres, mergeForPostgres } from './postgresImport.js';
+import { replaceForPostgres, mergeForPostgres, importZipForPostgres } from './postgresImport.js';
 import { PLAN_HISTORY_CAP } from './strategyPlanCalculation.js';
 import { seedMissingBalanceHistory } from './balanceHistory.js';
 
 const MAX_IMPORT_BYTES = 2 * 1024 * 1024;
+// #934: the server's own cap (ATTACHMENTS_IMPORT_MAX_MB) can be lower; it answers FILE_TOO_LARGE then.
+const MAX_ZIP_IMPORT_BYTES = 1100 * 1024 * 1024;
+const ZIP_TYPES = ['application/zip', 'application/x-zip-compressed', 'application/x-zip'];
+const ZIP_ERROR_CODES = ['ZIP_INVALID', 'QUOTA_EXCEEDED', 'FILE_TOO_LARGE'];
+
+/** Whether the chosen file is a backup zip rather than a JSON backup. */
+export function isZipBackup(file) {
+    return !!file && (ZIP_TYPES.includes(file.type) || /\.zip$/i.test(file.name || ''));
+}
+
+function downloadBlob(blob, fileName) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}
+
+function setExportStatus(text) {
+    const el = document.getElementById('exportStatus');
+    if (el) el.textContent = text;
+}
+
+// #934: the same backup with the attached files, as a zip the server streams.
+async function exportZip(app, payload) {
+    setExportStatus(t('attach.exporting'));
+    const send = () => fetch('/api/export/zip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': getCsrfCookie() },
+        body: JSON.stringify({ data: payload })
+    });
+    try {
+        let res = await send();
+        if (res.status === 401) {
+            await discardBody(res);
+            await requestLogin(app);
+            res = await send();
+        }
+        if (!res.ok) {
+            await discardBody(res);
+            setExportStatus(t('attach.exportFailed'));
+            return;
+        }
+        const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1]
+            || `myfinances-backup-${new Date().toISOString().split('T')[0]}.zip`;
+        downloadBlob(await res.blob(), name);
+        setExportStatus('');
+    } catch {
+        setExportStatus(t('attach.exportFailed'));
+    }
+}
+
+// #934: a backup zip is read by the server, not here. `onZipResult(kind, message, warnings)`
+// shows the outcome on the Backup page.
+async function importZip(app, file, { requestImportMode, onZipResult }) {
+    const report = (kind, message, warnings = []) => { if (typeof onZipResult === 'function') onZipResult(kind, message, warnings); };
+    if (file.size > MAX_ZIP_IMPORT_BYTES) {
+        report('error', t('attach.zipError.FILE_TOO_LARGE'));
+        return;
+    }
+    const shouldReplace = typeof requestImportMode === 'function' ? await requestImportMode([file.name || 'backup.zip']) : true;
+    let result;
+    try {
+        result = await importZipForPostgres(app, file, shouldReplace ? 'replace' : 'merge');
+    } catch (err) {
+        report('error', ZIP_ERROR_CODES.includes(err?.code) ? t(`attach.zipError.${err.code}`) : t('attach.zipError.generic'));
+        return;
+    }
+    await seedMissingBalanceHistory(app);
+    app.updateUI();
+    app.refreshCurrentPageData();
+    report('success', plural('attach.zipImported', Math.max(0, Number(result?.attachments?.imported) || 0)),
+        Array.isArray(result?.warnings) ? result.warnings : []);
+}
 
 
 // Export a full app backup as JSON.
 export function exportAllJSON(app) {
+    const payload = backupPayload(app);
+    if (document.getElementById('exportIncludeAttachments')?.checked) return exportZip(app, payload);
+    downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }),
+        `debt-tracker-backup-${new Date().toISOString().split('T')[0]}.json`);
+    return undefined;
+}
+
+function backupPayload(app) {
     const normalisedDebts = app.debts.map(d => ({
         ...d,
         accountBalance: d.accountBalance ?? 0,
@@ -75,15 +163,7 @@ export function exportAllJSON(app) {
         }
     };
 
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `debt-tracker-backup-${new Date().toISOString().split('T')[0]}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    return payload;
 }
 
 // Quote a CSV field per RFC 4180, doubling any embedded quotes.
@@ -345,6 +425,8 @@ export function importAllJSON(app, file, options = {}) {
         onTooLarge,
         onImportError
     } = options;
+
+    if (isZipBackup(file)) return importZip(app, file, options);
 
     if (file?.size > MAX_IMPORT_BYTES) {
         if (typeof onTooLarge === 'function') {

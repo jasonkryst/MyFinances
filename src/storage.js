@@ -130,16 +130,23 @@ async function _getJson(path, signal) {
 export async function loadFromPostgres(app, { seed = true, planSettings: knownPlanSettings = null } = {}) {
     const signal = _timeoutSignal(LOAD_TIMEOUT_MS);
     const entries = Object.entries(POSTGRES_RESOURCE_ENDPOINTS);
-    const [lists, snapshots, settingsRows, overrides, clearedTransactions, planSettings] = await Promise.all([
+    const [lists, snapshots, settingsRows, overrides, clearedTransactions, planSettings, attachmentCounts] = await Promise.all([
         Promise.all(entries.map(([, path]) => _getJson(path, signal))),
         _getJson('/api/net-worth-snapshots', signal),
         _getJson('/api/settings', signal),
         _getJson('/api/ledger-overrides', signal),
         _getJson('/api/ledger-cleared', signal),
-        knownPlanSettings || _getJson('/api/plan-settings', signal)
+        knownPlanSettings || _getJson('/api/plan-settings', signal),
+        // #934: how many files each record has. Optional: without it the app
+        // still loads, and the Files buttons show no count until the next load.
+        _getJson('/api/attachments/summary', signal).catch(err => {
+            if (err instanceof SessionExpiredError) throw err;
+            return null;
+        })
     ]);
 
     entries.forEach(([field], i) => { app[field] = lists[i]; });
+    if (attachmentCounts && typeof attachmentCounts === 'object' && !Array.isArray(attachmentCounts)) app.attachmentCounts = attachmentCounts;
     app.monthlySnapshots = snapshots;
     app.settings = settingsRows;
     app.ledgerAmountOverrides = Object.fromEntries(

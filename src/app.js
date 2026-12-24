@@ -192,6 +192,7 @@ export class DebtTrackerApp {
         this.assets = []; // #936: homes, vehicles and other property
         this.scenarios = []; // #957: saved Plan > Scenarios (changes only)
         this.retirementIncomes = []; // #929: Social Security, pension, annuity, other
+        this.attachmentCounts = {}; // #934: { ownerType: { ownerId: count } }, from /api/attachments/summary
         this.retirementSnapshots = [];
         this.transfers = [];
         this.manualTransactions = [];
@@ -807,7 +808,9 @@ export class DebtTrackerApp {
             onTooLarge: (maxBytes) => {
                 showImportResult('error', `Import file is too large. Maximum supported size is ${Math.round(maxBytes / 1024)} KB.`);
             },
-            onReadError: () => showImportResult('error', 'Could not read the file. Please try again.')
+            onReadError: () => showImportResult('error', 'Could not read the file. Please try again.'),
+            // #934: a backup zip's outcome, already in the user's language.
+            onZipResult: (kind, message, warnings) => showImportResult(kind, message, warnings)
         });
     }
 

@@ -17,6 +17,7 @@ import { buildPersonOptionsHtml } from './people.js';
 import { runNotificationCheck } from './notificationsCenter.js';
 import { loanOwnerChange } from './retirementLoan.js';
 import { focusSoon } from './overlayFocus.js';
+import { attachmentButtonHtml } from './attachments.js';
 
 // #211: the low-balance alert input. Blank or 0 clears it (null); undefined
 // means invalid input (negative, non-numeric or too large).
@@ -525,6 +526,7 @@ function accountViewCardHtml(app, a, monthLabel) {
             <div class="debt-actions acct-card-actions">
                 ${isHistoryTrackedAccount(a) ? `<button class="btn btn-secondary btn-small" data-account-action="history" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.historyAria', { name: a.name }))}">${t('accounts.historyBtn')}</button>` : ''}
                 ${a.type === 'Retirement' ? '' : `<button class="btn btn-secondary btn-small" data-account-action="transfer" data-account-id="${a.id}" aria-label="${escapeHtml(t('accounts.transferAria', { name: a.name }))}">⇄ ${t('accounts.transferBtn')}</button>`}
+                ${attachmentButtonHtml(app, 'account', a.id, a.name)}
                 <button class="btn btn-secondary btn-small" data-account-action="edit" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.editAria', { name: a.name }))}">${t('common.edit')}</button>
                 <button class="btn btn-secondary btn-small" data-account-action="${a.archived ? 'unarchive' : 'archive'}" data-account-id="${a.id}" title="${a.archived ? t('accounts.unarchiveTitle') : t('accounts.archiveTitle')}" aria-label="${escapeHtml(t(a.archived ? 'accounts.unarchiveAria' : 'accounts.archiveAria', { name: a.name }))}">${a.archived ? t('accounts.unarchive') : t('accounts.archive')}</button>
                 <button class="btn btn-danger btn-small" data-account-action="delete" data-account-id="${a.id}" aria-label="${escapeHtml(t('entity.deleteAria', { name: a.name }))}">${t('common.delete')}</button>

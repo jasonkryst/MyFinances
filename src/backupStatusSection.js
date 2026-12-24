@@ -76,6 +76,10 @@ function renderStatus(container, s) {
             age: backupAgeText(s.newest.ageMinutes),
             size: formatBytes(s.newest.sizeBytes),
         })));
+        // #934: the attached files are a second file beside the dump (null when there is none).
+        if (s.newest.attachmentsBytes != null && Number.isFinite(Number(s.newest.attachmentsBytes))) {
+            container.appendChild(line(t('backupStatus.attachments', { size: formatBytes(s.newest.attachmentsBytes) })));
+        }
         const { version, beforeVersion } = s.newest;
         if (beforeVersion) {
             container.appendChild(line(version

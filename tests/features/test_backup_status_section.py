@@ -134,3 +134,14 @@ def test_the_real_endpoint_answers_on_the_test_stack(app_page):
     page = app_page
     open_backup_page(page)
     assert badge(page).inner_text().strip() in ('OK', 'Stale', 'Missing', 'Not configured')
+
+
+def test_the_attached_files_in_the_backup_are_shown_when_there_are_some(app_page_no_sw):
+    """#934: the backup writes the attached files beside the dump; the status shows their size."""
+    page = app_page_no_sw
+    stub(page, status('ok', newest=dict(NEWEST, attachmentsBytes=3145728)))
+    assert 'Attached files in this backup: 3 MB' in open_backup_page(page).inner_text()
+    page.keyboard.press('Escape')
+    # No tar beside the dump (attachments off, or an older backup): no line.
+    stub(page, status('ok', newest=dict(NEWEST, attachmentsBytes=None)))
+    assert 'Attached files' not in open_backup_page(page).inner_text()

@@ -15,6 +15,7 @@ import { isCleared, getClearedAt } from './ledgerStateCore.js';
 import { buildReconciliationReport, buildReconciliationCsv, reconciliationFilename, ledgerTxDay } from './reconciliationExport.js';
 import { sanitizeReconDraft, sanitizeReconDrafts } from './sanitizers.js';
 import { focusSoon } from './overlayFocus.js';
+import { attachmentButtonHtml } from './attachments.js';
 
 function _diffClass(diff) {
     if (diff > 0) return 'recon-diff--pos';
@@ -531,6 +532,7 @@ function renderReconciliationHistory(app) {
                 <td data-label="${escapeHtml(t('reconcile.colEvent'))}"><span class="recon-cell-value"><span class="recon-badge">🔄 ${t('reconcile.eventBadge')}</span>${entry.note ? ` ${escapeHtml(entry.note)}` : ''}${periodHtml}</span></td>
                 <td data-label="${escapeHtml(t('reconcile.colPrevStatement'))}" class="${_diffClass(entry.difference)}"><span class="recon-cell-value">${formatCurrency(entry.previousBalance)} → ${formatCurrency(entry.statementBalance)} (${formatCurrency(entry.difference)})</span></td>
                 <td><div class="recon-history-actions">
+                    ${attachmentButtonHtml(app, 'reconciliation', entry.id, t('reconcile.attachName', { account: account ? account.name : t('reconcile.unknownAccount'), date: formatShortDate(entry.date) }))}
                     <button class="btn btn-secondary btn-small" data-recon-action="export-history" data-recon-history-id="${entry.id}" aria-label="${escapeHtml(t('reconcile.exportCsvAria', { name: account ? account.name : t('reconcile.unknownAccount') }))}">${t('reconcile.exportCsv')}</button>
                     <button class="btn btn-secondary btn-small" data-recon-action="print-history" data-recon-history-id="${entry.id}" aria-label="${escapeHtml(t('reconcile.printReportAria', { name: account ? account.name : t('reconcile.unknownAccount') }))}">${t('common.print')}</button>
                     <button class="btn btn-danger btn-small" data-recon-action="delete-history" data-recon-history-id="${entry.id}" aria-label="${escapeHtml(t('reconcile.deleteHistoryAria', { name: account ? account.name : t('reconcile.unknownAccount'), date: entry.date || '' }))}">${t('common.delete')}</button>

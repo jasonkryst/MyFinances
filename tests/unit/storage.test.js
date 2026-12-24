@@ -165,6 +165,48 @@ describe('loadFromPostgres errors', () => {
     });
 });
 
+describe('loadFromPostgres attachment counts (#934)', () => {
+    // Every other request answers an empty list or object; the summary answers `summary`.
+    function fetchWithSummary(summary) {
+        return jest.fn((url) => {
+            if (url === '/api/attachments/summary') return Promise.resolve(summary);
+            if (url === '/api/plan-settings') return Promise.resolve(res(200, {}));
+            return Promise.resolve(res(200, []));
+        });
+    }
+
+    test('the counts from the summary are on the app after a load', async () => {
+        const { loadFromPostgres } = require('../../src/storage.js');
+        global.fetch = fetchWithSummary(res(200, { debt: { 12: 2 } }));
+        const app = {};
+        await loadFromPostgres(app, { seed: false });
+        expect(app.attachmentCounts).toEqual({ debt: { 12: 2 } });
+    });
+
+    test('a failed summary does not fail the load and keeps the counts there were', async () => {
+        const { loadFromPostgres } = require('../../src/storage.js');
+        global.fetch = fetchWithSummary(res(500, {}));
+        const app = { attachmentCounts: { account: { 3: 1 } } };
+        await expect(loadFromPostgres(app, { seed: false })).resolves.toBeUndefined();
+        expect(app.attachmentCounts).toEqual({ account: { 3: 1 } });
+        expect(Array.isArray(app.debts)).toBe(true);
+    });
+
+    test('a summary that is not an object is ignored', async () => {
+        const { loadFromPostgres } = require('../../src/storage.js');
+        global.fetch = fetchWithSummary(res(200, [1, 2]));
+        const app = {};
+        await loadFromPostgres(app, { seed: false });
+        expect(app.attachmentCounts).toBeUndefined();
+    });
+
+    test('a 401 on the summary still means the session expired', async () => {
+        const { loadFromPostgres, SessionExpiredError } = require('../../src/storage.js');
+        global.fetch = fetchWithSummary(res(401, {}));
+        await expect(loadFromPostgres({}, { seed: false })).rejects.toBeInstanceOf(SessionExpiredError);
+    });
+});
+
 describe('saveToStorage', () => {
     function makeApp() {
         return {

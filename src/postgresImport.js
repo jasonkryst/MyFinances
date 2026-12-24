@@ -68,3 +68,42 @@ export async function mergeForPostgres(app, clean, incomingStrategy, warnings) {
     const result = await runServerImport(app, 'merge', clean, incomingStrategy, warnings);
     return { skipped: result?.skipped || {} };
 }
+
+// #934: a backup zip (data.json, attachments.json and the files) goes to the
+// server as it is, in one request. The server imports the data in one
+// transaction, the same as POST /api/import, and then stores the files.
+// Throws an ImportZipError carrying the server's error code; nothing was
+// changed then.
+export class ImportZipError extends Error {
+    constructor(code, status) {
+        super(`[pgImport] zip import failed (${status}): ${code || 'unknown'}`);
+        this.name = 'ImportZipError';
+        this.code = code;
+        this.status = status;
+    }
+}
+
+export async function importZipForPostgres(app, file, mode) {
+    const send = () => fetch(`/api/import/zip?mode=${mode === 'merge' ? 'merge' : 'replace'}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/zip', 'X-CSRF-Token': getCsrfCookie() },
+        body: file
+    });
+    const result = await trackWrite(async () => {
+        let res = await send();
+        if (res.status === 401) {
+            // Refused before the server read anything, so sending again is safe.
+            await discardBody(res);
+            await requestLogin(app);
+            res = await send();
+        }
+        if (!res.ok) {
+            let code = null;
+            try { code = (await res.json())?.error?.code ?? null; } catch { /* not JSON */ }
+            throw new ImportZipError(code, res.status);
+        }
+        return res.json();
+    });
+    await loadFromPostgres(app);
+    return result;
+}

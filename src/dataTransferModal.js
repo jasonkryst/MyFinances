@@ -15,6 +15,8 @@ export function resetBackupPage() {
     if (warningsList) { warningsList.innerHTML = ''; warningsList.classList.add('hidden'); }
     const choice = document.getElementById('importModeChoice');
     if (choice) choice.classList.add('hidden');
+    const exportStatus = document.getElementById('exportStatus');
+    if (exportStatus) exportStatus.textContent = '';
     const chartsBtn = document.getElementById('exportChartsPngBtn');
     if (chartsBtn) {
         const hasVisibleChart = Array.from(document.querySelectorAll('canvas'))
