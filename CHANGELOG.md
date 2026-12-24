@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.43.0](https://github.com/jasonkryst/MyFinances/compare/v8.42.1...v8.43.0) (2026-12-24)
+
+
+### Features
+
+* save scenarios on Payment Plan and reopen them against current data ([#957](https://github.com/jasonkryst/MyFinances/issues/957)) ([fb1c6cf](https://github.com/jasonkryst/MyFinances/commit/fb1c6cf4e65fbed797277331c545a4f928f1cd50))
+
 ## [8.42.1](https://github.com/jasonkryst/MyFinances/compare/v8.42.0...v8.42.1) (2026-12-24)
 
 
