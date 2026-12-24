@@ -10,11 +10,16 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.44.0 — 2026-12-24',
+        items: [
+            '<strong>Today\'s money.</strong> Retirement and the Net Worth projection now show what future amounts will buy at today\'s prices, at an inflation rate you can set (2.5% a year to start). Switch to face value to see the amount on each date. The monthly income your savings can support is worked out in today\'s money too, and Coast FIRE compares your target at the prices of your retirement date.'
+        ]
+    },
+    {
         version: '8.43.0 — 2026-12-24',
         items: [
             '<strong>Save a scenario.</strong> On Payment Plan, Scenarios, name your changes and save them to compare again later. A saved scenario keeps only the changes: each time you open it, it is worked out again from your accounts, income and debts as they are then.',
-            'Saved scenarios are in your backups.',
-            '<strong>Today\'s money.</strong> Retirement and the Net Worth projection now show what future amounts will buy at today\'s prices, at an inflation rate you can set (2.5% a year to start). Switch to face value to see the amount on each date. The monthly income your savings can support is worked out in today\'s money too, and Coast FIRE compares your target at the prices of your retirement date.'
+            'Saved scenarios are in your backups.'
         ]
     },
     {
