@@ -51,8 +51,9 @@ test('leaves focus alone when another field in the same dialog already has it', 
     const box = dialogBox();
     const target = box.add(el('first', box));
     const other = box.add(el('tags', box));
-    globalThis.document.activeElement = other;
+    globalThis.document.activeElement = el('opener');
     focusSoon(target);
+    globalThis.document.activeElement = other; // the user moves before the timer fires
     jest.advanceTimersByTime(30);
     expect(target.focused).toBe(0);
     expect(globalThis.document.activeElement).toBe(other);
@@ -102,11 +103,22 @@ test('a select or textarea in use counts as a field', () => {
     for (const tag of ['SELECT', 'TEXTAREA']) {
         const box = dialogBox();
         const target = box.add(el('first', box));
-        globalThis.document.activeElement = box.add(el('other', box, tag));
+        globalThis.document.activeElement = null;
         focusSoon(target);
+        globalThis.document.activeElement = box.add(el('other', box, tag));
         jest.advanceTimersByTime(30);
         expect(target.focused).toBe(0);
     }
+});
+
+test('a field that already had focus when the dialog opened does not hold it (a reopened dialog)', () => {
+    // A static dialog reopened with focus left in its end-date field from last time.
+    const box = dialogBox();
+    const target = box.add(el('balance', box));
+    globalThis.document.activeElement = box.add(el('endDate', box));
+    focusSoon(target);
+    jest.advanceTimersByTime(30);
+    expect(target.focused).toBe(1);
 });
 
 test('no module focuses a dialog field on a bare timer (use focusSoon)', async () => {
