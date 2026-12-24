@@ -9,6 +9,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 from datetime import date
 
 import pytest
@@ -105,9 +106,71 @@ def _attach_error_hooks(page):
             if "favicon" not in text.lower():
                 page.console_errors.append(text)
 
+    page.api_failures = []
+
+    def on_response(response):
+        # Failed /api and /auth calls, for the failure report (describe_page_state).
+        try:
+            path = urlsplit(response.url).path
+            if response.status >= 400 and (path.startswith("/api/") or path.startswith("/auth/")):
+                page.api_failures.append(f"{response.request.method} {path} -> {response.status}")
+        except Exception:  # never let bookkeeping break a test
+            pass
+
     page.on("console", on_console)
     page.on("pageerror", lambda e: page.page_errors.append(str(e)))
+    page.on("response", on_response)
     page.on("dialog", lambda d: d.accept())
+
+
+_PAGE_STATE_JS = """() => {
+    const shown = el => !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
+    const dialogs = [...document.querySelectorAll('[role="dialog"], [role="alertdialog"], .modal-overlay')]
+        .filter(shown).map(el => el.id || el.className || el.tagName.toLowerCase());
+    const errors = [...document.querySelectorAll('.field-error')]
+        .filter(el => shown(el) && el.textContent.trim())
+        .map(el => `${el.id || '(no id)'}: ${el.textContent.trim().slice(0, 160)}`);
+    const active = document.activeElement;
+    return { dialogs: [...new Set(dialogs)], errors: [...new Set(errors)],
+             focus: active && active !== document.body ? (active.id || active.tagName.toLowerCase()) : 'body' };
+}"""
+
+
+def describe_page_state(page) -> str:
+    """What a page looked like, for a failing test's report (CI keeps no screenshot)."""
+    def listed(items):
+        return "; ".join(items[-10:]) if items else "none"
+    if page.is_closed():
+        return "page closed"
+    lines = [f"URL: {page.url}"]
+    try:
+        state = page.evaluate(_PAGE_STATE_JS)
+        lines += [f"Open dialogs: {listed(state['dialogs'])}",
+                  f"Field errors: {listed(state['errors'])}",
+                  f"Focus: {state['focus']}"]
+    except Exception as e:  # mid-navigation, crashed page
+        lines.append(f"DOM unavailable: {e}")
+    lines += [f"Console errors: {listed(getattr(page, 'console_errors', []))}",
+              f"Page errors: {listed(getattr(page, 'page_errors', []))}",
+              f"Failed requests: {listed(getattr(page, 'api_failures', []))}"]
+    return "\n".join(lines)
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A failing browser test reports the page's state beside its traceback."""
+    outcome = yield
+    report = outcome.get_result()
+    if report.when != "call" or not report.failed:
+        return
+    funcargs = getattr(item, "funcargs", {}) or {}
+    page = next((funcargs[n] for n in ("app_page", "app_page_no_sw", "page") if isinstance(funcargs.get(n), Page)), None)
+    if page is None:
+        return
+    try:
+        report.sections.append(("page state", describe_page_state(page)))
+    except Exception as e:
+        report.sections.append(("page state", f"unavailable: {e}"))
 
 
 @pytest.fixture
