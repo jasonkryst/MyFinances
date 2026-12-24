@@ -10,6 +10,7 @@ import {
 import { t, plural } from './i18n.js';
 import { getLedgerTransactionsForMonth, dueDayOfMonth } from './ledgerTransactions.js';
 import { navigateToRecordCard } from './recordNavigation.js';
+import { focusSoon } from './overlayFocus.js';
 
 export function renderReportsCalendar(app) {
     const container = document.getElementById('reportsCalendar');
@@ -228,5 +229,5 @@ export function openCalendarDayModal(app, day) {
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
     modal.focus();
-    setTimeout(() => closeBtn.focus(), 30);
+    focusSoon(() => closeBtn, 30);
 }

@@ -122,6 +122,14 @@ SEEDED_STATE = {
          'annualSalary': 80000},
     ],
     'retirementTargetDate': '2050-01-01',
+    # #929: one Social Security stream with two claiming options (the comparison table) and an archived pension.
+    'retirementIncomes': [
+        {'id': 1, 'name': '⟦Social Security⟧', 'kind': 'socialSecurity', 'personId': None, 'basis': 'today', 'colaPct': 2.5,
+         'survivorPct': None, 'archived': False, 'chosenOption': 1,
+         'options': [{'startDate': '2045-01-01', 'monthlyAmount': 1500}, {'startDate': '2050-01-01', 'monthlyAmount': 2200}]},
+        {'id': 2, 'name': '⟦City pension⟧', 'kind': 'pension', 'personId': None, 'basis': 'start', 'colaPct': 0,
+         'survivorPct': 50, 'archived': True, 'chosenOption': 0, 'options': [{'startDate': '2050-01-01', 'monthlyAmount': 900}]},
+    ],
     'reconciliations': [
         {'id': 1, 'accountId': 1, 'date': '2026-02-28', 'statementStartDate': '2026-02-01',
          'statementEndDate': '2026-02-28', 'previousBalance': 2400, 'statementBalance': 2500,

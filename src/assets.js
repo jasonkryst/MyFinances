@@ -9,7 +9,7 @@ import { sanitizeAsset, ASSET_SUBTYPES } from './sanitizers.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal } from './ui.js';
 import { settleDebtAtSale, restoreSettledDebt, moveSettledDebtDate } from './debts.js';
-import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
+import { makeBackgroundInert, rememberFocus, restoreFocus, focusSoon } from './overlayFocus.js';
 import { t } from './i18n.js';
 
 const ICONS = { home: '🏠', vehicle: '🚗', land: '🌳', valuables: '💎', other: '📦' };
@@ -183,7 +183,8 @@ function openModal({ id, title, bodyHtml, saveLabel, onSave, focusSelector, onCl
         }
     };
     modal.focus();
-    setTimeout(() => modal.querySelector(focusSelector || 'input, select')?.focus(), 30);
+    // Only while focus is still on the dialog itself: never pull it from a field already in use.
+    focusSoon(() => modal.querySelector(focusSelector || 'input, select'), 30);
     return modal;
 }
 

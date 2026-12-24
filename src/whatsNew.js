@@ -10,6 +10,14 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.46.0 — 2026-12-24',
+        items: [
+            '<strong>Retirement income streams.</strong> On Retirement, add Social Security, a pension, an annuity or other income that does not come from your savings. The projection now shows guaranteed income, what your savings give, the total and what is still short of today\'s spending at your retirement date.',
+            'Social Security can hold up to three claiming options from your statement, side by side with the date a later one pays more in total. Choose the one your plan uses.',
+            'The FIRE number on Health subtracts the guaranteed income that starts by your retirement date, and says which streams start too late to count.'
+        ]
+    },
+    {
         version: '8.45.0 — 2026-12-24',
         items: [
             '<strong>Today\'s money.</strong> Retirement and the Net Worth projection now show what future amounts will buy at today\'s prices, at an inflation rate you can set (2.5% a year to start). Switch to face value to see the amount on each date. The monthly income your savings can support is worked out in today\'s money too, and Coast FIRE compares your target at the prices of your retirement date.'

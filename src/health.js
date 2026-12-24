@@ -12,7 +12,10 @@ import {
     HOUSING_COST_OVERRIDE, budgetThresholdKey, getFireMultiplier, computeFireNumber, FIRE_MULTIPLIER, FIRE_MULTIPLIER_MAX
 } from './settings.js';
 import { withProjectionCache } from './projectionCache.js';
+import { getResolvedModule, loadRetirementIncomeCore } from './lazyModules.js';
+import { INFLATION_RATE } from './settingsSchema.js';
 import { computeNetWorthAssetsDetail, computeLinkedBalanceOfHeld, assetEquity } from './netWorthCore.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -1023,7 +1026,7 @@ function openBudgetThresholdsModal(app, categories) {
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => closeBtn.focus(), 30);
+    focusSoon(() => closeBtn, 30);
 }
 
 function gaugeColor(statusCls) {
@@ -1050,6 +1053,23 @@ function formatPayoffDate(value) {
 
 // Render-scoped projection cache (#518): every balance this render reads
 // shares one projection build instead of one per account.
+// #929: the guaranteed retirement income that lowers the FIRE number, or null
+// with no streams. The stream arithmetic is not on the first page: the first
+// time it is needed Health loads it and redraws once it arrives.
+function fireGuaranteed(app) {
+    const streams = (app.retirementIncomes || []).filter(s => s && !s.archived);
+    if (streams.length === 0) return null;
+    const core = getResolvedModule('retirementIncomeCore');
+    if (!core) {
+        loadRetirementIncomeCore()
+            .then(() => { if (app._currentPage === 'health') renderHealthDashboard(app); })
+            .catch(err => console.error('Failed to load retirement income', err));
+        return null;
+    }
+    const rate = core.sanitizeInflationRate(getSetting(app, INFLATION_RATE, null));
+    return core.fireGuaranteedAnnual(streams, app.retirementTargetDate || null, todayISO(), rate);
+}
+
 export function renderHealthDashboard(app) {
     return withProjectionCache(app, () => renderHealthDashboardUncached(app));
 }
@@ -1267,7 +1287,8 @@ function computeHealthWealthAndAdvice(app, m) {
     // ── FIRE Number (Retirement) ──────────────────────────────────────────────
     const annualExpenses = (totalBills + totalExpenses) * 12;
     const fireMultiplier = getFireMultiplier(app);
-    const fireNumber = computeFireNumber(app); // == annualExpenses * fireMultiplier (shared with Retirement Coast FIRE, #346)
+    const fireGuaranteedIncome = fireGuaranteed(app); // #929
+    const fireNumber = computeFireNumber(app, fireGuaranteedIncome?.annual || 0); // (annualExpenses - guaranteed) * fireMultiplier, shared with Coast FIRE (#346)
     const fmtNum = n => String(parseFloat(n.toFixed(2)));
     const fireRateDisplay = fmtNum(100 / fireMultiplier);
     const fireMultDisplay = fmtNum(fireMultiplier);
@@ -1322,7 +1343,7 @@ function computeHealthWealthAndAdvice(app, m) {
     const gaugeGray = document.body.classList.contains('dark-mode') ? '#334155' : '#e2e8f0';
 
     const monthYearLong = now.toLocaleDateString(getIntlLocale(), { month: 'long', year: 'numeric' });
-    return { monthlyInterest, ibRatio, ibPct, ibSt, dtaAssets, propertyAssets, dtaLiabilities, dtaRatio, dtaSt, annualExpenses, fireMultiplier, fireNumber, fmtNum, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus, todayIso, highestAprDebt, efWorst, recommendations, accounts, surplusAcctId, surplusWindow, surplusCushion, gaugeGray, monthYearLong };
+    return { monthlyInterest, ibRatio, ibPct, ibSt, dtaAssets, propertyAssets, dtaLiabilities, dtaRatio, dtaSt, annualExpenses, fireMultiplier, fireNumber, fireGuaranteedIncome, fmtNum, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus, todayIso, highestAprDebt, efWorst, recommendations, accounts, surplusAcctId, surplusWindow, surplusCushion, gaugeGray, monthYearLong };
 }
 
 function computeHealthMetrics(app) {
@@ -1696,7 +1717,13 @@ function healthDebtToAssetCardHtml(app, m) {
 }
 
 function healthFireCardHtml(app, m) {
-    const { net, annualExpenses, fireNumber, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus } = m;
+    const { net, annualExpenses, fireNumber, fireGuaranteedIncome: g, fireRateDisplay, fireMultDisplay, currentNetWorth, fireStatus } = m;
+    const guaranteedLine = g && annualExpenses > 0 && (g.annual > 0 || g.later > 0)
+        ? `<p class="health-card-desc" id="healthFireGuaranteed">${escapeHtml([
+            g.annual > 0 ? (g.annual >= annualExpenses ? t('health.fireCovered') : t('health.fireGuaranteed', { amount: formatCurrency(g.annual) })) : '',
+            g.later > 0 ? plural(app.retirementTargetDate ? 'health.fireGuaranteedLater' : 'health.fireGuaranteedNotStarted', g.later) : ''
+        ].filter(Boolean).join(' '))}</p>`
+        : '';
     return `
             <!-- FIRE Number -->
             <div class="health-metric-card" id="healthFireCard" data-card-nav="savings">
@@ -1706,6 +1733,7 @@ function healthFireCardHtml(app, m) {
                 </div>
                 <p class="health-card-desc">${t('health.fireDesc')}</p>
                 ${annualExpenses > 0 ? `<p class="health-card-desc" id="healthFireDollars">${escapeHtml(t('dollars.healthFireNote'))}</p>` : ''}
+                ${guaranteedLine}
                 <div class="health-fire-controls">
                     <div class="health-surplus-ctrl-group">
                         <label class="health-surplus-label" for="healthFireMultiplier">${t('health.fireMultiplierLabel')}</label>

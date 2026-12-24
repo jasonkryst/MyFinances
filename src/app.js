@@ -191,6 +191,7 @@ export class DebtTrackerApp {
         this.planHistory = [];
         this.assets = []; // #936: homes, vehicles and other property
         this.scenarios = []; // #957: saved Plan > Scenarios (changes only)
+        this.retirementIncomes = []; // #929: Social Security, pension, annuity, other
         this.retirementSnapshots = [];
         this.transfers = [];
         this.manualTransactions = [];

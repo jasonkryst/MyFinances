@@ -77,10 +77,13 @@ export function getFireMultiplier(app) {
 }
 // The FIRE number: annual bills + budgeted expenses x getFireMultiplier().
 // Shared by Health's FIRE card and the Retirement page's Coast FIRE default.
-export function computeFireNumber(app) {
+// #929: `guaranteedAnnual` (Social Security, pensions, annuities paying by the
+// retirement date, in today's money) comes off the expenses first.
+export function computeFireNumber(app, guaranteedAnnual = 0) {
     const monthlyBills = (app.bills || []).reduce((s, b) => s + (Number(b?.amount) || 0), 0);
     const monthlyExpenses = (app.expenses || []).reduce((s, e) => s + (Number(e?.budgetAmount) || 0), 0);
-    return (monthlyBills + monthlyExpenses) * 12 * getFireMultiplier(app);
+    const guaranteed = Number.isFinite(guaranteedAnnual) && guaranteedAnnual > 0 ? guaranteedAnnual : 0;
+    return Math.max(0, (monthlyBills + monthlyExpenses) * 12 - guaranteed) * getFireMultiplier(app);
 }
 // Stored Coast FIRE target, or null when unset/0/invalid (caller falls back
 // to computeFireNumber()).

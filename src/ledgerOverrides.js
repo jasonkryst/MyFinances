@@ -8,6 +8,7 @@ import { buildTagSources } from './ledgerStateCore.js';
 import { ensureTagField, setTagField, readTagField } from './tags.js';
 import { showAlertModal, confirmZeroAmountAllowed } from './ui.js';
 import { t } from './i18n.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Pure read-side lookups live in ledgerStateCore.js (shared with the server,
 // #579); re-exported so existing imports keep working.
@@ -139,5 +140,5 @@ export function openLedgerOverrideModal(app, tx, onApplied) {
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => input.focus(), 30);
+    focusSoon(() => input, 30);
 }

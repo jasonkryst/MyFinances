@@ -65,7 +65,7 @@ export const MUTATE_SCOPE = {
         // #853
         'sanitizeMonth', 'sanitizeCommittedPlan',
         // #957
-        'sanitizeAdjustment', 'sanitizeAdjustments', 'adjustmentsForJson', 'sanitizeScenario', 'isValidScenario',
+        'sanitizeAdjustment', 'sanitizeAdjustments', 'adjustmentsForJson', 'sanitizeScenario', 'isValidScenario', 'sanitizeRetirementIncome', 'isValidRetirementIncome', 'retirementIncomeOptions',
         '_scnStr', '_scnIso', '_scnId', '_scnAmount',
         // #932
         'sanitizeTag', 'sanitizeTags', 'renameTagInList',
@@ -118,6 +118,8 @@ export const MUTATE_SCOPE = {
     'src/scenarioCore.js': true,
     // #928
     'src/inflation.js': true,
+    // #929: retirement income streams.
+    'src/retirementIncomeCore.js': true,
     // #938: monthly review (headline, net worth split, housekeeping, coming up).
     'src/monthlyReviewCore.js': true,
     'src/spendingCore.js': true,

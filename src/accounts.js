@@ -16,6 +16,7 @@ import { renderOwnershipControl, readOwnershipSplit } from './debtOwnership.js';
 import { buildPersonOptionsHtml } from './people.js';
 import { runNotificationCheck } from './notificationsCenter.js';
 import { loanOwnerChange } from './retirementLoan.js';
+import { focusSoon } from './overlayFocus.js';
 
 // #211: the low-balance alert input. Blank or 0 clears it (null); undefined
 // means invalid input (negative, non-numeric or too large).
@@ -321,7 +322,7 @@ function renderAccountsEmptyState(container) {
     document.getElementById('acctEmptyStateCta')?.addEventListener('click', () => {
         setCollapsibleOpen('accountFormBody', true);
         document.getElementById('accountForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        setTimeout(() => document.getElementById('accountName')?.focus(), 300);
+        focusSoon(() => document.getElementById('accountName'), 300);
     });
 }
 

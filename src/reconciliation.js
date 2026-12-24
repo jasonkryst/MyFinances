@@ -14,6 +14,7 @@ import { t, accountTypeLabel, categoryLabel } from './i18n.js';
 import { isCleared, getClearedAt } from './ledgerStateCore.js';
 import { buildReconciliationReport, buildReconciliationCsv, reconciliationFilename, ledgerTxDay } from './reconciliationExport.js';
 import { sanitizeReconDraft, sanitizeReconDrafts } from './sanitizers.js';
+import { focusSoon } from './overlayFocus.js';
 
 function _diffClass(diff) {
     if (diff > 0) return 'recon-diff--pos';
@@ -753,5 +754,5 @@ export function openReconcileModal(app, accountId) {
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => balanceInput.focus(), 30);
+    focusSoon(() => balanceInput, 30);
 }

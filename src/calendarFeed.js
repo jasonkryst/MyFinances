@@ -7,6 +7,7 @@ import { getSetting, SHOW_ARCHIVED_DEBTS, CALENDAR_DETAILED_DESCRIPTIONS } from 
 import { discardBody } from './utils.js';
 import { t, applyStaticTranslations } from './i18n.js';
 import { buildIcs } from './calendarCore.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Generate a full ICS string from the current app state. `now` is injectable.
 export function generateIcs(app, now = new Date()) {
@@ -128,7 +129,7 @@ export function initCalendarFeedModal(app) {
         }
 
         const downloadBtn = document.getElementById('calendarDownloadBtn');
-        setTimeout(() => downloadBtn?.focus(), 30);
+        focusSoon(() => downloadBtn, 30);
     };
 
     openBtn.onclick = open;

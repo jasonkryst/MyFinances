@@ -343,7 +343,7 @@ async function browserShapedState() {
         sinkingFunds: '/api/sinking-funds', reconciliations: '/api/reconciliations', planHistory: '/api/plan-history',
         retirementSnapshots: '/api/retirement-snapshots', transfers: '/api/transfers',
         manualTransactions: '/api/manual-transactions', postedTransactions: '/api/posted-transactions', balanceHistory: '/api/balance-history',
-        assets: '/api/assets', scenarios: '/api/scenarios',
+        assets: '/api/assets', scenarios: '/api/scenarios', retirementIncomes: '/api/retirement-incomes',
     };
     const app = {};
     for (const [field, path] of Object.entries(ENDPOINTS)) app[field] = await api('GET', path);
