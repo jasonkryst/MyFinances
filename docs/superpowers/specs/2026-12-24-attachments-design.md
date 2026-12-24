@@ -49,7 +49,13 @@ Receipts, medical bills for HSA reimbursement, loan agreements, statement PDFs a
 - `storage_key` (a uuid), `created_at`, `row_version`.
 - Indexes: `(user_id, owner_type, owner_id)` and a unique index on `storage_key`.
 
-**Files** go under `ATTACHMENTS_DIR` (default `/data/attachments`) at `<userId>/<storage_key>`. The path is built only from an integer and a server-generated uuid, so no user input reaches it.
+**Files** go under `ATTACHMENTS_DIR` (default `/data/attachments`) in a folder layout a person can browse (owner decision, 2026-12-24): `<user>/<yyyy>/<mm>/<dd>/<name>-<attachmentId>.<ext>`, for example `jason-3/2026/12/24/receipt-costco-142.jpg`.
+- `<user>` is a slug of the sign-in email's local part plus the user id.
+- The date is the record's own date (manual transaction, posted row, reconciliation), or else the upload date.
+- `<name>` is a slug of the uploaded name without its extension (`a-z`, `0-9`, `-`, at most 40 characters, `file` when empty).
+- `<ext>` comes from the sniffed type: `jpg`, `png`, `webp`, `heic` or `pdf`.
+
+Every part is built on the server, and the slugs allow only `a-z0-9-`, so no uploaded name can steer a path. The attachment id makes each name unique. The relative path is stored in the row (`storage_path`, unique), so renaming a user or editing a record's date never orphans a file. Files are not moved when that happens.
 
 **Ownership:** on upload, the owner record must belong to the user. The check reads that owner type's table for `(id, user_id)`; a miss is a 404.
 
