@@ -973,3 +973,38 @@ def pytest_configure(config):
         "markers",
         "a11y: standalone accessibility audit checks (run_a11y_audit.py findings)"
     )
+
+
+# PROBE (not for merge): diagnose clicks that time out as "not stable".
+from playwright.sync_api import Locator as _ProbeLocator
+_probe_orig_click = _ProbeLocator.click
+def _probe_click(self, *a, **kw):
+    try:
+        return _probe_orig_click(self, *a, **kw)
+    except Exception as e:
+        try:
+            info = self.page.evaluate("""(sel) => new Promise(res => {
+                const out = { vis: document.visibilityState, focus: document.hasFocus(), frames: [], rects: [] };
+                let last = performance.now(), n = 0;
+                const els = sel ? [] : [];
+                const tick = (t) => { out.frames.push(Math.round(t - last)); last = t; n++;
+                    const b = document.querySelector('.modal-overlay [data-modal-save]');
+                    if (b) { const r = b.getBoundingClientRect(); out.rects.push([Math.round(r.x*10)/10, Math.round(r.y*10)/10, Math.round(r.width), Math.round(r.height)]); }
+                    if (n < 40) requestAnimationFrame(tick); else {
+                        const b2 = document.querySelector('.modal-overlay [data-modal-save]');
+                        if (b2) { const r = b2.getBoundingClientRect(); const top = document.elementFromPoint(r.x + r.width/2, r.y + r.height/2);
+                            out.top = top ? (top.tagName + '#' + top.id + '.' + top.className) : null;
+                            out.btnStyle = [getComputedStyle(b2).transform, getComputedStyle(b2).transition];
+                            out.contentScroll = (() => { const c = b2.closest('.modal-content'); return c ? [c.scrollTop, c.scrollHeight, c.clientHeight] : null; })(); }
+                        out.overlays = [...document.querySelectorAll('.modal-overlay')].map(o => o.id);
+                        out.lastRefresh = document.documentElement.dataset.lastRefresh;
+                        out.scrollY = window.scrollY; out.vh = innerHeight;
+                        res(out); } };
+                requestAnimationFrame(tick);
+                setTimeout(() => res(Object.assign(out, { timeout: true })), 3000);
+            })""", None)
+            print("PROBE-CLICK-FAIL", info)
+        except Exception as e2:
+            print("PROBE-CLICK-FAIL (no info)", e2)
+        raise
+_ProbeLocator.click = _probe_click

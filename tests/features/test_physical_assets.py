@@ -9,6 +9,18 @@ figure (Ledger, Forecast, Surplus, transfers, account pickers).
 """
 
 from tests.conftest import BASE_URL, assert_no_errors, pin_clock, seed_state
+import os as _os
+import pytest as _pytest
+
+
+@_pytest.fixture(autouse=True)
+def _probe_trace(request, app_page):
+    """PROBE (not for merge): keep a Playwright trace of each test."""
+    ctx = app_page.context
+    ctx.tracing.start(screenshots=True, snapshots=True)
+    yield
+    _os.makedirs("/tmp/probe-traces", exist_ok=True)
+    ctx.tracing.stop(path=f"/tmp/probe-traces/{request.node.name}.zip")
 
 TODAY = "2026-12-15"
 ACCOUNT = {"id": 9361, "name": "PA Checking", "type": "Checking", "startingBalance": 5000}
@@ -96,6 +108,21 @@ def test_health_no_flag_at_75_percent(app_page):
 # ---- Task 6: the Property section on Accounts ----
 
 def _open_accounts(page):
+    page.on("framenavigated", lambda f: print("NAV", f.url) if f == page.main_frame else None)
+    page.on("console", lambda m: print("CONSOLE", m.type, m.text[:200]) if (m.type in ("error", "warning") or m.text.startswith("PROBE")) else None)
+    page.on("pageerror", lambda e: print("PAGEERROR", str(e)[:300]))
+    page.evaluate("() => { navigator.serviceWorker?.addEventListener('controllerchange', () => console.log('PROBE SW controllerchange')); }")
+    page.evaluate("""() => {
+        const t0 = performance.now(); const ms = () => Math.round(performance.now() - t0);
+        new MutationObserver(recs => { for (const r of recs) {
+            for (const n of r.addedNodes) if (n.id && /Modal$/.test(n.id)) console.log('PROBE add ' + n.id + ' @' + ms());
+            for (const n of r.removedNodes) if (n.id && /Modal$/.test(n.id)) console.log('PROBE remove ' + n.id + ' @' + ms());
+        } }).observe(document.body, { childList: true });
+        new MutationObserver(() => console.log('PROBE refresh ' + document.documentElement.dataset.lastRefresh + ' @' + ms()))
+            .observe(document.documentElement, { attributes: true, attributeFilter: ['data-last-refresh'] });
+        const sec = document.getElementById('assetsSection');
+        if (sec) new MutationObserver(() => console.log('PROBE assetsSection rerender @' + ms())).observe(sec, { childList: true });
+    }""")
     page.evaluate("() => window.app.switchPage('accounts')")
     page.wait_for_selector("#assetsSection .assets-header", timeout=10000)
 

@@ -329,7 +329,13 @@ jobs:
             tests/features/test_projection_cache.py \
             tests/features/test_physical_assets.py \
             --maxfail=15 \
-            -v
+            -v -s -rA
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: probe-traces
+          path: /tmp/probe-traces
+          if-no-files-found: ignore
 
   # J/K: files that were never listed in any shard until #415 (~82 / ~71 tests).
   test-features-j:
