@@ -10,7 +10,7 @@ from datetime import date, timedelta
 import pytest
 
 from tests.conftest import (
-    expect_alert_and_dismiss, open_debt_form, seed_state, submit_debt_form, wait_for_api,
+    expect_alert_and_dismiss, open_debt_form, seed_state, server_today, submit_debt_form, wait_for_api,
 )
 
 TODAY = date.today()
@@ -22,7 +22,6 @@ def _month_end(months_ahead):
 
 
 PROMO_END = _month_end(6)            # six monthly payments left
-SOON = TODAY + timedelta(days=30)    # inside the 60-day alert window
 
 
 def _go_debts(page):
@@ -203,7 +202,9 @@ def test_refinance_what_if_accepts_an_intro_rate(app_page):
 @pytest.mark.feature
 def test_promo_ending_notification(app_page):
     page = app_page
-    seed_state(page, _state(promoRate=0, promoEndDate=SOON.isoformat()))
+    # #966: the server counts the days from its own date, not this machine's.
+    soon = server_today(page) + timedelta(days=30)
+    seed_state(page, _state(promoRate=0, promoEndDate=soon.isoformat()))
     res = page.evaluate("""async () => {
         const csrf = document.cookie.match(/csrf=([^;]+)/)[1];
         const r = await fetch('/api/notifications/check', { method: 'POST', headers: { 'X-CSRF-Token': csrf } });

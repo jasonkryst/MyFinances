@@ -360,6 +360,33 @@ def _sell(page, name, date="2026-12-10"):
     page.click("#assetsSection .assets-sold > summary")
 
 
+def test_save_stays_put_under_a_resting_pointer(app_page):
+    """A pointer left on Save's bottom edge (where an earlier click on the page
+    below can leave it) must not make the button bob up and down: it did when
+    buttons lifted on hover, and the click then timed out as "not stable"."""
+    page = app_page
+    _seed(page, [_home()])
+    _open_accounts(page)
+    _click_action(page, "PA Elm St", "sold")
+    modal = page.locator("#assetSoldModal")
+    modal.wait_for(timeout=5000)
+    save = modal.locator("[data-modal-save]")
+    box = save.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] - 1)
+    ys = page.evaluate("""() => new Promise(done => {
+        const button = document.querySelector('#assetSoldModal [data-modal-save]');
+        const seen = [];
+        const sample = () => {
+            seen.push(Math.round(button.getBoundingClientRect().y * 10) / 10);
+            if (seen.length < 25) setTimeout(sample, 40); else done(seen);
+        };
+        sample();
+    })""")
+    assert len(set(ys)) == 1, ys
+    save.click(timeout=5000)
+    page.wait_for_selector("#assetSoldModal", state="detached", timeout=5000)
+
+
 def test_selling_settles_a_fixed_amount_loan_out_of_liabilities(app_page):
     page = app_page
     _seed(page, [_home(linkedDebtIds=[FIXED_LOAN["id"]])], debts=[FIXED_LOAN])
