@@ -4,6 +4,15 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.46.1](https://github.com/jasonkryst/MyFinances/compare/v8.46.0...v8.46.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* a reopened dialog still focuses its first field ([dc30556](https://github.com/jasonkryst/MyFinances/commit/dc305564ae75288c6c782d3b3f3150a589096f49))
+* dialogs no longer move focus away from a field you are typing in ([7d9e355](https://github.com/jasonkryst/MyFinances/commit/7d9e3554b4eda91cf05f4ec61d32a74d54effae3))
+* dialogs no longer move focus away from a field you are typing in ([8792f44](https://github.com/jasonkryst/MyFinances/commit/8792f44bb8fa6054181d9a6eed6169966e28e04f))
+
 ## [8.46.0](https://github.com/jasonkryst/MyFinances/compare/v8.45.0...v8.46.0) (2026-12-24)
 
 
