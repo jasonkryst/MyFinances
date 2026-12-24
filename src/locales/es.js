@@ -486,6 +486,10 @@ export default {
     'health.fireGuaranteedLater.other': 'No se cuentan {count} fuentes de ingresos que empiezan después de tu fecha de jubilación.',
     'health.fireGuaranteedLater.few': 'No se cuentan {count} fuentes de ingresos que empiezan después de tu fecha de jubilación.',
     'health.fireGuaranteedLater.many': 'No se cuentan {count} fuentes de ingresos que empiezan después de tu fecha de jubilación.',
+    'health.fireGuaranteedNotStarted.one': 'Se deja fuera {count} fuente de ingresos que aún no ha empezado.',
+    'health.fireGuaranteedNotStarted.other': 'Se dejan fuera {count} fuentes de ingresos que aún no han empezado.',
+    'health.fireGuaranteedNotStarted.few': 'Se dejan fuera {count} fuentes de ingresos que aún no han empezado.',
+    'health.fireGuaranteedNotStarted.many': 'Se dejan fuera {count} fuentes de ingresos que aún no han empezado.',
     'dollars.groupAria': 'Mostrar importes en',
     'dollars.real': 'Dinero de hoy',
     'dollars.nominal': 'Valor nominal',
@@ -3254,4 +3258,6 @@ export default {
     'retireIncome.addOption': 'Añadir una opción de solicitud',
     'retireIncome.remove': 'Quitar',
     'retireIncome.removeOption': 'Quitar esta opción de solicitud',
+    'retireIncome.startsLater': '{name} empieza el {date}, después de esta fecha, así que no se cuenta aquí.',
+    'retireIncome.colaHint': 'La Seguridad Social sube con los precios cada año: escribe tu tasa de inflación para mantenerla igual en dinero de hoy.',
 };

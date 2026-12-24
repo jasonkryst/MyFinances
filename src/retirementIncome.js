@@ -125,6 +125,8 @@ export function renderRetirementIncomeSummary(app, targetISO, withdrawalMonthly,
     const spending = view === 'real' ? monthlySpendingToday(app) : monthlySpendingToday(app) * inflationFactor(months, rate);
     const total = guaranteed + withdrawalMonthly;
     const gap = gapHtml(spending - total);
+    const later = streams.filter(s => { const start = chosenStart(s); return start && start > targetISO; })
+        .map(s => t('retireIncome.startsLater', { name: s.name, date: formatShortDate(chosenStart(s)) }));
     const item = (id, label, value, extra = '') => `<div class="acct-balance-item"><span class="acct-balance-label">${escapeHtml(label)}</span><span class="acct-balance-value" id="${id}"${extra}>${escapeHtml(value)}</span></div>`;
     return `<div class="retire-income-summary" id="retireIncomeSummary" data-guaranteed="${guaranteed}" data-spending="${spending}">
         <h5 class="retire-income-summary-title">${escapeHtml(t('retireIncome.summaryTitle', { date: formatShortDate(targetISO) }))}</h5>
@@ -134,6 +136,7 @@ export function renderRetirementIncomeSummary(app, targetISO, withdrawalMonthly,
             ${item('retireIncomeTotalVal', t('retireIncome.total'), formatCurrency(total))}
             ${item('retireIncomeGapVal', t('retireIncome.gap'), gap.text, ` data-covered="${gap.covered}"`)}
         </div>
+        ${later.length ? `<p class="rpt-chart-sub" id="retireIncomeLater">${escapeHtml(later.join(' '))}</p>` : ''}
         <p class="rpt-chart-sub">${escapeHtml(t('retireIncome.gapNote'))}</p>
     </div>`;
 }
@@ -169,6 +172,8 @@ export async function deleteRetirementIncome(app, id, rerender) {
     const deletion = pgDelete(app, PATH(record.id));
     rerender();
     offerUndo(t('undo.deleted', { name: record.name || t('undo.unnamed') }), async () => {
+        // The owner may have been deleted since: the server refuses a person id it no longer holds.
+        if (record.personId != null && !(app.persons || []).some(p => String(p.id) === String(record.personId))) record.personId = null;
         const restored = await restoreDeletedRecord(app, { collection: COLLECTION, path: BASE, record, index, deletion, ledgerType: null });
         if (!restored) return false;
         rerender();
@@ -274,7 +279,8 @@ export function openRetirementIncomeForm(app, id, rerender) {
         </fieldset>
         <div class="form-group modal-form-group">
             <label for="retireIncomeCola">${escapeHtml(t('retireIncome.cola'))}</label>
-            <input type="number" id="retireIncomeCola" class="form-control" step="0.1" min="0" max="10" inputmode="decimal" value="${escapeHtml(String(s.colaPct ?? 0))}">
+            <input type="number" id="retireIncomeCola" class="form-control" step="0.1" min="0" max="10" inputmode="decimal" aria-describedby="retireIncomeColaHint" value="${escapeHtml(String(s.colaPct ?? 0))}">
+            <p class="form-hint" id="retireIncomeColaHint">${escapeHtml(t('retireIncome.colaHint'))}</p>
         </div>
         <div class="form-group modal-form-group">
             <label for="retireIncomeSurvivor">${escapeHtml(t('retireIncome.survivor'))}</label>
@@ -377,6 +383,7 @@ async function saveForm(app, m, existing, rerender) {
     }, existing?.id);
     draft.chosenOption = Math.max(0, draft.options.findIndex(o => o.startDate === chosenDate));
     delete draft.id;
+    if (!check(nameInput, draft.name !== '')) return false; // e.g. only characters the sanitizer drops
     if (existing) {
         Object.assign(existing, draft);
         await pgPatch(app, PATH(existing.id), draft);

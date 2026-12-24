@@ -486,6 +486,10 @@ export default {
     'health.fireGuaranteedLater.few': 'Pominięto {count} źródła dochodu, które zaczynają się po dacie przejścia na emeryturę.',
     'health.fireGuaranteedLater.many': 'Pominięto {count} źródeł dochodu, które zaczynają się po dacie przejścia na emeryturę.',
     'health.fireGuaranteedLater.other': 'Pominięto {count} źródła dochodu, które zaczynają się po dacie przejścia na emeryturę.',
+    'health.fireGuaranteedNotStarted.one': 'Pominięto {count} źródło dochodu, które jeszcze się nie zaczęło.',
+    'health.fireGuaranteedNotStarted.few': 'Pominięto {count} źródła dochodu, które jeszcze się nie zaczęły.',
+    'health.fireGuaranteedNotStarted.many': 'Pominięto {count} źródeł dochodu, które jeszcze się nie zaczęły.',
+    'health.fireGuaranteedNotStarted.other': 'Pominięto {count} źródła dochodu, które jeszcze się nie zaczęły.',
     'dollars.groupAria': 'Pokaż kwoty jako',
     'dollars.real': 'Dzisiejsze pieniądze',
     'dollars.nominal': 'Wartość nominalna',
@@ -3254,4 +3258,6 @@ export default {
     'retireIncome.addOption': 'Dodaj wariant',
     'retireIncome.remove': 'Usuń',
     'retireIncome.removeOption': 'Usuń ten wariant',
+    'retireIncome.startsLater': '{name} zaczyna się {date}, po tej dacie, więc nie jest tu liczone.',
+    'retireIncome.colaHint': 'Emerytura z ZUS rośnie co roku wraz z cenami: wpisz stopę inflacji, aby była stała w dzisiejszych pieniądzach.',
 };

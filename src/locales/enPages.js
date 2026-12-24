@@ -414,4 +414,6 @@ export default {
     'retireIncome.addOption': 'Add a claiming option',
     'retireIncome.remove': 'Remove',
     'retireIncome.removeOption': 'Remove this claiming option',
+    'retireIncome.startsLater': '{name} starts {date}, after this date, so it is not counted here.',
+    'retireIncome.colaHint': 'Social Security rises with prices each year: enter your inflation rate to keep it level in today\'s money.',
 };

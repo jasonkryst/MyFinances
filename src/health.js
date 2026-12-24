@@ -1720,7 +1720,7 @@ function healthFireCardHtml(app, m) {
     const guaranteedLine = g && annualExpenses > 0 && (g.annual > 0 || g.later > 0)
         ? `<p class="health-card-desc" id="healthFireGuaranteed">${escapeHtml([
             g.annual > 0 ? (g.annual >= annualExpenses ? t('health.fireCovered') : t('health.fireGuaranteed', { amount: formatCurrency(g.annual) })) : '',
-            g.later > 0 ? plural('health.fireGuaranteedLater', g.later) : ''
+            g.later > 0 ? plural(app.retirementTargetDate ? 'health.fireGuaranteedLater' : 'health.fireGuaranteedNotStarted', g.later) : ''
         ].filter(Boolean).join(' '))}</p>`
         : '';
     return `

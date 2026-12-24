@@ -202,3 +202,97 @@ def test_claiming_comparison_breakeven(app_page):
     assert rows.count() == 3
     assert rows.nth(1).get_attribute("data-breakeven") == "2055-08-15"
     assert rows.nth(0).get_attribute("data-breakeven") == ""
+
+
+def test_panel_names_a_stream_that_starts_after_the_target(app_page):
+    page = app_page
+    late = _ss(id=9296, name="RI Late Pension", kind="pension", options=[{"startDate": "2050-01-01", "monthlyAmount": 900}])
+    _seed(page, streams=[_ss(), late])
+    _open(page)
+    line = page.locator("#retireIncomeSummary #retireIncomeLater")
+    line.wait_for(timeout=10000)
+    assert "RI Late Pension" in line.inner_text()
+    assert _money(page.inner_text("#retireIncomeGuaranteedVal")) == 2000.00
+
+
+def test_chosen_option_follows_its_date_when_entered_out_of_order(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    page.click("#retireIncomeAdd")
+    modal = _form(page)
+    page.fill("#retireIncomeName", "RI Unsorted")
+    for k, (date, amount) in enumerate([("2046-12-15", "2480"), ("2038-12-15", "1400")]):
+        if k > 0:
+            page.click("#retireIncomeAddOption")
+        row = modal.locator(".retire-income-option").nth(k)
+        row.locator("[data-option-date]").fill(date)
+        row.locator("[data-option-amount]").fill(amount)
+    modal.locator(".retire-income-option").nth(0).locator("input[name='retireIncomeChosen']").check()
+    modal.locator("[data-modal-save]").click()
+    wait_for_api(page, "/api/retirement-incomes", lambda rows: any(
+        r["name"] == "RI Unsorted" and r["options"][r["chosenOption"]]["startDate"] == "2046-12-15" for r in rows))
+
+
+def test_switching_kind_away_from_social_security_keeps_the_chosen_option(app_page):
+    page = app_page
+    three = _ss(options=[{"startDate": "2038-12-15", "monthlyAmount": 1400},
+                         {"startDate": "2043-12-15", "monthlyAmount": 2000},
+                         {"startDate": "2046-12-15", "monthlyAmount": 2480}], chosenOption=1)
+    _seed(page, streams=[three])
+    _open(page)
+    sid = _stream_id(page, "RI Social Security")
+    page.click(f'#retireIncome-{sid} [data-retire-income-action="edit"]')
+    modal = _form(page)
+    page.select_option("#retireIncomeKind", "pension")
+    assert modal.locator(".retire-income-option").count() == 1
+    modal.locator("[data-modal-save]").click()
+    wait_for_api(page, "/api/retirement-incomes", lambda rows: rows and rows[0]["kind"] == "pension"
+                 and rows[0]["options"] == [{"startDate": "2043-12-15", "monthlyAmount": 2000}] and rows[0]["chosenOption"] == 0)
+
+
+def test_a_name_the_sanitizer_empties_is_refused(app_page):
+    page = app_page
+    _seed(page, streams=[_ss()])
+    _open(page)
+    sid = _stream_id(page, "RI Social Security")
+    page.click(f'#retireIncome-{sid} [data-retire-income-action="edit"]')
+    modal = _form(page)
+    page.fill("#retireIncomeName", "<>")
+    modal.locator("[data-modal-save]").click()
+    assert page.locator("#retireIncomeName").get_attribute("aria-invalid") == "true"
+    assert modal.is_visible()
+    assert page.evaluate("() => window.app.retirementIncomes[0].name") == "RI Social Security"
+
+
+def test_undo_after_the_owner_was_deleted_restores_without_owner(app_page):
+    page = app_page
+    _seed(page, streams=[_ss()])
+    _open(page)
+    sid = _stream_id(page, "RI Social Security")
+    page.click(f'#retireIncome-{sid} [data-retire-income-action="delete"]')
+    page.click("#deleteConfirmBtn")
+    wait_for_api(page, "/api/retirement-incomes", lambda rows: len(rows) == 0)
+    pid = PERSON["id"]
+    page.evaluate("""async (pid) => {
+        const real = window.app.persons.find(p => p.name === 'RI Alex');
+        await fetch('/api/persons/' + real.id, { method: 'DELETE', headers: { 'X-CSRF-Token': document.cookie.match(/csrf=([^;]+)/)[1] } });
+        window.app.persons = window.app.persons.filter(p => p !== real);
+    }""", pid)
+    page.click("#undoToastBtn")
+    wait_for_api(page, "/api/retirement-incomes", lambda rows: len(rows) == 1 and rows[0]["personId"] is None)
+
+
+def test_health_without_a_target_date_says_not_started(app_page):
+    page = app_page
+    late = _ss(id=9296, name="RI Late Pension", kind="pension", options=[{"startDate": "2050-01-01", "monthlyAmount": 900}])
+    checking = {"id": 9297, "name": "RI Checking", "type": "Checking", "startingBalance": 1000, "archived": False}
+    pay = {"id": 9298, "name": "RI Pay", "amount": 5000, "frequency": "monthly", "firstPayDate": "2026-01-01",
+           "accountId": 9297, "category": "Salary"}
+    pin_clock(page, TODAY)
+    seed_state(page, {"accounts": [ACCOUNT, checking], "persons": [PERSON], "bills": [RENT], "incomes": [pay],
+                      "retirementIncomes": [late], "settings": [ZERO_INFLATION]})
+    page.evaluate("() => window.app.switchPage('health')")
+    line = page.locator("#healthFireCard #healthFireGuaranteed")
+    line.wait_for(timeout=10000)
+    assert "1 income stream that has not started yet is left out." in line.inner_text()
