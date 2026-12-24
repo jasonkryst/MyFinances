@@ -51,6 +51,9 @@ const BUILDERS = {
         categoryFilter: app._ledgerCrossNavLabel
             ? (app._ledgerPreCrossNavCategory ?? 'all')
             : (app._ledgerCategoryFilter || 'all'),
+        tagFilter: app._ledgerCrossNavLabel
+            ? (app._ledgerPreCrossNavTag ?? 'all')
+            : (app._ledgerTagFilter || 'all'),
         pageSize: app._ledgerPageSize || 25
     }),
     forecastSettings: app => ({

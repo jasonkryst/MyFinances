@@ -174,6 +174,7 @@ export function renderReportsMonthReview(app) {
             const known = (app.accounts || []).some(a => a.id === accountId);
             app._ledgerAccountFilter = known ? accountId : 'all';
             app._ledgerCategoryFilter = 'all';
+            app._ledgerTagFilter = 'all';
             app._ledgerDateRange = 'all';
             app._ledgerClearedFilter = 'uncleared';
             app._ledgerPage = 1;

@@ -48,7 +48,7 @@ export const RETIREMENT_LOAN_RANKINGS = ['effective', 'stated'];
 // Duplicate of dataExport.js's LEDGER_EXPORT_COLUMN_KEYS (importing it would
 // pull dataExport -> ledgerTransactions -> ... into this module's import
 // graph, a cycle risk). tests/unit/settingsExport.test.js asserts they match.
-export const LEDGER_EXPORT_COLUMN_KEYS_COPY = ['date', 'account', 'name', 'amount', 'category', 'balance', 'type', 'cleared', 'clearedAt'];
+export const LEDGER_EXPORT_COLUMN_KEYS_COPY = ['date', 'account', 'name', 'amount', 'category', 'tags', 'balance', 'type', 'cleared', 'clearedAt'];
 export const LEDGER_EXPORT_COLUMNS = 'ledgerExportColumns';
 
 // #587: the Ledger table's columns (ledger.js imports this list) and the ones

@@ -9,7 +9,7 @@ const { LEDGER_SLIP_LATE_ITEMS, SETTINGS_EXPORT_SCHEMA } = require('../../src/se
 const { makePostedDateApp } = require('./fixtures/postedDateApp.js');
 const baseline = require('./fixtures/projectionPostedDateBaseline.json');
 
-const NEW_FIELDS = ['dueDate', 'slipped', 'posted', 'postedDate'];
+const NEW_FIELDS = ['dueDate', 'slipped', 'posted', 'postedDate', 'tags']; // tags: #932
 const strip = rows => rows.map(r => {
     const copy = { ...r };
     for (const f of NEW_FIELDS) delete copy[f];

@@ -400,6 +400,7 @@ function viewNotification(app, id) {
         const known = target.accountId !== null && (app.accounts || []).some(a => a.id === target.accountId);
         app._ledgerAccountFilter = known ? target.accountId : 'all';
         app._ledgerCategoryFilter = 'all';
+        app._ledgerTagFilter = 'all';
         app._ledgerDateRange = 'all';
         app._ledgerClearedFilter = 'all';
         app._ledgerPage = 1;

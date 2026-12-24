@@ -11,6 +11,7 @@
 
 import { pgCreate, pgPatch, pgPut, pgDelete } from './postgresSync.js';
 import { parseLedgerKey, getPostedIndex } from './postedTransactions.js';
+import { sanitizeTags } from './sanitizers.js';
 import { postedRecordFromTx } from './postedBackfill.js';
 import { buildProjectedAccountTransactions } from './projectionCore.js';
 
@@ -167,6 +168,22 @@ export function confirmAutoPosted(app, key) {
 
 // Call after an amount override was set (or cleared back to `amount`) for `key`:
 // the posted row holds the actual amount, so it follows.
+// #932: a posted row's own tags, so a cleared bank row can be tagged. Set in
+// memory at once (the Ledger redraws from it) and written in key order.
+export function syncPostedTags(app, key, tags) {
+    const row = getPostedIndex(app).byKey.get(key);
+    if (!row) return false;
+    const next = sanitizeTags(tags);
+    const before = Array.isArray(row.tags) ? row.tags : [];
+    if (before.length === next.length && before.every((tag, i) => tag === next[i])) return false;
+    row.tags = next;
+    enqueue(app, key, async () => {
+        const current = getPostedIndex(app).byKey.get(key);
+        if (current) await pgPatch(app, `${BASE_PATH}/${current.id}`, { tags: current.tags || [] });
+    });
+    return true;
+}
+
 export function syncPostedAmount(app, key, amount) {
     const parsed = parseLedgerKey(key);
     const next = Number(amount);

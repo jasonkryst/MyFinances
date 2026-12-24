@@ -14,7 +14,7 @@ import { initNotificationSettings, loadNotificationSettingsForm } from './notifi
 import { resetBackupPage } from './dataTransferModal.js';
 import { onSettingsPageShown, initSettingsNav, showSettingsPage, showSettingsListQuiet, handleSettingsEscape, isSettingsNarrow, getActiveSettingsPage, refreshSettingsRowValues } from './settingsNav.js';
 import { APP_VERSION } from './utils.js';
-import { loadChangeHistoryModule } from './lazyModules.js';
+import { loadChangeHistoryModule, loadTagManagerModule } from './lazyModules.js';
 import { renderBackupStatus } from './backupStatusSection.js';
 import { recordSettings, leaveSettings } from './router.js';
 
@@ -97,6 +97,10 @@ export function initSettingsModal(app) {
     onSettingsPageShown('security', () => {
         loadActiveSessions(app);
         refreshApiTokens(app);
+    });
+    // #932: the Advanced page lists the tags in use, for rename and merge.
+    onSettingsPageShown('advanced', () => {
+        loadTagManagerModule().then(mod => mod.renderTagManager(app)).catch(() => {});
     });
     // #582: the Backup page shows the server's backup status each time it is shown.
     onSettingsPageShown('backup', () => { renderBackupStatus(app); });

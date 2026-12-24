@@ -11,6 +11,7 @@ export default createCrudResource({
     jsonColumns: ['amountChanges'],
     columns: {
         id: 'id',
+        tags: 'tags', // #932
         name: 'name',
         type: 'type',
         amount: 'amount',

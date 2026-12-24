@@ -29,6 +29,7 @@ import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, reso
 import { transactionCategories } from './manualSplits.js';
 
 import { sumOccurrenceAmounts } from './recurringCashFlow.js';
+import { ensureTagField, setTagField, readTagField } from './tags.js';
 import { applyRecurringSubTab, renderSubscriptionsPanel } from './subscriptionReview.js';
 
 const TYPES = ['subscription', 'income', 'reimbursement', 'transfer'];
@@ -224,6 +225,7 @@ export function refreshCategoryDatalist(app) {
 export function renderRecurringPage(app) {
     const container = document.getElementById('recurringList');
     if (!container) return;
+    ensureTagField(app, document.getElementById('recurringTags')); // #932
 
     // #434: legacy paidMonths/paidAmounts and ledger-side Cleared changes made
     // outside the Ledger UI (import, injected state) are folded in before any
@@ -366,6 +368,8 @@ export function renderRecurringPage(app) {
         : '';
 
     container.innerHTML = cards + renderPagerHtml('recurring', recurringPage, 'pager.recurring') + archivedNote;
+    const editing = recurringPage.items.find(t => t.id === app.editingRecurringId);
+    if (editing) setTagField(app, document.getElementById(`re-tags-${editing.id}`), editing.tags || []); // #932
     if (app._recurringPagerFocusDir && recurringPage.totalPages > 1) {
         afterPagerRender(container, 'recurring', app._recurringPagerFocusDir);
     }
@@ -569,6 +573,7 @@ function _buildEditCard(app, t) {
                 <label>${escapeHtml(tr('recurring.categoryLabel'))}</label>
                 <input type="text" id="re-cat-${t.id}" list="categoryOptions" value="${escapeHtml(t.category || 'Other')}" autocomplete="off">
             </div>
+            <div class="form-group recurring-edit-field tag-field" id="re-tags-${t.id}"></div>
             <div class="form-group recurring-edit-field">
                 <label>${escapeHtml(tr('recurring.editAccount'))}</label>
                 <select id="re-acct-${t.id}">
@@ -677,6 +682,7 @@ export async function addRecurringTemplate(app) {
         dayOfMonth,
         weekendRule,
         category,
+        tags: readTagField(document.getElementById('recurringTags')) || [], // #932
         accountId,
         targetAccountId: targetAccountId && targetAccountId !== accountId ? targetAccountId : null,
         startDate,
@@ -689,6 +695,7 @@ export async function addRecurringTemplate(app) {
     if (!(await pgCreate(app, 'recurringTemplates', '/api/recurring-templates', tmpl))) return null;
     app.renderRecurringPage();
     document.getElementById('recurringForm')?.reset();
+    setTagField(app, document.getElementById('recurringTags'), []);
 }
 
 export function deleteRecurringTemplate(app, id) {
@@ -852,6 +859,7 @@ export async function saveEditRecurring(app, id) {
     app.recurringTemplates[idx] = {
         ...app.recurringTemplates[idx],
         name, type, ...amountEdit, frequency, dayOfMonth, weekendRule, category,
+        tags: readTagField(document.getElementById(`re-tags-${id}`)) ?? app.recurringTemplates[idx].tags ?? [], // #932
         accountId, targetAccountId, startDate, endDate,
         ..._readSubscriptionFields(id, type)
     };

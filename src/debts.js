@@ -13,6 +13,7 @@ import { recordBalanceHistory, removeHistoryForOwner } from './balanceHistory.js
 import { t, plural, accountTypeLabel, categoryLabel } from './i18n.js';
 import { renderOwnershipControl, readOwnershipSplit, buildOwnershipSplitHtml } from './debtOwnership.js';
 import { sanitizeOwnershipSplit } from './sanitizers.js';
+import { ensureTagField, setTagField, readTagField } from './tags.js';
 import { readPromoInputs, renderInlinePromoFields, inlinePromoElements, formPromoElements, renderPromoCardHtml } from './debtPromo.js';
 import { getDebtRateOn } from './promoApr.js';
 import { nextPaidOffOn, nextBalanceAsOf } from './retirementLoan.js';
@@ -137,6 +138,7 @@ export async function addDebt(app) {
         id: Date.now(),
         name,
         category,
+        tags: readTagField(document.getElementById('debtTags')) || [], // #932
         priority,
         debtType,
         accountId,
@@ -580,6 +582,7 @@ export async function saveEdit(app) {
 export function cancelEdit(app) {
     app.editingDebtId = null;
     document.getElementById('debtForm').reset();
+    setTagField(app, document.getElementById('debtTags'), []);
     resetLoanForm();
     app.updateFormVisibility();
     const submitBtn = document.getElementById('debtFormSubmit');
@@ -906,6 +909,7 @@ function buildDebtEditCard(app, debt, card) {
 
     editHTML += `
                 <div class="debt-detail"><strong>${escapeHtml(t('debts.editCategory'))}</strong> <input id="inline-category-${debt.id}" type="text" value="${escapeHtml(debt.category || '')}"></div>
+                <div class="debt-detail tag-field" id="inline-tags-${debt.id}"></div>
                 ${debt.debtType === 'retirementLoan' ? '' : `<div class="debt-detail"><strong>${escapeHtml(t('debts.editAccount'))}</strong>
                     <select id="inline-account-${debt.id}">
                         <option value="">${escapeHtml(t('accounts.noAccount'))}</option>
@@ -931,6 +935,7 @@ function buildDebtEditCard(app, debt, card) {
         </div>
     `;
     card.innerHTML = editHTML;
+    setTagField(app, card.querySelector(`#inline-tags-${debt.id}`), debt.tags || []); // #932
     wireInlinePaymentFields(card, debt.id);
     renderOwnershipControl(app, card.querySelector(`#inline-ownership-${debt.id}`), card.querySelector(`#inline-persons-${debt.id}`), debt.ownershipSplit || null);
 }
@@ -1349,6 +1354,7 @@ function wireDebtListEvents(app, debtsList) {
 
 export function renderDebtsList(app) {
     renderDebtCategorySummary(app);
+    ensureTagField(app, document.getElementById('debtTags')); // #932
 
     const debtsList = document.getElementById('debtsList');
     debtsList.innerHTML = '';
@@ -1423,6 +1429,8 @@ export async function saveInlineEdit(app, debtId) {
 
         const categoryEl = document.getElementById(`inline-category-${debtId}`);
         if (categoryEl) debt.category = normalizeText(categoryEl.value, 40);
+        const tags = readTagField(document.getElementById(`inline-tags-${debtId}`)); // #932
+        if (tags) debt.tags = tags;
 
         const accountEl = document.getElementById(`inline-account-${debtId}`);
         if (accountEl) debt.accountId = accountEl.value ? parseInt(accountEl.value) : null;
