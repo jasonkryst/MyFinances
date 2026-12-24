@@ -68,7 +68,7 @@ describe('CRUD_RESOURCES', () => {
     test('keeps the creation order and has no duplicates', () => {
         expect(CRUD_RESOURCES.map(r => r.field)).toEqual([
             'incomes', 'debts', 'assets', 'bonuses', 'bills', 'expenses', 'recurringTemplates', 'emergencyFunds',
-            'sinkingFunds', 'reconciliations', 'planHistory', 'retirementSnapshots', 'transfers', 'manualTransactions',
+            'sinkingFunds', 'reconciliations', 'planHistory', 'retirementSnapshots', 'transfers', 'manualTransactions', 'scenarios',
             'postedTransactions',
         ]);
         expect(new Set(CRUD_RESOURCES.map(r => r.path)).size).toBe(CRUD_RESOURCES.length);

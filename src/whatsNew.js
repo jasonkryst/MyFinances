@@ -12,6 +12,8 @@ export const WHATS_NEW_ENTRIES = [
     {
         version: '8.43.0 — 2026-12-24',
         items: [
+            '<strong>Save a scenario.</strong> On Payment Plan, Scenarios, name your changes and save them to compare again later. A saved scenario keeps only the changes: each time you open it, it is worked out again from your accounts, income and debts as they are then.',
+            'Saved scenarios are in your backups.',
             '<strong>Today\'s money.</strong> Retirement and the Net Worth projection now show what future amounts will buy at today\'s prices, at an inflation rate you can set (2.5% a year to start). Switch to face value to see the amount on each date. The monthly income your savings can support is worked out in today\'s money too, and Coast FIRE compares your target at the prices of your retirement date.'
         ]
     },
@@ -19,7 +21,7 @@ export const WHATS_NEW_ENTRIES = [
         version: '8.42.0 — 2026-12-23',
         items: [
             '<strong>Scenarios.</strong> Payment Plan has a new Scenarios tab for trying a change before you make it: an income that changes or stops, a new recurring cost or income, a one-off, an extra debt payment or a refinance. See your plan as it is beside the plan with the changes: each account\'s lowest balance, the first month cash would go below zero, your debt-free date, the interest still to pay and your net worth in 12 months and 5 years, with a chart of your cash.',
-            'A scenario is never saved and changes nothing: leave the page and it is gone.'
+            'A scenario changes nothing: your accounts, plan and transactions stay as they are.'
         ]
     },
     {

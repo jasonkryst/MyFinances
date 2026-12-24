@@ -54,6 +54,7 @@ test('every user_id/account_id FK column has an index', async () => {
         reconciliations: ['user_id', 'account_id'],
         plan_history: ['user_id'],
         assets: ['user_id'],
+        scenarios: ['user_id'],
         ledger_amount_overrides: ['account_id'],
         retirement_snapshots: ['user_id', 'account_id']
     };

@@ -4,13 +4,14 @@ Scenarios sandbox (issue #930).
 
 Plan > Scenarios lists changes (an income change, a new recurring cost or
 income, a one-off, an extra debt payment, a refinance) and shows Baseline
-beside Scenario. A scenario is session-only: it is never written to the
-server and never changes the app's state.
+beside Scenario. Working changes are session-only, and no financial record is
+ever written. A scenario can be saved (#957): only its changes are stored, and
+opening it recomputes against the data as it is then.
 """
 
 import json
 
-from tests.conftest import BASE_URL, pin_clock, seed_state, wait_for_app_ready
+from tests.conftest import BASE_URL, pin_clock, seed_state, wait_for_api, wait_for_app_ready
 
 BASE = BASE_URL if BASE_URL.endswith("/") else BASE_URL + "/"
 
@@ -230,3 +231,134 @@ def test_baseline_matches_with_no_changes(app_page):
     for row in page.locator("#scnResults tbody tr").all():
         cells = row.locator("td").all_inner_texts()
         assert cells[0] == cells[1], cells
+
+
+
+def _financial_writes(writes):
+    return [w for w in writes if "/api/scenarios" not in w]
+
+
+def _save(page, name):
+    page.fill("#scnSaveName", name)
+    page.click("#scnSave")
+    page.wait_for_selector(f"#scnSavedList li:has-text('{name}')", timeout=5000)
+
+
+def test_save_then_reopen_recomputes_against_current_data(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    writes = _track_writes(page)
+    before = page.evaluate(STATE_JS)
+    _add_one_off(page, "SC Roof", 9000, "2027-01-20")
+    _save(page, "SC Roof plan")
+    assert page.locator("#scenariosAnnounce").inner_text() == "Saved scenario SC Roof plan."
+    saved = wait_for_api(page, "/api/scenarios", lambda rows: len(rows) == 1)[0]
+    assert saved["name"] == "SC Roof plan" and saved["horizon"] == 12
+    assert [a["kind"] for a in saved["adjustments"]] == ["oneOff"]
+    assert page.evaluate(STATE_JS) == before
+    assert _financial_writes(writes) == [], writes
+    assert [w.split(" ")[0] for w in writes] == ["POST"], writes
+
+    # The account changes after saving; reopening uses the balance as it is now.
+    page.evaluate("""async () => {
+        const acc = app.accounts.find(a => a.name === 'SC Checking');
+        const { pgPatch } = await import('/src/postgresSync.js');
+        acc.startingBalance = 5000;
+        await pgPatch(app, `/api/accounts/${acc.id}`, { startingBalance: 5000 });
+    }""")
+    wait_for_api(page, "/api/accounts", lambda rows: any(float(r["startingBalance"]) == 5000 for r in rows))
+    page.reload()
+    _open(page)
+    assert page.locator("#scnEmpty").is_visible()  # working changes are not kept
+    page.click("[data-scn-open]")
+    page.wait_for_selector("#scnList li:has-text('SC Roof')", timeout=5000)
+    assert page.locator("#scnSaveName").input_value() == "SC Roof plan"
+    assert page.locator("#scnSave").inner_text() == "Save changes"
+    cells = _result_row(page, "Lowest balance: SC Checking").locator("td").all_inner_texts()
+    assert cells[0] == "$5,000.00", cells
+    assert cells[2] == "−$7,650.00", cells
+    assert page.locator("#scenariosAnnounce").inner_text().startswith("Opened scenario SC Roof plan")
+
+
+def test_save_changes_and_save_as_new(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    _add_one_off(page, "SC One", 100, "2027-01-05")
+    _save(page, "SC First")
+    first = wait_for_api(page, "/api/scenarios", lambda rows: len(rows) == 1)[0]
+    _add_one_off(page, "SC Two", 200, "2027-01-06")
+    page.select_option("#scnHorizon", "24")
+    page.fill("#scnSaveName", "SC First, edited")
+    page.click("#scnSave")
+    rows = wait_for_api(page, "/api/scenarios",
+                        lambda rows: len(rows) == 1 and len(rows[0]["adjustments"]) == 2)
+    assert rows[0]["id"] == first["id"] and rows[0]["name"] == "SC First, edited" and rows[0]["horizon"] == 24
+
+    page.fill("#scnSaveName", "SC Copy")
+    page.click("#scnSaveNew")
+    rows = wait_for_api(page, "/api/scenarios", lambda rows: len(rows) == 2)
+    assert sorted(r["name"] for r in rows) == ["SC Copy", "SC First, edited"]
+    # The copy is now the open one: its row is marked and its Open button is current.
+    current = page.locator(".scn-saved-current")
+    assert current.locator(".scn-saved-name").inner_text() == "SC Copy"
+    assert current.locator("[data-scn-open]").get_attribute("aria-current") == "true"
+    assert page.locator(".scn-saved-count").all_inner_texts() == ["2 changes", "2 changes"]
+
+
+def test_save_needs_a_name_and_a_change(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    writes = _track_writes(page)
+    page.click("#scnSave")
+    error = page.locator("#scnSaveError")
+    assert error.inner_text() == "Name the scenario to save it."
+    assert page.locator("#scnSaveName").get_attribute("aria-invalid") == "true"
+    assert page.evaluate("() => document.activeElement.id") == "scnSaveName"
+    page.fill("#scnSaveName", "SC Nothing")
+    page.click("#scnSave")
+    assert error.inner_text() == "Add at least one change before saving."
+    assert writes == [], writes
+    assert page.locator("#scnSavedEmpty").is_visible()
+
+
+def test_delete_asks_first_and_keeps_the_changes_on_screen(app_page):
+    page = app_page
+    _seed(page)
+    _open(page)
+    _add_one_off(page, "SC Keep", 100, "2027-01-05")
+    _save(page, "SC Doomed")
+    wait_for_api(page, "/api/scenarios", lambda rows: len(rows) == 1)
+    delete = page.locator("[data-scn-delete]")
+    assert delete.get_attribute("aria-label") == "Delete scenario SC Doomed"
+
+    delete.click()
+    page.wait_for_selector("#deleteConfirmModal:not(.hidden)", timeout=5000)
+    assert "SC Doomed" in page.locator("#deleteConfirmMessage").inner_text()
+    page.click("#deleteConfirmCancelBtn")
+    assert page.locator("#scnSavedList li").count() == 1
+
+    delete.click()
+    page.wait_for_selector("#deleteConfirmModal:not(.hidden)", timeout=5000)
+    page.click("#deleteConfirmBtn")
+    page.wait_for_selector("#scnSavedEmpty", timeout=5000)
+    wait_for_api(page, "/api/scenarios", lambda rows: rows == [])
+    assert page.locator("#scnList li:has-text('SC Keep')").count() == 1
+    assert page.locator("#scnSave").inner_text() == "Save scenario"
+
+
+def test_a_saved_change_whose_debt_is_gone_shows_as_not_applying(app_page):
+    page = app_page
+    _seed(page, scenarios=[{"id": 1, "name": "SC Seeded", "horizon": 24, "adjustments": [
+        {"kind": "debtExtra", "debtId": CARD["id"], "amount": 300},
+        {"kind": "debtExtra", "debtId": 999999, "amount": 300},
+    ]}])
+    _open(page)
+    page.click("[data-scn-open]")
+    page.wait_for_selector("#scnList li.scn-skipped", timeout=5000)
+    items = page.locator("#scnList li")
+    assert items.count() == 2
+    assert "SC Card" in items.nth(0).inner_text() and "scn-skipped" not in (items.nth(0).get_attribute("class") or "")
+    assert page.locator("#scnHorizon").input_value() == "24"
