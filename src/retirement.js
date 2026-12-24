@@ -17,6 +17,7 @@ import { t } from './i18n.js';
 import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
 import { inflationFactor } from './inflation.js';
 import { fireGuaranteedAnnual } from './retirementIncomeCore.js';
+import { renderRetirementIncomeCard, bindRetirementIncomeCard, renderRetirementIncomeSummary, updateRetirementIncomeSummary } from './retirementIncome.js';
 
 // Bounds enforced on the user-editable scenario deltas: a conservative
 // scenario can never be more optimistic than moderate, and vice versa.
@@ -654,6 +655,7 @@ function renderProjectionPanel(app, accounts) {
             <div class="acct-balance-item"><span class="acct-balance-label">${t('retirement.monthlyIncomeLabel')}</span><span class="acct-balance-value" id="retireMonthlyWithdrawalVal">${formatCurrency(computeMonthlyWithdrawal(total, withdrawalRate))}</span></div>
             <div class="acct-balance-item"><span class="acct-balance-label">${t('retirement.monthlyIncomeAggressiveLabel')}</span><span class="acct-balance-value" id="retireMonthlyWithdrawalAggressiveVal">${formatCurrency(computeMonthlyWithdrawal(scenarioTotal.aggressive, withdrawalRate))}</span></div>
         </div>
+        ${renderRetirementIncomeSummary(app, app.retirementTargetDate, computeMonthlyWithdrawal(total, withdrawalRate), view)}
     `;
 
     const slider = document.getElementById('retireWithdrawalRateSlider');
@@ -667,6 +669,7 @@ function renderProjectionPanel(app, accounts) {
         monthlyValEl.textContent = formatCurrency(computeMonthlyWithdrawal(total, rate));
         monthlyConservativeValEl.textContent = formatCurrency(computeMonthlyWithdrawal(scenarioTotal.conservative, rate));
         monthlyAggressiveValEl.textContent = formatCurrency(computeMonthlyWithdrawal(scenarioTotal.aggressive, rate));
+        updateRetirementIncomeSummary(panel, computeMonthlyWithdrawal(total, rate)); // #929
     };
     slider.onchange = () => {
         setSetting(app, RETIREMENT_WITHDRAWAL_RATE, Number(slider.value));
@@ -813,10 +816,12 @@ export function renderRetirementPage(app) {
     if (accounts.length === 0) {
         container.innerHTML = `
             <div class="page-header-row"><h2>🏛️ ${t('retirement.pageTitle')}</h2></div>
-            <p class="retire-empty-msg">${t('retirement.emptyMsgBefore')} <button class="btn-link" data-retire-action="goto-accounts">${t('retirement.accountsPageBtn')}</button> ${t('retirement.emptyMsgAfter')}</p>`;
+            <p class="retire-empty-msg">${t('retirement.emptyMsgBefore')} <button class="btn-link" data-retire-action="goto-accounts">${t('retirement.accountsPageBtn')}</button> ${t('retirement.emptyMsgAfter')}</p>
+            ${renderRetirementIncomeCard(app)}`;
         container.onclick = (event) => {
             if (event.target.closest('[data-retire-action="goto-accounts"]')) app.switchPage('accounts');
         };
+        bindRetirementIncomeCard(app, container, () => app.renderRetirementPage()); // #929: streams need no account
         return;
     }
 
@@ -850,7 +855,9 @@ export function renderRetirementPage(app) {
             </div>
         </div>
         <div class="retire-card" id="retireProjectionPanel"></div>
+        ${renderRetirementIncomeCard(app)}
     `;
+    bindRetirementIncomeCard(app, container, () => app.renderRetirementPage()); // #929
 
     document.getElementById('retirementTargetDateInput').onchange = (event) => {
         app.retirementTargetDate = event.target.value || null;

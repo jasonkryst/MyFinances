@@ -3547,6 +3547,31 @@ body.dark-mode .rpt-cal-today .rpt-cal-count {
     color: #fff;
 }
 
+/* #929: retirement income streams (Retirement page). */
+#retireIncomeCard { margin-top: 16px; }
+.retire-income-list { display: flex; flex-direction: column; gap: 12px; margin: 8px 0 12px; }
+.retire-income-row { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.retire-income-row--archived { border-style: dashed; }
+.retire-income-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.retire-income-name { font-weight: 700; overflow-wrap: anywhere; }
+.retire-income-meta, .retire-income-detail { font-size: 0.9rem; color: var(--text-secondary, #4b5563); margin: 4px 0; }
+.retire-income-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.retire-income-compare { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 0.9rem; }
+.retire-income-compare caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.retire-income-compare th, .retire-income-compare td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--border-color); }
+.retire-income-chosen { font-weight: 600; }
+.retire-income-summary { margin-top: 16px; }
+.retire-income-summary-title { margin: 0 0 6px; font-size: 1rem; }
+.retire-income-basis-group, .retire-income-options-group { border: 1px solid var(--border-color); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.retire-income-basis { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.retire-income-option { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 12px; align-items: end; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
+.retire-income-choose { display: flex; align-items: center; gap: 6px; }
+@media (max-width: 768px), (pointer: coarse) {
+    .retire-income-option { grid-template-columns: minmax(0, 1fr); }
+    .retire-income-actions .btn, #retireIncomeAddOption, .retire-income-option [data-option-remove] { min-height: 44px; min-width: 44px; }
+    .retire-income-basis, .retire-income-choose { min-height: 44px; }
+}
+
 /* #928: today's money or face value, shared by Retirement and the Net Worth report. */
 .dollars-controls { margin: 8px 0 12px; }
 .dollars-toggle { display: inline-flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }

@@ -123,6 +123,7 @@ One line per rule; the feature reference (`docs/architecture/features.md`) has t
 - Reports, Forecast and Health derive from the same data: when changing a data shape, check all three.
 - Coast FIRE's target is never derived from the contribution-inclusive projection. [Coast FIRE]
 - A figure projected years ahead (Retirement, Coast FIRE, the Net Worth projection) is shown in the user's view through `forView` (`dollarsView.js`); never divide by inflation by hand, and never convert history or the 12-month Forecast. [Today's money]
+- Guaranteed retirement income (Social Security, pensions, annuities) comes from `retirementIncomeCore.js`; the FIRE number takes it through `computeFireNumber(app, guaranteedAnnual)`, counting only streams paying by the retirement date. Never add `retirementIncomeCore.js` to the first page: Health loads it lazily. [Retirement income streams]
 - The Net Worth trend's live point is computed for display and **never persisted by rendering**; a real snapshot always beats an estimate. [Net Worth trend without snapshots]
 
 **Ledger and recurring paid state**

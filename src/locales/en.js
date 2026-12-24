@@ -453,6 +453,8 @@ export default {
     'health.fireCovered': 'Guaranteed retirement income covers your expenses, so there is nothing to save for.',
     'health.fireGuaranteedLater.one': '{count} income stream that starts after your retirement date is left out.',
     'health.fireGuaranteedLater.other': '{count} income streams that start after your retirement date are left out.',
+    'health.fireGuaranteedLater.few': '{count} income streams that start after your retirement date are left out.',
+    'health.fireGuaranteedLater.many': '{count} income streams that start after your retirement date are left out.',
     'dollars.groupAria': 'Show amounts in',
     'dollars.real': 'Today\'s money',
     'dollars.nominal': 'Face value',
