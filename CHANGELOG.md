@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.42.1](https://github.com/jasonkryst/MyFinances/compare/v8.42.0...v8.42.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* buttons no longer bob up and down under a resting pointer ([2b7dd9b](https://github.com/jasonkryst/MyFinances/commit/2b7dd9b4a7e762c99d529086f459454b4e748898))
+* buttons no longer bob up and down under a resting pointer ([d6afda3](https://github.com/jasonkryst/MyFinances/commit/d6afda35fb7fd12b909946cafcd62387418fc5e2))
+
 ## [8.42.0](https://github.com/jasonkryst/MyFinances/compare/v8.41.0...v8.42.0) (2026-12-24)
 
 
