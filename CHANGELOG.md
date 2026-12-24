@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.44.0](https://github.com/jasonkryst/MyFinances/compare/v8.43.0...v8.44.0) (2026-12-24)
+
+
+### Features
+
+* tags on transactions, recurring items and debts, with Spending by tag and rename in Settings ([ee169be](https://github.com/jasonkryst/MyFinances/commit/ee169be6438199b53dac2e8ff80d493da26d1cc2))
+
 ## [8.43.0](https://github.com/jasonkryst/MyFinances/compare/v8.42.1...v8.43.0) (2026-12-24)
 
 
