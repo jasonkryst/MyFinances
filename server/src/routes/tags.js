@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { pool } from '../db.js';
 import { sanitizeTag, renameTagInList } from '../sanitizers/index.js';
 import { serializeQueries } from '../importStore.js';
@@ -15,6 +16,17 @@ import postedTransactionsRouter from './postedTransactions.js';
 
 const router = express.Router();
 
+// A rename touches every tagged row of the user's in one transaction: one user,
+// one budget, like the import.
+export const TAG_RENAME_RATE_LIMIT = { windowMs: 60 * 1000, max: 30 };
+const renameLimiter = rateLimit({
+    ...TAG_RENAME_RATE_LIMIT,
+    keyGenerator: req => `user:${req.userId}`,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: { code: 'RATE_LIMITED', message: 'Too many tag renames, try again later' } }
+});
+
 // Every collection that carries tags (TAG_SOURCES and posted rows, src/tags.js).
 export const TAGGED_RESOURCES = [
     { name: 'manualTransactions', config: manualTransactionsRouter.crudConfig },
@@ -29,7 +41,7 @@ function badRequest(res, message) {
     return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message } });
 }
 
-router.post('/rename', async (req, res, next) => {
+router.post('/rename', renameLimiter, async (req, res, next) => {
     const body = isPlainObject(req.body) ? req.body : {};
     const from = sanitizeTag(body.from);
     const to = sanitizeTag(body.to);

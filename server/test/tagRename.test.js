@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
 import { pool } from '../src/db.js';
 import { resetDb, createTestUser, loginTestUser } from './helpers/testDb.js';
+import { TAG_RENAME_RATE_LIMIT } from '../src/routes/tags.js';
 
 // #932: POST /api/tags/rename renames or merges a tag on every tagged record,
 // in one transaction, through each route's own patchRecord (audit row, row version).
@@ -132,4 +133,17 @@ test('a tag nobody holds changes nothing', async () => {
     await seed(send);
     const res = await send('POST', '/api/tags/rename', { from: 'nope', to: 'x' });
     assert.deepEqual(res.body.updated, { manualTransactions: 0, recurringTemplates: 0, debts: 0, postedTransactions: 0 });
+});
+
+// Last in the file: the limiter's budget is per user id and outlives resetDb.
+test('renames are rate-limited per user', async () => {
+    const { send } = await signIn();
+    const statuses = [];
+    for (let i = 0; i <= TAG_RENAME_RATE_LIMIT.max; i++) {
+        statuses.push((await send('POST', '/api/tags/rename', { from: 'nope', to: 'x' })).status);
+    }
+    assert.ok(statuses.includes(429), statuses.join(','));
+    const limited = await send('POST', '/api/tags/rename', { from: 'nope', to: 'x' });
+    assert.equal(limited.status, 429);
+    assert.equal(limited.body.error.code, 'RATE_LIMITED');
 });
