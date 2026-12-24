@@ -660,6 +660,31 @@ def pin_clock(page, iso_date, hour=12):
     return date(y, m, d)
 
 
+def server_today(page):
+    """The server's calendar date (#966), for tests that check a date the server computes.
+
+    pin_clock pins only the browser. Server jobs and checks count days from the
+    server's own clock, in its TZ (UTC unless the stack sets TZ; tell the tests with
+    TEST_SERVER_TZ). The machine running pytest may already be on another day, so a
+    date built from date.today() can be off by one in the evening.
+    """
+    from datetime import timezone
+    from email.utils import parsedate_to_datetime
+    header = page.evaluate("""async () => {
+        const r = await fetch('/api/plan-settings');
+        await r.text();
+        return r.headers.get('date');
+    }""")
+    assert header, 'the API response had no Date header'
+    tz_name = os.environ.get('TEST_SERVER_TZ', 'UTC')
+    if tz_name.upper() == 'UTC':
+        tz = timezone.utc
+    else:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo(tz_name)
+    return parsedate_to_datetime(header).astimezone(tz).date()
+
+
 @pytest.fixture
 def app_page_no_sw(browser, stack_user) -> Page:
     """Like `app_page`, but in its own context with service workers blocked (#553).
