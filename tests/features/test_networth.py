@@ -185,6 +185,8 @@ def _seed_snapshot_and_navigate(page, net_worth=10000, assets=10000, liabilities
     """One snapshot dated this month (no income/expenses seeded, so the
     flat-fallback projection model has a zero monthly delta -- every
     projected month's net worth equals the snapshot's exactly)."""
+    # Face value (#928): these tests check the projection model itself.
+    page.evaluate("() => localStorage.setItem('debtTrackerDollarsView', 'nominal')")
     page.evaluate("""(args) => {
         const app = window.app;
         const now = new Date();

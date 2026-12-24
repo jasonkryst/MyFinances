@@ -415,6 +415,7 @@ jobs:
             tests/features/test_harness.py \
             tests/features/test_harness_state_keys.py \
             tests/features/test_ci_shard_coverage.py \
+            tests/features/test_failure_report.py \
             tests/features/test_async_submit_guard.py \
             tests/features/test_skip_guard.py \
             tests/features/test_sleep_ratchet.py \
@@ -432,6 +433,7 @@ jobs:
             tests/features/test_list_pagination.py \
             tests/features/test_retirement.py \
             tests/features/test_retirement_coast_fire.py \
+            tests/features/test_inflation_view.py \
             tests/features/test_savings_contribute.py \
             --maxfail=15 \
             -v
