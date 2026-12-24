@@ -1629,6 +1629,9 @@ textarea:focus {
 }
 
 /* Buttons */
+/* Buttons do not lift on hover: a lifted button uncovers the strip it rose from,
+   so a pointer resting on its bottom edge un-hovers it, it drops back, hovers again
+   and bobs for as long as the pointer stays. Hover changes colour and shadow. */
 .btn {
     padding: 12px 24px;
     border: none;
@@ -1647,7 +1650,6 @@ textarea:focus {
 
 .btn-primary:hover {
     background: var(--primary-hover);
-    transform: translateY(-2px);
     box-shadow: var(--shadow-lg);
 }
 
@@ -1659,7 +1661,6 @@ textarea:focus {
 
 .btn-success:hover {
     background: var(--success-active);
-    transform: translateY(-2px);
     box-shadow: var(--shadow-lg);
 }
 
@@ -1670,7 +1671,6 @@ textarea:focus {
 
 .btn-danger:hover {
     background: var(--danger-hover);
-    transform: translateY(-2px);
     box-shadow: var(--shadow-lg);
 }
 
@@ -1681,7 +1681,6 @@ textarea:focus {
 
 .btn-secondary:hover {
     background: var(--secondary-hover);
-    transform: translateY(-2px);
     box-shadow: var(--shadow-lg);
 }
 
@@ -3442,7 +3441,6 @@ body.dark-mode .login-gate-header {
 }
 .login-gate-submit:hover,
 .server-unreachable-retry:hover {
-    transform: translateY(-1px);
     box-shadow: 0 10px 22px rgba(37, 99, 235, 0.34);
 }
 .login-gate-submit:active,
