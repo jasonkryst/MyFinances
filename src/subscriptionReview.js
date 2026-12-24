@@ -9,7 +9,7 @@ import { formatCurrency, formatShortDate, formatMonthYear, escapeHtml, todayISO,
 import { pgPatch } from './postgresSync.js';
 import { offerUndo } from './undo.js';
 import { showDeleteConfirmModal } from './ui.js';
-import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
+import { makeBackgroundInert, rememberFocus, restoreFocus, focusSoon } from './overlayFocus.js';
 import { t as tr, plural, getIntlLocale } from './i18n.js';
 import { recordView } from './router.js';
 import { navigateToRecordCard } from './recordNavigation.js';
@@ -290,5 +290,5 @@ export function openSubscriptionDatesModal(app, id) {
         }
     };
     modal.focus();
-    setTimeout(() => modal.querySelector('#subscriptionTrialEndsInput')?.focus(), 30);
+    focusSoon(() => modal.querySelector('#subscriptionTrialEndsInput'), 30);
 }

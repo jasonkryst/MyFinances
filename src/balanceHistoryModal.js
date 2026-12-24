@@ -8,6 +8,7 @@ import { computeHistoryDeltas, MINIMUM_PAYMENT_ACCOUNT_TYPES } from './balanceHi
 import { t } from './i18n.js';
 import { makeCell, makeDeleteButton } from './historyTable.js';
 import { destroyStatementChart, renderStatementHistory } from './statementHistory.js';
+import { focusSoon } from './overlayFocus.js';
 
 const CHART_KEY = '_balanceHistoryChart';
 
@@ -207,7 +208,7 @@ export function showBalanceHistoryModal(app, owner) {
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
     renderBalanceHistoryContent(app, owner);
     renderStatementHistory(app, owner.kind === 'debt' ? findOwnerRecord(app, owner) : null);
-    setTimeout(() => document.getElementById('balanceHistoryCloseBtn')?.focus(), 50);
+    focusSoon(() => document.getElementById('balanceHistoryCloseBtn'), 50);
 
     document.getElementById('balanceHistoryClose').onclick = close;
     document.getElementById('balanceHistoryCloseBtn').onclick = close;

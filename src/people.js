@@ -7,6 +7,7 @@ import { renderOwnershipControl, getDebtShare, removePersonFromDebt, removePerso
 import { withValidIncomeAccountLink, isValidRetirementLoan } from './sanitizers.js';
 import { t, plural, accountTypeLabel } from './i18n.js';
 import { debtMinimumPayment } from './retirementLoan.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Cycle member: ui.js → people.js → postgresSync.js → ui.js (safe: all exports are hoisted function declarations)
 
@@ -390,7 +391,7 @@ export async function deletePerson(app, personId) {
 export function startEditPerson(app, personId) {
     app.editingPersonId = personId;
     app.renderPeopleList();
-    setTimeout(() => document.getElementById(`pe-name-${personId}`)?.focus(), 0);
+    focusSoon(() => document.getElementById(`pe-name-${personId}`), 0);
 }
 
 export function cancelEditPerson(app) {

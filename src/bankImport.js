@@ -10,7 +10,7 @@ import { formatCurrency, formatShortDate, discardBody } from './utils.js';
 import { getCsrfCookie, loadFromPostgres } from './storage.js';
 import { pgPatch, trackWrite } from './postgresSync.js';
 import { requestLogin } from './loginGate.js';
-import { makeBackgroundInert } from './overlayFocus.js';
+import { makeBackgroundInert, focusSoon } from './overlayFocus.js';
 import { buildAccountOptionsHtml } from './accounts.js';
 import { showDeleteConfirmModal } from './ui.js';
 import { setLedgerCleared } from './ledgerCleared.js';
@@ -523,5 +523,5 @@ export function openBankImportModal(app, { accountId = null, csvText = null, fil
     modal.classList.add('flex-visible');
     modal.classList.remove('hidden');
     if (csvText !== null) handleText(csvText, fileName);
-    else setTimeout(() => (ui.account.value ? ui.drop : ui.account).focus(), 30);
+    else focusSoon(() => (ui.account.value ? ui.drop : ui.account), 30);
 }

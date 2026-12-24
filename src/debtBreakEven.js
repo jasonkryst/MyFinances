@@ -3,6 +3,7 @@ import { formatCurrency, formatCurrencyAxis, escapeHtml, renderChartDataTable } 
 import { computeBreakEven } from './breakEven.js';
 import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { t, plural } from './i18n.js';
+import { focusSoon } from './overlayFocus.js';
 
 export function renderBreakEvenBadge(app, debt, container) {
     if (debt.debtType === 'retirementLoan' || isStatementPaid(debt)) return; // no break-even for a 401(k) loan or a card paid in full
@@ -219,7 +220,7 @@ export function showAccelerateModal(app, debtId) {
 
     const lastFocused = document.activeElement;
     modal.classList.remove('hidden');
-    setTimeout(() => extraInput.focus(), 50);
+    focusSoon(() => extraInput, 50);
 
     const close = () => {
         modal.classList.add('hidden');

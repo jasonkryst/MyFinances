@@ -11,7 +11,7 @@ import { installOwnershipListeners } from './debtOwnership.js';
 import { t } from './i18n.js';
 import { withProjectionCache } from './projectionCache.js';
 import { recordView, currentSubTab, topOverlay, notePopoverOpened, claimEscape } from './router.js';
-import { makeBackgroundInert } from './overlayFocus.js';
+import { makeBackgroundInert, focusSoon } from './overlayFocus.js';
 
 // #713: page renderers and forms live in appFeatures.js, loaded after the
 // landing page paints. These keep their old call shape.
@@ -578,7 +578,7 @@ function initAmortizationModal(app) {
         app.showAmortizationModal = (debtName) => {
             lastFocused = document.activeElement;
             origShowAmortizationModal(debtName);
-            setTimeout(() => closeAmortizationBtn.focus(), 0);
+            focusSoon(() => closeAmortizationBtn, 0);
         };
 
         closeAmortizationBtn.addEventListener('click', () => {
@@ -1587,7 +1587,7 @@ export function showDeleteConfirmModal(message, confirmLabel = t('common.delete'
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();  // immediate focus ensures onkeydown fires for Escape
-        setTimeout(() => cancelBtn.focus(), 30);
+        focusSoon(() => cancelBtn, 30);
     });
 }
 
@@ -1638,7 +1638,7 @@ export function showSyncConflictModal(recordName) {
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => theirsBtn.focus(), 30);
+        focusSoon(() => theirsBtn, 30);
     });
 }
 
@@ -1690,7 +1690,7 @@ export function showReconSaveProgressModal() {
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => saveBtn.focus(), 30);
+        focusSoon(() => saveBtn, 30);
     });
 }
 
@@ -1737,7 +1737,7 @@ export function showArchiveConfirmModal(debtName) {
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => cancelBtn.focus(), 30);
+        focusSoon(() => cancelBtn, 30);
     });
 }
 
@@ -1820,7 +1820,7 @@ export function showAccountReplacementModal(app, id) {
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => { if (cancelBtn) cancelBtn.focus(); }, 30);
+        focusSoon(() => cancelBtn, 30);
     });
 }
 
@@ -1888,7 +1888,7 @@ export function showPersonReplacementModal(app, personId, otherPersons, linkedDe
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => { if (cancelBtn) cancelBtn.focus(); }, 30);
+        focusSoon(() => cancelBtn, 30);
     });
 }
 
@@ -1923,7 +1923,7 @@ export function showAlertModal(message, title = t('modals.notice')) {
         modal.classList.add('flex-visible');
         modal.classList.remove('hidden');
         modal.focus();
-        setTimeout(() => okBtn.focus(), 30);
+        focusSoon(() => okBtn, 30);
     });
 }
 // #412: shared $0-amount gate for the ledger override modal and recurring

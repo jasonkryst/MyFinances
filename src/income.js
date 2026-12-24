@@ -33,6 +33,7 @@ import { getSetting, setSetting, SHOW_ENDED_INCOMES } from './settings.js';
 import { amountInputAttrs, renderAppliesFromRow, renderAmountChangeSummary, resolveAmountEdit } from './amountChangeUi.js';
 import { renderPayHistory, installPayHistoryListeners, destroyPayHistoryCharts } from './payHistoryChart.js';
 import { lastPayDateOnOrBefore } from './incomeArchive.js';
+import { focusSoon } from './overlayFocus.js';
 
 // #678: a month's net pay, each payday at the amount in effect on it.
 function netIncomeForMonth(inc, year, month) {
@@ -82,7 +83,7 @@ function renderIncomeEmptyState(app, container, summaryEl) {
         document.getElementById('incomeEmptyStateCta')?.addEventListener('click', () => {
             setCollapsibleOpen('incomeFormBody', true);
             document.getElementById('incomeForm')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            setTimeout(() => document.getElementById('incomeName')?.focus(), 300);
+            focusSoon(() => document.getElementById('incomeName'), 300);
         });
         if (summaryEl) { summaryEl.classList.add('hidden'); summaryEl.classList.remove('visible'); }
         renderIncomeTrendChart(app);

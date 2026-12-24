@@ -15,6 +15,7 @@ import { withProjectionCache } from './projectionCache.js';
 import { getResolvedModule, loadRetirementIncomeCore } from './lazyModules.js';
 import { INFLATION_RATE } from './settingsSchema.js';
 import { computeNetWorthAssetsDetail, computeLinkedBalanceOfHeld, assetEquity } from './netWorthCore.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Persists allocation slider position across renderSurplusSection re-renders (0–100 = % to debt).
 let _surplusDebtPct = 100;
@@ -1025,7 +1026,7 @@ function openBudgetThresholdsModal(app, categories) {
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => closeBtn.focus(), 30);
+    focusSoon(() => closeBtn, 30);
 }
 
 function gaugeColor(statusCls) {

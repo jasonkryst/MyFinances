@@ -31,6 +31,7 @@ import { transactionCategories } from './manualSplits.js';
 import { sumOccurrenceAmounts } from './recurringCashFlow.js';
 import { ensureTagField, setTagField, readTagField } from './tags.js';
 import { applyRecurringSubTab, renderSubscriptionsPanel } from './subscriptionReview.js';
+import { focusSoon } from './overlayFocus.js';
 
 const TYPES = ['subscription', 'income', 'reimbursement', 'transfer'];
 // Stored values stay English ('subscription', 'monthly', ...); labels are looked up at render time.
@@ -786,7 +787,7 @@ export function openRecurringPauseModal(app, id) {
     };
 
     modal.focus();
-    setTimeout(() => { input.focus(); }, 30);
+    focusSoon(() => input, 30);
 }
 
 export function skipRecurringOccurrence(app, id, monthKey, unskip = false) {

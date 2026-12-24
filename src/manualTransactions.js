@@ -22,6 +22,7 @@ import { refreshCategoryDatalist } from './recurring.js';
 import { setTagField, readTagField } from './tags.js';
 import { sanitizeTags } from './sanitizers.js';
 import { t } from './i18n.js';
+import { focusSoon } from './overlayFocus.js';
 
 export const MANUAL_TX_MAX_AMOUNT = 1e9;
 
@@ -348,5 +349,5 @@ export function openManualTransactionModal(app, { accountId = null, editId = nul
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => (editing ? el.manualTxAmount : el.manualTxAccount).focus(), 30);
+    focusSoon(() => (editing ? el.manualTxAmount : el.manualTxAccount), 30);
 }

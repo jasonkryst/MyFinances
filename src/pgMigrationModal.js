@@ -7,7 +7,7 @@
 import { sanitizeParsedState } from './sanitizers.js';
 import { replaceForPostgres } from './postgresImport.js';
 import { t, plural, getIntlLocale } from './i18n.js';
-import { makeBackgroundInert } from './overlayFocus.js';
+import { makeBackgroundInert, focusSoon } from './overlayFocus.js';
 
 const LEGACY_KEY = 'debtTrackerData';
 
@@ -68,7 +68,7 @@ function openModal(els, variant) {
     // #464: the app behind the modal can't be reached by Tab or screen readers.
     els.releaseBackground = makeBackgroundInert(els.modal);
     const first = cleanup ? els.downloadBtn : els.transferBtn;
-    setTimeout(() => first.focus(), 30);
+    focusSoon(() => first, 30);
 }
 
 // Hides the modal and detaches every handler this call installed.

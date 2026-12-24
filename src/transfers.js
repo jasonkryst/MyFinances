@@ -13,6 +13,7 @@ import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showAlertModal, showDeleteConfirmModal } from './ui.js';
 import { renderLedgerPage } from './ledger.js';
 import { t } from './i18n.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Returns '' when valid, otherwise a user-facing error message.
 function validateTransferInput(fromAccountId, toAccountId, amount) {
@@ -182,5 +183,5 @@ export function openTransferModal(app, { fromAccountId = null, editId = null } =
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => fromSelect.focus(), 30);
+    focusSoon(() => fromSelect, 30);
 }

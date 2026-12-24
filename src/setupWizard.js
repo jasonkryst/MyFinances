@@ -17,6 +17,7 @@ import { APP_VERSION } from './utils.js';
 import { loadChangeHistoryModule, loadTagManagerModule } from './lazyModules.js';
 import { renderBackupStatus } from './backupStatusSection.js';
 import { recordSettings, leaveSettings } from './router.js';
+import { focusSoon } from './overlayFocus.js';
 
 export function maybeShowSetupWizard(app, isFirstRun) {
     if (!isFirstRun) return;
@@ -49,7 +50,7 @@ export function maybeShowSetupWizard(app, isFirstRun) {
 
     modal.classList.add('flex-visible');
     modal.classList.remove('hidden');
-    setTimeout(() => adjustBtn.focus(), 30);
+    focusSoon(() => adjustBtn, 30);
 }
 
 let openSettingsImpl = null;
