@@ -18,7 +18,7 @@
     "src/debtPayoffSchedule.js": 83,
     "src/ledgerKeyRemap.js": 97,
     "src/ledgerSearch.js": 94,
-    "src/ledgerStateCore.js": 88,
+    "src/ledgerStateCore.js": 91,
     "src/mergeDedupe.js": 70,
     "src/netWorthCore.js": 87,
     "src/netWorthEstimate.js": 85,
