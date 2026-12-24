@@ -271,6 +271,20 @@ export function sanitizeTags(value) {
     return out;
 }
 
+// #932: rename or merge one tag in a record's list. Every spelling of `from`,
+// and of `to` itself, becomes `to` exactly, so a merge into an existing tag
+// leaves one spelling. Returns the new list, or null when `from` is not there
+// (or either name is empty once cleaned).
+export function renameTagInList(tags, from, to) {
+    const want = sanitizeTag(from).toLowerCase();
+    const next = sanitizeTag(to);
+    if (!want || !next || !Array.isArray(tags)) return null;
+    const lower = tag => (typeof tag === 'string' ? sanitizeTag(tag).toLowerCase() : '');
+    if (!tags.some(tag => lower(tag) === want)) return null;
+    const nextKey = next.toLowerCase();
+    return sanitizeTags(tags.map(tag => (lower(tag) === want || lower(tag) === nextKey ? next : tag)));
+}
+
 export function sanitizeDebt(record, idFallback) {
     const debtType = record?.debtType === 'fixedAmount' || record?.debtType === 'retirementLoan' ? record.debtType : 'creditCard';
     const isLoan = debtType === 'retirementLoan';

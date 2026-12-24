@@ -7,6 +7,8 @@ import { escapeHtml, formatCurrency, formatMonthYear, formatShortDate, dateToISO
 import { getLedgerTransactionsForMonth } from './ledgerTransactions.js';
 import { getClearedMap } from './ledgerStateCore.js';
 import { getNetWorthTrend } from './reportsNetWorth.js';
+import { spendingByTag, openLedgerFiltered } from './spending.js';
+import { collectTags } from './tags.js';
 import {
     buildPeriod, priorPeriodOf, dataFloorIso, computeYearInsights, NET_WORTH_TREND_MONTHS
 } from './yearReviewCore.js';
@@ -61,6 +63,31 @@ export function formatInsight(insight) {
     return insight.plural ? plural(insight.key, Number(insight.vars.count) || 0, vars) : t(insight.key, vars);
 }
 
+// #932: the year's spending under one tag (say, "tax deductible"), from the
+// same sum as Spending by tag. Shown once any record has a tag.
+function tagSectionHtml(app, input, label) {
+    const tags = collectTags(app);
+    if (!tags.length) return '';
+    const wanted = String(app._yearReviewTag || '').toLowerCase();
+    const chosen = tags.find(tag => tag.toLowerCase() === wanted) || '';
+    if (!chosen) app._yearReviewTag = '';
+    const options = tags.map(tag => `<option value="${escapeHtml(tag)}"${tag === chosen ? ' selected' : ''}>${escapeHtml(tag)}</option>`).join('');
+    let result = '';
+    if (chosen) {
+        const hit = spendingByTag(app, input.monthsTx).tags.find(x => x.tag.toLowerCase() === wanted);
+        const total = hit ? hit.total : 0;
+        const count = hit ? hit.count : 0;
+        result = `<p class="yr-tag-result" id="yrTagResult">${escapeHtml(t('yearReview.tagTotal', { tag: chosen, amount: formatCurrency(total), period: label }))} ${escapeHtml(plural('reports.spendTxCount', count))}</p>
+            <button type="button" class="btn btn-secondary btn-small" id="yrTagLedger">${escapeHtml(t('yearReview.tagLedger', { tag: chosen }))}</button>`;
+    }
+    return `<section class="yr-section yr-tags" id="yrTagSection"><h4>${escapeHtml(t('yearReview.tagTitle'))}</h4>
+        <label class="yr-tag-label" for="yrTag">${escapeHtml(t('yearReview.tagLabel'))}
+            <select id="yrTag" class="select-styled"><option value="">${escapeHtml(t('yearReview.tagNone'))}</option>${options}</select>
+        </label>
+        ${result}
+    </section>`;
+}
+
 function itemHtml(insight) {
     const tag = insight.estimated
         ? `<span class="yr-tag yr-tag--estimated">${escapeHtml(t('yearReview.tagEstimated'))}</span>`
@@ -110,7 +137,19 @@ export function renderReportsYearReview(app) {
             <h3 class="yr-year-label" id="yrYearLabel">${escapeHtml(label)}</h3>
             <button type="button" class="rpt-month-btn" id="yrNextYear" aria-label="${escapeHtml(t('yearReview.nextYearAria'))}" title="${escapeHtml(t('yearReview.nextYearAria'))}"${year >= thisYear ? ' disabled' : ''}>&#8250;</button>
         </div>
-        ${headlineHtml}${actualHtml}${plannedHtml}${emptyHtml}`;
+        ${headlineHtml}${actualHtml}${plannedHtml}${emptyHtml}${tagSectionHtml(app, input, label)}`;
+
+    const tagSelect = document.getElementById('yrTag');
+    if (tagSelect) {
+        tagSelect.addEventListener('change', async () => {
+            app._yearReviewTag = tagSelect.value;
+            await app.renderReportsPage();
+            document.getElementById('yrTag')?.focus();
+        });
+    }
+    document.getElementById('yrTagLedger')?.addEventListener('click', () => {
+        openLedgerFiltered(app, { tag: app._yearReviewTag, label: app._yearReviewTag });
+    });
 
     // Re-rendering replaces the stepper buttons, so after a step put focus back
     // on the one used (or the other, once it is disabled) and announce the year

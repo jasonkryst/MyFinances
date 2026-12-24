@@ -1765,6 +1765,8 @@
                 <label for="ledgerOverrideMemoInput" data-i18n="ledger.overrideMemoLabel">Memo (optional)</label>
                 <textarea id="ledgerOverrideMemoInput" rows="2" maxlength="500" placeholder="e.g. split with roommate, refund received…" data-i18n-attr="placeholder:ledger.overrideMemoPlaceholder" class="ledger-memo-textarea"></textarea>
             </div>
+            <div class="form-group modal-form-group tag-field hidden" id="ledgerOverrideTags"></div>
+            <p class="modal-helper-text hidden" id="ledgerOverrideTagsInherited"></p>
             <div class="modal-actions">
                 <button id="ledgerOverrideConfirmBtn" class="btn btn-success" data-i18n="ledger.overrideSave">Save Override</button>
                 <button id="ledgerOverrideCancelBtn" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
@@ -2625,6 +2627,13 @@
                     </select>
                     <p class="modal-helper-text" data-i18n="settings.loanRankingHelp">How a 401(k) loan competes with your other debts in the payoff strategy and the Bonus Advisor. Effective cost uses the expected return of the 401(k) you borrowed from, because the interest you pay goes back to that account; it falls back to the stated rate when no return is set. Payoff schedules always use the stated rate.</p>
                 </div>
+                    </div>
+                    <div class="settings-card settings-page-card" id="tagManager">
+                        <h5 class="settings-card-title" id="tagManagerTitle" data-i18n="tags.manageTitle">Tags</h5>
+                        <p class="modal-helper-text" id="tagManagerHelp" data-i18n="tags.manageHelp">Rename a tag everywhere it is used. Renaming it to a tag you already have merges the two.</p>
+                        <ul class="tag-manager-list" id="tagManagerList" aria-labelledby="tagManagerTitle"></ul>
+                        <p class="modal-helper-text hidden" id="tagManagerEmpty" data-i18n="tags.manageEmpty">No tags yet. Add them on a one-off transaction, a recurring item or a debt.</p>
+                        <p class="modal-helper-text" id="tagManagerStatus" role="status"></p>
                     </div>
                 </section>
                 <section id="settingsPage-history" class="settings-page" aria-labelledby="settingsPageTitle-history">

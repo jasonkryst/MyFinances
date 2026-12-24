@@ -5882,6 +5882,22 @@ body.dark-mode .tag-chip-remove:hover, body.dark-mode .tag-chip-remove:focus-vis
 @media (max-width: 768px), (pointer: coarse) {
     .tag-chip-remove { min-width: 44px; min-height: 44px; }
 }
+/* #932 part 2: Spending by tag, the Year in review's tagged spending and Settings > Tags. */
+.spending-group-label { display: inline-flex; gap: 6px; align-items: center; }
+.spending-tag-note, .spending-untagged { margin: 8px 0; font-size: 0.9rem; color: var(--text-secondary, #4b5563); }
+.spending-tag-count { display: block; font-size: 0.85rem; font-weight: 400; color: var(--text-secondary, #4b5563); }
+.yr-tag-label { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.yr-tag-result { margin: 10px 0 8px; font-weight: 600; }
+.tag-manager-list { list-style: none; margin: 8px 0; padding: 0; }
+.tag-manager-row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border-color, #e5e7eb); }
+.tag-manager-row .tag-chip { overflow-wrap: anywhere; }
+.tag-manager-count { flex: 1 1 auto; min-width: 0; font-size: 0.9rem; color: var(--text-secondary, #4b5563); }
+.tag-manager-form { flex: 1 1 100%; min-width: 0; }
+.tag-manager-form input[type="text"] { width: 100%; }
+.tag-manager-actions { display: flex; gap: 8px; margin-top: 8px; }
+@media (max-width: 768px), (pointer: coarse) {
+    .tag-manager-row .btn, .tag-manager-actions .btn { min-height: 44px; }
+}
 
 /* Posted date and late items: the note under a row's date (visible text, not colour
    alone), the Cleared column's edit-date button and the "posted on" prompt's error. */
