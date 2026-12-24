@@ -118,6 +118,8 @@ export const MUTATE_SCOPE = {
     'src/scenarioCore.js': true,
     // #928
     'src/inflation.js': true,
+    // #929: retirement income streams.
+    'src/retirementIncomeCore.js': true,
     // #938: monthly review (headline, net worth split, housekeeping, coming up).
     'src/monthlyReviewCore.js': true,
     'src/spendingCore.js': true,
