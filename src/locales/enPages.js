@@ -148,7 +148,7 @@ export default {
     "yearReview.tagPlanned": "planned",
     "yearReview.tagEstimated": "estimated",
     "yearReview.empty": "Not enough data for this year yet.",
-    "yearReview.emptyHint": "Add your accounts and debts, and record balances as they change, to see what happened over the year.",
+    "yearReview.emptyHint": "Add your accounts and debts, and record balances as they change, to see what happened over the year.",
     "yearReview.tagTitle": "Tagged spending",
     "yearReview.tagLabel": "Tag:",
     "yearReview.tagNone": "Choose a tag",

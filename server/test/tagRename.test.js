@@ -133,8 +133,8 @@ test('a tag nobody holds changes nothing', async () => {
     await seed(send);
     const res = await send('POST', '/api/tags/rename', { from: 'nope', to: 'x' });
     assert.deepEqual(res.body.updated, { manualTransactions: 0, recurringTemplates: 0, debts: 0, postedTransactions: 0 });
-});
-
+});
+
 // Last in the file: the limiter's budget is per user id and outlives resetDb.
 test('renames are rate-limited per user', async () => {
     const { send } = await signIn();
