@@ -1,4 +1,5 @@
 import { createCrudResource } from '../crudRouter.js';
+import { deleteAttachmentsFor } from '../attachments/store.js';
 import { sanitizeDebt, isValidRetirementLoan, withLoanOwner } from '../sanitizers/index.js';
 
 const LOAN_FIELDS = ['debtType', 'retirementAccountId', 'incomeId', 'loanPayments', 'paycheckPayment'];
@@ -32,6 +33,7 @@ async function validateLoan(userId, clean, db, patchedFields) {
 }
 
 export default createCrudResource({
+    afterDelete: (userId, ids) => deleteAttachmentsFor(userId, 'debt', ids), // #934
     table: 'debts',
     sanitize: sanitizeDebt,
     requiredFields: ['name'],

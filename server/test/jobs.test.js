@@ -88,9 +88,9 @@ test('the scheduler is started only from index.js main(), never by createApp()',
     assert.doesNotMatch(appSrc, /jobs\//);
 });
 
-test('the registry holds the snapshot, notifications, posted-conversion, auto-post, 401(k) loan sync and pruning jobs with distinct names', () => {
+test('the registry holds the snapshot, notifications, posted-conversion, auto-post, 401(k) loan sync, pruning and attachment sweep jobs with distinct names', () => {
     const names = JOBS.map(j => j.name);
-    assert.deepEqual([...names].sort(), ['net-worth-snapshot', 'notifications', 'posted-auto-post', 'posted-backfill', 'prune-sessions', 'retirement-loan-sync']);
+    assert.deepEqual([...names].sort(), ['attachment-orphans', 'net-worth-snapshot', 'notifications', 'posted-auto-post', 'posted-backfill', 'prune-sessions', 'retirement-loan-sync']);
     for (const job of JOBS) {
         assert.equal(typeof job.periodKey, 'function');
         assert.equal(typeof job.run, 'function');

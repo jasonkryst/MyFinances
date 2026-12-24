@@ -24,7 +24,9 @@ export function createApp() {
     // The API-wide body limit. POST /api/import carries a whole backup and parses
     // its own body (routes/import.js, 25 MB), after the session and CSRF checks.
     const defaultJson = express.json({ limit: '1mb' });
-    app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/import' ? next() : defaultJson(req, res, next)));
+    // #934: so does POST /api/export/zip (the backup it zips); a zip import is not JSON.
+    const ownJsonLimit = new Set(['/api/import', '/api/export/zip']);
+    app.use((req, res, next) => (req.method === 'POST' && ownJsonLimit.has(req.path) ? next() : defaultJson(req, res, next)));
     app.use(cookieParser());
 
     // Financial data and session responses must never be stored by a cache.

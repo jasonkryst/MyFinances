@@ -13,7 +13,7 @@ test('createApiMounts lists the /api mounts in order', () => {
         '/plan-history', '/assets', '/scenarios', '/retirement-incomes', '/tags', '/retirement-snapshots', '/transfers', '/manual-transactions',
         '/posted-transactions', '/balance-history', '/net-worth-snapshots', '/settings',
         '/ledger-overrides', '/ledger-cleared', '/persons', '/plan-settings', '/backups',
-        '/import', '/bank-import', '/notifications', '/audit-log', '/sessions',
+        '/import', '/bank-import', '/attachments', '/export', '/notifications', '/audit-log', '/sessions',
         '/api-tokens', '/calendar'
     ]);
 });

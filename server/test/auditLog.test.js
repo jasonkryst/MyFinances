@@ -90,8 +90,12 @@ test('parseAuditQuery rejects bad limit, cursor and table', () => {
     assert.ok(parseAuditQuery({ table: "debts'; DROP TABLE audit_log; --" }).error);
 });
 
-test('AUDITED_TABLES covers every collection table plus plan_settings', () => {
-    const expected = new Set([...Object.values(RESOURCE_TABLES), 'plan_settings']);
+// Audited tables that are not CRUD resources: attachments (#934) have their own
+// routes, and their deletes remove files, so they are not in RESOURCE_TABLES.
+const AUDITED_NON_CRUD_TABLES = ['plan_settings', 'attachments'];
+
+test('AUDITED_TABLES covers every collection table plus plan_settings and attachments', () => {
+    const expected = new Set([...Object.values(RESOURCE_TABLES), ...AUDITED_NON_CRUD_TABLES]);
     assert.deepEqual(new Set(AUDITED_TABLES), expected);
 });
 

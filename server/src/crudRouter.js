@@ -20,7 +20,13 @@ const poolDb = { query };
 // `conflictMessage` (optional, #810): a unique-index violation (23505) on
 // create or PATCH answers 400 with that message instead of a 500, for a
 // resource where a second row for the same thing is a client mistake.
-export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null, deleteGuard = null, conflictMessage = null }) {
+// `afterDelete(userId, ids)` (optional, #934) runs after either delete route
+// has removed rows (ids: the deleted rows' ids): attachments use it to delete
+// their rows and files. The delete has happened by then, so a failure here is
+// logged, not answered: the nightly attachment sweep removes what it left.
+// deleteAllForUser (the import's replace, inside a transaction) never calls
+// it: files cannot be put back if that transaction rolls back.
+export function createCrudResource({ table, columns, sanitize, requiredFields = [], foreignKeys = {}, foreignKeyArrays = {}, jsonColumns = [], validateRecord = null, deleteBlockedBy = null, deleteGuard = null, conflictMessage = null, afterDelete = null }) {
     const router = express.Router();
     const jsFields = Object.keys(columns);
     const dbColumns = Object.values(columns);
@@ -192,14 +198,25 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
     }
 
     // Removes every row of the user's, writing one audit row per record.
+    // Resolves to the deleted rows' ids.
     async function deleteAllForUser(userId, db = poolDb) {
-        await db.query(
+        const { rows } = await db.query(
             `WITH del AS (
                 DELETE FROM ${table} WHERE user_id = $1 RETURNING ${selectList}
              ), ${auditCteSql({ table, op: 'delete', source: 'del', rowId: 'del.id::text', before: json('del') })}
-             SELECT count(*) FROM del`,
+             SELECT id FROM del`,
             [userId]
         );
+        return rows.map(r => r.id);
+    }
+
+    async function runAfterDelete(userId, ids) {
+        if (!afterDelete || ids.length === 0) return;
+        try {
+            await afterDelete(userId, ids);
+        } catch (err) {
+            console.error(`${table}: cleanup after delete failed (the nightly sweep will finish it):`, err);
+        }
     }
 
     router.post('/', async (req, res, next) => {
@@ -263,6 +280,7 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
             if (rows.length === 0) {
                 return res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Resource not found' } });
             }
+            await runAfterDelete(req.userId, rows.map(r => r.id));
             res.status(204).end();
         } catch (err) {
             // A foreign key from another table that restricts the delete (the
@@ -276,7 +294,8 @@ export function createCrudResource({ table, columns, sanitize, requiredFields = 
 
     router.delete('/', async (req, res, next) => {
         try {
-            await deleteAllForUser(req.userId);
+            const ids = await deleteAllForUser(req.userId);
+            await runAfterDelete(req.userId, ids);
             res.status(204).end();
         } catch (err) {
             next(err);

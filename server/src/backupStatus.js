@@ -63,6 +63,12 @@ export async function getBackupStatus({ dir, maxAgeHours, now = new Date() }) {
     const top = dumps[0];
     const ageMinutes = Math.max(0, Math.floor((now.getTime() - top.mtimeMs) / 60000));
     const versions = DUMP_VERSION.exec(top.name) || [];
+    // #934: the attachments tar docker-backup.sh writes beside the dump.
+    let attachmentsBytes = null;
+    try {
+        const st = await fs.stat(path.join(dir, top.name.replace(/\.dump$/, '.attachments.tar')));
+        if (st.isFile()) attachmentsBytes = st.size;
+    } catch { /* no tar beside this dump */ }
     const newest = {
         name: top.name,
         modifiedAt: new Date(top.mtimeMs).toISOString(),
@@ -70,6 +76,7 @@ export async function getBackupStatus({ dir, maxAgeHours, now = new Date() }) {
         ageMinutes,
         version: versions[1] || null,
         beforeVersion: versions[2] || null,
+        attachmentsBytes,
     };
     let state;
     if (top.size === 0) state = 'missing';
