@@ -1521,7 +1521,12 @@ TRANSLATED_PAGES = {
                 { kind: 'debtExtra', debtId: 1, amount: 100 },
                 { kind: 'refinance', debtId: 2, from: iso, ratePct: 4 },
                 { kind: 'debtExtra', debtId: 999, amount: 100 },
-            ] };
+            ], savedId: 77001, name: '⟦Plan B⟧' };
+            // #957: saved scenarios, in memory only (one open, plural counts 1 and 5).
+            app.scenarios = [
+                { id: 77001, name: '⟦Plan B⟧', horizon: 24, adjustments: [{ kind: 'debtExtra', debtId: 1, amount: 100 }] },
+                { id: 77002, name: '⟦Plan C⟧', horizon: 12, adjustments: Array.from({ length: 5 }, () => ({ kind: 'debtExtra', debtId: 1, amount: 5 })) },
+            ];
             app.switchPage('strategy', { subTab: 'scenarios' });
             await new Promise(r => setTimeout(r, 400));
         }""",
@@ -1538,6 +1543,7 @@ TRANSLATED_PAGES = {
                 kind.value = 'newRecurring'; kind.dispatchEvent(new Event('change'));
             }
             document.getElementById('scnAdd').click();
+            document.getElementById('scnSave').click(); // #957: the unnamed-save error
         }""",
     ),
     'strategy-refi': (_PLAN_ROOTS, "async () => {\n" + _plan_refi('5') + "}"),

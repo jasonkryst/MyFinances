@@ -96,7 +96,8 @@ export const POSTGRES_RESOURCE_ENDPOINTS = {
     manualTransactions: '/api/manual-transactions',
     postedTransactions: '/api/posted-transactions',
     balanceHistory: '/api/balance-history',
-    assets: '/api/assets'
+    assets: '/api/assets',
+    scenarios: '/api/scenarios'
 };
 
 // Thrown by loadFromPostgres when the session expired between the probe and
@@ -286,6 +287,7 @@ export async function clearAllData(app, options = {}) {
     app.reconciliations = [];
     app.planHistory = [];
     app.assets = [];
+    app.scenarios = [];
     app.retirementSnapshots = [];
     app.transfers = [];
     app.manualTransactions = [];

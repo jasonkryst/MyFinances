@@ -11,12 +11,13 @@ import { getDebtRateOn, hasPromo } from './promoApr.js';
 import { isRetirementLoan, getLoanMinimumPayment } from './retirementLoan.js';
 import { computeNetWorthProjection } from './reportsNetWorth.js';
 import { withProjectionCache } from './projectionCache.js';
-import { sanitizeRecurringTemplate, sanitizeManualTransaction } from './sanitizers.js';
 import { dateToISO, isIncomeEnded } from './utils.js';
 
-export const ADJUSTMENT_KINDS = ['incomeChange', 'newRecurring', 'oneOff', 'debtExtra', 'refinance'];
-export const MAX_ADJUSTMENTS = 20;
-export const HORIZONS = [12, 24, 60];
+// The shape of a change lives with its sanitizer (#957).
+import {
+    sanitizeRecurringTemplate, sanitizeManualTransaction, ADJUSTMENT_KINDS, MAX_ADJUSTMENTS, HORIZONS, SCENARIO_FREQUENCIES
+} from './sanitizers.js';
+export { ADJUSTMENT_KINDS, MAX_ADJUSTMENTS, HORIZONS };
 export const NET_WORTH_MONTHS = [12, 60];
 // How far a debt or a 401(k) loan is followed to find its payoff (50 years).
 export const PAYOFF_SEARCH_MONTHS = 600;
@@ -59,7 +60,7 @@ export function adjustmentError(app, adj) {
         if (!account) return 'account';
         if (!isIso(adj.start) || (adj.end !== undefined && adj.end !== null && (!isIso(adj.end) || adj.end < adj.start))) return 'date';
         if (!(amountOk(adj.amount) && adj.amount > 0)) return 'amount';
-        if (!['weekly', 'biweekly', 'monthly', 'yearly'].includes(adj.frequency)) return 'frequency';
+        if (!SCENARIO_FREQUENCIES.includes(adj.frequency)) return 'frequency';
         return null;
     case 'oneOff':
         if (!account) return 'account';

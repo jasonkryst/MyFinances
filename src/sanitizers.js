@@ -1169,6 +1169,98 @@ export function isValidAsset(asset) {
     return !!asset && !!asset.name && !!asset.valueAsOf;
 }
 
+// #930/#957: the shape of one Plan > Scenarios change. scenarioCore.js reads
+// these too; they live here so the first page needs no extra module.
+
+export const ADJUSTMENT_KINDS = ['incomeChange', 'newRecurring', 'oneOff', 'debtExtra', 'refinance'];
+export const SCENARIO_FREQUENCIES = ['weekly', 'biweekly', 'monthly', 'yearly'];
+export const MAX_ADJUSTMENTS = 20;
+export const HORIZONS = [12, 24, 60];
+export const SCENARIO_NAME_MAX = 80;
+const SCENARIO_MAX_AMOUNT = 1e9;
+const _SCN_ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function _scnStr(v, max = SCENARIO_NAME_MAX) {
+    return typeof v === 'string' ? v.trim().slice(0, max) : '';
+}
+// A real calendar date (2027-02-30 is not), else ''.
+function _scnIso(v) {
+    if (typeof v !== 'string' || !_SCN_ISO_RE.test(v)) return '';
+    const [y, m, d] = v.split('-').map(Number);
+    const date = new Date(Date.UTC(y, m - 1, d));
+    return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d ? v : '';
+}
+// A record id, or null (the record may have been deleted since: the change
+// is then shown as one that can't apply).
+function _scnId(v) {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+// A finite amount within bounds, rounded to cents; anything else is NaN so the
+// form's validation reports it rather than a silent zero.
+function _scnAmount(v) {
+    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+    return typeof n === 'number' && Number.isFinite(n) && Math.abs(n) <= SCENARIO_MAX_AMOUNT ? Math.round(n * 100) / 100 : NaN;
+}
+
+/**
+ * One change, normalised to exactly the fields its kind uses, or null for an
+ * unknown kind. Values that fail validation are kept in a recognisable form
+ * (an empty date, NaN, a null id) so the page can say why it can't apply.
+ */
+export function sanitizeAdjustment(raw) {
+    if (!raw || typeof raw !== 'object' || !ADJUSTMENT_KINDS.includes(raw.kind)) return null;
+    switch (raw.kind) {
+    case 'incomeChange':
+        return raw.ends === true
+            ? { kind: 'incomeChange', incomeId: _scnId(raw.incomeId), from: _scnIso(raw.from), ends: true }
+            : { kind: 'incomeChange', incomeId: _scnId(raw.incomeId), from: _scnIso(raw.from), amount: _scnAmount(raw.amount) };
+    case 'newRecurring':
+        return {
+            kind: 'newRecurring', name: _scnStr(raw.name), isIncome: raw.isIncome === true, amount: _scnAmount(raw.amount),
+            frequency: SCENARIO_FREQUENCIES.includes(raw.frequency) ? raw.frequency : 'monthly',
+            start: _scnIso(raw.start), end: _scnIso(raw.end) || null, accountId: _scnId(raw.accountId)
+        };
+    case 'oneOff':
+        return { kind: 'oneOff', name: _scnStr(raw.name), date: _scnIso(raw.date), amount: _scnAmount(raw.amount), accountId: _scnId(raw.accountId) };
+    case 'debtExtra':
+        return { kind: 'debtExtra', debtId: _scnId(raw.debtId), amount: _scnAmount(raw.amount) };
+    default: { // refinance
+        const rate = _scnAmount(raw.ratePct);
+        return { kind: 'refinance', debtId: _scnId(raw.debtId), from: _scnIso(raw.from), ratePct: rate };
+    }
+    }
+}
+
+export function sanitizeAdjustments(list) {
+    return (Array.isArray(list) ? list : []).slice(0, MAX_ADJUSTMENTS).map(sanitizeAdjustment).filter(Boolean);
+}
+
+// JSON can't hold NaN: a saved change stores an invalid amount as null, and
+// sanitizeAdjustment reads null back as NaN.
+export function adjustmentsForJson(list) {
+    return sanitizeAdjustments(list).map(a => Object.fromEntries(
+        Object.entries(a).map(([k, v]) => [k, typeof v === 'number' && Number.isNaN(v) ? null : v])
+    ));
+}
+
+// #957: a saved scenario: a name, its changes (sanitizeAdjustment above) and
+// how far it looks ahead. Only the changes are stored: reopening one
+// recomputes Baseline beside Scenario against the data as it is then.
+export function sanitizeScenario(record, idFallback) {
+    const horizon = Number(record?.horizon);
+    return {
+        id: sanitizeInteger(record?.id, idFallback),
+        name: normalizeText(record?.name, SCENARIO_NAME_MAX),
+        adjustments: adjustmentsForJson(record?.adjustments),
+        horizon: HORIZONS.includes(horizon) ? horizon : 12
+    };
+}
+
+export function isValidScenario(scenario) {
+    return !!scenario && !!scenario.name && Array.isArray(scenario.adjustments);
+}
+
 export function sanitizeRetirementSnapshot(record, idFallback) {
     return {
         id: sanitizeInteger(record?.id, idFallback),
@@ -1252,6 +1344,7 @@ export function sanitizeParsedState(parsed = {}, warnings) {
         postedTransactions: _sanitizeRecordArray(parsed.postedTransactions, sanitizePostedTransaction, now + 9000, isValidPostedTransaction,
             'Posted transaction', (raw, i) => raw?.name ? String(raw.name) : `Posted transaction #${i + 1}`, warnings),
         assets: _sanitizeRecordArray(parsed.assets, sanitizeAsset, now + 9500, isValidAsset, 'Asset', 'name', warnings),
+        scenarios: _sanitizeRecordArray(parsed.scenarios, sanitizeScenario, now + 9700, isValidScenario, 'Scenario', 'name', warnings),
         retirementTargetDate: sanitizeDateISO(parsed.retirementTargetDate),
         homePurchasePlan: sanitizeHomePurchasePlan(parsed.homePurchasePlan, warnings),
         budgetCategories: sanitizeBudgetCategories(parsed.budgetCategories, warnings),

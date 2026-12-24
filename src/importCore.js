@@ -50,6 +50,8 @@ export const CRUD_RESOURCES = [
     { field: 'retirementSnapshots', path: '/api/retirement-snapshots' },
     { field: 'transfers',           path: '/api/transfers' },
     { field: 'manualTransactions',  path: '/api/manual-transactions' },
+    // After accounts, incomes and debts: a saved scenario's changes name them (#957).
+    { field: 'scenarios',           path: '/api/scenarios' },
     // Last: a posted row's sourceId points at a row of any earlier collection (#810).
     { field: 'postedTransactions',  path: '/api/posted-transactions' },
 ];
@@ -145,6 +147,29 @@ export function remapAssetDebtIds(asset, debtIdMap) {
             .filter(e => e.debtId !== undefined && e.debtId !== null);
     }
     return out;
+}
+
+// #957: the record ids a saved scenario's changes point at, moved to an import's
+// new ids. An id that was not imported becomes null: the change stays, shown
+// as one that can't apply.
+export function remapScenarioIds(scenario, { accounts, incomes, debts } = {}) {
+    if (!scenario || typeof scenario !== 'object' || !Array.isArray(scenario.adjustments)) return scenario;
+    const via = (map, id) => {
+        if (id === null || id === undefined) return null;
+        const next = map instanceof Map ? map.get(String(id)) : undefined;
+        return next === undefined || next === null ? null : next;
+    };
+    return {
+        ...scenario,
+        adjustments: scenario.adjustments.map(a => {
+            if (!a || typeof a !== 'object') return a;
+            const out = { ...a };
+            if ('incomeId' in a) out.incomeId = via(incomes, a.incomeId);
+            if ('debtId' in a) out.debtId = via(debts, a.debtId);
+            if ('accountId' in a) out.accountId = via(accounts, a.accountId);
+            return out;
+        })
+    };
 }
 
 export function idPairs(records, results) {
@@ -307,6 +332,9 @@ async function replaceAll(data, store, warnings) {
             remap = record => remapFk(remapPostedSource(record, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
         }
         if (field === 'assets') remap = record => remapAssetDebtIds(record, debtIds);
+        if (field === 'scenarios') {
+            remap = record => remapScenarioIds(record, { accounts: ledgerIdMaps.accounts, incomes: incomeIds, debts: debtIds });
+        }
         if (field === 'incomes') {
             const base = remap;
             remap = record => remapIncomeAccountLink(base(record), idMap, linkAccounts, warnings);
@@ -445,6 +473,9 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
                     return remapFk(remapPostedSource(r, ledgerIdMaps, warnings, postedGroupIds), idMap, personIdMap);
                 }
                 if (field === 'assets') return remapAssetDebtIds(r, ledgerIdMaps.debts);
+                if (field === 'scenarios') {
+                    return remapScenarioIds(r, { accounts: ledgerIdMaps.accounts, incomes: ledgerIdMaps.incomes, debts: ledgerIdMaps.debts });
+                }
                 const remapped = remapFk(r, idMap, personIdMap);
                 if (field === 'debts') return remapRetirementLoan(remapped, idMap, ledgerIdMaps.incomes, linkAccounts, linkIncomes, warnings);
                 return field === 'incomes' ? remapIncomeAccountLink(remapped, idMap, linkAccounts, warnings) : remapped;

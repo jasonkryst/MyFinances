@@ -26,6 +26,7 @@ const SAMPLE = {
     persons: { name: 'P' },
     planHistory: { monthlyPayment: 1, strategy: 'avalanche' },
     assets: { name: 'Home', valueAsOf: '2026-01-01' },
+    scenarios: { name: 'Job change', adjustments: [], horizon: 24 },
     reconciliations: { accountId: 1, statementBalance: 1 },
     recurringTemplates: { name: 'R' },
     retirementSnapshots: { accountId: 1 },
