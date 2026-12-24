@@ -4,7 +4,7 @@
 # instead, add docker-compose.build.yml (COMPOSE_FILE in .env.example).
 services:
   myfinances:
-    image: jasonkryst/myfinances:${MYFINANCES_VERSION:-8.41.0} # x-release-please-version
+    image: jasonkryst/myfinances:${MYFINANCES_VERSION:-8.42.0} # x-release-please-version
     container_name: myfinances
     ports:
       - "32900:80"
@@ -80,7 +80,7 @@ services:
       retries: 5
 
   server:
-    image: jasonkryst/myfinances-server:${MYFINANCES_VERSION:-8.41.0} # x-release-please-version
+    image: jasonkryst/myfinances-server:${MYFINANCES_VERSION:-8.42.0} # x-release-please-version
     container_name: myfinances-server
     restart: unless-stopped
     # The server drains in-flight requests on SIGTERM (server/src/shutdown.js,
@@ -182,7 +182,7 @@ services:
   # Runs once before the server starts, then exits: "Exited (0)" is normal. After
   # a change of version it backs the database up first (#897).
   pre-update-backup:
-    image: jasonkryst/myfinances-backup:${MYFINANCES_VERSION:-8.41.0} # x-release-please-version
+    image: jasonkryst/myfinances-backup:${MYFINANCES_VERSION:-8.42.0} # x-release-please-version
     container_name: myfinances-pre-update-backup
     restart: "no"
     depends_on:
@@ -213,7 +213,7 @@ services:
     # Portainer Repository stack with empty directories in their place: the
     # container restarted forever and never turned healthy. Deployed compose
     # files bind-mount nothing from the checkout (test_backup_service.py).
-    image: jasonkryst/myfinances-backup:${MYFINANCES_VERSION:-8.41.0} # x-release-please-version
+    image: jasonkryst/myfinances-backup:${MYFINANCES_VERSION:-8.42.0} # x-release-please-version
     container_name: myfinances-backup
     restart: unless-stopped
     # tini as PID 1: it reaps the background start-up backup when it ends.
