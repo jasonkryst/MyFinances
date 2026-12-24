@@ -41,6 +41,7 @@ export default createCrudResource({
     jsonColumns: ['statements'],
     columns: {
         id: 'id',
+        tags: 'tags', // #932
         name: 'name',
         category: 'category',
         debtType: 'debt_type',

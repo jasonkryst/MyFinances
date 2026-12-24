@@ -1140,9 +1140,11 @@ export function switchPage(app, pageName, { subTab = null, resetToDefaults = tru
         app._ledgerAccountFilter = app._ledgerPreCrossNavAccount ?? 'all';
         app._ledgerDateRange = app._ledgerPreCrossNavDateRange ?? 'around7';
         app._ledgerCategoryFilter = app._ledgerPreCrossNavCategory ?? 'all';
+        app._ledgerTagFilter = app._ledgerPreCrossNavTag ?? 'all';
         app._ledgerPreCrossNavAccount = undefined;
         app._ledgerPreCrossNavDateRange = undefined;
         app._ledgerPreCrossNavCategory = undefined;
+        app._ledgerPreCrossNavTag = undefined;
     }
 
     document.querySelectorAll('.page-button').forEach(b => {

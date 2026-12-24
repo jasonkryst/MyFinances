@@ -440,6 +440,7 @@
                                     </label>
                                     <input type="text" id="debtCategory" placeholder="e.g., Credit Card, Loan, Medical" data-i18n-attr="placeholder:debts.categoryPlaceholder">
                                 </div>
+                                <div class="form-group tag-field" id="debtTags"></div>
 
                                 <div class="form-group">
                                     <label for="debtType"><span data-i18n="debts.typeLabel">Debt Type *</span>
@@ -1445,6 +1446,7 @@
                                     <label for="recurringCategory" data-i18n="recurring.categoryLabel">Category</label>
                                     <input type="text" id="recurringCategory" list="categoryOptions" placeholder="e.g. Utilities, Food…" autocomplete="off" data-i18n-attr="placeholder:expenses.categoryPlaceholder">
                                 </div>
+                                <div class="form-group tag-field" id="recurringTags"></div>
                                 <div class="form-group">
                                     <label for="recurringAccount" data-i18n="recurring.accountLabel">Account *</label>
                                     <select id="recurringAccount" required>
@@ -1763,6 +1765,8 @@
                 <label for="ledgerOverrideMemoInput" data-i18n="ledger.overrideMemoLabel">Memo (optional)</label>
                 <textarea id="ledgerOverrideMemoInput" rows="2" maxlength="500" placeholder="e.g. split with roommate, refund received…" data-i18n-attr="placeholder:ledger.overrideMemoPlaceholder" class="ledger-memo-textarea"></textarea>
             </div>
+            <div class="form-group modal-form-group tag-field hidden" id="ledgerOverrideTags"></div>
+            <p class="modal-helper-text hidden" id="ledgerOverrideTagsInherited"></p>
             <div class="modal-actions">
                 <button id="ledgerOverrideConfirmBtn" class="btn btn-success" data-i18n="ledger.overrideSave">Save Override</button>
                 <button id="ledgerOverrideCancelBtn" class="btn btn-secondary" data-i18n="common.cancel">Cancel</button>
@@ -1781,6 +1785,7 @@
                 <label><input type="checkbox" id="ledgerExportCol-name" value="name" checked> <span data-i18n="ledger.exportColName">Transaction Name</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-amount" value="amount" checked> <span data-i18n="ledger.colAmount">Amount</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-category" value="category" checked> <span data-i18n="ledger.exportColCategory">Category</span></label>
+                <label><input type="checkbox" id="ledgerExportCol-tags" value="tags" checked> <span data-i18n="ledger.exportColTags">Tags</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-balance" value="balance" checked> <span data-i18n="ledger.colBalance">Running Balance</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-type" value="type" checked> <span data-i18n="ledger.exportColType">Type</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-cleared" value="cleared" checked> <span data-i18n="ledger.colCleared">Cleared</span></label>
@@ -1883,6 +1888,7 @@
                 <label for="manualTxCategory" data-i18n="manualTx.categoryLabel">Category</label>
                 <input type="text" id="manualTxCategory" maxlength="40" list="categoryOptions" autocomplete="off">
             </div>
+            <div class="form-group modal-form-group tag-field" id="manualTxTags"></div>
             <div class="form-group modal-form-group">
                 <button type="button" id="manualTxSplitToggle" class="btn btn-secondary btn-small" aria-pressed="false" aria-controls="manualTxSplitEditor" data-i18n="manualTx.splitToggle">Split across categories</button>
             </div>
@@ -2621,6 +2627,13 @@
                     </select>
                     <p class="modal-helper-text" data-i18n="settings.loanRankingHelp">How a 401(k) loan competes with your other debts in the payoff strategy and the Bonus Advisor. Effective cost uses the expected return of the 401(k) you borrowed from, because the interest you pay goes back to that account; it falls back to the stated rate when no return is set. Payoff schedules always use the stated rate.</p>
                 </div>
+                    </div>
+                    <div class="settings-card settings-page-card" id="tagManager">
+                        <h5 class="settings-card-title" id="tagManagerTitle" data-i18n="tags.manageTitle">Tags</h5>
+                        <p class="modal-helper-text" id="tagManagerHelp" data-i18n="tags.manageHelp">Rename a tag everywhere it is used. Renaming it to a tag you already have merges the two.</p>
+                        <ul class="tag-manager-list" id="tagManagerList" aria-labelledby="tagManagerTitle"></ul>
+                        <p class="modal-helper-text hidden" id="tagManagerEmpty" data-i18n="tags.manageEmpty">No tags yet. Add them on a one-off transaction, a recurring item or a debt.</p>
+                        <p class="modal-helper-text" id="tagManagerStatus" role="status"></p>
                     </div>
                 </section>
                 <section id="settingsPage-history" class="settings-page" aria-labelledby="settingsPageTitle-history">

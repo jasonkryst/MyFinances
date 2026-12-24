@@ -24,7 +24,7 @@ const PRECACHE_URLS = [
     '/src/ledgerTransactions.js', '/src/lazyModules.js', '/src/reconciliation.js', '/src/recurring.js', '/src/recurringPaid.js', '/src/reports.js',
     '/src/reportsCalendar.js', '/src/reportsCashFlow.js', '/src/reportsMoneyFlowSankey.js', '/src/reportsNetWorth.js', '/src/reportsSummary.js',
     '/src/reportsVariance.js', '/src/retirement.js', '/src/retirementCalculator.js',
-    '/src/sanitizers.js', '/src/savings.js', '/src/scenarioCore.js', '/src/inflation.js', '/src/dollarsView.js', '/src/scenarios.js', '/src/serviceWorker.js',
+    '/src/sanitizers.js', '/src/savings.js', '/src/tags.js', '/src/tagManager.js', '/src/scenarioCore.js', '/src/inflation.js', '/src/dollarsView.js', '/src/scenarios.js', '/src/serviceWorker.js',
     '/src/settings.js', '/src/settingsBackup.js', '/src/settingsNav.js', '/src/settingsSchema.js', '/src/settingsRemap.js', '/src/setupWizard.js', '/src/backupStatusSection.js', '/src/spending.js', '/src/storage.js',
     '/src/calendarFeed.js', '/src/calendarCore.js', '/src/calendarDetails.js',
     '/src/loginGate.js', '/src/people.js', '/src/pgMigrationModal.js', '/src/concurrency.js', '/src/ledgerKeyRemap.js', '/src/mergeDedupe.js', '/src/recordVersions.js', '/src/refreshPolicy.js', '/src/resourceDeletion.js', '/src/liveRefresh.js', '/src/planSettingsPatch.js', '/src/postgresSync.js', '/src/postgresImport.js', '/src/importCore.js', '/src/planSettingsDefaults.js',

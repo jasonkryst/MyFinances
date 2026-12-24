@@ -39,6 +39,12 @@ export const CUSTOM_OPERATIONS = {
     'POST /api/plan-settings/milestones': { summary: 'Record a net worth milestone as awarded', requestBody: obj({ milestone: { type: 'integer', minimum: 5000 } }, ['milestone']), response: { status: 201, description: 'Recorded', schema: obj({ milestone: { type: 'integer' } }) } },
     'DELETE /api/plan-settings/milestones': { summary: 'Forget the awarded net worth milestones', response: NO_CONTENT },
 
+    'POST /api/tags/rename': {
+        summary: 'Rename a tag, or merge it into another',
+        description: 'Changes the tag on every tagged record (one-off transactions, recurring items, debts and posted rows) in one transaction, with an audit row per record. A record that fails its own checks, or that another write changed meanwhile, is left as it was and counted in skipped.',
+        requestBody: obj({ from: { type: 'string', minLength: 1, maxLength: 30 }, to: { type: 'string', minLength: 1, maxLength: 30 } }, ['from', 'to']),
+        response: ok(obj({ from: { type: 'string' }, to: { type: 'string' }, updated: { type: 'object' }, skipped: { type: 'integer' } }))
+    },
     'POST /api/import': {
         summary: 'Import a backup',
         description: `Applies a whole backup in one transaction: a rejected record rolls everything back. Body limit ${IMPORT_BODY_LIMIT}.`,
