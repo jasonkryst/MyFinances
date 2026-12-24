@@ -18,6 +18,7 @@ import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDol
 import { inflationFactor } from './inflation.js';
 import { fireGuaranteedAnnual } from './retirementIncomeCore.js';
 import { renderRetirementIncomeCard, bindRetirementIncomeCard, renderRetirementIncomeSummary, updateRetirementIncomeSummary } from './retirementIncome.js';
+import { focusSoon } from './overlayFocus.js';
 
 // Bounds enforced on the user-editable scenario deltas: a conservative
 // scenario can never be more optimistic than moderate, and vice versa.
@@ -256,7 +257,7 @@ export function openRetirementSnapshotModal(app, accountId) {
     };
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => balanceInput.focus(), 30);
+    focusSoon(() => balanceInput, 30);
 }
 
 function renderContributionLimitSection(app, account) {

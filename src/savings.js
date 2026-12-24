@@ -4,7 +4,7 @@ import { t } from './i18n.js';
 import { buildAccountOptionsHtml, computeAccountBalance } from './accounts.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { offerUndo } from './undo.js';
-import { makeBackgroundInert } from './overlayFocus.js';
+import { makeBackgroundInert, focusSoon } from './overlayFocus.js';
 import { showDeleteConfirmModal, showAlertModal } from './ui.js';
 import { getSetting, setSetting, SHOW_ARCHIVED_SINKING_FUNDS } from './settings.js';
 import { renderHomePurchaseContent, attachHomePurchaseEventListeners } from './homePurchase.js';
@@ -717,7 +717,7 @@ export function openContributeModal(description) {
     modal.classList.add('flex-visible');
     modal.classList.remove('hidden');
     modal.focus();
-    setTimeout(() => input.focus(), 30);
+    focusSoon(() => input, 30);
   });
 }
 
@@ -901,7 +901,7 @@ async function openSinkingCompleteModal(app, fundId) {
   };
   modal.querySelector('#scKeepBtn').onclick = close;
   modal.focus();
-  setTimeout(() => modal.querySelector('#scArchiveBtn').focus(), 30);
+  focusSoon(() => modal.querySelector('#scArchiveBtn'), 30);
 }
 
 /**

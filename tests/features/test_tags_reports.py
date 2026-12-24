@@ -225,3 +225,17 @@ def test_settings_refuses_an_empty_name_and_escape_cancels(app_page):
     assert page.locator("#settingsModal").is_visible()  # Escape closed the form, not Settings
     rows = wait_for_api(page, "/api/recurring-templates", lambda rs: len(rs) == 1)
     assert rows[0]["tags"] == ["Fun"]
+
+
+def test_typing_in_tags_right_after_opening_is_not_moved_to_the_amount(app_page):
+    """The dialog's delayed first-field focus must not take focus back from the tag field (#978 CI flake)."""
+    page = app_page
+    _seed(page, posted=True)
+    _open_ledger_all(page)
+    row = _stream_row(page)
+    row.locator("[data-ledger-override]").evaluate("""async (btn) => {
+        btn.click();
+        document.getElementById('ledgerOverrideTagsInput').focus();
+        await new Promise(r => setTimeout(r, 120));
+    }""")
+    assert page.evaluate("() => document.activeElement?.id") == "ledgerOverrideTagsInput"

@@ -15,6 +15,7 @@ import { LEDGER_EXPORT_COLUMN_KEYS } from './dataExport.js';
 import { sanitizeLedgerSettings } from './sanitizers.js';
 import { transactionCategories } from './manualSplits.js';
 import { collectTags, tagChipsHtml } from './tags.js';
+import { focusSoon } from './overlayFocus.js';
 
 // #688: the badge of a split manual transaction. The visible text is "Split
 // (n)"; the categories follow in screen-reader-only text so the accessible
@@ -111,7 +112,7 @@ function openLedgerExportModal(app) {
 
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
     modal.focus();
-    setTimeout(() => closeBtn.focus(), 30);
+    focusSoon(() => closeBtn, 30);
 }
 
 // Posted date a bulk clear (no prompt) saves for a row: the one it already
@@ -195,7 +196,7 @@ function openLedgerMarkAllClearedModal(app, clearableTxs, onComplete) {
     modal.classList.add('flex-visible');
     modal.classList.remove('hidden');
     modal.focus();
-    setTimeout(() => closeBtn.focus(), 30);
+    focusSoon(() => closeBtn, 30);
 }
 
 // Read-only since #571: Ledger filters live on the server (plan_settings

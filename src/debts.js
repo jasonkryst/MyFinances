@@ -6,7 +6,7 @@ import { recalculatePaymentPlan } from './strategyPlanCalculation.js';
 import { renderBreakEvenBadge } from './debtBreakEven.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { offerUndo, restoreDeletedRecord } from './undo.js';
-import { makeBackgroundInert } from './overlayFocus.js';
+import { makeBackgroundInert, focusSoon } from './overlayFocus.js';
 import { showDeleteConfirmModal, showAlertModal, showArchiveConfirmModal } from './ui.js';
 import { getSetting, SHOW_ARCHIVED_DEBTS } from './settings.js';
 import { recordBalanceHistory, removeHistoryForOwner } from './balanceHistory.js';
@@ -302,7 +302,7 @@ async function openDebtPaidOffModal(app, debtId) {
     modal.querySelector('#dpoArchiveBtn').onclick = () => { close(); app.archiveDebt(debtId); };
     modal.querySelector('#dpoKeepBtn').onclick = close;
     modal.focus();
-    setTimeout(() => modal.querySelector('#dpoArchiveBtn').focus(), 30);
+    focusSoon(() => modal.querySelector('#dpoArchiveBtn'), 30);
 }
 
 export async function archiveDebt(app, debtId) {
@@ -434,7 +434,7 @@ export function showUpdateBalanceModal(app, debtId) {
 
     const lastFocused = document.activeElement;
     modal.classList.add('flex-visible'); modal.classList.remove('hidden');
-    setTimeout(() => balInput.focus(), 50);
+    focusSoon(() => balInput, 50);
 
     const close = () => {
         modal.classList.add('hidden'); modal.classList.remove('flex-visible');

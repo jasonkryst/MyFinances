@@ -106,3 +106,24 @@ export function restoreFocus(el, { waitMs = DEFAULT_WAIT_MS } = {}) {
         observer.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['disabled', 'inert'] });
     });
 }
+
+// A dialog's first field gets focus a moment after it opens (so the dialog
+// is painted and screen readers announce it). By then the user, or a test,
+// may already be typing in another field of the same dialog: never pull focus
+// from there, or the typing lands in the wrong field and Enter can save.
+// `target` is an element or a function returning one, read when the timer fires.
+export function focusSoon(target, delay = 30) {
+    // Focus left in a field from an earlier opening of a reused dialog is not "in use":
+    // only a field focused after this call holds its focus.
+    const before = document.activeElement;
+    return setTimeout(() => {
+        const el = typeof target === 'function' ? target() : target;
+        if (!el || el.isConnected === false) return;
+        const box = el.closest?.('[role="dialog"], .modal-overlay, .modal') || null;
+        const active = document.activeElement;
+        // Only a field in use holds focus: a dialog may park focus on a button first (#422).
+        const typing = active && (/^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName || '') || active.isContentEditable === true);
+        if (box && typing && active !== el && active !== before && box.contains(active)) return;
+        el.focus();
+    }, delay);
+}

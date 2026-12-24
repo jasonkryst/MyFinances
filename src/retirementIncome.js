@@ -7,7 +7,7 @@ import { sanitizeRetirementIncome, RETIREMENT_INCOME_KINDS, RETIREMENT_INCOME_MA
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal } from './ui.js';
 import { offerUndo, restoreDeletedRecord } from './undo.js';
-import { makeBackgroundInert, rememberFocus, restoreFocus } from './overlayFocus.js';
+import { makeBackgroundInert, rememberFocus, restoreFocus, focusSoon } from './overlayFocus.js';
 import { forView, getInflationRate, getDollarsView } from './dollarsView.js';
 import { inflationFactor } from './inflation.js';
 import { monthsBetween, chosenStart, streamFaceValueOn, guaranteedFaceValueOn, claimingComparison } from './retirementIncomeCore.js';
@@ -229,7 +229,7 @@ function openModal({ id, title, bodyHtml, onSave, returnSelector }) {
     };
     modal.focus();
     // Only while focus is still on the dialog itself: never pull it from a field already in use.
-    setTimeout(() => { if (document.activeElement === modal) modal.querySelector('input, select')?.focus(); }, 30);
+    focusSoon(() => modal.querySelector('input, select'), 30);
     return modal;
 }
 
