@@ -7,7 +7,12 @@
 # rolls everything back and the database is left as it was. The server is
 # stopped for the restore and started again afterwards, whatever the outcome.
 #
-#   ./restore.sh [--yes] <path-to-dump-file>
+# Attachments (#934): give the .attachments.tar written beside the dump as the
+# second argument and the attachments volume is replaced with it, after the
+# database restore succeeded. Without it the files stay as they are (an
+# attachment whose file is not there shows as missing).
+#
+#   ./restore.sh [--yes] <path-to-dump-file> [<path-to-attachments-tar>]
 set -euo pipefail
 
 # Prevent Git Bash on Windows from rewriting the container-internal /tmp/...
@@ -16,18 +21,24 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 usage() {
-    echo "Usage: ./restore.sh [--yes] <path-to-dump-file>" >&2
+    echo "Usage: ./restore.sh [--yes] <path-to-dump-file> [<path-to-attachments-tar>]" >&2
     echo "  --yes   skip the confirmation prompt" >&2
     exit 1
 }
 
 YES=0
 FILE=""
+TAR=""
 for arg in "$@"; do
     case "$arg" in
         --yes) YES=1 ;;
         -*) usage ;;
-        *) [ -z "$FILE" ] || usage; FILE="$arg" ;;
+        *)
+            if [ -z "$FILE" ]; then FILE="$arg"
+            elif [ -z "$TAR" ]; then TAR="$arg"
+            else usage
+            fi
+            ;;
     esac
 done
 [ -n "$FILE" ] || usage
@@ -40,10 +51,17 @@ if [ ! -s "$FILE" ]; then
     echo "ERROR: $FILE is empty; the database was not touched." >&2
     exit 1
 fi
+if [ -n "$TAR" ] && { [ ! -f "$TAR" ] || [ ! -s "$TAR" ]; }; then
+    echo "ERROR: $TAR not found or empty; the database was not touched." >&2
+    exit 1
+fi
 # With path conversion off, docker.exe needs a Windows path, not /c/...
 if command -v cygpath > /dev/null 2>&1; then
     FILE="$(cygpath -m "$FILE")"
 fi
+
+# A one-off container of the server image, with the attachments volume mounted.
+attachments_shell() { docker compose run --rm --no-deps -T --entrypoint sh server -c "$1"; }
 
 if [ -z "$(docker compose ps --status running -q postgres)" ]; then
     echo "ERROR: postgres is not running; start it with 'docker compose up -d postgres'. Nothing was changed." >&2
@@ -96,9 +114,19 @@ if ! docker compose exec -T postgres pg_restore -l "$CONTAINER_TMP" > /dev/null;
     exit 1
 fi
 
+# The whole tar is read here, so a cut-off or wrong file is refused now; and no
+# entry may point outside the attachments folder.
+if [ -n "$TAR" ]; then
+    if ! attachments_shell 'tar -tf - > /tmp/list && ! grep -Eq "^/|(^|/)\.\.(/|$)" /tmp/list' < "$TAR"; then
+        echo "ERROR: $TAR is not a readable attachments tar; the database was not touched." >&2
+        exit 1
+    fi
+fi
+
 if [ "$YES" != 1 ]; then
     echo "This will REPLACE all data in the myfinances-postgres database with the"
     echo "contents of $FILE. The server is stopped during the restore."
+    [ -z "$TAR" ] || echo "The attachments are replaced with the files in $TAR."
     read -r -p "Type 'yes' to continue: " CONFIRM
     if [ "$CONFIRM" != "yes" ]; then
         echo "Aborted."
@@ -125,6 +153,18 @@ RESTORING=0
 if [ "$RESTORE_RC" != 0 ]; then
     echo "ERROR: Restore failed; the transaction was rolled back and the database is unchanged." >&2
     exit 1
+fi
+
+if [ -n "$TAR" ]; then
+    echo "Restoring the attachments from $TAR"
+    if ! attachments_shell 'set -e; find /data/attachments -mindepth 1 -delete; tar -xf - -C /data/attachments' < "$TAR"; then
+        echo "ERROR: the database was restored, but the attachments were not; run the same command again." >&2
+        exit 1
+    fi
+else
+    echo "WARNING: the attachments were not restored: the files on the attachments volume are kept as they are," >&2
+    echo "and an attachment whose file is not there shows as missing. Give the .attachments.tar beside the dump" >&2
+    echo "as a second argument to restore them." >&2
 fi
 
 echo "Done."

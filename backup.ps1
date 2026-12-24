@@ -32,5 +32,28 @@ docker compose exec -T postgres pg_dump -U myfinances -d myfinances -Fc -f $cont
 docker compose cp "postgres:${containerTmp}" $file
 docker compose exec -T postgres rm -f $containerTmp
 
+# #934: the attachments' files, in a tar beside the dump (after it, so the tar
+# holds every file the dump names). The running server has the volume.
+$tar = $file -replace '\.dump$', '.attachments.tar'
+$restoreArgs = "-Path `"$file`""
+$tarTmp = "/tmp/attachments-$timestamp.tar"
+$serverRunning = docker compose ps --status running -q server
+$tarOk = $false
+if ($serverRunning) {
+    docker compose exec -T server sh -c "tar -cf $tarTmp -C /data/attachments --exclude=./.tmp ."
+    if ($LASTEXITCODE -eq 0) {
+        docker compose cp "server:${tarTmp}" $tar
+        $tarOk = ($LASTEXITCODE -eq 0)
+    }
+    docker compose exec -T server rm -f $tarTmp | Out-Null
+}
+if ($tarOk) {
+    $restoreArgs = "$restoreArgs -Attachments `"$tar`""
+    Write-Host "Attachments: $tar"
+}
+else {
+    Write-Host "WARNING: the attachments were not backed up (is the server running?); the database backup is fine." -ForegroundColor Yellow
+}
+
 $size = "{0:N1} MB" -f ((Get-Item $file).Length / 1MB)
-Write-Host "Done ($size). Restore with: .\restore.ps1 `"$file`""
+Write-Host "Done ($size). Restore with: .\restore.ps1 $restoreArgs"

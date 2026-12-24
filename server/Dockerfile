@@ -12,6 +12,9 @@ COPY --chown=node:node src /src
 COPY server/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod +x /usr/local/bin/docker-entrypoint.sh
 # Credentials arrive as environment variables (POSTGRES_PASSWORD, SMTP_PASSWORD; 8.0.0).
+# #934: the attachments volume's mount point. A new named volume copies this
+# directory's owner, so the server (node) can write to it.
+RUN mkdir -p /data/attachments && chown node:node /data/attachments && chmod 700 /data/attachments
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --retries=3 \
