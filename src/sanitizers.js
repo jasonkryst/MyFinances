@@ -1437,6 +1437,7 @@ export function sanitizeParsedState(parsed = {}, warnings) {
             'Posted transaction', (raw, i) => raw?.name ? String(raw.name) : `Posted transaction #${i + 1}`, warnings),
         assets: _sanitizeRecordArray(parsed.assets, sanitizeAsset, now + 9500, isValidAsset, 'Asset', 'name', warnings),
         scenarios: _sanitizeRecordArray(parsed.scenarios, sanitizeScenario, now + 9700, isValidScenario, 'Scenario', 'name', warnings),
+        retirementIncomes: _sanitizeRecordArray(parsed.retirementIncomes, sanitizeRetirementIncome, now + 9800, isValidRetirementIncome, 'Retirement income', 'name', warnings),
         retirementTargetDate: sanitizeDateISO(parsed.retirementTargetDate),
         homePurchasePlan: sanitizeHomePurchasePlan(parsed.homePurchasePlan, warnings),
         budgetCategories: sanitizeBudgetCategories(parsed.budgetCategories, warnings),

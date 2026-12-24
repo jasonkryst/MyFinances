@@ -2938,6 +2938,7 @@ export default {
     "subs.health.action": "Revisar suscripciones",
     "history.table.assets": "Bienes",
     "history.table.scenarios": "Escenario guardado",
+    "history.table.retirement_incomes": "Ingreso de jubilación",
     "reports.nwProperty": "Bienes",
     "assets.health.metric": "Préstamo sobre el valor de la vivienda",
     "assets.health.text": "{name} tiene un préstamo del {ltv}% de su valor. Por encima del 80% puede aplicarse un seguro hipotecario (PMI).",

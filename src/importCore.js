@@ -52,6 +52,8 @@ export const CRUD_RESOURCES = [
     { field: 'manualTransactions',  path: '/api/manual-transactions' },
     // After accounts, incomes and debts: a saved scenario's changes name them (#957).
     { field: 'scenarios',           path: '/api/scenarios' },
+    // After persons: a stream's owner needs the person's new id (#929).
+    { field: 'retirementIncomes',   path: '/api/retirement-incomes' },
     // Last: a posted row's sourceId points at a row of any earlier collection (#810).
     { field: 'postedTransactions',  path: '/api/posted-transactions' },
 ];
