@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.45.0](https://github.com/jasonkryst/MyFinances/compare/v8.44.0...v8.45.0) (2026-12-24)
+
+
+### Features
+
+* show retirement and net worth projections in today's money, with an inflation rate you can set ([ae1313a](https://github.com/jasonkryst/MyFinances/commit/ae1313af5e6a6d75f5ae1e98df515c149d7b6317))
+
 ## [8.44.0](https://github.com/jasonkryst/MyFinances/compare/v8.43.0...v8.44.0) (2026-12-24)
 
 
