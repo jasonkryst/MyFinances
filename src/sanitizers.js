@@ -1307,6 +1307,52 @@ export function isValidScenario(scenario) {
     return !!scenario && !!scenario.name && Array.isArray(scenario.adjustments);
 }
 
+// #929: retirement income streams (Social Security, pension, annuity, other).
+export const RETIREMENT_INCOME_KINDS = ['socialSecurity', 'pension', 'annuity', 'other'];
+export const RETIREMENT_INCOME_NAME_MAX = 80;
+export const RETIREMENT_INCOME_MAX_OPTIONS = 3;
+export const RETIREMENT_INCOME_AMOUNT_MAX = 100000;
+
+function retirementIncomeOptions(raw, kind) {
+    const seen = new Set();
+    const options = [];
+    for (const o of Array.isArray(raw) ? raw : []) {
+        const startDate = sanitizeDateISO(o?.startDate);
+        const amount = o?.monthlyAmount === '' || o?.monthlyAmount === null ? NaN : Number(o?.monthlyAmount);
+        if (!startDate || !Number.isFinite(amount) || amount < 0 || amount > RETIREMENT_INCOME_AMOUNT_MAX || seen.has(startDate)) continue;
+        seen.add(startDate);
+        options.push({ startDate, monthlyAmount: Math.round(amount * 100) / 100 });
+    }
+    options.sort((a, b) => (a.startDate < b.startDate ? -1 : a.startDate > b.startDate ? 1 : 0));
+    return options.slice(0, kind === 'socialSecurity' ? RETIREMENT_INCOME_MAX_OPTIONS : 1);
+}
+
+export function sanitizeRetirementIncome(record, idFallback) {
+    const kind = RETIREMENT_INCOME_KINDS.includes(record?.kind) ? record.kind : 'other';
+    const options = retirementIncomeOptions(record?.options, kind);
+    const chosen = Number.isInteger(Number(record?.chosenOption)) ? Number(record.chosenOption) : 0;
+    const survivor = Number(record?.survivorPct);
+    return {
+        id: sanitizeInteger(record?.id, idFallback),
+        name: normalizeText(record?.name, RETIREMENT_INCOME_NAME_MAX),
+        kind,
+        personId: sanitizeInteger(record?.personId, null),
+        basis: record?.basis === 'start' ? 'start' : 'today',
+        colaPct: Math.round(sanitizeFiniteNumber(record?.colaPct, 0, { min: 0, max: 10 }) * 100) / 100,
+        survivorPct: record?.survivorPct === null || record?.survivorPct === undefined || record?.survivorPct === ''
+            || !Number.isFinite(survivor) || survivor < 0 || survivor > 100 ? null : survivor,
+        options,
+        chosenOption: Math.min(Math.max(0, chosen), Math.max(0, options.length - 1)),
+        archived: !!record?.archived
+    };
+}
+
+export function isValidRetirementIncome(stream) {
+    if (!stream || !stream.name || !Array.isArray(stream.options) || stream.options.length === 0) return false;
+    if (stream.kind !== 'socialSecurity' && stream.options.length > 1) return false;
+    return Number.isInteger(stream.chosenOption) && stream.chosenOption >= 0 && stream.chosenOption < stream.options.length;
+}
+
 export function sanitizeRetirementSnapshot(record, idFallback) {
     return {
         id: sanitizeInteger(record?.id, idFallback),
