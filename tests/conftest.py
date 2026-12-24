@@ -509,7 +509,7 @@ _APP_STATE_KEYS = (
     "emergencyFunds", "sinkingFunds", "reconciliations", "planHistory",
     "retirementSnapshots", "transfers", "manualTransactions", "postedTransactions", "balanceHistory", "retirementTargetDate",
     "homePurchasePlan", "budgetCategories", "monthlySnapshots",
-    "netWorthMilestonesAwarded", "perMonthStimulus", "committedPlan", "assets", "scenarios",
+    "netWorthMilestonesAwarded", "perMonthStimulus", "committedPlan", "assets", "retirementIncomes", "scenarios",
 )
 
 

@@ -15,6 +15,7 @@ import reconciliationsRouter from './routes/reconciliations.js';
 import planHistoryRouter from './routes/planHistory.js';
 import assetsRouter from './routes/assets.js';
 import scenariosRouter from './routes/scenarios.js';
+import retirementIncomesRouter from './routes/retirementIncomes.js';
 import tagsRouter from './routes/tags.js';
 import retirementSnapshotsRouter from './routes/retirementSnapshots.js';
 import transfersRouter from './routes/transfers.js';
@@ -51,6 +52,7 @@ export function createApiMounts() {
         { path: '/plan-history', router: planHistoryRouter },
         { path: '/assets', router: assetsRouter },
         { path: '/scenarios', router: scenariosRouter },
+        { path: '/retirement-incomes', router: retirementIncomesRouter },
         { path: '/tags', router: tagsRouter },
         { path: '/retirement-snapshots', router: retirementSnapshotsRouter },
         { path: '/transfers', router: transfersRouter },

@@ -59,6 +59,22 @@ describe('getCoastFireTarget', () => {
     });
 });
 
+describe('computeFireNumber with guaranteed retirement income (#929)', () => {
+    const app = { bills: [{ amount: 2500 }], expenses: [], settings: [] };
+    test('the guaranteed income comes off the expenses first', () => {
+        expect(computeFireNumber(app, 6000)).toBe((30000 - 6000) * 25);
+    });
+    test('never below 0 when guaranteed income covers the expenses', () => {
+        expect(computeFireNumber(app, 40000)).toBe(0);
+        expect(computeFireNumber(app, 30000)).toBe(0);
+    });
+    test('no, a bad or a negative amount changes nothing', () => {
+        expect(computeFireNumber(app)).toBe(750000);
+        expect(computeFireNumber(app, NaN)).toBe(750000);
+        expect(computeFireNumber(app, -500)).toBe(750000);
+    });
+});
+
 describe('computeFireNumber', () => {
     test('annual bills + budgeted expenses x the FIRE multiplier (default 25)', () => {
         const app = { bills: [{ amount: 500 }], expenses: [{ budgetAmount: 200 }], settings: [] };

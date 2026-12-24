@@ -75,6 +75,8 @@ const KEY_FNS = {
     planHistory: r => join([instantPart(r?.createdAt)]),
     assets: r => join([nameKey(r), idPart(r?.subtype)]),
     scenarios: nameKey,
+    // Not the owner: person ids change on import (#929).
+    retirementIncomes: r => join([nameKey(r), idPart(r?.kind)]),
     manualTransactions: r => join([idPart(r?.accountId), dayPart(r?.date), numPart(r?.amount), nameKey(r)]),
     // One occurrence is one row (#810): the amount, name and posted date are
     // what the user may have edited, so they are not part of the identity. A row

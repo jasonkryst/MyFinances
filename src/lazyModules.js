@@ -144,6 +144,12 @@ export function loadTagManagerModule() {
     return loadModule('tagManager', () => import('./tagManager.js'));
 }
 
+// #929: retirement income stream arithmetic. Health loads it only when there
+// are streams, then redraws (the first page is at its module cap).
+export function loadRetirementIncomeCore() {
+    return loadModule('retirementIncomeCore', () => import('./retirementIncomeCore.js'));
+}
+
 export function loadChangeHistoryModule() {
     return loadModule('changeHistory', () => import('./changeHistory.js'));
 }

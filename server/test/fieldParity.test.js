@@ -27,6 +27,7 @@ const SAMPLE = {
     planHistory: { monthlyPayment: 1, strategy: 'avalanche' },
     assets: { name: 'Home', valueAsOf: '2026-01-01' },
     scenarios: { name: 'Job change', adjustments: [], horizon: 24 },
+    retirementIncomes: { name: 'SS', kind: 'socialSecurity', options: [{ startDate: '2046-12-15', monthlyAmount: 2000 }] },
     reconciliations: { accountId: 1, statementBalance: 1 },
     recurringTemplates: { name: 'R' },
     retirementSnapshots: { accountId: 1 },

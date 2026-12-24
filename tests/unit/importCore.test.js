@@ -69,7 +69,7 @@ describe('CRUD_RESOURCES', () => {
         expect(CRUD_RESOURCES.map(r => r.field)).toEqual([
             'incomes', 'debts', 'assets', 'bonuses', 'bills', 'expenses', 'recurringTemplates', 'emergencyFunds',
             'sinkingFunds', 'reconciliations', 'planHistory', 'retirementSnapshots', 'transfers', 'manualTransactions', 'scenarios',
-            'postedTransactions',
+            'retirementIncomes', 'postedTransactions',
         ]);
         expect(new Set(CRUD_RESOURCES.map(r => r.path)).size).toBe(CRUD_RESOURCES.length);
     });
@@ -104,6 +104,15 @@ describe('runImport replace', () => {
         expect(inputs(h, 'debts')[0]).toMatchObject({ accountId: checking.id, personIds: [sam.id] });
         expect(inputs(h, 'incomes')[0]).toMatchObject({ accountId: checking.id, personId: sam.id });
         expect(inputs(h, 'transfers')[0]).toMatchObject({ fromAccountId: checking.id, toAccountId: savings.id });
+    });
+
+    test('a retirement income stream follows its owner to the new person id (#929)', async () => {
+        const h = makeStore();
+        const data = { ...baseData(), retirementIncomes: [{ id: 50, name: 'SS', kind: 'socialSecurity', personId: 7, options: [{ startDate: '2046-12-15', monthlyAmount: 2000 }] }] };
+        await runImport({ mode: 'replace', data, store: h.store });
+        const [sam] = rows(h, 'persons');
+        expect(inputs(h, 'retirementIncomes')[0]).toMatchObject({ name: 'SS', personId: sam.id });
+        expect(h.calls.lastIndexOf('create:persons')).toBeLessThan(h.calls.indexOf('create:retirementIncomes'));
     });
 
     test('creates persons before accounts, accounts before incomes (owners and links need the new ids)', async () => {
