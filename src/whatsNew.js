@@ -15,7 +15,8 @@ export const WHATS_NEW_ENTRIES = [
             '<strong>Scenarios.</strong> Payment Plan has a new Scenarios tab for trying a change before you make it: an income that changes or stops, a new recurring cost or income, a one-off, an extra debt payment or a refinance. See your plan as it is beside the plan with the changes: each account\'s lowest balance, the first month cash would go below zero, your debt-free date, the interest still to pay and your net worth in 12 months and 5 years, with a chart of your cash.',
             'A scenario changes nothing: your accounts, plan and transactions stay as they are.',
             '<strong>Save a scenario.</strong> On Payment Plan, Scenarios, name your changes and save them to compare again later. A saved scenario keeps only the changes: each time you open it, it is worked out again from your accounts, income and debts as they are then.',
-            'Saved scenarios are in your backups.'
+            'Saved scenarios are in your backups.',
+            '<strong>Tags.</strong> Give a one-off transaction, a recurring item or a debt up to 10 tags, such as "Denver trip", "tax deductible" or "dog", to follow costs that cross categories. The Ledger shows each row\'s tags and can filter by one (the filter is saved with the others), and the CSV export has a Tags column.'
         ]
     },
     {

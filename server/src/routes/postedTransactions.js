@@ -29,6 +29,7 @@ export default createCrudResource({
     conflictMessage: 'That occurrence is already posted',
     columns: {
         id: 'id',
+        tags: 'tags', // #932
         accountId: 'account_id',
         sourceType: 'source_type',
         sourceId: 'source_id',

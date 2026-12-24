@@ -104,7 +104,8 @@ SEEDED_STATE = {
     'transfers': [{'id': 1, 'fromAccountId': 7, 'toAccountId': 6, 'amount': 200, 'date': _TODAY,
                    'memo': '⟦Savings top-up⟧'}],
     'manualTransactions': [{'id': 1, 'accountId': 6, 'amount': -12.5, 'date': _TODAY,
-                            'name': '⟦Coffee beans⟧', 'category': '⟦Groceries⟧', 'memo': '⟦Farmers market⟧'}],
+                            'name': '⟦Coffee beans⟧', 'category': '⟦Groceries⟧', 'memo': '⟦Farmers market⟧',
+                            'tags': ['⟦Weekend⟧']}],
     'balanceHistory': [
         {'id': 1, 'accountId': 6, 'date': '2026-01-31', 'balance': -900, 'minimumPayment': 30},
         {'id': 2, 'accountId': 6, 'date': '2026-02-28', 'balance': -800, 'minimumPayment': 35},

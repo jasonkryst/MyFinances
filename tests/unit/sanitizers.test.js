@@ -180,7 +180,7 @@ describe('sanitizeDebt', () => {
             'deferredInterest', 'deferredInterestAccrued', 'dueDate',
             'fixedAmount', 'fixedEndDate', 'fixedStartDate', 'id', 'incomeId', 'interestRate', 'loanPayments', 'minimumPayment',
             'name', 'nextPaymentDue', 'notes', 'originalBalance', 'originalMinimumPayment', 'ownershipSplit', 'paidOffOn', 'paycheckPayment', 'paymentAmount', 'paymentMethod', 'personIds', 'priority',
-            'promoEndDate', 'promoRate', 'retirementAccountId', 'statementDay', 'statements', 'updatedAt', 'weekendRule',
+            'promoEndDate', 'promoRate', 'retirementAccountId', 'statementDay', 'statements', 'tags', 'updatedAt', 'weekendRule',
         ]);
     });
 
@@ -919,7 +919,7 @@ describe('sanitizeNetWorthSnapshot', () => {
 describe('sanitizeLedgerSettings (#571)', () => {
     test('passes through a valid record, category and page size included', () => {
         const rec = { accountFilter: '7', dateRange: 'next30', sortKey: 'amount', sortDir: 'asc',
-            clearedFilter: 'cleared', categoryFilter: 'Housing', pageSize: 50 };
+            clearedFilter: 'cleared', categoryFilter: 'Housing', tagFilter: 'Denver trip', pageSize: 50 };
         expect(sanitizeLedgerSettings(rec)).toEqual(rec);
     });
 
@@ -933,7 +933,7 @@ describe('sanitizeLedgerSettings (#571)', () => {
 
     test('defaults and the date range default parameter', () => {
         expect(sanitizeLedgerSettings(undefined)).toEqual({ accountFilter: 'all', dateRange: 'around7', sortKey: 'date',
-            sortDir: 'desc', clearedFilter: 'all', categoryFilter: 'all', pageSize: 25 });
+            sortDir: 'desc', clearedFilter: 'all', categoryFilter: 'all', tagFilter: 'all', pageSize: 25 });
         expect(sanitizeLedgerSettings({}, 'all').dateRange).toBe('all');
         expect(sanitizeLedgerSettings({ dateRange: 'next7' }, 'all').dateRange).toBe('next7');
     });
@@ -1274,7 +1274,7 @@ describe('sanitizeDebt retirementLoan', () => {
         // balanceAsOf applies to every debt (#854); with no input it is null.
         expect([retirementAccountId, incomeId, loanPayments, paycheckPayment, paidOffOn, balanceAsOf]).toEqual([null, null, null, null, null, null]);
         expect(rest).toEqual({
-            paymentMethod: 'minimum', paymentAmount: null, statementDay: null, statements: [],
+            paymentMethod: 'minimum', paymentAmount: null, statementDay: null, statements: [], tags: [],
             id: 1, name: 'Visa', category: '', debtType: 'creditCard', priority: null, accountId: null,
             accountBalance: 100, originalBalance: 100, interestRate: 0, minimumPayment: 0, originalMinimumPayment: 0,
             dueDate: null, weekendRule: rest.weekendRule, debtStartDate: null, fixedAmount: 0, fixedStartDate: null,

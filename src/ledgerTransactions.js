@@ -5,13 +5,13 @@ import { t, categoryLabel } from './i18n.js';
 import { matchesLedgerSearch, buildLedgerMemoLookup, normalizeLedgerSearchTerm } from './ledgerSearch.js';
 import { transactionHasCategory } from './manualSplits.js';
 import { getSetting,RECONCILIATION_ADJUSTS_BALANCE } from './settings.js';
-import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt } from './ledgerStateCore.js';
+import { getOverrideAmount, getEffectiveAmount, isCleared, getClearedAt, buildTagSources, getTransactionTags, transactionHasTag } from './ledgerStateCore.js';
 import {
     UNLINKED_KEY, makeLedgerTransactionId, getProjectionBuildCount,
     buildProjectedAccountTransactions, getLedgerTransactionsForMonth, effectiveDateFields, dueDayOfMonth
 } from './projectionCore.js';
 
-export function toLedgerTxOutput(app, tx) {
+export function toLedgerTxOutput(app, tx, tagSources) {
     const overrideAmount = getOverrideAmount(app, tx.transactionId);
     const amount = overrideAmount !== null ? overrideAmount : tx.originalAmount;
     return {
@@ -29,6 +29,7 @@ export function toLedgerTxOutput(app, tx) {
         counterpartAccountId: tx.counterpartAccountId ?? null,
         category: tx.category,
         ...(tx.splits ? { splits: tx.splits } : {}),
+        tags: getTransactionTags(app, tx, tagSources), // #932
         sourceId: tx.sourceId,
         transactionId: tx.transactionId,
         isRollover: tx.type === 'rollover',
@@ -227,7 +228,8 @@ export function getLedgerTransactions(app) {
         if (dateDiff !== 0) return dateDiff;
         return b._seq - a._seq;
     });
-    return allTxs.map(tx => toLedgerTxOutput(app, tx));
+    const tagSources = buildTagSources(app);
+    return allTxs.map(tx => toLedgerTxOutput(app, tx, tagSources));
 }
 
 // Filter (account + date-range) and sort the ledger transaction list, reading
@@ -247,6 +249,11 @@ export function getFilteredSortedLedgerTransactions(app) {
     if (selectedCategory !== 'all') {
         // #688: a split transaction matches when any split has the category.
         transactions = transactions.filter(tx => transactionHasCategory(tx, selectedCategory));
+    }
+
+    const selectedTag = app._ledgerTagFilter || 'all';
+    if (selectedTag !== 'all') {
+        transactions = transactions.filter(tx => transactionHasTag(tx.tags, selectedTag)); // #932
     }
 
     const now = new Date();

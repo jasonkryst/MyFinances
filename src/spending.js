@@ -161,8 +161,10 @@ function _openSpendingDrilldown(app, catData, year, month, triggerEl = null) {
             app._ledgerPreCrossNavAccount = app._ledgerAccountFilter ?? 'all';
             app._ledgerPreCrossNavDateRange = app._ledgerDateRange ?? 'around7';
             app._ledgerPreCrossNavCategory = app._ledgerCategoryFilter ?? 'all';
+            app._ledgerPreCrossNavTag = app._ledgerTagFilter ?? 'all';
 
             app._ledgerCategoryFilter = catData.category;
+            app._ledgerTagFilter = 'all';
             app._ledgerClearedFilter = 'all';
             app._ledgerAccountFilter = 'all';
             app._ledgerDateRange = 'all';

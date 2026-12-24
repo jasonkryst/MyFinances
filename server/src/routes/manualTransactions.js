@@ -17,6 +17,7 @@ export default createCrudResource({
     jsonColumns: ['splits'],
     columns: {
         id: 'id',
+        tags: 'tags', // #932
         accountId: 'account_id',
         date: 'date',
         amount: 'amount',

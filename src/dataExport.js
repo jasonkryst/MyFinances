@@ -64,6 +64,7 @@ export function exportAllJSON(app) {
             sortDir: app._ledgerSortDir || 'desc',
             clearedFilter: app._ledgerClearedFilter || 'all',
             categoryFilter: app._ledgerCategoryFilter || 'all',
+            tagFilter: app._ledgerTagFilter || 'all',
             pageSize: app._ledgerPageSize || 25
         },
         forecastSettings: {
@@ -251,6 +252,7 @@ const LEDGER_EXPORT_COLUMN_LABELS = {
     name: 'Transaction',
     amount: 'Amount',
     category: 'Category',
+    tags: 'Tags', // #932
     balance: 'Running Balance',
     type: 'Type',
     cleared: 'Cleared',
@@ -266,6 +268,7 @@ function ledgerExportCellValue(tx, key) {
         case 'amount': return Number(tx.amount || 0).toFixed(2);
         // #688: one row per transaction; a split transaction lists its categories joined with "; ".
         case 'category': return transactionCategories(tx, '').join('; ');
+        case 'tags': return (tx.tags || []).join('; ');
         case 'balance': return Number(tx.balance || 0).toFixed(2);
         case 'type': return tx.type || '';
         case 'cleared': return tx.cleared ? 'Yes' : 'No';

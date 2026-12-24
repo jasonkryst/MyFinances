@@ -19,6 +19,8 @@ import { makeLedgerTransactionId } from './ledgerTransactions.js';
 import { isCleared, setLedgerCleared, getPostedDate } from './ledgerCleared.js';
 import { isValidPostedDate } from './ledgerEffectiveDate.js';
 import { refreshCategoryDatalist } from './recurring.js';
+import { setTagField, readTagField } from './tags.js';
+import { sanitizeTags } from './sanitizers.js';
 import { t } from './i18n.js';
 
 export const MANUAL_TX_MAX_AMOUNT = 1e9;
@@ -70,7 +72,7 @@ export function manualTransactionLedgerKey(tx) {
     });
 }
 
-function buildRecord({ accountId, direction, amount, date, name, category, memo, splits }) {
+function buildRecord({ accountId, direction, amount, date, name, category, memo, splits, tags }) {
     const magnitude = Math.abs(Number(amount));
     const sign = direction === 'income' ? 1 : -1;
     // #688: split amounts are stored with the transaction's sign. The record's
@@ -83,6 +85,8 @@ function buildRecord({ accountId, direction, amount, date, name, category, memo,
         return out;
     }) : null;
     return {
+        // #932: only when the form sent them, so an edit without them keeps the record's.
+        ...(Array.isArray(tags) ? { tags: sanitizeTags(tags) } : {}),
         accountId,
         date: sanitizeDateISO(date),
         amount: sign * magnitude,
@@ -184,6 +188,7 @@ export function openManualTransactionModal(app, { accountId = null, editId = nul
     el.manualTxName.value = editing ? editing.name : '';
     el.manualTxCategory.value = editing ? editing.category : '';
     el.manualTxMemo.value = editing ? editing.memo : '';
+    setTagField(app, document.getElementById('manualTxTags'), editing?.tags || []); // #932
 
     // #688: the split editor. `splitRows` is null while the transaction has a
     // single category; otherwise one { category, amount, memo } per split, the
@@ -298,7 +303,8 @@ export function openManualTransactionModal(app, { accountId = null, editId = nul
             name: el.manualTxName.value,
             category: el.manualTxCategory.value,
             memo: el.manualTxMemo.value,
-            splits: splitRows === null ? null : parsedSplits()
+            splits: splitRows === null ? null : parsedSplits(),
+            tags: readTagField(document.getElementById('manualTxTags'))
         };
         const result = editing
             ? await editManualTransaction(app, editing.id, fields)

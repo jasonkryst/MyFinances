@@ -440,6 +440,7 @@
                                     </label>
                                     <input type="text" id="debtCategory" placeholder="e.g., Credit Card, Loan, Medical" data-i18n-attr="placeholder:debts.categoryPlaceholder">
                                 </div>
+                                <div class="form-group tag-field" id="debtTags"></div>
 
                                 <div class="form-group">
                                     <label for="debtType"><span data-i18n="debts.typeLabel">Debt Type *</span>
@@ -1445,6 +1446,7 @@
                                     <label for="recurringCategory" data-i18n="recurring.categoryLabel">Category</label>
                                     <input type="text" id="recurringCategory" list="categoryOptions" placeholder="e.g. Utilities, Food…" autocomplete="off" data-i18n-attr="placeholder:expenses.categoryPlaceholder">
                                 </div>
+                                <div class="form-group tag-field" id="recurringTags"></div>
                                 <div class="form-group">
                                     <label for="recurringAccount" data-i18n="recurring.accountLabel">Account *</label>
                                     <select id="recurringAccount" required>
@@ -1781,6 +1783,7 @@
                 <label><input type="checkbox" id="ledgerExportCol-name" value="name" checked> <span data-i18n="ledger.exportColName">Transaction Name</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-amount" value="amount" checked> <span data-i18n="ledger.colAmount">Amount</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-category" value="category" checked> <span data-i18n="ledger.exportColCategory">Category</span></label>
+                <label><input type="checkbox" id="ledgerExportCol-tags" value="tags" checked> <span data-i18n="ledger.exportColTags">Tags</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-balance" value="balance" checked> <span data-i18n="ledger.colBalance">Running Balance</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-type" value="type" checked> <span data-i18n="ledger.exportColType">Type</span></label>
                 <label><input type="checkbox" id="ledgerExportCol-cleared" value="cleared" checked> <span data-i18n="ledger.colCleared">Cleared</span></label>
@@ -1883,6 +1886,7 @@
                 <label for="manualTxCategory" data-i18n="manualTx.categoryLabel">Category</label>
                 <input type="text" id="manualTxCategory" maxlength="40" list="categoryOptions" autocomplete="off">
             </div>
+            <div class="form-group modal-form-group tag-field" id="manualTxTags"></div>
             <div class="form-group modal-form-group">
                 <button type="button" id="manualTxSplitToggle" class="btn btn-secondary btn-small" aria-pressed="false" aria-controls="manualTxSplitEditor" data-i18n="manualTx.splitToggle">Split across categories</button>
             </div>

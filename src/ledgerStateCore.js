@@ -38,6 +38,41 @@ function pendingFor(app, txId) {
     return app?._pendingCleared instanceof Map ? app._pendingCleared.get(txId) || null : null;
 }
 
+// #932: a Ledger row's tags are its source record's (a manual transaction,
+// recurring template or debt) followed by its posted row's, case-insensitively
+// unique. Build the sources once per Ledger build and pass them in; the
+// result may be the source's own array, so treat it as read-only.
+const TAG_SOURCES = { manual: 'manualTransactions', recurring: 'recurringTemplates', debt: 'debts' };
+
+export function buildTagSources(app) {
+    const out = {};
+    for (const [type, field] of Object.entries(TAG_SOURCES)) {
+        const byId = new Map();
+        for (const r of Array.isArray(app?.[field]) ? app[field] : []) {
+            if (r && Array.isArray(r.tags) && r.tags.length) byId.set(String(r.id), r.tags);
+        }
+        out[type] = byId;
+    }
+    return out;
+}
+
+const NO_TAGS = Object.freeze([]);
+
+export function getTransactionTags(app, tx, sources = buildTagSources(app)) {
+    if (!tx) return NO_TAGS;
+    const own = sources[tx.type]?.get(String(tx.sourceId)) || NO_TAGS;
+    const posted = postedRowFor(app, tx.transactionId)?.tags;
+    if (!Array.isArray(posted) || !posted.length) return own;
+    const seen = new Set(own.map(tag => tag.toLowerCase()));
+    return [...own, ...posted.filter(tag => !seen.has(tag.toLowerCase()) && seen.add(tag.toLowerCase()))];
+}
+
+// A tag filter matches case-insensitively.
+export function transactionHasTag(tags, tag) {
+    const want = String(tag || '').toLowerCase();
+    return !!want && Array.isArray(tags) && tags.some(t => t.toLowerCase() === want);
+}
+
 export function isCleared(app, txId) {
     if (!txId) return false;
     const map = app.ledgerClearedTransactions || {};

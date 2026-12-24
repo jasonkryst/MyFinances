@@ -67,6 +67,8 @@ export const MUTATE_SCOPE = {
         // #957
         'sanitizeAdjustment', 'sanitizeAdjustments', 'adjustmentsForJson', 'sanitizeScenario', 'isValidScenario',
         '_scnStr', '_scnIso', '_scnId', '_scnAmount',
+        // #932
+        'sanitizeTag', 'sanitizeTags',
         // #688
         'sanitizeManualSplits',
     ],
