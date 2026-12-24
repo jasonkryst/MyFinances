@@ -480,6 +480,17 @@ export default {
     'health.dtaViewAccounts': 'Zobacz konta',
     'health.fireTitle': 'Liczba FIRE',
     'health.fireDesc': 'Kwota niezależności finansowej = lata wydatków × roczne wydatki (domyślnie 25, zasada 4%). Dostosuj cel poniżej.',
+    'dollars.groupAria': 'Pokaż kwoty jako',
+    'dollars.real': 'Dzisiejsze pieniądze',
+    'dollars.nominal': 'Wartość nominalna',
+    'dollars.realLabel': 'W dzisiejszych pieniądzach, przy inflacji {rate}% rocznie.',
+    'dollars.nominalLabel': 'W wartości nominalnej: kwota w danym dniu, przed inflacją.',
+    'dollars.explainerSummary': 'O dzisiejszych pieniądzach',
+    'dollars.explainer': 'Ceny z czasem rosną, więc pieniądze za kilka lat kupią mniej niż ta sama kwota dziś. Dzisiejsze pieniądze odejmują od każdej przyszłej kwoty {rate}% inflacji rocznie, aby można ją było porównać z obecnymi cenami. Wartość nominalna pokazuje kwotę w danym dniu.',
+    'dollars.rateLabel': 'Stopa inflacji (% rocznie)',
+    'dollars.rateInvalid': 'Podaj stopę od 0 do {max}%.',
+    'dollars.coastNote': 'Cel jest w dzisiejszych pieniądzach, więc porównuje się go z cenami z dnia przejścia na emeryturę.',
+    'dollars.healthFireNote': 'W dzisiejszych pieniądzach: obecne wydatki, majątek netto i nadwyżka, bez wzrostu i inflacji.',
 
     // Retirement page (#336)
     'retirement.pageTitle': 'Emerytura',

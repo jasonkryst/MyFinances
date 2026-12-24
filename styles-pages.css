@@ -3547,6 +3547,21 @@ body.dark-mode .rpt-cal-today .rpt-cal-count {
     color: #fff;
 }
 
+/* #928: today's money or face value, shared by Retirement and the Net Worth report. */
+.dollars-controls { margin: 8px 0 12px; }
+.dollars-toggle { display: inline-flex; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; }
+.dollars-toggle-btn { border: none; background: var(--card-bg); color: var(--text-primary); padding: 6px 12px; font-weight: 600; cursor: pointer; }
+.dollars-toggle-btn + .dollars-toggle-btn { border-left: 1px solid var(--border-color); }
+.dollars-toggle-btn.active { background: #2563eb; color: #fff; }
+.dollars-label { margin: 6px 0 4px; font-size: 0.9rem; color: var(--text-secondary, #4b5563); }
+.dollars-explainer summary { cursor: pointer; font-size: 0.9rem; }
+.dollars-explainer p { font-size: 0.9rem; }
+.dollars-rate-input { max-width: 8rem; }
+@media (max-width: 768px), (pointer: coarse) {
+    .dollars-toggle-btn { min-height: 44px; min-width: 44px; }
+    .dollars-explainer summary { min-height: 44px; display: flex; align-items: center; }
+}
+
 .nw-report-summary {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));

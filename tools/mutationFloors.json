@@ -54,5 +54,6 @@
     "src/monthlyReviewCore.js": 79,
     "src/spendingCore.js": 69,
     "src/monthlyReviewState.js": 81,
-    "src/scenarioCore.js": 74
+    "src/scenarioCore.js": 74,
+    "src/inflation.js": 50
 }

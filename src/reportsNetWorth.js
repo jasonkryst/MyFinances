@@ -1,5 +1,6 @@
 // Net worth snapshots: capture, series aggregation, dashboard widget, and reports-page timeline
 
+import { getDollarsView, forView, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
 import { formatCurrency, formatCurrencyAxis, formatShortDate, computeMonthlyIncomeForMonth, renderChartDataTable, escapeHtml, todayISO } from './utils.js';
 // #579: snapshot metrics are shared with the server's monthly snapshot job.
 import { isRetirementLoanTx } from './retirementLoan.js';
@@ -315,7 +316,7 @@ function netWorthHistoryRowsHtml(series) {
 }
 
 function netWorthReportHtml(c) {
-    const { horizon, projectionYears, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection, milestonesHtml, historyRows } = c;
+    const { horizon, projectionYears, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection, milestonesHtml, historyRows, dollarsHtml } = c;
     return `
         <div class="nw-report-header">
             <h3>${escapeHtml(t('reports.nwTitle'))}</h3>
@@ -344,6 +345,7 @@ function netWorthReportHtml(c) {
             <div class="rpt-chart-card">
                 <h4 class="rpt-chart-title">${escapeHtml(t('reports.nwTrendTitle'))}</h4>
                 <p class="rpt-chart-sub">${escapeHtml(t('reports.nwTrendSub', { years: projectionYears }))}</p>
+                ${dollarsHtml || ''}
                 <div class="rpt-chart-canvas-wrap"><canvas id="rptNetWorthTrendChart"></canvas></div>
                 ${hasEstimates ? `<p class="rpt-chart-sub nw-estimated-note">${escapeHtml(t('reports.nwEstimatedNote'))}</p>` : ''}
                 ${milestonesHtml}
@@ -557,8 +559,15 @@ function renderReportsNetWorthUncached(app) {
     const assetGrowth = latest.totalAssets - first.totalAssets;
     const netChange = latest.netWorth - first.netWorth;
 
-    const projection = computeNetWorthProjection(app, projectionYears * 12);
-    const c = { horizon, projectionYears, series, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection };
+    // #928: month i of the projection in the chosen view; the history is real
+    // figures already and stays as it is.
+    const view = getDollarsView();
+    const projection = computeNetWorthProjection(app, projectionYears * 12).map((p, i) => ({
+        ...p,
+        netWorth: Math.round(forView(app, p.netWorth, i + 1, view) * 100) / 100,
+        liabilities: p.liabilities === null ? null : Math.round(forView(app, p.liabilities, i + 1, view) * 100) / 100
+    }));
+    const c = { horizon, projectionYears, series, latest, hasEstimates, debtDrop, assetGrowth, netChange, projection, dollarsHtml: dollarsControlsHtml(app, 'nw', view) };
     c.milestonesHtml = netWorthMilestonesHtml(projection);
     c.historyRows = netWorthHistoryRowsHtml(series);
 
@@ -567,4 +576,5 @@ function renderReportsNetWorthUncached(app) {
     Object.assign(c, buildNetWorthChartData(series, projection), netWorthChartColors());
     renderNetWorthTrendChart(app, c);
     renderNetWorthCompositionChart(app, c);
+    bindDollarsControls(app, container, () => renderReportsNetWorth(app));
 }

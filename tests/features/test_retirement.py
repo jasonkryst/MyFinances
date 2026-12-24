@@ -183,7 +183,9 @@ def test_projection_panel_requires_target_date(app_page):
 
 def _add_account_with_target_date(page, balance=1000000, rate='7', target_date='2050-01-01'):
     """A single retirement account with a logged balance and a target date,
-    so the projection panel (and withdrawal-rate slider within it) renders."""
+    so the projection panel (and withdrawal-rate slider within it) renders.
+    Face value (#928): these tests check the projection's own arithmetic."""
+    page.evaluate("() => localStorage.setItem('debtTrackerDollarsView', 'nominal')")
     _add_retirement_account(page, rate=rate)
     account_id = page.evaluate("() => window.app.accounts.find(a => a.type === 'Retirement').id")
     page.evaluate(f"() => window.app.addRetirementSnapshot({account_id}, '2026-01-01', {balance}, 0)")
@@ -817,7 +819,9 @@ def _assert_no_unexpected_errors(page):
 def _add_account_with_long_horizon(page, rate='7', target_date='2060-01-01', balance=10000, contribution=300):
     """A single retirement account with a logged balance/contribution and a
     multi-decade target date, so conservative/moderate/aggressive scenarios
-    have room to visibly diverge."""
+    have room to visibly diverge. Face value (#928): the scenario tests check
+    the projection's own arithmetic."""
+    page.evaluate("() => localStorage.setItem('debtTrackerDollarsView', 'nominal')")
     _add_retirement_account(page, rate=rate)
     account_id = page.evaluate("() => window.app.accounts.find(a => a.type === 'Retirement').id")
     page.evaluate(f"() => window.app.addRetirementSnapshot({account_id}, '2026-01-01', {balance}, {contribution})")

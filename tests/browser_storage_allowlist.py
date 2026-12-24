@@ -13,6 +13,8 @@ ALLOWED_KEYS = {
     'debtTrackerLocale': ({'getItem', 'setItem'}, None),
     'debtTrackerCurrency': ({'getItem', 'setItem'}, None),
     'debtTrackerLastSeenVersion': ({'getItem', 'setItem'}, None),
+    # #928: today's money or face value for long-range figures (a view choice)
+    'debtTrackerDollarsView': ({'getItem', 'setItem'}, {'dollarsView.js'}),
     # Migration only (#571): filters live on the server; read + remove, never write
     'debtTrackerLedgerFilters': ({'getItem', 'removeItem'}, {'ledger.js'}),
     # Migration only (#587): Ledger columns and reconcile drafts live on the server

@@ -430,6 +430,7 @@ jobs:
             tests/features/test_list_pagination.py \
             tests/features/test_retirement.py \
             tests/features/test_retirement_coast_fire.py \
+            tests/features/test_inflation_view.py \
             tests/features/test_savings_contribute.py \
             --maxfail=15 \
             -v
