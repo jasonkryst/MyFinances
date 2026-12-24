@@ -22,6 +22,8 @@ export const SURPLUS_CUSHION_PCT = 'surplusCushionPct';
 export const AUTO_NW_SNAPSHOT = 'autoNwSnapshot';
 export const AUTO_POST_CLOSED_MONTHS = 'autoPostClosedMonths';
 export const RETIREMENT_WITHDRAWAL_RATE = 'retirementWithdrawalRate';
+// #928: the yearly inflation rate that turns long-range figures into today's dollars.
+export const INFLATION_RATE = 'inflationRatePct';
 export const RETIREMENT_SCENARIO_CONSERVATIVE_DELTA = 'retirementScenarioConservativeDelta';
 export const RETIREMENT_SCENARIO_AGGRESSIVE_DELTA = 'retirementScenarioAggressiveDelta';
 // #346: Coast FIRE target nest egg. 0 / unset means "use the FIRE number"
@@ -126,6 +128,7 @@ export const SETTINGS_EXPORT_SCHEMA = {
     [SURPLUS_WINDOW_DAYS]: numberIn(7, 365, { integer: true }),
     [SURPLUS_CUSHION_PCT]: numberIn(0, 100, { integer: true }),
     [RETIREMENT_WITHDRAWAL_RATE]: numberIn(2, 8),
+    [INFLATION_RATE]: numberIn(0, 15),
     [RETIREMENT_SCENARIO_CONSERVATIVE_DELTA]: numberIn(-20, 0),
     [RETIREMENT_SCENARIO_AGGRESSIVE_DELTA]: numberIn(0, 20),
     [RETIREMENT_COAST_TARGET]: numberIn(0, COAST_FIRE_TARGET_MAX),

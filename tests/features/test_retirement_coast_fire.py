@@ -107,7 +107,8 @@ def test_scenarios_ordered_aggressive_earliest(app_page):
 
 @pytest.mark.feature
 def test_custom_target_saved_and_used(app_page):
-    _seed(app_page, [_investment()], [_snap()])
+    # At 0% inflation, so the target is the same in every year (#928).
+    _seed(app_page, [_investment()], [_snap()], settings=[{"key": "inflationRatePct", "value": 0}])
     before = _months(_results(app_page)['Moderate']['text'])
     _commit(app_page, '600000')
     app_page.wait_for_function("() => document.getElementById('retireCoastTargetInput')?.value === '600000'")

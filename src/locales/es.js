@@ -480,6 +480,17 @@ export default {
     'health.dtaViewAccounts': 'Ver cuentas',
     'health.fireTitle': 'Número FIRE',
     'health.fireDesc': 'Cantidad de independencia financiera = años de gastos × gastos anuales (25 por defecto, la regla del 4%). Ajusta el objetivo abajo.',
+    'dollars.groupAria': 'Mostrar importes en',
+    'dollars.real': 'Dinero de hoy',
+    'dollars.nominal': 'Valor nominal',
+    'dollars.realLabel': 'En dinero de hoy, con una inflación del {rate}% anual.',
+    'dollars.nominalLabel': 'En valor nominal: el importe en cada fecha, antes de la inflación.',
+    'dollars.explainerSummary': 'Sobre el dinero de hoy',
+    'dollars.explainer': 'Los precios suben con el tiempo, así que el dinero dentro de unos años compra menos que la misma cantidad hoy. El dinero de hoy descuenta un {rate}% anual de inflación de cada cifra futura para que puedas compararla con lo que cuestan las cosas ahora. El valor nominal muestra el importe en esa fecha.',
+    'dollars.rateLabel': 'Tasa de inflación (% anual)',
+    'dollars.rateInvalid': 'Introduce una tasa de 0 a {max}%.',
+    'dollars.coastNote': 'El objetivo está en dinero de hoy, así que se compara con los precios de tu fecha de jubilación.',
+    'dollars.healthFireNote': 'En dinero de hoy: los gastos, el patrimonio neto y el excedente actuales, sin crecimiento ni inflación.',
 
     // Retirement page (#336)
     'retirement.pageTitle': 'Jubilación',

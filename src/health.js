@@ -1705,6 +1705,7 @@ function healthFireCardHtml(app, m) {
                     ${annualExpenses > 0 ? `<span class="health-badge ${fireStatus.cls}">${fireStatus.label}</span>` : ''}
                 </div>
                 <p class="health-card-desc">${t('health.fireDesc')}</p>
+                ${annualExpenses > 0 ? `<p class="health-card-desc" id="healthFireDollars">${escapeHtml(t('dollars.healthFireNote'))}</p>` : ''}
                 <div class="health-fire-controls">
                     <div class="health-surplus-ctrl-group">
                         <label class="health-surplus-label" for="healthFireMultiplier">${t('health.fireMultiplierLabel')}</label>

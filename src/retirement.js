@@ -14,6 +14,8 @@ import {
     RETIREMENT_COAST_TARGET, COAST_FIRE_TARGET_MAX, getCoastFireTarget, computeFireNumber, getFireMultiplier
 } from './settings.js';
 import { t } from './i18n.js';
+import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
+import { inflationFactor } from './inflation.js';
 
 // Bounds enforced on the user-editable scenario deltas: a conservative
 // scenario can never be more optimistic than moderate, and vice versa.
@@ -531,7 +533,10 @@ function renderProjectionChart(app, accounts, conservativeDelta, aggressiveDelta
     );
     if (!(monthsUntilTarget > 0)) return;
 
-    const series = computeCombinedProjectionSeries(app, investAccounts, monthsUntilTarget, conservativeDelta, aggressiveDelta);
+    // #928: each point in the chosen view, by its own distance from today.
+    const view = getDollarsView();
+    const series = computeCombinedProjectionSeries(app, investAccounts, monthsUntilTarget, conservativeDelta, aggressiveDelta)
+        .map(p => ({ ...p, conservative: forView(app, p.conservative, p.month, view), moderate: forView(app, p.moderate, p.month, view), aggressive: forView(app, p.aggressive, p.month, view) }));
     if (series.length === 0) return;
 
     const today = new Date();
@@ -574,6 +579,11 @@ function renderProjectionPanel(app, accounts) {
         return;
     }
 
+    // #928: every figure here is at the target date; the view chooses its dollars.
+    const view = getDollarsView();
+    const monthsToTarget = DebtCalculator.calculateMonthsBetweenDates(new Date(), new Date(`${app.retirementTargetDate}T12:00:00`));
+    const inView = amount => forView(app, amount, monthsToTarget, view);
+
     const rows = accounts.map(a => {
         // Local call, not app.computeAccountProjection(): this module is
         // already loaded and executing, and the app wrapper is async
@@ -583,9 +593,9 @@ function renderProjectionPanel(app, accounts) {
         const label = a.retirementSubtype === 'Pension'
             ? `${escapeHtml(a.name)} ${t('retirement.pensionTotalContribLabel')}`
             : escapeHtml(a.name);
-        return `<div class="acct-balance-item"><span class="acct-balance-label">${label}</span><span class="acct-balance-value">${formatCurrency(projected)}</span></div>`;
+        return `<div class="acct-balance-item"><span class="acct-balance-label">${label}</span><span class="acct-balance-value">${formatCurrency(inView(projected))}</span></div>`;
     });
-    const total = accounts.reduce((sum, a) => sum + (computeAccountProjection(app, a.id) || 0), 0);
+    const total = inView(accounts.reduce((sum, a) => sum + (computeAccountProjection(app, a.id) || 0), 0));
 
     const withdrawalRate = Number(getSetting(app, RETIREMENT_WITHDRAWAL_RATE, 4)) || 4;
     const { conservativeDelta, aggressiveDelta } = getScenarioDeltas(app);
@@ -598,21 +608,22 @@ function renderProjectionPanel(app, accounts) {
         scenarios: computeAccountProjectionScenarios(app, a.id, conservativeDelta, aggressiveDelta)
     }));
     const scenarioTotal = scenarioByAccount.reduce((sum, { scenarios }) => ({
-        conservative: sum.conservative + (scenarios?.conservative || 0),
-        moderate: sum.moderate + (scenarios?.moderate || 0),
-        aggressive: sum.aggressive + (scenarios?.aggressive || 0),
+        conservative: sum.conservative + inView(scenarios?.conservative || 0),
+        moderate: sum.moderate + inView(scenarios?.moderate || 0),
+        aggressive: sum.aggressive + inView(scenarios?.aggressive || 0),
     }), { conservative: 0, moderate: 0, aggressive: 0 });
 
     const scenarioRows = scenarioByAccount.map(({ account: a, scenarios: s }) => {
         const label = a.retirementSubtype === 'Pension'
             ? `${escapeHtml(a.name)} ${t('retirement.pensionTotalContribLabel')}`
             : escapeHtml(a.name);
-        return `<tr><td>${label}</td><td>${formatCurrency(s?.conservative || 0)}</td><td>${formatCurrency(s?.moderate || 0)}</td><td>${formatCurrency(s?.aggressive || 0)}</td></tr>`;
+        return `<tr><td>${label}</td><td>${formatCurrency(inView(s?.conservative || 0))}</td><td>${formatCurrency(inView(s?.moderate || 0))}</td><td>${formatCurrency(inView(s?.aggressive || 0))}</td></tr>`;
     }).join('');
 
     panel.innerHTML = `
         <h4 class="rpt-chart-title">${t('retirement.projectionTitle', { date: escapeHtml(app.retirementTargetDate) })}</h4>
         <p class="rpt-chart-sub">${t('retirement.projectionSub')}</p>
+        ${dollarsControlsHtml(app, 'retire', view)}
         <div class="acct-balances">${rows.join('')}</div>
         <div class="acct-balance-item"><span class="acct-balance-label">${t('retirement.combinedTotal')}</span><span class="acct-balance-value">${formatCurrency(total)}</span></div>
 
@@ -669,6 +680,7 @@ function renderProjectionPanel(app, accounts) {
         app.renderRetirementPage();
     };
 
+    bindDollarsControls(app, panel, () => app.renderRetirementPage());
     renderCoastFireSection(app, accounts, conservativeDelta, aggressiveDelta);
 }
 
@@ -686,26 +698,30 @@ export function computeCoastFireScenarios(app, accounts, conservativeDelta, aggr
         new Date(),
         new Date(`${app.retirementTargetDate}T12:00:00`)
     );
+    // #928: the target is in today's dollars; growth is at face value, so the
+    // target is compared at the retirement date's prices. The coast date is
+    // the same in either view; with 0% inflation nothing changes.
+    const targetThen = target != null ? target * inflationFactor(monthsUntilTarget, getInflationRate(app)) : NaN;
     const inputs = investment.map(a => ({
         ...getAccountProjectionInputs(app, a),
         rates: computeScenarioRates(Number(a.rateOfReturn) || 0, conservativeDelta, aggressiveDelta)
     }));
     const forScenario = key => computeCoastFire(
         inputs.map(i => ({ currentBalance: i.currentBalance, monthlyContribution: i.monthlyContribution, annualRatePct: i.rates[key] })),
-        target ?? NaN,
+        targetThen,
         monthsUntilTarget
     );
     return {
         investmentCount: investment.length,
         hasPension: investment.length < accounts.length,
-        customTarget, fireNumber, target,
+        customTarget, fireNumber, target, monthsUntilTarget,
         conservative: forScenario('conservative'),
         moderate: forScenario('moderate'),
         aggressive: forScenario('aggressive'),
     };
 }
 
-function coastResultText(result) {
+function coastResultText(app, result, months) {
     switch (result.status) {
         case 'reached': return t('retirement.coastReached');
         case 'coast': {
@@ -714,7 +730,7 @@ function coastResultText(result) {
             return t('retirement.coastDate', { date: escapeHtml(date), months: result.months });
         }
         case 'throughRetirement': return t('retirement.coastThroughRetirement');
-        case 'shortfall': return t('retirement.coastShortfall', { projected: formatCurrency(result.valueWithContributions) });
+        case 'shortfall': return t('retirement.coastShortfall', { projected: formatCurrency(forView(app, result.valueWithContributions, months)) });
         default: return '';
     }
 }
@@ -739,7 +755,7 @@ function renderCoastFireSection(app, accounts, conservativeDelta, aggressiveDelt
         : c.target != null ? t('retirement.coastTargetHintFire', { amount: formatCurrency(c.fireNumber), mult: getFireMultiplier(app) })
         : t('retirement.coastTargetHintNone');
     const row = key => `
-        <li class="retire-coast-row"><span class="retire-coast-label">${t('retirement.scenario' + key)}</span><span class="retire-coast-value" id="retireCoast${key}Val" data-coast-status="${c[key.toLowerCase()].status}">${coastResultText(c[key.toLowerCase()])}</span></li>`;
+        <li class="retire-coast-row"><span class="retire-coast-label">${t('retirement.scenario' + key)}</span><span class="retire-coast-value" id="retireCoast${key}Val" data-coast-status="${c[key.toLowerCase()].status}">${coastResultText(app, c[key.toLowerCase()], c.monthsUntilTarget)}</span></li>`;
 
     section.innerHTML = `
         <h4 class="rpt-chart-title">${t('retirement.coastTitle')}</h4>
@@ -756,6 +772,7 @@ function renderCoastFireSection(app, accounts, conservativeDelta, aggressiveDelt
         ${c.target != null ? `<ul class="retire-coast-results">
             ${row('Conservative')}${row('Moderate')}${row('Aggressive')}
         </ul>` : ''}
+        <p class="retire-coast-hint" id="retireCoastTodayNote">${escapeHtml(t('dollars.coastNote'))}</p>
         ${c.hasPension ? `<p class="retire-coast-hint" id="retireCoastPensionNote">${t('retirement.coastPensionNote')}</p>` : ''}`;
     panel.appendChild(section);
 
