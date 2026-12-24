@@ -19,6 +19,7 @@ import reconciliationsRouter from '../routes/reconciliations.js';
 import planHistoryRouter from '../routes/planHistory.js';
 import assetsRouter from '../routes/assets.js';
 import scenariosRouter from '../routes/scenarios.js';
+import retirementIncomesRouter from '../routes/retirementIncomes.js';
 import retirementSnapshotsRouter from '../routes/retirementSnapshots.js';
 import transfersRouter from '../routes/transfers.js';
 import manualTransactionsRouter from '../routes/manualTransactions.js';
@@ -53,6 +54,7 @@ export const USER_STATE_COLLECTIONS = {
     balanceHistory: balanceHistoryRouter,
     assets: assetsRouter,
     scenarios: scenariosRouter,
+    retirementIncomes: retirementIncomesRouter,
 };
 
 const list = (router, userId, db) => router.crudConfig.listForUser(userId, db);

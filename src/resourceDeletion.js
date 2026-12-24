@@ -18,6 +18,7 @@ export const RESOURCE_TABLES = {
     '/api/plan-history': 'plan_history',
     '/api/assets': 'assets',
     '/api/scenarios': 'scenarios',
+    '/api/retirement-incomes': 'retirement_incomes',
     '/api/retirement-snapshots': 'retirement_snapshots',
     '/api/transfers': 'transfers',
     '/api/manual-transactions': 'manual_transactions',
@@ -40,6 +41,7 @@ export const ALL_RESOURCE_PATHS = Object.keys(RESOURCE_TABLES);
 export const RESOURCE_PARENTS = {
     '/api/debts': ['/api/accounts', '/api/incomes'],
     '/api/incomes': ['/api/accounts', '/api/persons'],
+    '/api/retirement-incomes': ['/api/persons'],
     '/api/bonuses': ['/api/accounts'],
     '/api/bills': ['/api/accounts'],
     '/api/expenses': ['/api/accounts'],

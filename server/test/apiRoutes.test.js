@@ -10,7 +10,7 @@ test('createApiMounts lists the /api mounts in order', () => {
     assert.deepEqual(createApiMounts().map(m => m.path), [
         '/accounts', '/bills', '/expenses', '/incomes', '/bonuses', '/debts',
         '/recurring-templates', '/emergency-funds', '/sinking-funds', '/reconciliations',
-        '/plan-history', '/assets', '/scenarios', '/tags', '/retirement-snapshots', '/transfers', '/manual-transactions',
+        '/plan-history', '/assets', '/scenarios', '/retirement-incomes', '/tags', '/retirement-snapshots', '/transfers', '/manual-transactions',
         '/posted-transactions', '/balance-history', '/net-worth-snapshots', '/settings',
         '/ledger-overrides', '/ledger-cleared', '/persons', '/plan-settings', '/backups',
         '/import', '/bank-import', '/notifications', '/audit-log', '/sessions',
