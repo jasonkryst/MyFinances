@@ -4,6 +4,19 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.42.0](https://github.com/jasonkryst/MyFinances/compare/v8.41.0...v8.42.0) (2026-12-24)
+
+
+### Features
+
+* Scenarios on the Payment Plan page ([#930](https://github.com/jasonkryst/MyFinances/issues/930)) ([c8f9d9f](https://github.com/jasonkryst/MyFinances/commit/c8f9d9ff3826315de653a6b1ac1c371be5e00c4b))
+
+
+### Performance Improvements
+
+* load the strings only lazy pages use after the first paint ([#962](https://github.com/jasonkryst/MyFinances/issues/962)) ([f0e4556](https://github.com/jasonkryst/MyFinances/commit/f0e45563fd9ace6774507c324ea66eff652cd340))
+* load the strings only lazy pages use after the first paint ([#962](https://github.com/jasonkryst/MyFinances/issues/962)) ([ea554b4](https://github.com/jasonkryst/MyFinances/commit/ea554b47a750d9d9ba781f9e20206996f2d99527))
+
 ## [8.41.0](https://github.com/jasonkryst/MyFinances/compare/v8.40.0...v8.41.0) (2026-12-23)
 
 
