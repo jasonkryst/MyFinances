@@ -16,6 +16,7 @@ import {
 import { t } from './i18n.js';
 import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
 import { inflationFactor } from './inflation.js';
+import { fireGuaranteedAnnual } from './retirementIncomeCore.js';
 
 // Bounds enforced on the user-editable scenario deltas: a conservative
 // scenario can never be more optimistic than moderate, and vice versa.
@@ -692,7 +693,9 @@ function renderProjectionPanel(app, accounts) {
 export function computeCoastFireScenarios(app, accounts, conservativeDelta, aggressiveDelta) {
     const investment = accounts.filter(a => a.retirementSubtype !== 'Pension');
     const customTarget = getCoastFireTarget(app);
-    const fireNumber = computeFireNumber(app);
+    // #929: Health's FIRE number, less the guaranteed income paying by retirement.
+    const guaranteed = fireGuaranteedAnnual(app.retirementIncomes, app.retirementTargetDate || null, todayISO(), getInflationRate(app));
+    const fireNumber = computeFireNumber(app, guaranteed.annual);
     const target = customTarget ?? (fireNumber > 0 ? fireNumber : null);
     const monthsUntilTarget = DebtCalculator.calculateMonthsBetweenDates(
         new Date(),

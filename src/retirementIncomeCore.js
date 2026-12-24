@@ -5,7 +5,9 @@
 // as a pension quote is). Once paying, it grows by its cost-of-living
 // adjustment. Everything here returns face value unless it says otherwise;
 // the page converts with forView (dollarsView.js).
-import { inflationFactor } from './inflation.js';
+import { inflationFactor, sanitizeInflationRate } from './inflation.js';
+
+export { sanitizeInflationRate };
 
 const BREAKEVEN_MONTHS = 480;
 
