@@ -19,7 +19,8 @@ LOCALES_URL = BASE_URL.rstrip('/') + '/src/locales/'
 def _load_dicts(page):
     return page.evaluate(f"""async () => {{
         const load = async (c) => (await import('{LOCALES_URL}' + c + '.js?parity')).default;
-        return {{ en: await load('en'), es: await load('es'), pl: await load('pl') }};
+        // #962: English is en.js plus the page strings in enPages.js.
+        return {{ en: {{ ...(await load('en')), ...(await load('enPages')) }}, es: await load('es'), pl: await load('pl') }};
     }}""")
 
 
@@ -109,3 +110,34 @@ def test_set_locale_rerenders_current_non_health_page(app_page):
     page.wait_for_function(
         "(b) => document.querySelector('#retirementSection h2')?.textContent.trim() !== b", arg=before)
     assert 'Jubilación' in page.inner_text('#retirementSection h2')
+
+
+# ------------------------------------------------- page strings (#962)
+
+@pytest.mark.feature
+def test_lazy_pages_wait_for_their_strings(app_page_no_sw):
+    """The English strings only lazy pages use are in enPages.js, off the first
+    page. Holding that file back: the landing page still paints (the ready
+    marker waits for the second tier, so it waits too), and a lazy page waits
+    for its strings instead of showing raw keys."""
+    page = app_page_no_sw
+    held = []
+    page.route('**/src/locales/enPages.js*', lambda route: held.append(route))
+    # Not page.reload(): the harness wraps it to wait for the ready marker.
+    with page.expect_navigation(wait_until='domcontentloaded'):
+        page.evaluate("() => location.reload()")
+    page.wait_for_selector('#healthSection.active', state='attached', timeout=20000)
+    assert page.evaluate("() => document.documentElement.dataset.appReady") != 'true'
+    page.evaluate("() => { window.app.switchPage('strategy', { subTab: 'scenarios' }); }")
+    # The second tier itself is loaded and evaluated: before #962's wait, the
+    # page would render here with raw keys.
+    page.evaluate("async () => { await import('/src/appFeatures.js'); await import('/src/scenarios.js'); }")
+    assert held, 'enPages.js was never requested'
+    assert page.locator('#scenariosRoot').inner_text() == ''
+    for route in held:
+        route.continue_()
+    page.wait_for_selector('#scenariosRoot #scnResults', timeout=10000)
+    page.wait_for_selector('html[data-app-ready="true"]', timeout=10000)
+    text = page.locator('#scenariosRoot').inner_text()
+    assert 'scenarios.' not in text, text[:300]
+    assert 'Baseline and scenario' in text

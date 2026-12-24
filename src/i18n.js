@@ -80,6 +80,20 @@ export function ensureLocaleLoaded(code) {
     return _loading[code];
 }
 
+// #962: the English strings only lazily loaded pages use live in
+// locales/enPages.js, off the first page. Every lazy module loader
+// (lazyModules.js) waits for this before its module runs. A failed load is not
+// cached, so the next lazy load retries; until then t() shows the key.
+let _pageStrings = null;
+export function ensurePageStrings() {
+    if (!_pageStrings) {
+        _pageStrings = import('./locales/enPages.js')
+            .then(mod => { Object.assign(DICTIONARIES.en, mod.default); })
+            .catch(err => { _pageStrings = null; console.error('Failed to load page strings', err); });
+    }
+    return _pageStrings;
+}
+
 // Fetches the other dictionaries in the background so a later switch in
 // Settings is synchronous. Called after the landing page has rendered.
 export function preloadAllLocales() {

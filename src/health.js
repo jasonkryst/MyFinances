@@ -4,7 +4,7 @@ import { isStatementPaid, computeStatementHint } from './debtPayoffSchedule.js';
 import { computeMonthlyIncomeForMonth, computeSavingsRate, formatShortDate, formatMonthYear, formatCurrency, formatCurrencyAxis, getCurrencyAffix, escapeHtml, renderChartDataTable, todayISO, isIncomeEnded } from './utils.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { ledgerBalanceState, surplusWindowFromLedger } from './ledgerStateCore.js';
-import { t, plural, getIntlLocale } from './i18n.js';
+import { t, plural, getIntlLocale, ensurePageStrings } from './i18n.js';
 import { getLedgerTransactions } from './ledgerTransactions.js';
 import { computeRecurringCashFlowForMonth } from './recurringCashFlow.js';
 import {
@@ -390,7 +390,8 @@ async function addLateInsights(app, section, m) {
     const panel = section.querySelector('#healthRecommendationsPanel');
     if (!panel || m.recommendations.length >= 3) return;
     const [{ subscriptionReviewRows }, { needsRecommendation }] = await Promise.all([
-        import('./subscriptionReviewCore.js'), import('./spendingRule.js')
+        import('./subscriptionReviewCore.js'), import('./spendingRule.js'),
+        ensurePageStrings() // #962: spendingRule.health.* are page strings
     ]);
     if (!panel.isConnected) return;
     // A signal for tests that wait on "no late insight" (#940).
