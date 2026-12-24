@@ -114,7 +114,7 @@ Every `/api` route needs a browser session and, for mutating requests, the CSRF 
 |---|---|
 | `/auth/*` | Setup status, register, login, logout, forgot/reset/change password and the password policy (`src/routes/auth.js`). |
 | `/api/accounts`, `/api/bills`, `/api/expenses`, `/api/incomes`, `/api/bonuses`, `/api/debts`, `/api/recurring-templates`, `/api/emergency-funds`, `/api/sinking-funds`, `/api/persons` | CRUD resources. |
-| `/api/reconciliations`, `/api/plan-history`, `/api/retirement-snapshots`, `/api/transfers`, `/api/manual-transactions`, `/api/balance-history`, `/api/net-worth-snapshots` | More CRUD resources. |
+| `/api/reconciliations`, `/api/plan-history`, `/api/retirement-snapshots`, `/api/transfers`, `/api/manual-transactions`, `/api/balance-history`, `/api/net-worth-snapshots`, `/api/assets`, `/api/scenarios` | More CRUD resources. |
 | `/api/settings`, `/api/ledger-overrides`, `/api/ledger-cleared` | Keyed resources, written with `PUT` and removed with `DELETE` by key. |
 | `/api/plan-settings` | The single settings row (`GET`, `PATCH`) and its milestones (`POST`, `DELETE /milestones`). |
 | `/api/notifications` | In-app alerts (see "Notifications"). |

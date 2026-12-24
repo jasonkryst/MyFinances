@@ -10,7 +10,7 @@ export const AUDIT_TABLE_ORDER = [
     'accounts', 'debts', 'incomes', 'bonuses', 'recurring_templates', 'expenses', 'bills', 'transfers',
     'manual_transactions', 'posted_transactions', 'emergency_funds', 'sinking_funds', 'reconciliations', 'balance_history',
     'net_worth_snapshots', 'retirement_snapshots', 'plan_history', 'persons', 'ledger_amount_overrides',
-    'ledger_cleared_transactions', 'plan_settings', 'settings', 'assets'
+    'ledger_cleared_transactions', 'plan_settings', 'settings', 'assets', 'scenarios'
 ];
 
 const NAME_FIELDS = ['name', 'description'];
@@ -158,7 +158,8 @@ export const RESTORABLE_TABLES = {
     manual_transactions: { collection: 'manualTransactions', path: '/api/manual-transactions', recreate: true, ledgerType: 'manual' },
     emergency_funds: { collection: 'emergencyFunds', path: '/api/emergency-funds', recreate: true, ledgerType: null },
     sinking_funds: { collection: 'sinkingFunds', path: '/api/sinking-funds', recreate: true, ledgerType: null },
-    assets: { collection: 'assets', path: '/api/assets', recreate: true, ledgerType: null }
+    assets: { collection: 'assets', path: '/api/assets', recreate: true, ledgerType: null },
+    scenarios: { collection: 'scenarios', path: '/api/scenarios', recreate: true, ledgerType: null }
 };
 
 // Equal for restore purposes: null and undefined match, a number matches its

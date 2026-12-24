@@ -2503,6 +2503,9 @@ export default {
     "import.skippedType.retirementSnapshots": "Retirement snapshots",
     "import.skippedType.transfers": "Transfers",
     "import.skippedType.manualTransactions": "Manual transactions",
+    "import.skippedType.assets": "Property",
+    "import.skippedType.postedTransactions": "Posted transactions",
+    "import.skippedType.scenarios": "Saved scenarios",
     // #678: effective-dated amounts
     "amounts.appliesFrom": "Applies from",
     "amounts.allOccurrences": "All occurrences (correct a mistake)",
@@ -2728,6 +2731,7 @@ export default {
     "subs.health.text.other": "Your subscriptions cost {annual} a year, and {count} have not been reviewed in 12 months.",
     "subs.health.action": "Review subscriptions",
     "history.table.assets": "Property",
+    "history.table.scenarios": "Saved scenario",
     "reports.nwProperty": "Property",
     "assets.health.metric": "Home loan-to-value",
     "assets.health.text": "{name} is {ltv}% loan-to-value. PMI may apply above 80%.",

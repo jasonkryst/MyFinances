@@ -8,7 +8,7 @@ const {
 
 describe('the declared collections', () => {
     test('every path is an /api/ collection mapped to a table', () => {
-        expect(ALL_RESOURCE_PATHS.length).toBe(22);
+        expect(ALL_RESOURCE_PATHS.length).toBe(23);
         for (const path of ALL_RESOURCE_PATHS) {
             expect(path).toMatch(/^\/api\/[a-z-]+$/);
             expect(RESOURCE_TABLES[path]).toMatch(/^[a-z_]+$/);
@@ -54,6 +54,7 @@ describe('the declared collections', () => {
             '/api/reconciliations': 'reconciliations',
             '/api/plan-history': 'plan_history',
             '/api/assets': 'assets',
+            '/api/scenarios': 'scenarios',
             '/api/retirement-snapshots': 'retirement_snapshots',
             '/api/transfers': 'transfers',
             '/api/manual-transactions': 'manual_transactions',

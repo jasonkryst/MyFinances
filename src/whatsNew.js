@@ -10,10 +10,17 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.43.0 — 2026-12-24',
+        items: [
+            '<strong>Save a scenario.</strong> On Payment Plan, Scenarios, name your changes and save them to compare again later. A saved scenario keeps only the changes: each time you open it, it is worked out again from your accounts, income and debts as they are then.',
+            'Saved scenarios are in your backups.'
+        ]
+    },
+    {
         version: '8.42.0 — 2026-12-23',
         items: [
             '<strong>Scenarios.</strong> Payment Plan has a new Scenarios tab for trying a change before you make it: an income that changes or stops, a new recurring cost or income, a one-off, an extra debt payment or a refinance. See your plan as it is beside the plan with the changes: each account\'s lowest balance, the first month cash would go below zero, your debt-free date, the interest still to pay and your net worth in 12 months and 5 years, with a chart of your cash.',
-            'A scenario is never saved and changes nothing: leave the page and it is gone.'
+            'A scenario changes nothing: your accounts, plan and transactions stay as they are.'
         ]
     },
     {

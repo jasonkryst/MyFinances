@@ -190,6 +190,7 @@ export class DebtTrackerApp {
         this.reconciliations = [];
         this.planHistory = [];
         this.assets = []; // #936: homes, vehicles and other property
+        this.scenarios = []; // #957: saved Plan > Scenarios (changes only)
         this.retirementSnapshots = [];
         this.transfers = [];
         this.manualTransactions = [];

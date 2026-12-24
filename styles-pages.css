@@ -6849,6 +6849,16 @@ body.dark-mode .plan-subtab-btn { color: #cbd5e1; }
 body.dark-mode .scn-item { border-bottom-color: #334155; }
 .scn-item > span:first-child { flex: 1 1 auto; min-width: 0; }
 .scn-tag { font-size: 0.85rem; font-weight: 600; color: var(--danger-text); }
+/* #957: saved scenarios */
+.scn-saved { margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #e5e7eb; }
+body.dark-mode .scn-saved { border-bottom-color: #334155; }
+.scn-saved-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.scn-saved-item { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #e5e7eb; overflow-wrap: anywhere; }
+body.dark-mode .scn-saved-item { border-bottom-color: #334155; }
+.scn-saved-name { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.scn-saved-count { font-size: 0.85rem; color: var(--text-secondary, #4b5563); }
+.scn-saved-current { border-left: 3px solid var(--primary-color); padding-left: 8px; }
+.scn-save-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .scn-form { margin-top: 16px; }
 .scn-fields { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
 .scn-field { min-width: 0; }
