@@ -5,7 +5,7 @@
     "server/src/auth/totpCrypto.js": 79,
     "src/amountSchedule.js": 76,
     "src/balanceHistoryCore.js": 84,
-    "src/birthMonth.js": 0,
+    "src/birthMonth.js": 79,
     "src/bankCsvCore.js": 80,
     "src/bankImportPlan.js": 82,
     "src/bankMatchCore.js": 88,
