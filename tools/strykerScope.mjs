@@ -157,6 +157,8 @@ export const MUTATE_SCOPE = {
     'server/src/auth/totp.js': true,
     'server/src/auth/totpCrypto.js': true,
     'server/src/auth/recoveryCodes.js': true,
+    // #934: the photo metadata stripper (adversarial fixtures in tests/unit/imageMetadata.test.js).
+    'server/src/attachments/imageMetadata.js': true,
     // #269: bank CSV import parsing and matching (stage 1 of the bank-import design).
     'src/bankCsvCore.js': true,
     'src/bankMatchCore.js': true,

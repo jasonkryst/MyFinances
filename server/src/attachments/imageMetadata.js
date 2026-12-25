@@ -304,9 +304,11 @@ function zeroHeicMetadata(buf) {
     for (const id of ids) {
         const item = extents.get(id);
         need(item && (item.method === 0 || (item.method === 1 && idat)));
+        // Method 1 addresses idat's content only: an extent never reaches past it.
         const origin = item.method === 1 ? idat.content : 0;
+        const limit = item.method === 1 ? idat.end : buf.length;
         for (const { offset, length } of item.extents) {
-            need(length > 0 && origin + offset + length <= buf.length);
+            need(length > 0 && origin + offset + length <= limit);
             out.fill(0, origin + offset, origin + offset + length);
         }
     }
