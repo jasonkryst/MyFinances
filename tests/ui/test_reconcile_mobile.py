@@ -72,5 +72,5 @@ def test_reconciliation_history_actions_are_tappable_on_a_phone(app_page):
     _open_history(page)
     boxes = page.evaluate("""() => [...document.querySelectorAll('.recon-history-table tbody tr:first-child .recon-history-actions button')]
         .map(b => { const r = b.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inView: r.right <= window.innerWidth && r.left >= 0 }; })""")
-    assert len(boxes) == 3, boxes
+    assert len(boxes) == 4, boxes  # Files (#934), then the other actions
     assert all(b['inView'] and b['h'] >= 44 and b['w'] >= 44 for b in boxes), boxes
