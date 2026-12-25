@@ -31,7 +31,10 @@ function downloadBlob(blob, fileName) {
     a.click();
     document.body.removeChild(a);
     // Firefox starts the download after click() returns: revoking at once can cancel it.
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    // Under Node (the unit tests) the pending revoke must not keep the process alive;
+    // in a browser setTimeout returns a number and this is a no-op.
+    const timer = setTimeout(() => URL.revokeObjectURL(url), 60000);
+    if (typeof timer?.unref === 'function') timer.unref();
 }
 
 function setExportStatus(text) {

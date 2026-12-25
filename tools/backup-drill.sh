@@ -155,8 +155,9 @@ if out="$("$ROOT/restore.sh" --yes "$DUMPS/drill.dump" 2>&1)"; then fail "restor
 echo "$out" | grep -q 'postgres is not running' || fail "restore.sh with postgres down said: $out"
 docker compose rm -f postgres > /dev/null
 docker volume rm "$PG_VOLUME" > /dev/null
-# The backup containers mount the attachments too (read-only): all three go first.
-docker compose rm -sf server backup > /dev/null
+# The backup containers mount the attachments too (read-only): all three go
+# first, the pre-update one included (it has exited, but its container stays).
+docker compose rm -sf server backup pre-update-backup > /dev/null
 docker volume rm "$ATT_VOLUME" > /dev/null || fail "could not remove the attachments volume"
 docker compose up -d --no-build --no-deps postgres > /dev/null
 wait_healthy postgres 120
