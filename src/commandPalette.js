@@ -256,12 +256,14 @@ export function filterPaletteItems(app, commands, query) {
     return [...matched, ...records];
 }
 
+// Wires the palette's own controls and returns { open, close, isOpen }, or null
+// without its markup. The toolbar button and Ctrl/Cmd+K stay in ui.js, which
+// loads this module on first use (#965).
 export function initCommandPalette(app) {
     const overlay = document.getElementById('commandPaletteOverlay');
-    const btn = document.getElementById('commandPaletteBtn');
     const input = document.getElementById('commandPaletteInput');
     const list = document.getElementById('commandPaletteList');
-    if (!overlay || !input || !list) return;
+    if (!overlay || !input || !list) return null;
 
     let commands = [];
     let filtered = commands;
@@ -326,7 +328,6 @@ export function initCommandPalette(app) {
         cmd.run();
     }
 
-    if (btn) btn.addEventListener('click', open);
 
     input.addEventListener('input', () => {
         filtered = filterPaletteItems(app, commands, input.value);
@@ -364,12 +365,8 @@ export function initCommandPalette(app) {
     });
 
     document.addEventListener('keydown', e => {
-        const isToggleKey = (e.key === 'k' || e.key === 'K') && (e.metaKey || e.ctrlKey);
-        if (isToggleKey) {
-            e.preventDefault();
-            if (isOpen()) close(); else open();
-        } else if (e.key === 'Escape' && isOpen()) {
-            close();
-        }
+        if (e.key === 'Escape' && isOpen()) close();
     });
+
+    return { open, close, isOpen };
 }

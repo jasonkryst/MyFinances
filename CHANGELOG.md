@@ -4,6 +4,24 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.47.0](https://github.com/jasonkryst/MyFinances/compare/v8.46.1...v8.47.0) (2026-12-25)
+
+
+### Features
+
+* attach receipts, statements and photos to records ([#934](https://github.com/jasonkryst/MyFinances/issues/934)) ([9b78d80](https://github.com/jasonkryst/MyFinances/commit/9b78d80fdf83b0c8d0a31cc4f03ac7d38fc80d19))
+* attach receipts, statements and photos to transactions, debts, accounts and reconciliations ([49d5d4d](https://github.com/jasonkryst/MyFinances/commit/49d5d4d0f28e6c87bb0aad23172b09fbf1b859ea))
+* **ops:** attachments volume, backups and restore ([#934](https://github.com/jasonkryst/MyFinances/issues/934)) ([48ee79c](https://github.com/jasonkryst/MyFinances/commit/48ee79cf20dde652f6436312958b0c5596fd813e))
+* **server:** attachments API, zip backup and cleanup job ([#934](https://github.com/jasonkryst/MyFinances/issues/934)) ([989b464](https://github.com/jasonkryst/MyFinances/commit/989b464b308797f9f48bada84bb9e8e40d2316fe))
+* **server:** type uploads by magic bytes and strip photo location ([#934](https://github.com/jasonkryst/MyFinances/issues/934)) ([789708d](https://github.com/jasonkryst/MyFinances/commit/789708d7bd883b82c8bf4495e013268271301039))
+
+
+### Bug Fixes
+
+* a pending download revoke no longer holds the unit tests open; drill frees the attachments volume ([f79751f](https://github.com/jasonkryst/MyFinances/commit/f79751fc5197d0d7fcfd50e5d0227520e2532761))
+* attachments keep through Undo, lose all photo location, and import safely ([480cab3](https://github.com/jasonkryst/MyFinances/commit/480cab3c96121c2b5db6d90c8d97eba5ac252c24))
+* the attached-files export option is a switch like the other Settings toggles ([616798f](https://github.com/jasonkryst/MyFinances/commit/616798fb828e60df53339053eebb25c570461d83))
+
 ## [8.46.1](https://github.com/jasonkryst/MyFinances/compare/v8.46.0...v8.46.1) (2026-12-24)
 
 

@@ -45,7 +45,7 @@ export const MUTATE_SCOPE = {
         'escapeHtml', 'getReportRangeMonths', 'reportRangeMonthsList', 'getPriorEquivalentRangeEnd',
     ],
     'src/sanitizers.js': [
-        'sanitizePerson', 'sanitizeAccount', 'sanitizeBankImportProfile', 'sanitizeDebt', 'sanitizeOwnershipSplit', 'remapDebtPersonRefs', 'remapAccountPersonRefs',
+        'sanitizePerson', 'sanitizeAccount', 'sanitizeBankImportProfile', 'sanitizeDebt', 'remapDebtPersonRefs', 'remapAccountPersonRefs',
         'remapIncomePersonRef', 'sanitizeIncome', 'sanitizeBonus', 'sanitizeBill', 'sanitizeExpense',
         'sanitizeRecurringTemplate', 'sanitizeLedgerOverrides', 'sanitizeHomePurchasePlan',
         'sanitizeLedgerClearedTransactions', 'sanitizeEmergencyFund', 'sanitizeSinkingFund',
@@ -180,6 +180,8 @@ export const MUTATE_SCOPE = {
     // #547: category budget derivation and mutations (render/panel code stays out).
     'src/categoryBudgets.js': ['_configured', '_isFixed', '_rolloverOf', 'computeRolloverCarriesForApp', 'computeDerivedBudgetByCategory', 'computeCategoryBudgets',
         'setCategoryBudget', 'resetCategoryBudget', 'getKnownBudgetCategories'],
+    // #965: out of sanitizers.js so the first page can load it alone.
+    'src/ownershipSplit.js': ['sanitizeOwnershipSplit'],
     'src/projectionCore.js': ['makeLedgerTransactionId', 'getLedgerTransactionsForMonth', 'computeAccountBalance', 'buildProjectedAccountTransactions'],
 };
 

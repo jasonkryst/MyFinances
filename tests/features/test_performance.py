@@ -34,11 +34,10 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(_
 EXPECTED_PRELOADED_MODULES = [
     'src/locales/en.js',
     'src/postgresSync.js',
-    'src/commandPalette.js',
     'src/undo.js',
     'src/debtOwnership.js',
     'src/settingsSchema.js',
-    'src/sanitizers.js',
+    'src/ownershipSplit.js',
 ]
 
 LIGHTHOUSE_CATEGORIES = [

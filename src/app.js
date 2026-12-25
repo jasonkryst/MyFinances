@@ -7,7 +7,7 @@ import {
     restoreLastPlan as restoreLastPlanFeature,
     recalculateLoanRankedPlan as recalculateLoanRankedPlanFeature
 } from './strategyPlanCalculation.js';
-import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal } from './ui.js';
+import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal, warmCommandPalette, warmDialogs } from './ui.js';
 import { registerServiceWorker } from './serviceWorker.js';
 import { parseLocation, initRouter, applyLocation, applySettingsFromLocation } from './router.js';
 import { APP_VERSION, renderLazyLoadError } from './utils.js';
@@ -366,6 +366,10 @@ export class DebtTrackerApp {
     // The second half of boot (#713), run once the landing page has painted
     // and the feature modules (appFeatures.js) are in.
     async _finishBoot(stylesIn) {
+        // #965: the palette and the confirm dialogs load beside the feature
+        // modules, so they open at once from here on; neither fails boot (a
+        // failure retries on use).
+        const paletteIn = Promise.all([warmCommandPalette(this), warmDialogs()]);
         try {
             await loadAppFeatures();
         } catch (err) {
@@ -374,6 +378,7 @@ export class DebtTrackerApp {
             return;
         }
         await stylesIn; // Settings may open below
+        await paletteIn;
         // Auto-capture monthly net worth snapshot if enabled
         // Skipped while there is nothing to measure: a $0 snapshot would hide
         // the live point the Net Worth report shows for an empty history (#574).
