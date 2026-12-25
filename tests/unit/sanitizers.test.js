@@ -32,9 +32,18 @@ const {
 } = require('../../src/sanitizers.js');
 
 describe('sanitizePerson', () => {
+    // #971: an optional birth month, 'YYYY-MM' or null.
+    test('keeps a birth month and drops anything else', () => {
+        expect(sanitizePerson({ id: 1, name: 'A', birthMonth: '1980-03' }, 1).birthMonth).toBe('1980-03');
+        expect(sanitizePerson({ id: 1, name: 'A', birthMonth: '1980-03-15' }, 1).birthMonth).toBe('1980-03');
+        expect(sanitizePerson({ id: 1, name: 'A' }, 1).birthMonth).toBeNull();
+        for (const bad of ['1980-13', '1899-12', '9999-01', 1980, '<b>1980-03</b>']) {
+            expect(sanitizePerson({ id: 1, name: 'A', birthMonth: bad }, 1).birthMonth).toBeNull();
+        }
+    });
     test('passes through a well-formed record', () => {
         const result = sanitizePerson({ id: 7, name: 'Alice' }, 1);
-        expect(result).toEqual({ id: 7, name: 'Alice' });
+        expect(result).toEqual({ id: 7, name: 'Alice', birthMonth: null });
     });
 
     test('applies idFallback when id is missing', () => {

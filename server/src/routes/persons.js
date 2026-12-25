@@ -7,6 +7,7 @@ export default createCrudResource({
     requiredFields: ['name'],
     columns: {
         id: 'id',
-        name: 'name'
+        name: 'name',
+        birthMonth: 'birth_month' // #971
     }
 });
