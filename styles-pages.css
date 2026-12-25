@@ -3181,6 +3181,15 @@ body.dark-mode .rpt-tab-btn:hover {
 .dt-import-choice .btn {
     margin-right: 8px;
 }
+/* #934: a listed file that is not on the server. */
+.attach-missing {
+    display: block;
+    color: var(--danger-text);
+}
+/* #934: Replace deletes the attached files; said before the choice, in the body colour. */
+.dt-import-warning {
+    font-weight: 600;
+}
 .import-warnings-list {
     margin-top: 10px;
 }

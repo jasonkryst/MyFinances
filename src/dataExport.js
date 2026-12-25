@@ -2,7 +2,7 @@
 
 import { APP_VERSION, normalizeText, sanitizeFiniteNumber, discardBody } from './utils.js';
 import { t, plural } from './i18n.js';
-import { getCsrfCookie } from './storage.js';
+import { getCsrfCookie, loadFromPostgres } from './storage.js';
 import { requestLogin } from './loginGate.js';
 import { getFilteredSortedLedgerTransactions } from './ledgerTransactions.js';
 import { sanitizeParsedState } from './sanitizers.js';
@@ -30,7 +30,8 @@ function downloadBlob(blob, fileName) {
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    // Firefox starts the download after click() returns: revoking at once can cancel it.
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 function setExportStatus(text) {
@@ -80,14 +81,33 @@ async function importZip(app, file, { requestImportMode, onZipResult }) {
     try {
         result = await importZipForPostgres(app, file, shouldReplace ? 'replace' : 'merge');
     } catch (err) {
-        report('error', ZIP_ERROR_CODES.includes(err?.code) ? t(`attach.zipError.${err.code}`) : t('attach.zipError.generic'));
+        // A 4xx is a refusal: the server rolls back or never starts, so nothing changed.
+        // Anything else (a 5xx, a dropped connection) may come after the data committed:
+        // show what is there now and say so.
+        if (err?.status >= 400 && err.status < 500) {
+            report('error', ZIP_ERROR_CODES.includes(err.code) ? t(`attach.zipError.${err.code}`) : t('attach.zipError.generic'));
+            return;
+        }
+        try {
+            await loadFromPostgres(app);
+            app.updateUI();
+            app.refreshCurrentPageData();
+        } catch { /* the message below already says to check */ }
+        report('error', t('attach.zipError.unfinished'));
         return;
     }
     await seedMissingBalanceHistory(app);
     app.updateUI();
     app.refreshCurrentPageData();
-    report('success', plural('attach.zipImported', Math.max(0, Number(result?.attachments?.imported) || 0)),
-        Array.isArray(result?.warnings) ? result.warnings : []);
+    let message = plural('attach.zipImported', Math.max(0, Number(result?.attachments?.imported) || 0));
+    // A merge skips records it already has (#567), as the JSON merge reports.
+    const skipped = Object.entries(result?.skipped && typeof result.skipped === 'object' ? result.skipped : {})
+        .filter(([, count]) => Number.isInteger(count) && count > 0);
+    if (skipped.length > 0) {
+        const list = skipped.map(([field, count]) => t('import.mergeSkippedItem', { label: t(`import.skippedType.${field}`), count })).join(', ');
+        message = `${message} ${t('import.mergeSkipped', { list })}`;
+    }
+    report('success', message, Array.isArray(result?.warnings) ? result.warnings : []);
 }
 
 

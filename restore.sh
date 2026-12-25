@@ -117,7 +117,10 @@ fi
 # The whole tar is read here, so a cut-off or wrong file is refused now; and no
 # entry may point outside the attachments folder.
 if [ -n "$TAR" ]; then
-    if ! attachments_shell 'tar -tf - > /tmp/list && ! grep -Eq "^/|(^|/)\.\.(/|$)" /tmp/list' < "$TAR"; then
+    # tar warns (on stderr) when it strips a leading / or ../ from a name: any
+    # warning refuses the tar. Only plain files and folders: busybox lists a
+    # symlink as l... and a hard link as "name -> target".
+    if ! attachments_shell 'tar -tvf - 2> /tmp/err > /tmp/list && [ ! -s /tmp/err ] && ! grep -Eq "^[^d-]| -> " /tmp/list' < "$TAR"; then
         echo "ERROR: $TAR is not a readable attachments tar; the database was not touched." >&2
         exit 1
     fi
@@ -162,7 +165,8 @@ if [ -n "$TAR" ]; then
         exit 1
     fi
 else
-    echo "WARNING: the attachments were not restored: the files on the attachments volume are kept as they are," >&2
+    echo "WARNING: the attachments were not restored. The files on the attachments volume stay; any the restored" >&2
+    echo "database does not name are moved to .orphaned in the volume within a day and deleted 30 days later," >&2
     echo "and an attachment whose file is not there shows as missing. Give the .attachments.tar beside the dump" >&2
     echo "as a second argument to restore them." >&2
 fi

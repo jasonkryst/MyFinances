@@ -290,3 +290,140 @@ def test_without_the_usage_figures_a_too_large_answer_quotes_no_limit(app_page_n
     text = modal.locator("#attachError").inner_text()
     assert "0 B" not in text
     assert text == "Something went wrong. Please try again."
+
+
+def test_a_zip_import_that_fails_on_the_server_reloads_and_never_claims_nothing_changed(app_page_no_sw):
+    """A 5xx can come after the data committed: the app reloads what is there and says so."""
+    page = app_page_no_sw
+    _seed(page)
+    page.route("**/api/import/zip?*", lambda route: route.fulfill(status=500, body='{"error":{"code":"INTERNAL"}}', content_type="application/json"))
+    _open_backup(page)
+    page.set_input_files("#importJsonInput", {"name": "backup.zip", "mimeType": "application/zip", "buffer": b"PK\x03\x04 anything"})
+    page.wait_for_selector("#importModeChoice:not(.hidden)", timeout=10000)
+    with page.expect_request(lambda r: r.url.endswith("/api/debts") and r.method == "GET", timeout=20000):
+        page.click("#importModeReplaceBtn")
+    page.wait_for_function("() => document.getElementById('importResultBanner')?.classList.contains('target-result--error')", timeout=20000)
+    text = page.locator("#importResultBanner").inner_text()
+    assert "Nothing was changed" not in text
+    assert "may have been" in text
+
+
+def test_a_refused_zip_import_still_says_nothing_changed(app_page_no_sw):
+    page = app_page_no_sw
+    _seed(page)
+    page.route("**/api/import/zip?*", lambda route: route.fulfill(status=400, body='{"error":{"code":"BAD_REQUEST","message":"x"}}', content_type="application/json"))
+    _open_backup(page)
+    page.set_input_files("#importJsonInput", {"name": "backup.zip", "mimeType": "application/zip", "buffer": b"PK\x03\x04 anything"})
+    page.wait_for_selector("#importModeChoice:not(.hidden)", timeout=10000)
+    page.click("#importModeReplaceBtn")
+    page.wait_for_function("() => document.getElementById('importResultBanner')?.classList.contains('target-result--error')", timeout=20000)
+    assert "Nothing was changed" in page.locator("#importResultBanner").inner_text()
+
+
+def test_replace_warns_that_the_attached_files_go_too(app_page):
+    page = app_page
+    _seed(page)
+    _open_backup(page)
+    backup = '{"version":"8.47.0","debts":[{"name":"Other","accountBalance":1,"interestRate":1,"minimumPayment":1}]}'
+    # No files: no warning.
+    page.set_input_files("#importJsonInput", {"name": "b.json", "mimeType": "application/json", "buffer": backup.encode()})
+    page.wait_for_selector("#importModeChoice:not(.hidden)", timeout=10000)
+    assert page.locator("#importModeAttachWarning").is_hidden()
+    page.click("#importModeMergeBtn")
+    page.wait_for_selector("#importModeChoice.hidden", state="attached", timeout=10000)
+    page.wait_for_function("() => window.app.debts.some(d => d.name === 'Other')", timeout=20000)
+
+    debt_id = _id(page, "debts", "name", DEBT["name"])
+    page.evaluate("() => window.app.closeSettings?.()")
+    _open_debts(page)
+    _open_dialog(page, "debt", debt_id)
+    _upload(page, "receipt.png", "image/png", PNG)
+    page.wait_for_selector("#attachList li[data-attach-id]", timeout=10000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#attachmentsModal", state="detached", timeout=5000)
+
+    _open_backup(page)
+    page.evaluate("() => { document.getElementById('importJsonInput').value = ''; }")
+    page.set_input_files("#importJsonInput", {"name": "b.json", "mimeType": "application/json", "buffer": backup.encode()})
+    page.wait_for_selector("#importModeChoice:not(.hidden)", timeout=10000)
+    warning = page.locator("#importModeAttachWarning")
+    assert warning.is_visible()
+    assert "1 attached file" in warning.inner_text()
+    assert "Merge" in warning.inner_text()
+    page.click("#importModeMergeBtn")
+
+
+def test_undo_after_deleting_a_debt_brings_its_files_back(app_page):
+    page = app_page
+    _seed(page)
+    old_id = _id(page, "debts", "name", DEBT["name"])
+    _open_debts(page)
+    _open_dialog(page, "debt", old_id)
+    _upload(page, "receipt.png", "image/png", PNG)
+    page.wait_for_selector("#attachList li[data-attach-id]", timeout=10000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#attachmentsModal", state="detached", timeout=5000)
+
+    page.click(f'[data-debt-action="delete"][data-debt-id="{old_id}"]')
+    page.click("#deleteConfirmBtn")
+    page.wait_for_selector("#undoToast:not(.hidden)", timeout=10000)
+    wait_for_api(page, "/api/attachments/summary", lambda body: not body.get("debt"))
+    page.click("#undoToastBtn")
+    page.wait_for_function("() => document.getElementById('undoToastAnnounce').textContent === 'Restored.'", timeout=10000)
+    page.wait_for_function("(old) => window.app.debts.some(d => d.name === 'AT Car Loan' && d.id !== old)", arg=old_id, timeout=10000)
+    new_id = _id(page, "debts", "name", DEBT["name"])
+    wait_for_api(page, "/api/attachments/summary", lambda body: body.get("debt", {}).get(str(new_id)) == 1)
+    page.wait_for_function("(id) => window.app.attachmentCounts?.debt?.[String(id)] === 1", arg=new_id, timeout=10000)
+    _open_debts(page)
+    assert _files_button(page, "debt", new_id).first.inner_text().strip() == "Files (1)"
+
+
+def test_a_file_missing_from_the_server_is_shown_as_missing_without_a_download(app_page_no_sw):
+    page = app_page_no_sw
+    _seed(page)
+    debt_id = _id(page, "debts", "name", DEBT["name"])
+    rows = ('[{"id":777,"ownerType":"debt","ownerId":%d,"fileName":"lost.pdf","mime":"application/pdf","size":10,'
+            '"createdAt":"2026-12-01T00:00:00Z","hasThumbnail":false,"exists":false}]') % debt_id
+    page.route("**/api/attachments?ownerType=debt*", lambda route: route.fulfill(status=200, body=rows, content_type="application/json")
+               if route.request.method == "GET" else route.continue_())
+    _open_debts(page)
+    modal = _open_dialog(page, "debt", debt_id)
+    item = modal.locator('#attachList li[data-attach-id="777"]')
+    item.wait_for(timeout=10000)
+    assert "missing" in item.inner_text().lower()
+    assert item.locator("a.attach-download").count() == 0
+    assert item.locator("[data-attach-delete]").count() == 1
+
+
+def test_the_dialog_closes_while_its_list_is_still_loading(app_page_no_sw):
+    page = app_page_no_sw
+    _seed(page)
+    debt_id = _id(page, "debts", "name", DEBT["name"])
+    held = []
+    page.route("**/api/attachments?ownerType=debt*", lambda route: held.append(route) if route.request.method == "GET" else route.continue_())
+    _open_debts(page)
+    _files_button(page, "debt", debt_id).first.click()
+    page.wait_for_selector("#attachmentsModal[aria-busy='true']", timeout=5000)
+    page.wait_for_function("() => document.getElementById('attachmentsModal')?.contains(document.activeElement)", timeout=5000)
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#attachmentsModal", state="detached", timeout=5000)
+    # The answer arriving afterwards changes nothing.
+    for route in held:
+        route.fulfill(status=200, body="[]", content_type="application/json")
+    assert page.locator("#attachmentsModal").count() == 0
+
+
+def test_merging_a_zip_says_which_duplicates_it_skipped(app_page):
+    page = app_page
+    _seed(page)
+    _open_backup(page)
+    page.evaluate("() => { document.getElementById('exportIncludeAttachments').checked = true; }")
+    with page.expect_download(timeout=20000) as info:
+        page.evaluate("() => document.getElementById('exportJsonBtn').click()")
+    data = open(info.value.path(), "rb").read()
+    page.set_input_files("#importJsonInput", {"name": "backup.zip", "mimeType": "application/zip", "buffer": data})
+    page.wait_for_selector("#importModeChoice:not(.hidden)", timeout=10000)
+    page.click("#importModeMergeBtn")
+    page.wait_for_function("() => /Skipped duplicates/.test(document.getElementById('importResultBanner')?.textContent || '')", timeout=30000)
+    assert "Debts" in page.locator("#importResultBanner").inner_text()
+    assert page.evaluate("() => window.app.debts.filter(d => d.name === 'AT Car Loan').length") == 1

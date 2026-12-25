@@ -75,16 +75,40 @@ test('a row whose record is gone is removed with its file; a live one stays', as
     assert.deepEqual(audit.map(a => a.op), ['delete']);
 });
 
-test('a file with no row is removed once it is an hour old, never sooner', async () => {
+test('a file with no row is set aside in .orphaned once it is an hour old, never sooner', async () => {
     const live = await aDebt();
     await row('debt', live, 'u-1/2026/01/01/live-1.pdf');
     writeFile('u-1/2026/01/01/stray-9.pdf');
     writeFile('u-1/2026/01/01/inflight-10.pdf', { old: false });
     const out = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
-    assert.equal(out.filesRemoved, 1);
+    assert.equal(out.filesSetAside, 1);
+    assert.equal(out.filesPurged, 0);
     assert.ok(!fs.existsSync(path.join(DIR, 'u-1/2026/01/01/stray-9.pdf')));
+    assert.ok(fs.existsSync(path.join(DIR, '.orphaned/u-1/2026/01/01/stray-9.pdf')), 'kept, out of the way');
     assert.ok(fs.existsSync(path.join(DIR, 'u-1/2026/01/01/inflight-10.pdf')));
     assert.ok(fs.existsSync(path.join(DIR, 'u-1/2026/01/01/live-1.pdf')));
+});
+
+test('a wrong or empty database never costs the files: they are set aside, not deleted', async () => {
+    // No rows at all (a new database, a restore of an older dump without its tar).
+    writeFile('u-1/2026/01/01/a-1.pdf');
+    writeFile('u-2/2026/02/02/b-2.jpg');
+    const out = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
+    assert.equal(out.filesSetAside, 2);
+    assert.ok(fs.existsSync(path.join(DIR, '.orphaned/u-1/2026/01/01/a-1.pdf')));
+    assert.ok(fs.existsSync(path.join(DIR, '.orphaned/u-2/2026/02/02/b-2.jpg')));
+});
+
+test('a file set aside is removed once it has been there 30 days; a newer one stays', async () => {
+    const old = writeFile('.orphaned/u-1/2026/01/01/old-1.pdf');
+    fs.utimesSync(old, new Date(Date.now() - 31 * 86400000), new Date(Date.now() - 31 * 86400000));
+    const recent = writeFile('.orphaned/u-1/2026/01/01/recent-2.pdf');
+    fs.utimesSync(recent, new Date(Date.now() - 29 * 86400000), new Date(Date.now() - 29 * 86400000));
+    const out = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
+    assert.equal(out.filesPurged, 1);
+    assert.equal(out.filesSetAside, 0, '.orphaned is never swept into itself');
+    assert.ok(!fs.existsSync(old));
+    assert.ok(fs.existsSync(recent));
 });
 
 test('abandoned uploads in .tmp go after an hour; fresh ones stay', async () => {
@@ -104,12 +128,32 @@ test('a second run changes nothing', async () => {
     writeFile('.tmp/old-upload');
     await attachmentOrphansJob.run({ now: new Date(), log: quiet });
     const again = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
-    assert.deepEqual(again, { rowsRemoved: 0, filesRemoved: 0, tempRemoved: 0 });
+    assert.deepEqual(again, { rowsRemoved: 0, detachedRemoved: 0, filesSetAside: 0, filesPurged: 0, tempRemoved: 0 });
 });
 
 test('a missing attachments folder is not an error', async () => {
     fs.rmSync(DIR, { recursive: true, force: true });
     const out = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
-    assert.deepEqual(out, { rowsRemoved: 0, filesRemoved: 0, tempRemoved: 0 });
+    assert.deepEqual(out, { rowsRemoved: 0, detachedRemoved: 0, filesSetAside: 0, filesPurged: 0, tempRemoved: 0 });
     fs.mkdirSync(DIR, { recursive: true });
+});
+
+test('a deleted record\'s files go a day after the delete, without a second audit row; newer ones stay', async () => {
+    const d = await aDebt();
+    const oldId = await row('debt', d, 'u-1/2026/01/01/old-1.pdf');
+    const newId = await row('debt', d, 'u-1/2026/01/01/new-2.pdf');
+    await pool.query("UPDATE attachments SET detached_at = now() - interval '25 hours' WHERE id = $1", [oldId]);
+    await pool.query("UPDATE attachments SET detached_at = now() - interval '23 hours' WHERE id = $1", [newId]);
+    const audits = async () => (await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE table_name = 'attachments'")).rows[0].n;
+    const before = await audits();
+    const out = await attachmentOrphansJob.run({ now: new Date(), log: quiet });
+    assert.equal(out.detachedRemoved, 1);
+    assert.equal(await count(), 1);
+    assert.ok(!fs.existsSync(path.join(DIR, 'u-1/2026/01/01/old-1.pdf')));
+    assert.ok(fs.existsSync(path.join(DIR, 'u-1/2026/01/01/new-2.pdf')));
+    assert.equal(await audits(), before);
+    // A detached row whose record is gone is not an orphan: it waits its day.
+    await pool.query('DELETE FROM debts WHERE id = $1', [d]);
+    await attachmentOrphansJob.run({ now: new Date(), log: quiet });
+    assert.equal(await count(), 1);
 });

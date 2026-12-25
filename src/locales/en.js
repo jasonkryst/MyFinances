@@ -2882,6 +2882,11 @@ export default {
     "settings.notify.monthlyReview": "Last month's review is ready (early each month)",
     "notifyPage.type.review": "Monthly review",
     'dataTransfer.exportIncludeFiles': 'Include attached files (downloads a .zip)',
+    'dataTransfer.importModeSummary': 'Found: {parts}. Replace your current data entirely, or merge debts only (income & strategy will still be restored; duplicate debt names are skipped)?',
+    'dataTransfer.replaceDeletesFiles.one': 'Replace also deletes the {count} attached file you have now; only a .zip backup brings files back. Choose Merge to keep it.',
+    'dataTransfer.replaceDeletesFiles.other': 'Replace also deletes the {count} attached files you have now; only a .zip backup brings files back. Choose Merge to keep them.',
+    'dataTransfer.replaceDeletesFiles.few': 'Replace also deletes the {count} attached files you have now; only a .zip backup brings files back. Choose Merge to keep them.',
+    'dataTransfer.replaceDeletesFiles.many': 'Replace also deletes the {count} attached files you have now; only a .zip backup brings files back. Choose Merge to keep them.',
     'backupStatus.attachments': 'Attached files in this backup: {size}',
     'reconcile.attachName': 'Reconciliation of {account} on {date}',
 };

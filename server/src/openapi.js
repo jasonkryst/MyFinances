@@ -68,6 +68,12 @@ export const CUSTOM_OPERATIONS = {
     'GET /api/attachments/{id}': { summary: 'Download an attachment', description: 'Always Content-Disposition: attachment, nosniff and a sandbox CSP. 410 FILE_MISSING when the file is gone from the volume.', pathParams: ID_PARAM, response: { status: 200, description: 'The file', schema: { type: 'string', format: 'binary' }, media: 'application/octet-stream' } },
     'GET /api/attachments/{id}/thumbnail': { summary: 'An image attachment, inline', description: 'JPEG, PNG and WebP only (404 otherwise), under the same nosniff and sandbox headers.', pathParams: ID_PARAM, response: { status: 200, description: 'The image', schema: { type: 'string', format: 'binary' }, media: 'image/*' } },
     'DELETE /api/attachments/{id}': { summary: 'Delete an attachment and its file', pathParams: ID_PARAM, response: NO_CONTENT },
+    'POST /api/attachments/reattach': {
+        summary: "Move a deleted record's files to the record that replaced it",
+        description: 'Deleting a record detaches its attachments and keeps them a day; Undo and Change history re-create the record under a new id and call this. Only detached files of fromId move. 404 when toId is not your record.',
+        requestBody: obj({ ownerType: { enum: ['manualTransaction', 'postedTransaction', 'debt', 'account', 'reconciliation'] }, fromId: { type: 'integer', minimum: 1 }, toId: { type: 'integer', minimum: 1 } }, ['ownerType', 'fromId', 'toId']),
+        response: ok(obj({ reattached: { type: 'integer' } }))
+    },
     'POST /api/export/zip': {
         summary: 'Export a backup zip',
         description: 'Send the JSON backup; the answer is a zip of it (data.json), attachments.json and every attached file (attachments/<id>).',

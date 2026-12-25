@@ -120,8 +120,10 @@ async function removeQuietly(p) {
  */
 export async function saveUpload({ userId, ownerType, ownerId, tempPath, fileName, dedupe = false }) {
     let finalPath = null;
-    const client = await pool.connect();
+    let client = null;
     try {
+        // Reading, typing, stripping and hashing need no database: a connection
+        // (and the user's lock) is taken only for the quota check, the rename and the row.
         const raw = await fs.readFile(tempPath);
         const mime = sniffFileType(raw);
         if (!mime) throw new AttachmentError({ status: 415, code: 'UNSUPPORTED_FILE_TYPE', message: 'Only JPEG, PNG, WebP, HEIC and PDF files can be attached' });
@@ -132,14 +134,16 @@ export async function saveUpload({ userId, ownerType, ownerId, tempPath, fileNam
         }
         const sha256 = createHash('sha256').update(bytes).digest('hex');
         const name = displayName(fileName);
+        await fs.writeFile(tempPath, bytes, { mode: 0o600 }); // always: never trust that stripping copied
 
+        client = await pool.connect();
         await client.query('BEGIN');
         await client.query('SELECT pg_advisory_xact_lock($1, $2::int)', [LOCK_CLASS, userId]);
         const owner = await findOwner(userId, ownerType, ownerId, client);
         if (!owner) throw new AttachmentError({ status: 404, code: 'NOT_FOUND', message: 'Record not found' });
         if (dedupe) {
             const { rowCount } = await client.query(
-                'SELECT 1 FROM attachments WHERE user_id = $1 AND owner_type = $2 AND owner_id = $3 AND sha256 = $4',
+                'SELECT 1 FROM attachments WHERE user_id = $1 AND owner_type = $2 AND owner_id = $3 AND sha256 = $4 AND detached_at IS NULL',
                 [userId, ownerType, ownerId, sha256]
             );
             if (rowCount > 0) {
@@ -156,7 +160,6 @@ export async function saveUpload({ userId, ownerType, ownerId, tempPath, fileNam
         const storagePath = attachmentPath({ userId, email, recordDate: owner.recordDate, fileName: name, id, mime });
         finalPath = filePath(storagePath);
         await fs.mkdir(path.dirname(finalPath), { recursive: true, mode: 0o700 });
-        await fs.writeFile(tempPath, bytes, { mode: 0o600 });
         await fs.rename(tempPath, finalPath);
         const { rows } = await client.query(
             `WITH ins AS (
@@ -170,27 +173,36 @@ export async function saveUpload({ userId, ownerType, ownerId, tempPath, fileNam
         finalPath = null;
         return toClientRow(rows[0]);
     } catch (err) {
-        await client.query('ROLLBACK').catch(() => {});
+        if (client) await client.query('ROLLBACK').catch(() => {});
         if (finalPath) await removeQuietly(finalPath);
         throw err;
     } finally {
-        client.release();
+        client?.release();
         await removeQuietly(tempPath);
     }
 }
 
 export async function listFor(userId, ownerType, ownerId, db = pool) {
     const { rows } = await db.query(
-        `SELECT ${ROW_SQL} FROM attachments WHERE user_id = $1 AND owner_type = $2 AND owner_id = $3 ORDER BY id`,
+        `SELECT ${ROW_SQL}, storage_path FROM attachments WHERE user_id = $1 AND owner_type = $2 AND owner_id = $3 AND detached_at IS NULL ORDER BY id`,
         [userId, ownerType, ownerId]
     );
-    return rows.map(toClientRow);
+    // `exists`: whether the file is on the volume (a restore without its tar
+    // leaves rows whose file is not), so the dialog can say so instead of
+    // offering a download that fails. One record's files, checked in turn.
+    const out = [];
+    for (const r of rows) {
+        let exists = false;
+        try { exists = (await fs.lstat(filePath(r.storage_path))).isFile(); } catch { /* missing */ }
+        out.push({ ...toClientRow(r), exists });
+    }
+    return out;
 }
 
 /** { ownerType: { ownerId: count } } for the paperclips, in one query. */
 export async function summary(userId, db = pool) {
     const { rows } = await db.query(
-        'SELECT owner_type, owner_id, count(*)::int AS n FROM attachments WHERE user_id = $1 GROUP BY owner_type, owner_id',
+        'SELECT owner_type, owner_id, count(*)::int AS n FROM attachments WHERE user_id = $1 AND detached_at IS NULL GROUP BY owner_type, owner_id',
         [userId]
     );
     const out = {};
@@ -199,7 +211,7 @@ export async function summary(userId, db = pool) {
 }
 
 export async function getOne(userId, id, db = pool) {
-    const { rows } = await db.query(`SELECT ${ROW_SQL}, storage_path FROM attachments WHERE user_id = $1 AND id = $2`, [userId, id]);
+    const { rows } = await db.query(`SELECT ${ROW_SQL}, storage_path FROM attachments WHERE user_id = $1 AND id = $2 AND detached_at IS NULL`, [userId, id]);
     return rows[0] || null;
 }
 
@@ -215,21 +227,97 @@ async function deleteWhere(userId, whereSql, params, db) {
     return rows.length;
 }
 
+// Rows and files that already have their audit row (detached ones): gone without another.
+async function purgeWhere(whereSql, params, db) {
+    const { rows } = await db.query(`DELETE FROM attachments WHERE ${whereSql} RETURNING storage_path`, params);
+    for (const r of rows) await removeQuietly(filePath(r.storage_path));
+    return rows.length;
+}
+
+const SWEEP_BATCH = 500;
+const ownerIdList = ownerIds => (ownerIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
+
 /** Delete one attachment; false when this user has no such attachment. */
 export async function deleteOne(userId, id, db = pool) {
-    return (await deleteWhere(userId, 'id = $2', [id], db)) > 0;
+    return (await deleteWhere(userId, 'id = $2 AND detached_at IS NULL', [id], db)) > 0;
 }
 
 /** Delete every attachment this user has (an import that replaces everything). */
 export async function deleteAllAttachments(userId, db = pool) {
-    return deleteWhere(userId, 'TRUE', [], db);
+    await purgeWhere('user_id = $1 AND detached_at IS NOT NULL', [userId], db);
+    return deleteWhere(userId, 'detached_at IS NULL', [], db);
 }
 
-/** Delete every attachment of these records (an owner's delete). Returns the count. */
+/** Delete every attachment of these records now (an account: its delete cannot be undone). */
 export async function deleteAttachmentsFor(userId, ownerType, ownerIds, db = pool) {
-    const ids = (ownerIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
+    const ids = ownerIdList(ownerIds);
     if (!OWNER_TABLES[ownerType] || ids.length === 0) return 0;
-    return deleteWhere(userId, 'owner_type = $2 AND owner_id = ANY($3::bigint[])', [ownerType, ids], db);
+    await purgeWhere('user_id = $1 AND owner_type = $2 AND owner_id = ANY($3::bigint[]) AND detached_at IS NOT NULL', [userId, ownerType, ids], db);
+    return deleteWhere(userId, 'owner_type = $2 AND owner_id = ANY($3::bigint[]) AND detached_at IS NULL', [ownerType, ids], db);
+}
+
+async function ownerExists(userId, ownerType, ownerId, db) {
+    const table = OWNER_TABLES[ownerType]; // a constant of this module, never input
+    if (!table) return false;
+    const { rows } = await db.query(`SELECT 1 FROM ${table} WHERE user_id = $1 AND id = $2`, [userId, ownerId]);
+    return rows.length > 0;
+}
+
+// A deleted record's files are kept this long after its delete, off every view
+// but still counted in the quota, so Undo or Change history can bring them back
+// with it (under its new id); the nightly job removes them after.
+export const DETACHED_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Take these records' attachments off them (the record was deleted): they stop
+ * showing at once, and the audit row says deleted now. Returns the count.
+ */
+export async function detachAttachmentsFor(userId, ownerType, ownerIds, db = pool) {
+    const ids = ownerIdList(ownerIds);
+    if (!OWNER_TABLES[ownerType] || ids.length === 0) return 0;
+    const { rows } = await db.query(
+        `WITH det AS (
+            UPDATE attachments SET detached_at = now()
+            WHERE user_id = $1 AND owner_type = $2 AND owner_id = ANY($3::bigint[]) AND detached_at IS NULL
+            RETURNING ${ROW_SQL}
+         ), ${auditCteSql({ table: 'attachments', op: 'delete', source: 'det', rowId: 'det.id::text', before: recordJsonSql('det', AUDIT_COLUMNS) })}
+         SELECT count(*)::int AS n FROM det`,
+        [userId, ownerType, ids]
+    );
+    return rows[0].n;
+}
+
+/**
+ * Put the files a deleted record had back on the record that replaced it (Undo,
+ * Change history). Only this user's detached files of that record move, and
+ * only onto a record of this user. Returns the count; null when `toId` is not
+ * one of this user's records.
+ */
+export async function reattachAttachments(userId, ownerType, fromId, toId, db = pool) {
+    if (!(await ownerExists(userId, ownerType, toId, db))) return null;
+    const { rows } = await db.query(
+        `WITH re AS (
+            UPDATE attachments SET owner_id = $4, detached_at = NULL, row_version = row_version + 1
+            WHERE user_id = $1 AND owner_type = $2 AND owner_id = $3 AND detached_at IS NOT NULL
+            RETURNING ${ROW_SQL}
+         ), ${auditCteSql({ table: 'attachments', op: 'create', source: 're', rowId: 're.id::text', after: recordJsonSql('re', AUDIT_COLUMNS) })}
+         SELECT count(*)::int AS n FROM re`,
+        [userId, ownerType, fromId, toId]
+    );
+    return rows[0].n;
+}
+
+/** Remove what was detached more than DETACHED_KEEP_MS ago, rows and files. Returns the count. */
+export async function purgeDetachedAttachments(nowMs = Date.now(), db = pool) {
+    let removed = 0;
+    for (;;) {
+        const n = await purgeWhere(
+            `id IN (SELECT id FROM attachments WHERE detached_at < to_timestamp($1 / 1000.0) LIMIT ${SWEEP_BATCH})`,
+            [nowMs - DETACHED_KEEP_MS], db
+        );
+        removed += n;
+        if (n < SWEEP_BATCH) return removed;
+    }
 }
 
 // ── Clean-up (#934): what a delete by another path left behind ──────────────
@@ -237,12 +325,17 @@ export async function deleteAttachmentsFor(userId, ownerType, ownerIds, db = poo
 // Anything younger is left alone: an upload is written to its folder a moment
 // before its row commits, and .tmp holds uploads still arriving.
 export const ORPHAN_MIN_AGE_MS = 60 * 60 * 1000;
-const SWEEP_BATCH = 500;
+// A file no row names is moved here, not deleted, and kept this long: a wrong or
+// empty database, or a restore of an older dump without its tar, must never cost
+// the files themselves. Moving one back puts it in place again.
+export const ORPHANED_DIR = '.orphaned';
+export const ORPHAN_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 // The owner tables are this module's constants, never input.
-const ORPHAN_SQL = Object.entries(OWNER_TABLES).map(([type, table]) =>
+// A detached row's record is gone by design: it waits its day instead.
+const ORPHAN_SQL = 'detached_at IS NULL AND (' + Object.entries(OWNER_TABLES).map(([type, table]) =>
     `(owner_type = '${type}' AND NOT EXISTS (SELECT 1 FROM ${table} o WHERE o.id = attachments.owner_id AND o.user_id = attachments.user_id))`
-).join(' OR ');
+).join(' OR ') + ')';
 
 /**
  * Delete the attachments (rows and files) whose record is gone: for one user
@@ -280,9 +373,26 @@ async function olderThan(files, cutoff) {
     return old;
 }
 
+async function setAside(dir, abs, rel, nowMs) {
+    const target = path.join(dir, ORPHANED_DIR, rel);
+    try {
+        await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+        await fs.rename(abs, target);
+        // The 30 days count from now, not from the upload.
+        const now = new Date(nowMs);
+        await fs.utimes(target, now, now);
+        return true;
+    } catch (err) {
+        console.error('Attachment sweep: could not set a file aside:', err.message);
+        return false;
+    }
+}
+
 /**
- * Remove files on the volume that no row names, and abandoned uploads in
- * .tmp, once they are ORPHAN_MIN_AGE_MS old. Returns { filesRemoved, tempRemoved }.
+ * Abandoned uploads in .tmp go once they are ORPHAN_MIN_AGE_MS old. Files no
+ * row names are moved to .orphaned (same path below it) once that old, and
+ * removed from there ORPHAN_KEEP_MS later.
+ * Returns { filesSetAside, filesPurged, tempRemoved }.
  */
 export async function sweepAttachmentFiles(nowMs = Date.now(), db = pool) {
     const { dir } = attachmentConfig();
@@ -293,15 +403,20 @@ export async function sweepAttachmentFiles(nowMs = Date.now(), db = pool) {
         await removeQuietly(abs);
         tempRemoved++;
     }
+    let filesPurged = 0;
+    for (const abs of await olderThan(await listFiles(path.join(dir, ORPHANED_DIR)), nowMs - ORPHAN_KEEP_MS)) {
+        await removeQuietly(abs);
+        filesPurged++;
+    }
     let top;
     try { top = await fs.readdir(dir, { withFileTypes: true }); } catch (err) {
-        if (err.code === 'ENOENT') return { filesRemoved: 0, tempRemoved };
+        if (err.code === 'ENOENT') return { filesSetAside: 0, filesPurged, tempRemoved };
         throw err;
     }
     const files = [];
-    for (const e of top) if (e.isDirectory() && e.name !== '.tmp') await listFiles(path.join(dir, e.name), files);
+    for (const e of top) if (e.isDirectory() && e.name !== '.tmp' && e.name !== ORPHANED_DIR) await listFiles(path.join(dir, e.name), files);
     const candidates = await olderThan(files, cutoff);
-    let filesRemoved = 0;
+    let filesSetAside = 0;
     for (let i = 0; i < candidates.length; i += SWEEP_BATCH) {
         const batch = candidates.slice(i, i + SWEEP_BATCH);
         const rel = batch.map(abs => path.relative(dir, abs).split(path.sep).join('/'));
@@ -309,9 +424,8 @@ export async function sweepAttachmentFiles(nowMs = Date.now(), db = pool) {
         const known = new Set(rows.map(r => r.storage_path));
         for (let j = 0; j < batch.length; j++) {
             if (known.has(rel[j])) continue;
-            await removeQuietly(batch[j]);
-            filesRemoved++;
+            if (await setAside(dir, batch[j], rel[j], nowMs)) filesSetAside++;
         }
     }
-    return { filesRemoved, tempRemoved };
+    return { filesSetAside, filesPurged, tempRemoved };
 }

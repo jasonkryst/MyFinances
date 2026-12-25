@@ -14,7 +14,7 @@ import { pipeline } from 'node:stream/promises';
 import { THUMBNAIL_TYPES } from '../attachments/fileType.js';
 import {
     OWNER_TYPES, AttachmentError, attachmentConfig, tempDir, findOwner, saveUpload,
-    listFor, summary, usage, getOne, deleteOne, filePath, toClientRow
+    listFor, summary, usage, getOne, deleteOne, filePath, toClientRow, reattachAttachments
 } from '../attachments/store.js';
 
 const router = express.Router();
@@ -40,6 +40,7 @@ const SANDBOX_HEADERS = {
 
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
 const isId = v => typeof v === 'string' && /^\d{1,15}$/.test(v) && Number(v) > 0;
+const isBodyId = v => Number.isSafeInteger(v) && v > 0;
 
 function owner(query) {
     const { ownerType, ownerId } = query;
@@ -143,10 +144,10 @@ async function sendFile(req, res, next, { inline }) {
         const row = await getOne(req.userId, Number(req.params.id));
         if (!row || (inline && !THUMBNAIL_TYPES.includes(row.mime))) return fail(res, 404, 'NOT_FOUND', 'Attachment not found');
         const abs = filePath(row.storage_path);
+        // lstat: a link put in a file's place is never followed out of the volume.
         let stat;
-        try { stat = await fs.promises.stat(abs); } catch {
-            return fail(res, 410, 'FILE_MISSING', 'The file for this attachment is missing');
-        }
+        try { stat = await fs.promises.lstat(abs); } catch { stat = null; }
+        if (!stat?.isFile()) return fail(res, 410, 'FILE_MISSING', 'The file for this attachment is missing');
         res.set({
             ...SANDBOX_HEADERS,
             'Content-Type': row.mime,
@@ -161,6 +162,20 @@ async function sendFile(req, res, next, { inline }) {
 
 router.get('/:id', readLimiter, (req, res, next) => sendFile(req, res, next, { inline: false }));
 router.get('/:id/thumbnail', readLimiter, (req, res, next) => sendFile(req, res, next, { inline: true }));
+
+// Undo and Change history re-create a deleted record under a new id: its
+// files, detached by the delete and kept a day, move to it.
+router.post('/reattach', deleteLimiter, async (req, res, next) => {
+    const { ownerType, fromId, toId } = req.body || {};
+    if (!OWNER_TYPES.includes(ownerType) || !isBodyId(fromId) || !isBodyId(toId)) {
+        return fail(res, 400, 'BAD_REQUEST', 'ownerType, fromId and toId are required');
+    }
+    try {
+        const reattached = await reattachAttachments(req.userId, ownerType, fromId, toId);
+        if (reattached === null) return fail(res, 404, 'NOT_FOUND', 'Record not found');
+        res.json({ reattached });
+    } catch (err) { next(err); }
+});
 
 router.delete('/:id', deleteLimiter, async (req, res, next) => {
     try {

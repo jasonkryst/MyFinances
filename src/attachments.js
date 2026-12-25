@@ -10,7 +10,7 @@
 // Only page modules import this file (debts.js, accounts.js, ledger.js,
 // reconciliation.js, setupWizard.js), so it stays off the first paint.
 
-import { t, plural } from './i18n.js';
+import { t } from './i18n.js';
 import { escapeHtml, formatShortDate, withBusy, discardBody } from './utils.js';
 import { getCsrfCookie } from './storage.js';
 import { trackWrite, DATA_WRITTEN_EVENT } from './postgresSync.js';
@@ -118,7 +118,11 @@ function itemElement(row, onDelete) {
     const li = document.createElement('li');
     li.className = 'attach-item';
     li.dataset.attachId = String(row.id);
-    if (row.hasThumbnail) {
+    // The server lists a row whose file is not on its volume (a restore
+    // without its files) with exists: false: no preview and no download then.
+    const missing = row.exists === false;
+    if (missing) li.classList.add('attach-item--missing');
+    if (row.hasThumbnail && !missing) {
         const img = document.createElement('img');
         img.className = 'attach-thumb';
         img.alt = ''; // the name is right beside it
@@ -141,6 +145,12 @@ function itemElement(row, onDelete) {
     detail.className = 'attach-detail';
     detail.textContent = t('attach.detail', { size: formatBytes(row.size), date: formatShortDate(row.createdAt) });
     meta.append(name, detail);
+    if (missing) {
+        const note = document.createElement('span');
+        note.className = 'attach-missing';
+        note.textContent = t('attach.fileMissing');
+        meta.appendChild(note);
+    }
 
     const actions = document.createElement('div');
     actions.className = 'attach-actions';
@@ -156,7 +166,8 @@ function itemElement(row, onDelete) {
     del.dataset.attachDelete = '';
     del.textContent = t('common.delete');
     del.setAttribute('aria-label', t('attach.deleteAria', { name: row.fileName }));
-    actions.append(download, del);
+    if (missing) actions.append(del);
+    else actions.append(download, del);
 
     // Asked in the row itself: a second dialog over this one would be inert.
     const confirm = document.createElement('div');
@@ -226,6 +237,10 @@ export async function openAttachmentsDialog(app, ownerType, ownerId, name, opene
     let closed = false;
 
     const busy = () => modal.getAttribute('aria-busy') === 'true';
+    // The first load only reads: closing then is fine (its answer is ignored).
+    // An upload or delete in flight keeps the dialog open until it is done.
+    let loading = true;
+    const canClose = () => loading || !busy();
     // While busy the buttons are disabled, which drops focus to the page; bring it back
     // into the dialog, or Escape and Tab would no longer reach it.
     const keepFocusInside = () => {
@@ -323,10 +338,10 @@ export async function openAttachmentsDialog(app, ownerType, ownerId, name, opene
         input.value = '';
         if (file) upload(file);
     };
-    modal.querySelector('[data-modal-close]').onclick = () => { if (!busy()) close(); };
-    modal.onclick = e => { if (e.target === modal && !busy()) close(); };
+    modal.querySelector('[data-modal-close]').onclick = () => { if (canClose()) close(); };
+    modal.onclick = e => { if (e.target === modal && canClose()) close(); };
     modal.onkeydown = e => {
-        if (e.key === 'Escape') { e.preventDefault(); if (!busy()) close(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); if (canClose()) close(); return; }
         if (e.key === 'Tab') {
             const focusable = Array.from(modal.querySelectorAll('button:not([disabled]), a[href]'))
                 .filter(el => el.getClientRects().length > 0);
@@ -361,6 +376,7 @@ export async function openAttachmentsDialog(app, ownerType, ownerId, name, opene
     } catch {
         showError(t('attach.error.generic'));
     } finally {
+        loading = false;
         syncEmpty();
         modal.setAttribute('aria-busy', 'false');
     }
@@ -380,9 +396,4 @@ if (typeof document !== 'undefined' && !window.__attachClickInstalled) {
     window.__attachClickInstalled = true;
     // Capture phase: a row's own click handler (the Ledger's, a card's) never sees it.
     document.addEventListener('click', onDocumentClick, true);
-}
-
-/** The words for an import's result: "3 attachments". */
-export function importedAttachmentsText(count) {
-    return plural('attach.importedCount', Math.max(0, Number(count) || 0));
 }

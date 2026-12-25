@@ -634,8 +634,41 @@ def test_restore_scripts_take_the_attachments_tar():
     assert 'attachments were not restored' in sh
     ps1 = _read(REPO_ROOT / 'restore.ps1')
     assert '[string]$Attachments' in ps1
-    assert 'docker cp $Attachments' in ps1, 'Windows PowerShell pipes text: copy the tar, never pipe it'
     assert ps1.index('is not a readable attachments tar') < ps1.index('docker compose stop server')
+
+
+def test_restore_ps1_mounts_the_tar_instead_of_copying_into_a_read_only_container():
+    # The server container is read_only with a tmpfs /tmp: docker cp cannot write there.
+    ps1 = _read(REPO_ROOT / 'restore.ps1')
+    assert 'docker cp' not in ps1
+    assert ':/in/attachments.tar:ro' in ps1, 'the tar is mounted read-only'
+    scripts = re.findall(r"Invoke-AttachmentsShell '((?:[^']|'')*)'", ps1)
+    assert len(scripts) == 2
+    for script in scripts:
+        assert '"' not in script, 'Windows PowerShell 5.1 passes a double quote to sh unescaped'
+
+
+def test_restore_scripts_refuse_a_tar_holding_links():
+    for name in ('restore.sh', 'restore.ps1'):
+        script = _read(REPO_ROOT / name)
+        assert 'tar -tvf' in script and ' -> ' in script, f'{name}: a symlink or hard link entry is refused before anything changes'
+
+
+def test_manual_backup_scripts_stream_the_tar_out_of_the_server():
+    sh = _read(REPO_ROOT / 'backup.sh')
+    ps1 = _read(REPO_ROOT / 'backup.ps1')
+    for text in (sh, ps1):
+        assert '/tmp/attachments-' not in text, 'never staged in the server\'s tmpfs /tmp (memory)'
+        assert 'exec -T server tar -cf - -C /data/attachments' in text
+    assert 'mv "$TAR_PART" "$TAR"' in sh, 'a cut-off tar never looks like a backup'
+    assert 'cmd /c' in ps1 and '%MF_TAR_PART%' in ps1, 'Windows PowerShell 5.1 re-encodes a native redirect; cmd does not'
+    assert 'Move-Item' in ps1
+
+
+def test_every_tar_of_the_volume_leaves_out_uploads_in_flight_and_set_aside_files():
+    for path in (REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh', REPO_ROOT / 'backup.sh', REPO_ROOT / 'backup.ps1'):
+        text = _read(path)
+        assert '--exclude=./.tmp' in text and '--exclude=./.orphaned' in text, path.name
 
 
 def test_nginx_lets_an_attachment_through_unbuffered_up_to_the_server_cap():

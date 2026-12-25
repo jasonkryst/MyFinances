@@ -146,6 +146,15 @@ const closeSettingsFeature = lazyFeature('closeSettings');
 const initDataTransferModal = lazyFeature('initDataTransferModal');
 const showImportResult = lazyFeature('showImportResult');
 const requestImportModeChoice = lazyFeature('requestImportModeChoice');
+
+// How many files are attached now (#934): app.attachmentCounts is { ownerType: { ownerId: n } }.
+function attachedFileTotal(counts) {
+    let total = 0;
+    for (const byOwner of Object.values(counts || {})) {
+        for (const n of Object.values(byOwner || {})) if (Number.isInteger(n) && n > 0) total += n;
+    }
+    return total;
+}
 const initCalendarFeedModal = lazyFeature('initCalendarFeedModal');
 const addPersonFeature = lazyFeature('addPerson');
 const deletePersonFeature = lazyFeature('deletePerson');
@@ -797,7 +806,7 @@ export class DebtTrackerApp {
             // which already carries a position and often a line/column.
             onInvalidJSON: (parseErrorMessage) => showImportResult('error', `Invalid JSON file: ${parseErrorMessage}`),
             onNoData: () => showImportResult('error', 'No recognisable data found in the selected file.'),
-            requestImportMode: (parts) => requestImportModeChoice(parts),
+            requestImportMode: (parts) => requestImportModeChoice(parts, attachedFileTotal(this.attachmentCounts)),
             onImported: (parts, warnings) => showImportResult('success', `Imported: ${parts.join(', ')}.`, warnings),
             onMergeDuplicates: (skipped, warnings) => {
                 const list = Object.entries(skipped)

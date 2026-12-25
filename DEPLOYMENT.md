@@ -723,8 +723,13 @@ named volume, never in the database and never in the browser.
   needs a body limit at least as large as `ATTACHMENTS_MAX_MB`.
 - **Where the files are.** In the volume, one folder per sign-in, then the record's date:
   `<email name>-<user id>/<yyyy>/<mm>/<dd>/<file name>-<id>.<ext>`. A file is never moved after it
-  is stored, even when its record changes. Deleting a record deletes its attachments; a nightly
-  job removes any file or row left over (for example after an import replaced the records).
+  is stored, even when its record changes. Deleting a record takes its attachments off it at once;
+  their files stay a day (still counted in the quota) so Undo or *Change history* can bring them
+  back with it. An import that replaces everything deletes the ones there were. A nightly job removes rows whose
+  record is gone and moves any file that no row names (after a restore without the tar, or of an
+  older database) to `.orphaned/` in the volume, same path below it, where it stays for 30 days
+  before it is deleted: to get one back, move it to its old place and restore the database that
+  names it.
 - **Backups.** The `backup` service writes `myfinances-<time>-<label>.attachments.tar` beside each
   dump (the dump first, so the tar holds every file it names) and keeps it as long as the dump.
   `BACKUP_ATTACHMENTS=false` skips it. `backup.sh`/`backup.ps1` do the same from a running server.
@@ -733,7 +738,10 @@ named volume, never in the database and never in the browser.
 - **Restore** with the tar as the second argument (`./restore.sh <dump> <tar>`,
   `.\restore.ps1 -Path <dump> -Attachments <tar>`). Without a checkout (Portainer), stop the server,
   restore the dump as in *Undoing an update*, then unpack the tar into the volume with the server
-  image: `docker compose run --rm --no-deps -T --entrypoint sh server -c 'find /data/attachments -mindepth 1 -delete; tar -xf - -C /data/attachments' < <file>.attachments.tar`.
+  image: `docker compose run --rm --no-deps -T --entrypoint sh server -c 'set -e; tar -xf - -C /data/attachments' < <file>.attachments.tar`.
+  This adds the files over what is there; anything the restored database does not name is set aside
+  by the nightly job, as above. `restore.sh`/`restore.ps1` also check the tar (no absolute paths,
+  `..` or links) before they touch anything, so prefer them where you can.
 - **Export.** *Settings > Backup & Restore* can export a `.zip` holding the JSON backup and every
   attached file; importing that zip brings the attachments back with the records.
 - **Managed database.** The provider backs up the database but not this volume: run `backup.sh`

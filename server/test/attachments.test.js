@@ -144,6 +144,15 @@ test('the quota counts what is already stored', async () => {
     assert.equal(usage.body.maxFile, 10 * 1024 * 1024);
 });
 
+test('two uploads at once cannot both squeeze under the quota', async () => {
+    process.env.ATTACHMENTS_QUOTA_MB = '1';
+    const d = await aDebt();
+    const big = n => Buffer.concat([PDF, Buffer.alloc(700 * 1024, n)]);
+    const results = await Promise.all([upload('debt', d, big(1), 'a.pdf'), upload('debt', d, big(2), 'b.pdf')]);
+    assert.deepEqual(results.map(r => r.status).sort(), [201, 413], JSON.stringify(results.map(r => r.body)));
+    assert.equal((await pool.query('SELECT count(*)::int AS n FROM attachments')).rows[0].n, 1);
+});
+
 test('the largest-file setting is capped at 100 MB (nginx lets 101m through)', async () => {
     process.env.ATTACHMENTS_MAX_MB = '500';
     assert.equal((await json('GET', '/api/attachments/usage')).body.maxFile, 100 * 1024 * 1024);
@@ -190,7 +199,7 @@ test('list and summary show only this user\'s attachments, per record', async ()
     const list = await json('GET', `/api/attachments?ownerType=debt&ownerId=${d1}`);
     assert.equal(list.status, 200);
     assert.deepEqual(list.body.map(r => r.fileName).sort(), ['a.pdf', 'b.png']);
-    assert.deepEqual(Object.keys(list.body[0]).sort(), ['createdAt', 'fileName', 'hasThumbnail', 'id', 'mime', 'ownerId', 'ownerType', 'size']);
+    assert.deepEqual(Object.keys(list.body[0]).sort(), ['createdAt', 'exists', 'fileName', 'hasThumbnail', 'id', 'mime', 'ownerId', 'ownerType', 'size']);
     const summary = await json('GET', '/api/attachments/summary');
     assert.deepEqual(summary.body, { debt: { [d1]: 2, [d2]: 1 } });
 });
@@ -240,6 +249,34 @@ test('a row whose file is gone answers 410 FILE_MISSING', async () => {
     assert.equal((await res.json()).error.code, 'FILE_MISSING');
 });
 
+test('the list says which files are missing from the volume', async () => {
+    const debt = await aDebt();
+    const here = (await upload('debt', debt, PDF, 'here.pdf')).body;
+    const gone = (await upload('debt', debt, PNG, 'gone.png')).body;
+    const { rows } = await pool.query('SELECT storage_path FROM attachments WHERE id = $1', [gone.id]);
+    fs.rmSync(path.join(DIR, rows[0].storage_path));
+    const list = (await json('GET', `/api/attachments?ownerType=debt&ownerId=${debt}`)).body;
+    assert.deepEqual(list.map(r => [r.id, r.exists]), [[here.id, true], [gone.id, false]]);
+});
+
+test('a link put in place of a stored file is never followed', async () => {
+    const row = (await upload('debt', await aDebt(), PDF, 'a.pdf')).body;
+    const { rows } = await pool.query('SELECT storage_path FROM attachments WHERE id = $1', [row.id]);
+    const abs = path.join(DIR, rows[0].storage_path);
+    const outside = path.join(os.tmpdir(), `mf-secret-${process.pid}.txt`);
+    fs.writeFileSync(outside, 'SECRET-OUTSIDE-THE-VOLUME');
+    fs.rmSync(abs);
+    fs.symlinkSync(outside, abs);
+    try {
+        const res = await fetch(`${baseUrl}/api/attachments/${row.id}`, { headers: auth(cookies) });
+        const text = await res.text();
+        assert.equal(res.status, 410);
+        assert.ok(!text.includes('SECRET-OUTSIDE'));
+    } finally {
+        fs.rmSync(outside, { force: true });
+    }
+});
+
 test('delete removes the row and the file, and the audit row names it without its contents', async () => {
     const row = (await upload('debt', await aDebt(), PDF, 'a.pdf')).body;
     const { rows } = await pool.query('SELECT storage_path FROM attachments WHERE id = $1', [row.id]);
@@ -285,29 +322,81 @@ test('uploads are rate-limited per user', async () => {
 });
 
 // ── Task 3: attachments follow their record's delete ─────────────────────
-const storedPaths = async () => (await pool.query('SELECT storage_path FROM attachments ORDER BY id')).rows.map(r => r.storage_path);
+const storedPaths = async () => (await pool.query('SELECT storage_path FROM attachments WHERE detached_at IS NULL ORDER BY id')).rows.map(r => r.storage_path);
+const detachedPaths = async () => (await pool.query('SELECT storage_path FROM attachments WHERE detached_at IS NOT NULL ORDER BY id')).rows.map(r => r.storage_path);
 
-test('deleting a debt deletes its attachments and their files', async () => {
+// Review finding: Undo and Change history re-create a deleted record under a
+// new id. Its files are detached for a day, not deleted, so they can follow it.
+test('deleting a debt takes its attachments off the record at once and keeps the files for a day', async () => {
     const keep = await aDebt(); const gone = await aDebt();
     await upload('debt', keep, PDF, 'keep.pdf');
-    await upload('debt', gone, PDF, 'gone.pdf'); await upload('debt', gone, PNG, 'gone.png');
-    const before = await storedPaths();
+    const a = (await upload('debt', gone, PDF, 'gone.pdf')).body.id; await upload('debt', gone, PNG, 'gone.png');
     const res = await fetch(`${baseUrl}/api/debts/${gone}`, { method: 'DELETE', headers: auth(cookies) });
     assert.equal(res.status, 204);
     const after = await storedPaths();
     assert.equal(after.length, 1);
     assert.match(after[0], /keep-\d+\.pdf$/);
-    for (const p of before.filter(x => !after.includes(x))) assert.ok(!fs.existsSync(path.join(DIR, p)), p);
-    assert.ok(fs.existsSync(path.join(DIR, after[0])));
+    const detached = await detachedPaths();
+    assert.equal(detached.length, 2);
+    for (const p of detached) assert.ok(fs.existsSync(path.join(DIR, p)), p);
+    // Gone from every view: the list, the counts, a download, the export.
+    assert.deepEqual((await json('GET', `/api/attachments?ownerType=debt&ownerId=${gone}`)).body, []);
+    assert.equal((await json('GET', '/api/attachments/summary')).body.debt?.[gone], undefined);
+    assert.equal((await fetch(`${baseUrl}/api/attachments/${a}`, { headers: auth(cookies) })).status, 404);
+    // The audit row says deleted when the user deleted it.
+    const { rows } = await pool.query("SELECT count(*)::int AS n FROM audit_log WHERE table_name = 'attachments' AND op = 'delete'");
+    assert.equal(rows[0].n, 2);
 });
 
-test('deleting every debt at once deletes all their attachments', async () => {
+test('deleting every debt at once detaches all their attachments', async () => {
     await upload('debt', await aDebt(), PDF, 'a.pdf'); await upload('debt', await aDebt(), PDF, 'b.pdf');
-    const before = await storedPaths();
     const res = await fetch(`${baseUrl}/api/debts`, { method: 'DELETE', headers: auth(cookies) });
     assert.equal(res.status, 204);
     assert.deepEqual(await storedPaths(), []);
-    for (const p of before) assert.ok(!fs.existsSync(path.join(DIR, p)), p);
+    assert.equal((await detachedPaths()).length, 2);
+});
+
+test('re-attach moves a deleted record\'s files to the record that replaced it', async () => {
+    const old = await aDebt();
+    await upload('debt', old, PDF, 'r.pdf'); await upload('debt', old, PNG, 'r.png');
+    await fetch(`${baseUrl}/api/debts/${old}`, { method: 'DELETE', headers: auth(cookies) });
+    const replacement = await aDebt();
+    const res = await json('POST', '/api/attachments/reattach', { ownerType: 'debt', fromId: old, toId: replacement });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body, { reattached: 2 });
+    assert.deepEqual((await json('GET', '/api/attachments/summary')).body.debt, { [replacement]: 2 });
+    assert.deepEqual(await detachedPaths(), []);
+    // A second call finds nothing more.
+    assert.deepEqual((await json('POST', '/api/attachments/reattach', { ownerType: 'debt', fromId: old, toId: replacement })).body, { reattached: 0 });
+});
+
+test('re-attach never takes a live record\'s files, nor another user\'s, nor onto a record that is not there', async () => {
+    const live = await aDebt();
+    await upload('debt', live, PDF, 'live.pdf');
+    const other = await createTestUser('other@example.com');
+    const oc = await login(other.email, other.password);
+    const theirs = await aDebt(oc);
+    await upload('debt', theirs, PDF, 'theirs.pdf', oc);
+    await fetch(`${baseUrl}/api/debts/${theirs}`, { method: 'DELETE', headers: auth(oc) });
+    const mine = await aDebt();
+    assert.deepEqual((await json('POST', '/api/attachments/reattach', { ownerType: 'debt', fromId: live, toId: mine })).body, { reattached: 0 });
+    assert.deepEqual((await json('POST', '/api/attachments/reattach', { ownerType: 'debt', fromId: theirs, toId: mine })).body, { reattached: 0 });
+    assert.equal((await detachedPaths()).length, 1, 'theirs stays detached, for them');
+    const missing = await json('POST', '/api/attachments/reattach', { ownerType: 'debt', fromId: theirs, toId: 999999 });
+    assert.equal(missing.status, 404);
+    for (const body of [{ ownerType: 'person', fromId: 1, toId: 2 }, { ownerType: 'debt', fromId: 'x', toId: mine }, { ownerType: 'debt', fromId: 1 }]) {
+        assert.equal((await json('POST', '/api/attachments/reattach', body)).status, 400, JSON.stringify(body));
+    }
+});
+
+test('detached files count toward the quota until they are gone', async () => {
+    process.env.ATTACHMENTS_QUOTA_MB = '1';
+    const d = await aDebt();
+    await upload('debt', d, Buffer.concat([PDF, Buffer.alloc(700 * 1024, 32)]), 'big.pdf');
+    await fetch(`${baseUrl}/api/debts/${d}`, { method: 'DELETE', headers: auth(cookies) });
+    const again = await upload('debt', await aDebt(), Buffer.concat([PDF, Buffer.alloc(700 * 1024, 33)]), 'big2.pdf');
+    assert.equal(again.status, 413, JSON.stringify(again.body));
+    assert.equal(again.body.error.code, 'QUOTA_EXCEEDED');
 });
 
 test('deleting an account deletes its attachments and its posted rows\' (which go with it); a manual transaction keeps its own', async () => {

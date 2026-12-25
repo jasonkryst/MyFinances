@@ -45,7 +45,7 @@ case "$(printf '%s' "${BACKUP_ATTACHMENTS:-true}" | tr -d '\r\n' | tr 'A-Z' 'a-z
     *)
         if [ -d "$ATTACHMENTS_DIR" ]; then
             tries=0
-            until tar -cf "$TAR_PARTIAL" -C "$ATTACHMENTS_DIR" --exclude=./.tmp .; do
+            until tar -cf "$TAR_PARTIAL" -C "$ATTACHMENTS_DIR" --exclude=./.tmp --exclude=./.orphaned .; do
                 tries=$((tries + 1))
                 [ "$tries" -lt 3 ] || { echo "ERROR: could not write $TAR (the database backup $FILE is fine)" >&2; exit 1; }
                 sleep 2

@@ -1,10 +1,10 @@
 import { createCrudResource } from '../crudRouter.js';
-import { deleteAttachmentsFor } from '../attachments/store.js';
+import { detachAttachmentsFor } from '../attachments/store.js';
 import { sanitizeReconciliation, isValidReconciliation } from '../sanitizers/index.js';
 import { validatedSanitizer } from '../validity.js';
 
 export default createCrudResource({
-    afterDelete: (userId, ids) => deleteAttachmentsFor(userId, 'reconciliation', ids), // #934
+    afterDelete: (userId, ids) => detachAttachmentsFor(userId, 'reconciliation', ids), // #934
     table: 'reconciliations',
     // #568: an account and a finite statementBalance, like import.
     sanitize: validatedSanitizer(sanitizeReconciliation, isValidReconciliation, ['accountId', 'statementBalance']),

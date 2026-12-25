@@ -309,3 +309,94 @@ test('another user\'s data is untouched by an import', async () => {
     assert.equal(await count('attachments', `user_id = ${other.id}`), 1);
     assert.equal(await count('debts', `user_id = ${other.id}`), 1);
 });
+
+// Review findings: once the data has committed, the answer must say so.
+test('a file that fails to store after the data committed is a warning on a 200, never a 500', async () => {
+    // A plain file where the user's folder must go: every save fails with a filesystem error.
+    fs.writeFileSync(path.join(DIR, `zip-${user.id}`), 'not a folder');
+    const res = await importZip(backupZip(backupWith([{ id: 41, name: 'Visa', accountBalance: 500, interestRate: 20, minimumPayment: 25 }]), [entry(7, 'debt', 41, PDF)]));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.deepEqual(res.body.attachments, { imported: 0, skipped: 1 });
+    assert.ok(res.body.warnings.some(w => w.recordType === 'Attachment' && w.recordName === 'f7.pdf'), JSON.stringify(res.body.warnings));
+    assert.equal(await count('debts', `user_id = ${user.id}`), 1, 'the data is in');
+    assert.equal(await count('attachments'), 0);
+    assert.deepEqual(tmpFiles(), []);
+});
+
+test('a replace zip whose data.json holds no data is refused and changes nothing', async () => {
+    const before = await json('POST', '/api/debts', { name: 'Keep me', accountBalance: 10, interestRate: 1, minimumPayment: 1 });
+    assert.equal(before.status, 201);
+    for (const data of [{ version: '8.47.0' }, { version: '8.47.0', debts: [], accounts: [], settings: [] }]) {
+        const res = await importZip(backupZip(data, []));
+        assert.equal(res.status, 400, JSON.stringify(res.body));
+        assert.equal(res.body.error.code, 'ZIP_INVALID');
+    }
+    assert.equal(await count('debts', `user_id = ${user.id}`), 1);
+    // Merging nothing is harmless, so it is allowed.
+    assert.equal((await importZip(backupZip({ version: '8.47.0' }, []), 'merge')).status, 200);
+});
+
+test('a second zip import while one is running is turned away', async () => {
+    // The first upload stays open until we end it.
+    let release;
+    const held = new Promise(r => { release = r; });
+    const body = new ReadableStream({
+        async start(controller) {
+            controller.enqueue(new Uint8Array(Buffer.from('PK')));
+            await held;
+            controller.close();
+        }
+    });
+    const first = fetch(`${baseUrl}/api/import/zip?mode=merge`, { method: 'POST', headers: { ...auth(cookies), 'Content-Type': 'application/zip' }, body, duplex: 'half' });
+    let second;
+    try {
+        await new Promise(r => setTimeout(r, 300));
+        second = await importZip(backupZip(backupWith([]), []), 'merge');
+    } finally {
+        release(); // never leave the first upload open, or the server cannot close
+    }
+    assert.equal(second.status, 429, JSON.stringify(second.body));
+    assert.equal(second.body.error.code, 'RATE_LIMITED');
+    const done = await first;
+    await done.text();
+    assert.equal(done.status, 400); // not a zip
+    // Once it is over, the next one runs.
+    assert.equal((await importZip(backupZip(backupWith([{ id: 2, name: 'After', accountBalance: 1, interestRate: 1, minimumPayment: 1 }]), []), 'merge')).status, 200);
+});
+
+test('a zip import sent with a JSON content type is answered, not left hanging', async () => {
+    const res = await fetch(`${baseUrl}/api/import/zip?mode=merge`, {
+        method: 'POST', headers: { ...auth(cookies), 'Content-Type': 'application/json' }, body: '{"a":1}', signal: AbortSignal.timeout(15000)
+    });
+    const body = await res.json();
+    assert.equal(res.status, 400);
+    assert.equal(body.error.code, 'ZIP_INVALID');
+});
+
+test('export opens one file at a time, however many there are', async () => {
+    const debt = (await json('POST', '/api/debts', { name: 'Many', accountBalance: 1, interestRate: 1, minimumPayment: 1 })).body.id;
+    for (let i = 0; i < 25; i++) {
+        const res = await upload('debt', debt, Buffer.concat([PDF, Buffer.from(` ${i}`)]), `f${i}.pdf`);
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+    }
+    const original = fs.createReadStream;
+    let open = 0;
+    let most = 0;
+    fs.createReadStream = function (...args) {
+        const stream = original.apply(this, args);
+        if (String(args[0]).startsWith(DIR)) {
+            open++; most = Math.max(most, open);
+            stream.once('close', () => { open--; });
+        }
+        return stream;
+    };
+    try {
+        const res = await fetch(`${baseUrl}/api/export/zip`, { method: 'POST', headers: { ...auth(cookies), 'Content-Type': 'application/json' }, body: JSON.stringify({ data: { debts: [] } }) });
+        assert.equal(res.status, 200);
+        const names = Object.keys(await readZip(Buffer.from(await res.arrayBuffer())));
+        assert.equal(names.filter(n => n.startsWith('attachments/')).length, 25);
+    } finally {
+        fs.createReadStream = original;
+    }
+    assert.ok(most <= 2, `at most 2 files open at once, saw ${most}`);
+});

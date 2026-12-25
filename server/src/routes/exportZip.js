@@ -30,7 +30,7 @@ router.post('/zip', exportLimiter, express.json({ limit: IMPORT_BODY_LIMIT }), a
     if (!isPlainObject(data)) return res.status(400).json({ error: { code: 'VALIDATION_FAILED', message: 'data must be an object' } });
     try {
         const { rows } = await pool.query(
-            'SELECT id, owner_type, owner_id, file_name, mime, sha256, created_at, storage_path FROM attachments WHERE user_id = $1 ORDER BY id',
+            'SELECT id, owner_type, owner_id, file_name, mime, sha256, created_at, storage_path FROM attachments WHERE user_id = $1 AND detached_at IS NULL ORDER BY id',
             [req.userId]
         );
         const present = [];
@@ -47,8 +47,11 @@ router.post('/zip', exportLimiter, express.json({ limit: IMPORT_BODY_LIMIT }), a
             id: r.id, ownerType: r.owner_type, ownerId: r.owner_id, fileName: r.file_name, mime: r.mime,
             sha256: r.sha256, createdAt: r.created_at, path: `attachments/${r.id}`
         })))), 'attachments.json');
+        // Lazy: each file is opened when the zip reaches it, so a large library
+        // never holds thousands of descriptors open at once.
         for (const { r, abs, size } of present) {
-            zip.addReadStream(fs.createReadStream(abs), `attachments/${r.id}`, { compress: false, size, mtime: new Date(r.created_at) });
+            zip.addReadStreamLazy(`attachments/${r.id}`, { compress: false, size, mtime: new Date(r.created_at) },
+                cb => cb(null, fs.createReadStream(abs)));
         }
         zip.end();
         res.set({

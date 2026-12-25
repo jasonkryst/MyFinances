@@ -33,18 +33,21 @@ docker compose cp "postgres:$CONTAINER_TMP" "$FILE"
 docker compose exec -T postgres rm -f "$CONTAINER_TMP"
 
 # #934: the attachments' files, in a tar beside the dump (after it, so the tar
-# holds every file the dump names). The running server has the volume.
+# holds every file the dump names). The running server has the volume; the tar
+# streams straight out of it (its /tmp is a small in-memory mount, and a bash
+# redirect keeps the bytes as they are), to a .part file renamed once complete.
 TAR="${FILE%.dump}.attachments.tar"
+TAR_PART="$TAR.part"
 RESTORE_ARGS="\"$FILE\""
 if [ -n "$(docker compose ps --status running -q server)" ] &&
-    docker compose exec -T server sh -c "tar -cf /tmp/attachments-$TIMESTAMP.tar -C /data/attachments --exclude=./.tmp ." &&
-    docker compose cp "server:/tmp/attachments-$TIMESTAMP.tar" "$TAR"; then
+    docker compose exec -T server tar -cf - -C /data/attachments --exclude=./.tmp --exclude=./.orphaned . > "$TAR_PART" &&
+    mv "$TAR_PART" "$TAR"; then
     RESTORE_ARGS="$RESTORE_ARGS \"$TAR\""
     echo "Attachments: $TAR"
 else
+    rm -f "$TAR_PART"
     echo "WARNING: the attachments were not backed up (is the server running?); the database backup is fine." >&2
 fi
-docker compose exec -T server rm -f "/tmp/attachments-$TIMESTAMP.tar" > /dev/null 2>&1 || true
 
 SIZE=$(du -h "$FILE" | cut -f1)
 echo "Done ($SIZE). Restore with: ./restore.sh $RESTORE_ARGS"

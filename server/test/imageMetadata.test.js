@@ -162,3 +162,45 @@ test('PDF is returned unchanged', () => {
     const pdf = b('%PDF-1.4\n1 0 obj << >> endobj\n%%EOF');
     assert.ok(stripImageMetadata(pdf, 'application/pdf').equals(pdf));
 });
+
+// Review finding: phones append more images after the main one (MPF/MPO
+// secondary images, HDR gain maps, maker trailers), each with its own Exif.
+const SECOND_IMAGE = () => b([0xFF, 0xD8], seg(0xE1, exifPayload({ gps: true })), seg(0xDB, Buffer.alloc(65, 2)),
+    seg(0xDA, b([1, 1, 0, 0, 63, 0])), b([0x77, 0x88]), b([0xFF, 0xD9]));
+
+test('JPEG: images appended after the end of the main image are cut off, with their location', () => {
+    const main = jpeg({ exif: { orientation: 1 } });
+    const out = stripImageMetadata(b(main, SECOND_IMAGE(), 'SAMSUNG-TRAILER-GPS-SECRET'), 'image/jpeg');
+    assert.ok(!has(out, 'GPS-SECRET'));
+    assert.ok(!has(out, 'SAMSUNG-TRAILER'));
+    assert.deepEqual([...out.subarray(-2)], [0xFF, 0xD9]);
+    assert.equal(out.indexOf(b([0xFF, 0xD9])), out.length - 2, 'the first end-of-image marker is the last bytes');
+});
+
+test('JPEG: the MPF index (APP2 "MPF") goes; an ICC profile (APP2 "ICC_PROFILE") stays', () => {
+    const input = b([0xFF, 0xD8], seg(0xE2, b('ICC_PROFILE', [0, 1, 1], 'ICC-DATA')), seg(0xE2, b('MPF', [0], 'MM-INDEX-SECRET')),
+        seg(0xDB, Buffer.alloc(65, 1)), seg(0xDA, b([1, 1, 0, 0, 63, 0])), b([0x12, 0xFF, 0x00]), b([0xFF, 0xD9]), SECOND_IMAGE());
+    const out = stripImageMetadata(input, 'image/jpeg');
+    assert.ok(has(out, 'ICC-DATA'));
+    assert.ok(!has(out, 'MM-INDEX-SECRET'));
+    assert.ok(!has(out, 'GPS-SECRET'));
+});
+
+test('JPEG: a progressive image keeps every scan, the tables between them and its restart markers', () => {
+    // A table between two scans whose bytes happen to read FF D9: only a real marker ends the image.
+    const tableWithFFD9 = seg(0xC4, b([0x10], Buffer.alloc(15, 0), [1], [0xFF, 0xD9]));
+    const scan1 = b(seg(0xDA, b([1, 1, 0, 0, 0, 0])), [0x11, 0xFF, 0x00, 0x22, 0xFF, 0xD0, 0x33]);
+    const scan2 = b(seg(0xDA, b([1, 1, 0, 1, 63, 0])), [0x44, 0xFF, 0xD1, 0x55]);
+    const input = b([0xFF, 0xD8], seg(0xDB, Buffer.alloc(65, 1)), scan1, tableWithFFD9, scan2, [0xFF, 0xD9], SECOND_IMAGE());
+    const out = stripImageMetadata(input, 'image/jpeg');
+    const body = b(scan1, tableWithFFD9, scan2, [0xFF, 0xD9]);
+    assert.ok(out.subarray(-body.length).equals(body), 'both scans, the table and the restart markers are copied as they are');
+    assert.ok(!has(out, 'GPS-SECRET'));
+});
+
+test('JPEG: a file cut off inside the image data is kept as it is (nothing after it to leak)', () => {
+    const full = jpeg();
+    const cut = full.subarray(0, full.length - 3);
+    const out = stripImageMetadata(cut, 'image/jpeg');
+    assert.ok(out.subarray(-6).equals(cut.subarray(-6)));
+});

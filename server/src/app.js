@@ -25,7 +25,8 @@ export function createApp() {
     // its own body (routes/import.js, 25 MB), after the session and CSRF checks.
     const defaultJson = express.json({ limit: '1mb' });
     // #934: so does POST /api/export/zip (the backup it zips); a zip import is not JSON.
-    const ownJsonLimit = new Set(['/api/import', '/api/export/zip']);
+    // /api/import/zip reads its own raw body: a JSON parser here would eat it and leave the request hanging.
+    const ownJsonLimit = new Set(['/api/import', '/api/import/zip', '/api/export/zip']);
     app.use((req, res, next) => (req.method === 'POST' && ownJsonLimit.has(req.path) ? next() : defaultJson(req, res, next)));
     app.use(cookieParser());
 

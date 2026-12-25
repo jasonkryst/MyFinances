@@ -5,7 +5,8 @@ export const shorthands = undefined;
 // by the server: <user>/<yyyy>/<mm>/<dd>/<name>-<id>.<ext>); this table holds
 // what the app shows and what it needs to find and check them. The owner is
 // one of five tables, so owner_id is not a foreign key: deleting an owner
-// deletes its attachments in the owner's route, and a nightly job removes
+// detaches its attachments in the owner's route (detached_at, kept a day so
+// Undo can bring them back with it), and a nightly job removes those and the
 // rows whose owner went another way (a cascade).
 export async function up(pgm) {
     pgm.sql(`
@@ -20,10 +21,13 @@ export async function up(pgm) {
             sha256 text NOT NULL,
             storage_path text NOT NULL,
             created_at timestamptz NOT NULL DEFAULT now(),
+            detached_at timestamptz,
             row_version integer NOT NULL DEFAULT 1
         );
+        ALTER TABLE attachments ADD COLUMN IF NOT EXISTS detached_at timestamptz;
         CREATE INDEX IF NOT EXISTS idx_attachments_owner ON attachments (user_id, owner_type, owner_id);
         CREATE UNIQUE INDEX IF NOT EXISTS idx_attachments_storage_path ON attachments (storage_path);
+        CREATE INDEX IF NOT EXISTS idx_attachments_detached ON attachments (detached_at) WHERE detached_at IS NOT NULL;
     `);
 }
 

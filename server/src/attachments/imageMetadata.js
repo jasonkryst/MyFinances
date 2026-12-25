@@ -77,6 +77,35 @@ function minimalExif(orientation) {
     return Buffer.concat([head, body]);
 }
 
+/**
+ * Where the main image ends, from its first start-of-scan at `sos`: just past
+ * its end-of-image marker. Phones append more images after it (MPF secondary
+ * images, HDR gain maps, maker trailers), each with its own Exif and GPS, so
+ * nothing after it is kept. Inside scan data a 0xFF is always followed by 0x00
+ * (stuffing) or a restart marker; any other marker is a segment between scans
+ * (a progressive image's tables, the next scan), skipped by its length so its
+ * bytes are never mistaken for the end. A file cut off before the end is kept
+ * to its last byte.
+ */
+function imageEnd(buf, sos) {
+    let i = sos;
+    for (;;) {
+        // At a marker with a length (the start of scan, or a segment between scans).
+        if (i + 4 > buf.length) return buf.length;
+        const len = buf.readUInt16BE(i + 2);
+        i += 2 + len;
+        // Scan data, up to the next marker that is neither stuffing nor a restart.
+        for (;;) {
+            if (i + 1 >= buf.length) return buf.length;
+            if (buf[i] !== 0xFF) { i++; continue; }
+            const next = buf[i + 1];
+            if (next === 0x00 || (next >= 0xD0 && next <= 0xD7) || next === 0xFF) { i += next === 0xFF ? 1 : 2; continue; }
+            if (next === 0xD9) return i + 2;
+            break; // a segment between scans: read its length above
+        }
+    }
+}
+
 function stripJpeg(buf) {
     need(buf.length >= 4 && buf[0] === 0xFF && buf[1] === 0xD8);
     const keep = [];
@@ -91,11 +120,13 @@ function stripJpeg(buf) {
         need(i + 4 <= buf.length);
         const len = buf.readUInt16BE(i + 2);
         need(len >= 2 && i + 2 + len <= buf.length);
-        if (marker === 0xDA) { keep.push(buf.subarray(i)); break; } // start of scan: the rest is image data
+        if (marker === 0xDA) { keep.push(buf.subarray(i, imageEnd(buf, i))); break; } // start of scan
         const payload = buf.subarray(i + 4, i + 2 + len);
         if (marker === 0xE1) {
             const o = exifOrientation(payload);
             if (o != null) orientation = o;
+        } else if (marker === 0xE2 && payload.subarray(0, 4).toString('latin1') === 'MPF\0') {
+            // The index of images appended after this one (cut off below): dropped.
         } else if (marker !== 0xED && marker !== 0xFE) {
             keep.push(buf.subarray(i, i + 2 + len));
         }

@@ -98,6 +98,16 @@ function listItem(raw) {
  * Import the zip at `zipPath` for `userId`. Resolves to
  * { warnings, skipped, attachments: { imported, skipped } }.
  */
+// The collections and plan values a backup can carry: a data.json with none of them holds no data.
+function holdsData(data) {
+    return Object.entries(data).some(([key, value]) => {
+        if (['version', 'exportedAt', 'monthEndDueDates', 'strategy', 'ledgerSettings', 'forecastSettings'].includes(key)) return false;
+        if (Array.isArray(value)) return value.length > 0;
+        if (isPlainObject(value)) return Object.keys(value).length > 0;
+        return value != null && value !== '';
+    });
+}
+
 export async function importBackupZip(userId, mode, zipPath, importState) {
     const { maxBytes, quotaBytes } = attachmentConfig();
     const zip = await openZip(zipPath);
@@ -121,14 +131,27 @@ export async function importBackupZip(userId, mode, zipPath, importState) {
             if (!Array.isArray(list) || list.length > MAX_ENTRIES) throw new ZipInvalid('attachments.json is damaged');
         }
 
+        // Replacing everything with nothing would only wipe the account (the JSON
+        // import refuses that in the browser, which cannot look inside a zip).
+        if (mode === 'replace' && !holdsData(data)) throw new ZipInvalid('data.json holds no data');
+
         const strategy = isPlainObject(data.strategy) ? data.strategy : null;
         // A replace also removes the attachments there were, once it committed.
         const result = await importState(userId, { mode, data, strategy });
 
+        // The data is in. From here on nothing may fail the request: a file that
+        // cannot be stored is a warning, so the answer always says what happened.
         const warnings = [...result.warnings];
         const counts = { imported: 0, skipped: 0 };
         const skip = (name, reason) => { counts.skipped++; warnings.push(rejected(name, reason)); };
-        const dir = await tempDir();
+        let dir;
+        try {
+            dir = await tempDir();
+        } catch (err) {
+            console.error('Zip import: no temp folder for the files:', err);
+            for (const raw of list) skip(listItem(raw)?.fileName ?? raw?.fileName, 'The file could not be stored.');
+            return { warnings, skipped: result.skipped, attachments: counts };
+        }
         for (const raw of list) {
             const item = listItem(raw);
             if (!item) { skip(raw?.fileName, 'The entry in attachments.json is damaged.'); continue; }
@@ -149,8 +172,8 @@ export async function importBackupZip(userId, mode, zipPath, importState) {
                 if (row) counts.imported++;
                 else skip(item.fileName, 'The same file is already attached to this record.');
             } catch (err) {
-                if (!(err instanceof AttachmentError)) throw err;
-                skip(item.fileName, err.message);
+                if (!(err instanceof AttachmentError)) console.error('Zip import: storing a file failed:', err);
+                skip(item.fileName, err instanceof AttachmentError ? err.message : 'The file could not be stored.');
             }
         }
         return { warnings, skipped: result.skipped, attachments: counts };
@@ -180,9 +203,25 @@ function receiveBody(req, file, maxBytes) {
     });
 }
 
+// Users with a zip import running in this process: each can stage a large zip
+// and its files, so one at a time.
+const running = new Set();
+
 export async function handleZipImport(req, res, next, { importState, ImportRejection, badRequest }) {
     const mode = req.query.mode;
     if (mode !== 'replace' && mode !== 'merge') return badRequest(res, "mode must be 'replace' or 'merge'");
+    if (running.has(req.userId)) {
+        return res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'A backup import is already running' } });
+    }
+    running.add(req.userId);
+    try {
+        await runZipImport(req, res, next, { mode, importState, ImportRejection, badRequest });
+    } finally {
+        running.delete(req.userId);
+    }
+}
+
+async function runZipImport(req, res, next, { mode, importState, ImportRejection, badRequest }) {
     const { importMaxBytes } = attachmentConfig();
     let zipPath = null;
     let reply;
