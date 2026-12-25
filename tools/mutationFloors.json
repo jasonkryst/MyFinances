@@ -1,4 +1,5 @@
 {
+    "server/src/attachments/imageMetadata.js": 0,
     "server/src/auth/recoveryCodes.js": 94,
     "server/src/auth/totp.js": 89,
     "server/src/auth/totpCrypto.js": 79,
