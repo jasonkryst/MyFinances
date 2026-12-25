@@ -451,3 +451,45 @@ test('a merge import keeps the attachments there are', async () => {
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal((await storedPaths()).length, 1);
 });
+
+// #934 follow-up: a polyglot (one file that is two formats) is typed by its
+// leading bytes only and served as that type, in a sandbox with nosniff; an
+// image's appended part is cut off when it is stored.
+const ZIP_WITH_HTML = b('PK', [3, 4], Buffer.alloc(26), 'evil.html', '<script>alert(1)</script>');
+test('a PDF that is also a ZIP is a PDF: stored, served and sandboxed as one, whatever its name or claimed type', async () => {
+    const debt = await aDebt();
+    const polyglot = b(PDF, ZIP_WITH_HTML);
+    const up = await upload('debt', debt, polyglot, 'page.html', cookies, 'text/html');
+    assert.equal(up.status, 201);
+    assert.equal(up.body.mime, 'application/pdf');
+    assert.equal(up.body.hasThumbnail, false);
+    const res = await fetch(`${baseUrl}/api/attachments/${up.body.id}`, { headers: auth(cookies) });
+    assert.equal(res.headers.get('content-type'), 'application/pdf');
+    assert.match(res.headers.get('content-disposition'), /^attachment;/);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.ok(Buffer.from(await res.arrayBuffer()).equals(polyglot), 'a PDF is stored as uploaded');
+});
+
+test('a ZIP with a PDF inside, or an HTML page, is refused: only the leading bytes count', async () => {
+    const debt = await aDebt();
+    for (const [bytes, name] of [[b(ZIP_WITH_HTML, PDF), 'x.pdf'], [b('<!DOCTYPE html><script>1</script>%PDF-1.4'), 'y.pdf']]) {
+        const res = await upload('debt', debt, bytes, name, cookies, 'application/pdf');
+        assert.equal(res.status, 415, name);
+    }
+    const list = await json('GET', `/api/attachments?ownerType=debt&ownerId=${debt}`);
+    assert.deepEqual(list.body, []);
+});
+
+test('an image with a ZIP appended is stored without it', async () => {
+    const debt = await aDebt();
+    for (const [image, mime] of [[PNG, 'image/png'], [JPEG_WITH_GPS, 'image/jpeg']]) {
+        const up = await upload('debt', debt, b(image, ZIP_WITH_HTML), 'photo', cookies);
+        assert.equal(up.status, 201);
+        assert.equal(up.body.mime, mime);
+        const res = await fetch(`${baseUrl}/api/attachments/${up.body.id}`, { headers: auth(cookies) });
+        const stored = Buffer.from(await res.arrayBuffer());
+        assert.equal(stored.indexOf(b('PK', [3, 4])), -1, mime);
+        assert.equal(stored.indexOf(b('<script>')), -1, mime);
+    }
+});
