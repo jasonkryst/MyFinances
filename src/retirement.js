@@ -7,11 +7,13 @@ import {
     computeCoastFire, DEFAULT_CONSERVATIVE_DELTA, DEFAULT_AGGRESSIVE_DELTA
 } from './retirementCalculator.js';
 import { pgCreate, pgDelete, pgPatch } from './postgresSync.js';
-import { formatCurrency, formatCurrencyAxis, formatMonthYear, formatShortDate, escapeHtml, todayISO, renderChartDataTable, withBusy } from './utils.js';
+import { formatCurrency, formatCurrencyAxis, formatMonthYear, formatShortDate, escapeHtml, todayISO, renderChartDataTable, withBusy, markFieldInvalid } from './utils.js';
+import { ageOnDate, dateAtAge, agePerson, personsWithBirthMonth, MAX_AGE } from './birthMonth.js';
 import {
     getSetting, setSetting, RETIREMENT_WITHDRAWAL_RATE,
     RETIREMENT_SCENARIO_CONSERVATIVE_DELTA, RETIREMENT_SCENARIO_AGGRESSIVE_DELTA,
-    RETIREMENT_COAST_TARGET, COAST_FIRE_TARGET_MAX, getCoastFireTarget, computeFireNumber, getFireMultiplier
+    RETIREMENT_COAST_TARGET, COAST_FIRE_TARGET_MAX, getCoastFireTarget, computeFireNumber, getFireMultiplier,
+    RETIREMENT_AGE_PERSON_ID
 } from './settings.js';
 import { t } from './i18n.js';
 import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
@@ -68,6 +70,57 @@ export function deleteRetirementSnapshot(app, id) {
     app.retirementSnapshots = app.retirementSnapshots.filter(s => s.id !== id);
     pgDelete(app, `/api/retirement-snapshots/${id}`);
     app.renderRetirementPage();
+}
+
+// #971: the household's target taken and shown as an age. The person is the one
+// chosen (remembered in RETIREMENT_AGE_PERSON_ID), else the first with a birth
+// month; the picker shows only when two or more people have one. The date stays
+// what is stored: entering an age sets it to the 1st of that birthday month.
+function targetAgePerson(app) {
+    return agePerson(app.persons, getSetting(app, RETIREMENT_AGE_PERSON_ID, 0));
+}
+
+function targetAgeHtml(app) {
+    const who = targetAgePerson(app);
+    if (!who) return '';
+    const age = app.retirementTargetDate ? ageOnDate(who.birthMonth, app.retirementTargetDate) : null;
+    const people = personsWithBirthMonth(app.persons);
+    const picker = people.length < 2 ? '' : `
+            <label for="retirementTargetAgePerson">${escapeHtml(t('retirement.targetAgePersonLabel'))}</label>
+            <select id="retirementTargetAgePerson">${people.map(p => `<option value="${escapeHtml(String(p.id))}"${p === who ? ' selected' : ''}>${escapeHtml(p.name)}</option>`).join('')}</select>`;
+    return `
+        <div class="retire-target-date-row retire-target-age-row form-group">
+            <label for="retirementTargetAge">${escapeHtml(t('retirement.targetAgeLabel'))}</label>
+            <input type="number" id="retirementTargetAge" min="0" max="${MAX_AGE}" step="1" inputmode="numeric" value="${age == null ? '' : age}">${picker}
+            <p id="retirementTargetAgeError" class="recon-range-error hidden" role="alert">${escapeHtml(t('retirement.targetAgeInvalid', { max: MAX_AGE }))}</p>
+            ${age == null ? '' : `<p class="form-hint" id="retirementTargetAgeNote">${escapeHtml(t('retirement.targetAgeNote', { name: who.name, age }))}</p>`}
+        </div>`;
+}
+
+function bindTargetAge(app) {
+    const input = document.getElementById('retirementTargetAge');
+    if (!input) return;
+    input.onchange = () => {
+        const who = targetAgePerson(app);
+        const raw = input.value.trim();
+        const date = who && /^\d{1,3}$/.test(raw) ? dateAtAge(who.birthMonth, Number(raw)) : null;
+        if (!date) {
+            const error = document.getElementById('retirementTargetAgeError');
+            markFieldInvalid(input, error);
+            error?.classList.remove('hidden');
+            return;
+        }
+        app.retirementTargetDate = date;
+        app.saveToStorage(['retirementTargetDate']);
+        app.renderRetirementPage();
+    };
+    const picker = document.getElementById('retirementTargetAgePerson');
+    if (picker) {
+        picker.onchange = () => {
+            setSetting(app, RETIREMENT_AGE_PERSON_ID, Number(picker.value) || 0);
+            app.renderRetirementPage();
+        };
+    }
 }
 
 // Projects an account's value at app.retirementTargetDate.
@@ -832,6 +885,7 @@ export function renderRetirementPage(app) {
             <label for="retirementTargetDateInput">${t('retirement.targetDateLabel')}</label>
             <input type="date" id="retirementTargetDateInput" value="${escapeHtml(app.retirementTargetDate || '')}">
         </div>
+        ${targetAgeHtml(app)}
         <div class="retire-cards">${accounts.map(a => renderAccountCard(app, a)).join('')}</div>
         <div class="rpt-charts-row">
             <div class="rpt-chart-card">
@@ -865,6 +919,7 @@ export function renderRetirementPage(app) {
         app.saveToStorage(['retirementTargetDate']);
         app.renderRetirementPage();
     };
+    bindTargetAge(app);
 
     container.onclick = (event) => {
         const actionEl = event.target.closest('[data-retire-action]');

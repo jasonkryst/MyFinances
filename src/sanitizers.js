@@ -10,6 +10,7 @@ import { isValidIsoDate } from './sinkingFundSchedule.js';
 import { sanitizePostedDate } from './ledgerEffectiveDate.js';
 import { isValidRolloverMode, isValidRolloverStart } from './budgetRollover.js';
 import { PAYMENT_METHODS } from './debtPayoffSchedule.js';
+import { sanitizeBirthMonth } from './birthMonth.js';
 import { sanitizeOwnershipSplit } from './ownershipSplit.js';
 
 export { sanitizeOwnershipSplit };
@@ -94,7 +95,9 @@ function _sanitizeValueArray(rawList, sanitizeFn, keepFn, recordType, labelFn, w
 export function sanitizePerson(record, idFallback) {
     return {
         id: sanitizeInteger(record?.id, idFallback),
-        name: normalizeText(record?.name, 80)
+        name: normalizeText(record?.name, 80),
+        // #971: 'YYYY-MM' or null (a month and year only, never a full date).
+        birthMonth: sanitizeBirthMonth(record?.birthMonth, todayISO())
     };
 }
 

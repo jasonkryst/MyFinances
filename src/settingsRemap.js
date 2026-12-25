@@ -3,7 +3,7 @@
 // Pure: imports only constants from the leaf settingsSchema.js. Account ids are
 // new after an import, so a stored id would match nothing, or worse, a
 // different account.
-import { SURPLUS_ACCOUNT_ID, NOTIFY_FILTER_ACCOUNT } from './settingsSchema.js';
+import { SURPLUS_ACCOUNT_ID, NOTIFY_FILTER_ACCOUNT, RETIREMENT_AGE_PERSON_ID } from './settingsSchema.js';
 
 function resolveAccountId(value, accountIdMap) {
     if (value == null || !accountIdMap) return null;
@@ -40,6 +40,28 @@ export function remapAccountSettings(settings, accountIdMap) {
             out.push({ ...entry, value: to });
         } else {
             out.push(entry && typeof entry === 'object' ? { ...entry } : entry);
+        }
+    }
+    return { settings: out, changes };
+}
+
+// #971: the settings that hold a person id, remapped through the person id map
+// the same way. 0 means automatic and stays as it is. Same result shape.
+export function remapPersonSettings(settings, personIdMap) {
+    const out = [];
+    const changes = [];
+    for (const entry of Array.isArray(settings) ? settings : []) {
+        if (entry && entry.key === RETIREMENT_AGE_PERSON_ID) {
+            if (entry.value === 0) { out.push({ ...entry }); continue; }
+            const to = resolveAccountId(entry.value, personIdMap);
+            if (to == null) {
+                changes.push({ key: entry.key, from: entry.value, to: null, kind: 'rejected' });
+                continue;
+            }
+            if (to !== entry.value) changes.push({ key: entry.key, from: entry.value, to, kind: 'remapped' });
+            out.push({ ...entry, value: to });
+        } else if (entry) {
+            out.push({ ...entry });
         }
     }
     return { settings: out, changes };

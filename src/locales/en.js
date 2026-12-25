@@ -211,6 +211,7 @@ export default {
     'settings.backup.reasonInvalid': 'invalid value',
     'settings.backup.reasonForbidden': 'not allowed',
     'settings.backup.reasonAccountSpecific': 'account-specific, not imported',
+    'settings.backup.reasonPersonSpecific': 'person-specific, not imported',
 
     'dataTransfer.exportDescription': 'Download a full backup (accounts, debts, income, bills, plan, and settings) as a JSON file.',
     'dataTransfer.exportButton': 'Export Backup',
@@ -977,6 +978,10 @@ export default {
     'people.addTitle': 'Add Family Member',
     'people.nameLabel': 'Name *',
     'people.namePlaceholder': 'e.g. Alice, Bob',
+    'people.birthMonthLabel': 'Birth month',
+    'people.birthMonthPlaceholder': 'YYYY-MM',
+    'people.birthMonthHint': 'Optional. Month and year only: Retirement uses it to show ages.',
+    'people.errBirthMonth': 'Enter a month and year from 1900 to this month, like 1980-03.',
     'people.addBtn': 'Add Person',
     'people.replaceTitle': 'Delete Family Member',
     'people.replaceLabel': 'Reassign debts and accounts to',

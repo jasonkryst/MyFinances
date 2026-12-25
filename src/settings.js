@@ -10,6 +10,7 @@ import {
     SHOW_ARCHIVED_ACCOUNTS,
     SHOW_ARCHIVED_SINKING_FUNDS,
     SURPLUS_ACCOUNT_ID,
+    RETIREMENT_AGE_PERSON_ID,
     SURPLUS_WINDOW_DAYS,
     SURPLUS_CUSHION_PCT,
     AUTO_NW_SNAPSHOT,
@@ -187,6 +188,7 @@ export function parseSettingsImport(json) {
     for (const key of Object.keys(settingsIn)) {
         if (FORBIDDEN_KEYS.has(key)) { skip(key, t('settings.backup.reasonForbidden')); continue; }
         if (key === SURPLUS_ACCOUNT_ID) { skip(key, t('settings.backup.reasonAccountSpecific')); continue; }
+        if (key === RETIREMENT_AGE_PERSON_ID) { skip(key, t('settings.backup.reasonPersonSpecific')); continue; }
         if (!isKnownSettingKey(key)) { skip(key, t('settings.backup.reasonUnknown')); continue; }
         if (!validateExportedSetting(key, settingsIn[key])) { skip(key, t('settings.backup.reasonInvalid')); continue; }
         settings[key] = settingsIn[key];

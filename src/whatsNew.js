@@ -10,6 +10,13 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.48.0 — 2026-12-25',
+        items: [
+            '<strong>Plan by age.</strong> Give a family member a birth month (just the month and year) on Family Members, and their age shows on their card.',
+            'On Retirement, set the retirement date as an age ("or at age 60"), and pick whose age when more than one person has a birth month. Income streams take an age for their start too ("claim at 67"), and ages show beside the dates. The dates are still what is saved.'
+        ]
+    },
+    {
         version: '8.47.0 — 2026-12-24',
         items: [
             '<strong>Attachments.</strong> Keep a receipt, a statement or a photo with a debt, an account, a Ledger transaction or a reconciliation: use its new Files button. PDF, JPEG, PNG, WebP and HEIC files are accepted (up to 10 MB each to start), images show a preview, and location data is removed from photos before they are stored.',

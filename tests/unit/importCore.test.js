@@ -211,6 +211,22 @@ describe('runImport replace', () => {
         expect(warnings).toEqual([{ recordType: 'Setting', recordName: 'surplusAccountId', kind: 'rejected', reason: 'account not in import' }]);
     });
 
+    test('remaps the Retirement age person, and warns when the person is not in the file (#971)', async () => {
+        const h = makeStore();
+        const data = baseData();
+        data.settings = [{ key: 'retirementAgePersonId', value: 7 }];
+        await runImport({ mode: 'replace', data, store: h.store });
+        const [sam] = rows(h, 'persons');
+        expect(h.keyed.find(k => k.kind === 'setting' && k.key === 'retirementAgePersonId').value.value).toBe(sam.id);
+
+        const h2 = makeStore();
+        const data2 = baseData();
+        data2.settings = [{ key: 'retirementAgePersonId', value: 404 }];
+        const { warnings } = await runImport({ mode: 'replace', data: data2, store: h2.store });
+        expect(h2.keyed.filter(k => k.kind === 'setting')).toHaveLength(0);
+        expect(warnings).toEqual([{ recordType: 'Setting', recordName: 'retirementAgePersonId', kind: 'rejected', reason: 'person not in import' }]);
+    });
+
     test('skips a setting the schema does not allow', async () => {
         const h = makeStore();
         const data = baseData();

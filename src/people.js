@@ -1,5 +1,6 @@
 // Family member (person) management
-import { normalizeText, escapeHtml, formatCurrency, todayISO, isIncomeEnded } from './utils.js';
+import { normalizeText, escapeHtml, formatCurrency, todayISO, isIncomeEnded, markFieldInvalid, clearFieldInvalid } from './utils.js';
+import { sanitizeBirthMonth, ageOnDate } from './birthMonth.js';
 import { getCurrentAmount } from './amountSchedule.js';
 import { pgCreate, pgPatch, pgDelete } from './postgresSync.js';
 import { showDeleteConfirmModal, showAlertModal, showPersonReplacementModal } from './ui.js';
@@ -146,6 +147,11 @@ export function renderPeopleList(app) {
                                 <label class="label-compact">${escapeHtml(t('people.nameLabel'))}</label>
                                 <input type="text" id="pe-name-${p.id}" value="${escapeHtml(p.name)}" class="form-control form-full-width">
                             </div>
+                            <div class="form-group form-no-margin">
+                                <label class="label-compact" for="pe-birth-${p.id}">${escapeHtml(t('people.birthMonthLabel'))}</label>
+                                <input type="month" id="pe-birth-${p.id}" min="1900-01" value="${escapeHtml(p.birthMonth || '')}" placeholder="${escapeHtml(t('people.birthMonthPlaceholder'))}" class="form-control form-full-width">
+                                <p id="pe-birth-${p.id}-error" class="recon-range-error hidden" role="alert">${escapeHtml(t('people.errBirthMonth'))}</p>
+                            </div>
                         </div>
                         <div class="income-edit-actions">
                             <button class="btn btn-primary btn-small" data-person-action="save" data-person-id="${p.id}" aria-label="${escapeHtml(t('entity.saveChangesAria', { name: p.name }))}">${escapeHtml(t('common.save'))}</button>
@@ -173,6 +179,7 @@ export function renderPeopleList(app) {
         const dtiPct = monthlyIncome > 0 ? Math.round((totalMinPayment / monthlyIncome) * 100) : null;
 
         const monthlyNet = monthlyIncome - totalMinPayment;
+        const age = ageOnDate(p.birthMonth, todayISO()); // #971
         const dtiSt = dtiPct !== null ? _dtiStatus(dtiPct) : null;
         const utilSt = totalLimit > 0 ? _utilStatus(utilPct) : null;
 
@@ -197,6 +204,7 @@ export function renderPeopleList(app) {
                 <div class="income-card-info">
                     <div class="person-card-header">
                         <span class="income-card-name">${escapeHtml(p.name)}</span>
+                        ${age == null ? '' : `<span class="person-age">${escapeHtml(t('people.age', { age }))}</span>`}
                         ${dtiSt ? `<span class="health-badge health-badge--sm ${dtiSt.cls}" aria-label="${escapeHtml(t('people.dtiAria', { name: p.name, pct: dtiPct, status: dtiSt.label }))}">${escapeHtml(t('people.dtiBadge', { pct: dtiPct }))}</span>` : ''}
                     </div>
                     <div class="person-summary-card">
@@ -287,11 +295,29 @@ export function renderPeopleList(app) {
     };
 }
 
+// #971: the birth month field's value, or undefined (with the field marked) when
+// it holds something other than a month from 1900 to this one. Empty is none.
+function readBirthMonth(field, errorEl) {
+    const raw = (field?.value || '').trim();
+    const value = raw ? sanitizeBirthMonth(raw, todayISO()) : null;
+    if (raw && !value) {
+        markFieldInvalid(field, errorEl);
+        errorEl?.classList.remove('hidden');
+        field?.focus();
+        return undefined;
+    }
+    clearFieldInvalid(field, errorEl);
+    errorEl?.classList.add('hidden');
+    return value;
+}
+
 export async function addPerson(app) {
     const name = normalizeText(document.getElementById('personName')?.value, 80);
     if (!name) { await showAlertModal(t('people.errName')); return; }
+    const birthMonth = readBirthMonth(document.getElementById('personBirthMonth'), document.getElementById('personBirthMonthError'));
+    if (birthMonth === undefined) return;
 
-    const person = { id: Date.now(), name };
+    const person = { id: Date.now(), name, birthMonth };
     if (!(await pgCreate(app, 'persons', '/api/persons', person))) return null;
     refreshPersonSelectors(app);
     app.renderPeopleList();
@@ -405,10 +431,13 @@ export async function saveEditPerson(app, personId) {
     const name = normalizeText(nameEl.value, 80);
     if (!name) { await showAlertModal(t('people.errName')); return; }
 
+    const birthMonth = readBirthMonth(document.getElementById(`pe-birth-${personId}`), document.getElementById(`pe-birth-${personId}-error`));
+    if (birthMonth === undefined) return;
+
     const idx = app.persons.findIndex(p => p.id === personId);
     if (idx === -1) return;
 
-    app.persons[idx] = { ...app.persons[idx], name };
+    app.persons[idx] = { ...app.persons[idx], name, birthMonth };
     app.editingPersonId = null;
     pgPatch(app, `/api/persons/${personId}`, app.persons[idx]);
     refreshPersonSelectors(app);

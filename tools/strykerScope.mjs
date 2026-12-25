@@ -163,6 +163,8 @@ export const MUTATE_SCOPE = {
     'src/bankCsvCore.js': true,
     'src/bankMatchCore.js': true,
     'src/bankImportPlan.js': true,
+    // #971: a person's birth month and the ages Retirement shows.
+    'src/birthMonth.js': true,
     // #580: Change history page helpers (changed fields, names, values, query).
     'src/changeHistoryCore.js': true,
     // #576: Saving/Saved chip state reducer.

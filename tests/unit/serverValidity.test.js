@@ -112,6 +112,15 @@ describe('isAllowedSetting', () => {
         expect(validateExportedSetting('surplusAccountId', 7)).toBe(false);
         expect(isAllowedSetting('surplusAccountId', 7)).toBe(true);
     });
+
+    // #971: the person whose age Retirement shows beside the target (0 = automatic).
+    test('retirementAgePersonId is a person id or 0, and never in the settings export', () => {
+        for (const v of [0, 1, 42, 1755600000000]) expect(isAllowedSetting('retirementAgePersonId', v)).toBe(true);
+        for (const v of [-1, 1.5, '3', null, true, {}, Number.MAX_SAFE_INTEGER + 2]) {
+            expect(isAllowedSetting('retirementAgePersonId', v)).toBe(false);
+        }
+        expect(validateExportedSetting('retirementAgePersonId', 4)).toBe(false);
+    });
 });
 
 describe('sanitizeParsedState drops what the server would reject, with a rejected warning', () => {

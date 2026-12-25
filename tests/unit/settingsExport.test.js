@@ -12,16 +12,17 @@ const appWith = (entries) => ({ settings: Object.entries(entries).map(([key, val
 const wrap = (settings, extra = {}) => ({ type: 'settings', version: '1.0', preferences: {}, settings, ...extra });
 
 describe('schema coverage', () => {
-    test('covers every exported key constant except surplusAccountId', () => {
+    test('covers every exported key constant except the id-holding ones', () => {
         const keyConsts = Object.entries(S)
             .filter(([name, v]) => typeof v === 'string' && /^[A-Z_]+$/.test(name)
                 && !/_MAX$|_DEFAULT$|^SETTINGS_EXPORT_|_PREF_KEY$/.test(name)
-                && name !== 'SURPLUS_ACCOUNT_ID' && !/^NOTIFY_FILTER_/.test(name) && name !== 'LEDGER_EXPORT_COLUMNS'
+                && name !== 'SURPLUS_ACCOUNT_ID' && name !== 'RETIREMENT_AGE_PERSON_ID' && !/^NOTIFY_FILTER_/.test(name) && name !== 'LEDGER_EXPORT_COLUMNS'
                 && !Array.isArray(v))
             .map(([, v]) => v);
         expect(keyConsts.length).toBeGreaterThan(10);
         for (const k of keyConsts) expect(Object.keys(SETTINGS_EXPORT_SCHEMA)).toContain(k);
         expect(SETTINGS_EXPORT_SCHEMA).not.toHaveProperty(S.SURPLUS_ACCOUNT_ID);
+        expect(SETTINGS_EXPORT_SCHEMA).not.toHaveProperty(S.RETIREMENT_AGE_PERSON_ID);
         expect(SETTINGS_EXPORT_SCHEMA).toHaveProperty('ledgerExportColumns');
     });
 
@@ -167,6 +168,11 @@ describe('parseSettingsImport skipping', () => {
         expect(r.preferences).toEqual({});
         expect({}.polluted).toBeUndefined();
         expect(skippedKeys(r)).toEqual(expect.arrayContaining(['__proto__', 'constructor', 'prototype']));
+    });
+    test('retirementAgePersonId is never imported: it names a person of this dataset (#971)', () => {
+        const r = parse({ retirementAgePersonId: 3 });
+        expect(r.settings).toEqual({});
+        expect(r.skipped).toEqual([{ key: 'retirementAgePersonId', reason: 'person-specific, not imported' }]);
     });
     test('surplusAccountId is never imported', () => {
         const r = parse({ surplusAccountId: 3 });
