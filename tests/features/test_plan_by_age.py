@@ -42,6 +42,15 @@ def _persons(page):
     return page.evaluate("async () => (await (await fetch('/api/persons')).json())")
 
 
+def _pid(page, person):
+    """The id the server gave a seeded person (an import assigns new ids)."""
+    return page.evaluate("(n) => window.app.persons.find(p => p.name === n)?.id ?? null", person["name"])
+
+
+def _sid(page, name):
+    return page.evaluate("(n) => window.app.retirementIncomes.find(s => s.name === n)?.id ?? null", name)
+
+
 # ── People ───────────────────────────────────────────────────────────────────
 
 def test_add_person_with_birth_month_shows_their_age(app_page):
@@ -95,17 +104,18 @@ def test_edit_person_sets_and_clears_birth_month(app_page):
     pin_clock(page, TODAY)
     seed_state(page, {"persons": [NO_MONTH]})
     _people(page)
-    page.click(f'[data-person-action="edit"][data-person-id="{NO_MONTH["id"]}"]')
-    page.fill(f'#pe-birth-{NO_MONTH["id"]}', '1975-08')
-    page.click(f'[data-person-action="save"][data-person-id="{NO_MONTH["id"]}"]')
+    pid = _pid(page, NO_MONTH)
+    page.click(f'[data-person-action="edit"][data-person-id="{pid}"]')
+    page.fill(f'#pe-birth-{pid}', '1975-08')
+    page.click(f'[data-person-action="save"][data-person-id="{pid}"]')
     card = page.locator('#peopleList .income-card', has_text='PA Casey')
     assert card.locator('.person-age').inner_text().strip() == 'Age 51'
     wait_for_api(page, '/api/persons', lambda rows: rows[0]['birthMonth'] == '1975-08')
 
-    page.click(f'[data-person-action="edit"][data-person-id="{NO_MONTH["id"]}"]')
-    assert page.input_value(f'#pe-birth-{NO_MONTH["id"]}') == '1975-08'
-    page.fill(f'#pe-birth-{NO_MONTH["id"]}', '')
-    page.click(f'[data-person-action="save"][data-person-id="{NO_MONTH["id"]}"]')
+    page.click(f'[data-person-action="edit"][data-person-id="{pid}"]')
+    assert page.input_value(f'#pe-birth-{pid}') == '1975-08'
+    page.fill(f'#pe-birth-{pid}', '')
+    page.click(f'[data-person-action="save"][data-person-id="{pid}"]')
     assert page.locator('#peopleList .income-card', has_text='PA Casey').locator('.person-age').count() == 0
     wait_for_api(page, '/api/persons', lambda rows: rows[0]['birthMonth'] is None)
 
@@ -116,11 +126,12 @@ def test_edit_refuses_a_future_birth_month(app_page):
     pin_clock(page, TODAY)
     seed_state(page, {"persons": [ALEX]})
     _people(page)
-    page.click(f'[data-person-action="edit"][data-person-id="{ALEX["id"]}"]')
-    page.fill(f'#pe-birth-{ALEX["id"]}', '2030-01')
-    page.click(f'[data-person-action="save"][data-person-id="{ALEX["id"]}"]')
-    page.locator(f'#pe-birth-{ALEX["id"]}-error').wait_for(state='visible', timeout=5000)
-    assert page.get_attribute(f'#pe-birth-{ALEX["id"]}', 'aria-invalid') == 'true'
+    pid = _pid(page, ALEX)
+    page.click(f'[data-person-action="edit"][data-person-id="{pid}"]')
+    page.fill(f'#pe-birth-{pid}', '2030-01')
+    page.click(f'[data-person-action="save"][data-person-id="{pid}"]')
+    page.locator(f'#pe-birth-{pid}-error').wait_for(state='visible', timeout=5000)
+    assert page.get_attribute(f'#pe-birth-{pid}', 'aria-invalid') == 'true'
     assert _persons(page)[0]['birthMonth'] == '1980-03'
 
 
@@ -170,17 +181,18 @@ def test_two_people_pick_whose_age_and_it_is_remembered(app_page):
     _retirement(page)
     picker = page.locator('#retirementTargetAgePerson')
     assert picker.locator('option').all_inner_texts() == ['PA Alex', 'PA Blake'], 'only people with a birth month'
-    picker.select_option(str(BLAKE['id']))
+    blake = _pid(page, BLAKE)
+    picker.select_option(str(blake))
     page.wait_for_function(
         "() => document.getElementById('retirementTargetAgeNote')?.textContent.trim() === 'PA Blake is 71 then'", timeout=5000)
     wait_for_api(page, '/api/settings', lambda rows: any(
-        r['key'] == 'retirementAgePersonId' and r['value'] == BLAKE['id'] for r in rows))
+        r['key'] == 'retirementAgePersonId' and r['value'] == blake for r in rows))
     page.fill('#retirementTargetAge', '65')
     page.dispatch_event('#retirementTargetAge', 'change')
     page.wait_for_function("() => window.app.retirementTargetDate === '2040-08-01'", timeout=5000)
     page.reload()
     _retirement(page)
-    assert page.locator('#retirementTargetAgePerson').input_value() == str(BLAKE['id'])
+    assert page.locator('#retirementTargetAgePerson').input_value() == str(blake)
     assert page.locator('#retirementTargetAgeNote').inner_text().strip() == 'PA Blake is 65 then'
 
 
@@ -198,9 +210,10 @@ def test_stream_start_is_shown_with_its_persons_age(app_page):
     page = app_page
     _seed(page, streams=[_ss()])
     _retirement(page)
-    row = page.locator(f'#retireIncome-{_ss()["id"]}')
+    sid = _sid(page, _ss()["name"])
+    row = page.locator(f'#retireIncome-{sid}')
     assert '(age 67)' in row.locator('[data-retire-income-start]').inner_text()
-    cells = page.locator(f'#retireIncomeCompare-{_ss()["id"]} tbody tr td:first-child').all_inner_texts()
+    cells = page.locator(f'#retireIncomeCompare-{sid} tbody tr td:first-child').all_inner_texts()
     assert [c.split('(')[1].split(')')[0] for c in cells] == ['age 62', 'age 67']
 
 
@@ -213,7 +226,7 @@ def test_stream_option_at_age_fills_its_date(app_page):
     modal.wait_for(timeout=5000)
     page.fill('#retireIncomeName', 'PA Pension')
     page.select_option('#retireIncomeKind', 'pension')
-    page.select_option('#retireIncomePerson', str(ALEX['id']))
+    page.select_option('#retireIncomePerson', str(_pid(page, ALEX)))
     age = modal.locator('[data-option-age]').first
     age.wait_for(state='visible', timeout=5000)
     age.fill('65')
@@ -240,7 +253,7 @@ def test_stream_age_needs_its_own_persons_birth_month(app_page):
     modal.wait_for(timeout=5000)
     page.select_option('#retireIncomePerson', '')
     assert not modal.locator('[data-option-age]').first.is_visible()
-    page.select_option('#retireIncomePerson', str(NO_MONTH['id']))
+    page.select_option('#retireIncomePerson', str(_pid(page, NO_MONTH)))
     assert not modal.locator('[data-option-age]').first.is_visible()
-    page.select_option('#retireIncomePerson', str(ALEX['id']))
+    page.select_option('#retireIncomePerson', str(_pid(page, ALEX)))
     assert modal.locator('[data-option-age]').first.is_visible()

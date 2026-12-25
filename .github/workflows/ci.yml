@@ -283,6 +283,7 @@ jobs:
             tests/features/test_refinance_scenario.py \
             tests/features/test_committed_plan.py \
             tests/features/test_scenarios.py \
+            tests/features/test_plan_by_age.py \
             --maxfail=15 \
             -v
 
