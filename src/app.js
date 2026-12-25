@@ -7,7 +7,7 @@ import {
     restoreLastPlan as restoreLastPlanFeature,
     recalculateLoanRankedPlan as recalculateLoanRankedPlanFeature
 } from './strategyPlanCalculation.js';
-import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal, warmCommandPalette } from './ui.js';
+import { initializeEventListeners as initializeUIEventListeners, switchTab as switchTabFeature, updateFormVisibility as updateFormVisibilityFeature, switchPage as switchPageFeature, renderPageData as renderPageDataFeature, switchLiabilitiesSubTab as switchLiabilitiesSubTabFeature, updateUI as updateUIFeature, showMilestone as showMilestoneFeature, showNetWorthMilestone as showNetWorthMilestoneFeature, showUpdateAvailableBanner as showUpdateAvailableBannerFeature, checkWhatsNew as checkWhatsNewFeature, openWhatsNewModal as openWhatsNewModalFeature, showAlertModal, warmCommandPalette, warmDialogs } from './ui.js';
 import { registerServiceWorker } from './serviceWorker.js';
 import { parseLocation, initRouter, applyLocation, applySettingsFromLocation } from './router.js';
 import { APP_VERSION, renderLazyLoadError } from './utils.js';
@@ -366,9 +366,10 @@ export class DebtTrackerApp {
     // The second half of boot (#713), run once the landing page has painted
     // and the feature modules (appFeatures.js) are in.
     async _finishBoot(stylesIn) {
-        // #965: the palette loads beside the feature modules, so it opens at
-        // once from here on; it never fails boot (a failure retries on use).
-        const paletteIn = warmCommandPalette(this);
+        // #965: the palette and the confirm dialogs load beside the feature
+        // modules, so they open at once from here on; neither fails boot (a
+        // failure retries on use).
+        const paletteIn = Promise.all([warmCommandPalette(this), warmDialogs()]);
         try {
             await loadAppFeatures();
         } catch (err) {

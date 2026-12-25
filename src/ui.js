@@ -1573,10 +1573,17 @@ export function showEmailTestToast(status, message) {
     }, 5000);
 }
 
-// #965: these dialogs open only after a click, so they live in dialogs.js and
-// load on first use. If it cannot load, each resolves what its dialog resolves
-// without its markup: the answer that changes nothing.
+// #965: these dialogs open only after a click, so they live in dialogs.js. Boot
+// warms it once the landing page has painted (warmDialogs); from then on a
+// dialog opens within the click, as before. Earlier, it loads on first use. If
+// it cannot load, each resolves what its dialog resolves without its markup:
+// the answer that changes nothing.
+export function warmDialogs() {
+    return loadDialogsModule().catch(err => { console.error('Failed to load the dialogs', err); });
+}
 function fromDialogs(name, fallback, args) {
+    const loaded = getResolvedModule('dialogs');
+    if (loaded) return loaded[name](...args);
     return loadDialogsModule().then(mod => mod[name](...args), err => {
         console.error('Failed to load a dialog', err);
         return fallback;
