@@ -17,6 +17,9 @@ export const SHOW_ARCHIVED_SINKING_FUNDS = 'showArchivedSinkingFunds';
 // #679: show incomes whose end date has passed on the Income page.
 export const SHOW_ENDED_INCOMES = 'showEndedIncomes';
 export const SURPLUS_ACCOUNT_ID = 'surplusAccountId';
+// #971: the person whose age Retirement shows beside the target date (0 = the
+// first person with a birth month). A person id, so never in the settings export.
+export const RETIREMENT_AGE_PERSON_ID = 'retirementAgePersonId';
 export const SURPLUS_WINDOW_DAYS = 'surplusWindowDays';
 export const SURPLUS_CUSHION_PCT = 'surplusCushionPct';
 export const AUTO_NW_SNAPSHOT = 'autoNwSnapshot';
@@ -256,11 +259,12 @@ export function validateExportedSetting(key, value) {
 
 
 // Keys the app writes but that are deliberately NOT in the settings export
-// (SURPLUS_ACCOUNT_ID holds an account id that would dangle in another
-// dataset). The server still has to accept them.
+// (SURPLUS_ACCOUNT_ID holds an account id, RETIREMENT_AGE_PERSON_ID a person
+// id, that would dangle in another dataset). The server still has to accept them.
 export function isAllowedSetting(key, value) {
     if (validateExportedSetting(key, value)) return true;
     if (key === SURPLUS_ACCOUNT_ID) return Number.isInteger(value) && value > 0;
+    if (key === RETIREMENT_AGE_PERSON_ID) return Number.isSafeInteger(value) && value >= 0;
     if (key === NOTIFY_FILTER_TYPE) return oneOf(NOTIFY_FILTER_TYPES)(value);
     if (key === NOTIFY_FILTER_STATUS) return oneOf(NOTIFY_FILTER_STATUSES)(value);
     if (key === NOTIFY_FILTER_ACCOUNT) return Number.isSafeInteger(value) && value >= 0;

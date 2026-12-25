@@ -1,5 +1,5 @@
 // Unit tests for remapping account-id settings on import (issue #651).
-const { remapAccountSettings } = require('../../src/settingsRemap.js');
+const { remapAccountSettings, remapPersonSettings } = require('../../src/settingsRemap.js');
 
 // Object-keyed map: keys are strings, like the idMap built in postgresImport.js.
 const MAP = { 5: 105, 6: 106 };
@@ -73,5 +73,35 @@ describe('remapAccountSettings', () => {
         const r = remapAccountSettings([s('surplusAccountId', 'constructor')], MAP);
         expect(r.settings).toEqual([]);
         expect(r.changes[0].kind).toBe('rejected');
+    });
+});
+
+
+// #971: the person Retirement shows ages for follows its person on import.
+describe('remapPersonSettings', () => {
+    const PMAP = { 7: 107 };
+    test('follows its person', () => {
+        const r = remapPersonSettings([s('retirementAgePersonId', 7), s('theme', 'dark')], PMAP);
+        expect(r.settings).toEqual([s('retirementAgePersonId', 107), s('theme', 'dark')]);
+        expect(r.changes).toEqual([{ key: 'retirementAgePersonId', from: 7, to: 107, kind: 'remapped' }]);
+    });
+    test('0 (automatic) stays 0 with no change', () => {
+        const r = remapPersonSettings([s('retirementAgePersonId', 0)], PMAP);
+        expect(r.settings).toEqual([s('retirementAgePersonId', 0)]);
+        expect(r.changes).toEqual([]);
+    });
+    test('a person not in the import drops the setting (negative)', () => {
+        for (const v of [8, '7x', 'constructor', null]) {
+            const r = remapPersonSettings([s('retirementAgePersonId', v)], PMAP);
+            expect(r.settings).toEqual([]);
+            expect(r.changes).toEqual([{ key: 'retirementAgePersonId', from: v, to: null, kind: 'rejected' }]);
+        }
+        expect(remapPersonSettings([s('retirementAgePersonId', 7)], null).settings).toEqual([]);
+    });
+    test('never mutates its input, and ignores non-arrays', () => {
+        const input = [s('retirementAgePersonId', 7)];
+        remapPersonSettings(input, PMAP);
+        expect(input).toEqual([s('retirementAgePersonId', 7)]);
+        expect(remapPersonSettings(undefined, PMAP)).toEqual({ settings: [], changes: [] });
     });
 });

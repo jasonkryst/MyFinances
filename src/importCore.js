@@ -25,7 +25,7 @@ import { remapHistoryOwners, excludeExistingHistory } from './balanceHistoryCore
 import { planMerge } from './mergeDedupe.js';
 import { remapLedgerEntries, remapLedgerKey, ledgerKeyDropWarning, moveSlippedDebtDates } from './ledgerKeyRemap.js';
 import { isAllowedSetting } from './settingsSchema.js';
-import { remapAccountSettings } from './settingsRemap.js';
+import { remapAccountSettings, remapPersonSettings } from './settingsRemap.js';
 import { remapDebtPersonRefs, remapAccountPersonRefs, remapIncomePersonRef, isValidIncomeAccountLink, isValidRetirementLoan, asPlainDebt, withLoanOwner } from './sanitizers.js';
 import { remapPlanHistoryDebtIds } from './planHistoryCompare.js';
 
@@ -248,16 +248,18 @@ function remapKeyedEntries(src, ledgerIdMaps, warnings) {
 }
 
 // Remap the settings that hold an account id through the finished account id
-// map (#651). A dropped value is reported as an import warning; a plain
-// remap to the new id is not.
-function remapSettingsForImport(settings, idMap, warnings) {
-    const { settings: remapped, changes } = remapAccountSettings(settings, idMap);
-    for (const c of changes) {
-        if (c.kind === 'rejected') {
-            warnings.push({ recordType: 'Setting', recordName: c.key, kind: 'rejected', reason: 'account not in import' });
-        }
-    }
-    return remapped;
+// map (#651), and those that hold a person id through the person id map
+// (#971). A dropped value is reported as an import warning; a plain remap to
+// the new id is not.
+function remapSettingsForImport(settings, idMap, personIdMap, warnings) {
+    const byAccount = remapAccountSettings(settings, idMap);
+    const byPerson = remapPersonSettings(byAccount.settings, personIdMap);
+    const reject = reason => c => {
+        if (c.kind === 'rejected') warnings.push({ recordType: 'Setting', recordName: c.key, kind: 'rejected', reason });
+    };
+    byAccount.changes.forEach(reject('account not in import'));
+    byPerson.changes.forEach(reject('person not in import'));
+    return byPerson.settings;
 }
 
 // The keyed upserts (idempotent, so safe in replace and merge), in order.
@@ -379,7 +381,7 @@ async function replaceAll(data, store, warnings) {
     // Keyed resources: their keys embed record and account ids, so remap them
     // first (#520).
     const { overrideEntries, clearedEntries } = remapKeyedEntries(data, ledgerIdMaps, warnings);
-    const settings = remapSettingsForImport(data.settings, idMap, warnings);
+    const settings = remapSettingsForImport(data.settings, idMap, personIdMap, warnings);
     await putKeyedEntries(store, data, overrideEntries, clearedEntries, idMap, personIdMap, settings);
 
     // Milestones are ON CONFLICT DO NOTHING in the store, safe in both modes.
@@ -526,7 +528,7 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
 
     // Keyed resources always upsert (safe merge semantics), keys remapped (#520).
     const { overrideEntries, clearedEntries } = remapKeyedEntries(clean, ledgerIdMaps, warnings);
-    const settings = remapSettingsForImport(clean.settings, idMap, warnings);
+    const settings = remapSettingsForImport(clean.settings, idMap, personIdMap, warnings);
     await putKeyedEntries(store, clean, overrideEntries, clearedEntries, idMap, personIdMap, settings);
 
     // Milestones are additive.

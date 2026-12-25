@@ -340,6 +340,7 @@ export default {
     'settings.backup.reasonInvalid': 'valor no válido',
     'settings.backup.reasonForbidden': 'no permitido',
     'settings.backup.reasonAccountSpecific': 'específico de una cuenta, no se importa',
+    'settings.backup.reasonPersonSpecific': 'específico de una persona, no se importa',
 
     'dataTransfer.exportDescription': 'Descarga una copia de seguridad completa (cuentas, deudas, ingresos, facturas, plan y configuración) como archivo JSON.',
     'dataTransfer.exportButton': 'Exportar Copia de Seguridad',

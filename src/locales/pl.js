@@ -340,6 +340,7 @@ export default {
     'settings.backup.reasonInvalid': 'nieprawidłowa wartość',
     'settings.backup.reasonForbidden': 'niedozwolone',
     'settings.backup.reasonAccountSpecific': 'powiązane z kontem, nie importowane',
+    'settings.backup.reasonPersonSpecific': 'powiązane z osobą, nie importowane',
 
     'dataTransfer.exportDescription': 'Pobierz pełną kopię zapasową (konta, długi, dochody, rachunki, plan i ustawienia) jako plik JSON.',
     'dataTransfer.exportButton': 'Eksportuj Kopię Zapasową',

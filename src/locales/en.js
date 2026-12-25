@@ -342,6 +342,7 @@ export default {
     'settings.backup.reasonInvalid': 'invalid value',
     'settings.backup.reasonForbidden': 'not allowed',
     'settings.backup.reasonAccountSpecific': 'account-specific, not imported',
+    'settings.backup.reasonPersonSpecific': 'person-specific, not imported',
 
     'dataTransfer.exportDescription': 'Download a full backup (accounts, debts, income, bills, plan, and settings) as a JSON file.',
     'dataTransfer.exportButton': 'Export Backup',
