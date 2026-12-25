@@ -566,18 +566,19 @@ each release that adds one.
 
 ### Backup and Restore
 
-The `postgres-data` named volume (`docker-compose.yml`) is the only durability layer —
-losing it loses everything. Root-level scripts wrap
-`pg_dump`/`pg_restore` so backups don't require remembering `docker exec` invocations:
+The `postgres-data` named volume (`docker-compose.yml`) holds the data, and since 8.47.0 the
+`attachments-data` volume holds attached files ([Attachments](#attachments)). Losing them loses
+everything. Root-level scripts wrap `pg_dump`/`pg_restore` so backups don't require remembering
+`docker exec` invocations:
 
 ```sh
 # Linux / macOS
-./backup.sh                              # writes ./backups/myfinances-<timestamp>-v<version>.dump
-./restore.sh backups/<file>.dump
+./backup.sh                              # writes ./backups/myfinances-<timestamp>-v<version>.dump (+ .attachments.tar)
+./restore.sh backups/<file>.dump backups/<file>.attachments.tar
 
 # Windows
-.\backup.ps1                             # writes .\backups\myfinances-<timestamp>-v<version>.dump
-.\restore.ps1 -Path backups\<file>.dump
+.\backup.ps1                             # writes .\backups\myfinances-<timestamp>-v<version>.dump (+ .attachments.tar)
+.\restore.ps1 -Path backups\<file>.dump -Attachments backups\<file>.attachments.tar
 ```
 
 - `backup.sh`/`backup.ps1` take a consistent snapshot via `pg_dump -Fc` (Postgres's compressed
@@ -595,6 +596,9 @@ losing it loses everything. Root-level scripts wrap
   - the script **stops the `server` container** for the restore and starts it again afterwards,
     whether the restore worked or not (if it was not running, it stays stopped). You no longer
     need to restart it yourself. Postgres must be running (`docker compose up -d postgres`).
+  - the attachments tar, when given, is read to the end before anything is touched, and replaces
+    the files only after the database restore worked. Without it the files stay as they are, and
+    the script says so; an attachment whose file is not there shows as missing in the app.
 - **Built-in nightly backups.** The stack's `backup` service runs `pg_dump` daily at 2 am
   (`BACKUP_SCHEDULE`, in the `TZ` time zone, default UTC) into the `backup-data` volume and keeps 7 days (`BACKUP_RETENTION_DAYS`).
   Since 8.24.1 it also takes a backup each time it starts (`BACKUP_ON_START`, default `true`; it
@@ -653,7 +657,7 @@ losing it loses everything. Root-level scripts wrap
     dumps:
     ```sh
     # crontab (root): 3:15 every night
-    15 3 * * * rclone copy "$(docker volume inspect --format '{{ .Mountpoint }}' myfinances_backup-data)" remote:myfinances-backups --include 'myfinances-*.dump'
+    15 3 * * * rclone copy "$(docker volume inspect --format '{{ .Mountpoint }}' myfinances_backup-data)" remote:myfinances-backups --include 'myfinances-*.dump' --include 'myfinances-*.attachments.tar'
     ```
     `copy` never deletes on the remote, so the remote keeps more than the volume's 7 days; prune it
     with the provider's lifecycle rules or `rclone delete --min-age 90d`.
@@ -700,7 +704,48 @@ losing it loses everything. Root-level scripts wrap
     ```
 - Dumps contain full account/debt/income data in plaintext (Postgres's custom format is not
   encrypted) — store them with the same care as the database itself, and off the host machine
-  if the backup is meant to survive host loss.
+  if the backup is meant to survive host loss. The attachments tar is plaintext too (receipts,
+  statements).
+
+### Attachments
+
+Since 8.47.0 (#934) receipts, statements and other documents can be attached to transactions,
+debts, accounts and reconciliations. The files are kept on the server, in the `attachments-data`
+named volume, never in the database and never in the browser.
+
+- **What is accepted.** JPEG, PNG, WebP, HEIC and PDF, recognised by their contents (a file's name
+  and type are ignored). Photos lose their location and other metadata when they are stored
+  (a JPEG keeps its rotation); a photo whose metadata cannot be read is refused rather than stored
+  with it. HEIC photos are kept but not previewed.
+- **Limits.** `ATTACHMENTS_MAX_MB` (default 10, at most 100) per file and `ATTACHMENTS_QUOTA_MB`
+  (default 1024) per user; *Settings* shows how much is used. The bundled nginx lets up to 101 MB
+  through on `/api/attachments`; a reverse proxy in front of it (Nginx Proxy Manager, Traefik)
+  needs a body limit at least as large as `ATTACHMENTS_MAX_MB`.
+- **Where the files are.** In the volume, one folder per sign-in, then the record's date:
+  `<email name>-<user id>/<yyyy>/<mm>/<dd>/<file name>-<id>.<ext>`. A file is never moved after it
+  is stored, even when its record changes. Deleting a record takes its attachments off it at once;
+  their files stay a day (still counted in the quota) so Undo or *Change history* can bring them
+  back with it. An import that replaces everything deletes the ones there were. A nightly job removes rows whose
+  record is gone and moves any file that no row names (after a restore without the tar, or of an
+  older database) to `.orphaned/` in the volume, same path below it, where it stays for 30 days
+  before it is deleted: to get one back, move it to its old place and restore the database that
+  names it.
+- **Backups.** The `backup` service writes `myfinances-<time>-<label>.attachments.tar` beside each
+  dump (the dump first, so the tar holds every file it names) and keeps it as long as the dump.
+  `BACKUP_ATTACHMENTS=false` skips it. `backup.sh`/`backup.ps1` do the same from a running server.
+  A full tar is written each time: with large attachments, size the backup volume for
+  `BACKUP_RETENTION_DAYS` + `PRE_UPDATE_BACKUPS_KEPT` copies of them, or lower the retention.
+- **Restore** with the tar as the second argument (`./restore.sh <dump> <tar>`,
+  `.\restore.ps1 -Path <dump> -Attachments <tar>`). Without a checkout (Portainer), stop the server,
+  restore the dump as in *Undoing an update*, then unpack the tar into the volume with the server
+  image: `docker compose run --rm --no-deps -T --entrypoint sh server -c 'set -e; tar -xf - -C /data/attachments' < <file>.attachments.tar`.
+  This adds the files over what is there; anything the restored database does not name is set aside
+  by the nightly job, as above. `restore.sh`/`restore.ps1` also check the tar (no absolute paths,
+  `..` or links) before they touch anything, so prefer them where you can.
+- **Export.** *Settings > Backup & Restore* can export a `.zip` holding the JSON backup and every
+  attached file; importing that zip brings the attachments back with the records.
+- **Managed database.** The provider backs up the database but not this volume: run `backup.sh`
+  (or copy the volume's folder) to keep the files too.
 
 ### Bank CSV import key (Optional)
 

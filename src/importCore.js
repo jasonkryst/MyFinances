@@ -183,6 +183,20 @@ export function idPairs(records, results) {
     return m;
 }
 
+// #934: where each imported record that can hold attachments ended up, by the
+// id it had in the file (a string) -> its id now. An attachments zip names a
+// file's record by that old id.
+function attachmentIdMaps(ledgerIdMaps) {
+    const plain = m => (m instanceof Map ? Object.fromEntries(m) : {});
+    return {
+        account: plain(ledgerIdMaps.accounts),
+        debt: plain(ledgerIdMaps.debts),
+        manualTransaction: plain(ledgerIdMaps.manualTransactions),
+        postedTransaction: plain(ledgerIdMaps.postedTransactions),
+        reconciliation: plain(ledgerIdMaps.reconciliations),
+    };
+}
+
 // Savings rows (#520) need each fund's export-time account to disambiguate
 // emergency vs sinking fund ids; see ledgerKeyRemap.js.
 export function savingsPairs(records, results) {
@@ -395,7 +409,7 @@ async function replaceAll(data, store, warnings) {
     await createAll(store, 'balanceHistory',
         remapHistoryOwners(data.balanceHistory || [], debtIdMap, accountIdMapFrom(idMap)));
 
-    return {};
+    return { idMaps: attachmentIdMaps(ledgerIdMaps) };
 }
 
 // Merge: create only the records whose natural key is not already there (or
@@ -536,12 +550,13 @@ async function mergeInto(clean, store, existing, strategy, warnings) {
         committedPlan: clean.committedPlan || existing.committedPlan || null
     });
 
-    return skipped;
+    return { skipped, idMaps: attachmentIdMaps(ledgerIdMaps) };
 }
 
 // `data` is sanitized state (sanitizeParsedState output); `strategy` is the
 // file's { paymentStrategy, monthlyPayment } (or null). Resolves to
-// { warnings, skipped }; rejects with whatever the store threw.
+// { warnings, skipped, idMaps } (idMaps: see attachmentIdMaps); rejects with
+// whatever the store threw.
 export async function runImport({ mode, data: incoming, strategy, existing, store }) {
     if (mode !== 'replace' && mode !== 'merge') throw new Error(`Unknown import mode: ${mode}`);
     // #876: only a backup from before the marker can hold slipped due dates.
@@ -552,9 +567,9 @@ export async function runImport({ mode, data: incoming, strategy, existing, stor
         monthlyPayment: sanitizeFiniteNumber(strategy?.monthlyPayment, null, { min: 0 }),
     };
     if (mode === 'replace') {
-        await replaceAll({ ...data, strategy: plan.strategy, monthlyPayment: plan.monthlyPayment }, store, warnings);
-        return { warnings, skipped: {} };
+        const { idMaps } = await replaceAll({ ...data, strategy: plan.strategy, monthlyPayment: plan.monthlyPayment }, store, warnings);
+        return { warnings, skipped: {}, idMaps };
     }
-    const skipped = await mergeInto(data, store, existing || {}, plan, warnings);
-    return { warnings, skipped };
+    const { skipped, idMaps } = await mergeInto(data, store, existing || {}, plan, warnings);
+    return { warnings, skipped, idMaps };
 }

@@ -25,6 +25,7 @@ import { readStatementDay, renderInlineStatementDay, renderStatementCloseTile, r
 import { collectLoanFields, resetLoanForm, offerLoanIncomePrompt, renderLoanTilesHtml, renderLoanPayoffTileHtml, renderLoanWarningsHtml, renderLoanInlineFieldsHtml, readLoanInlineEdit, updateLoanInlineHint } from './retirementLoanForm.js';
 import { paginateList, pageContaining, DEFAULT_PAGE_SIZE } from './pagination.js';
 import { renderPagerHtml, pagerDirectionFromEvent, afterPagerRender } from './paginationUi.js';
+import { attachmentButtonHtml } from './attachments.js';
 
 function utilizationStatus(pct) {
     if (pct <= 10) return { cls: 'health-status--green',  label: t('debts.utilStatusGood') };
@@ -1088,7 +1089,7 @@ function standardDebtViewHtml(debt, cardHTML, payoffDetailHTML, schedule) {
     return cardHTML;
 }
 
-function debtViewFooterHtml(debt) {
+function debtViewFooterHtml(app, debt) {
     return `
                 ${debt.notes ? `
                     <div class="debt-detail debt-notes-display">
@@ -1105,10 +1106,12 @@ function debtViewFooterHtml(debt) {
             ${debt.archived
                 ? `<span class="debt-archived-badge">${escapeHtml(t('debts.archivedBadge'))}</span>
                    <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
+                   ${attachmentButtonHtml(app, 'debt', debt.id, debt.name)}
                    <button class="btn btn-secondary btn-small" data-debt-action="unarchive" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.unarchiveAria', { name: debt.name }))}">${escapeHtml(t('debts.unarchive'))}</button>`
                 : `<button class="btn-edit" data-debt-action="edit" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.editAria', { name: debt.name }))}">${escapeHtml(t('common.edit'))}</button>
                    ${debt.debtType !== 'fixedAmount' ? `<button class="btn btn-secondary btn-small" data-debt-action="update-balance" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.updateBalanceAria', { name: debt.name }))}">${escapeHtml(t('debts.updateBalance'))}</button>` : ''}
                    <button class="btn btn-secondary btn-small" data-debt-action="history" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.historyAria', { name: debt.name }))}">${escapeHtml(t('debts.history'))}</button>
+                   ${attachmentButtonHtml(app, 'debt', debt.id, debt.name)}
                    ${debt.debtType !== 'fixedAmount' && debt.debtType !== 'retirementLoan' && !isStatementPaid(debt) && debt.accountBalance > 0 && debt.interestRate > 0 ? `<button class="btn btn-secondary btn-small debt-breakeven-btn" data-be-shortcut="${debt.id}" aria-label="${escapeHtml(t('debts.breakEvenAria', { name: debt.name }))}">${escapeHtml(t('debts.breakEven'))}</button>` : ''}
                    ${isDebtPaidOff(debt) ? `<button class="btn btn-primary btn-small debt-paid-off-btn" data-debt-action="celebrate" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.paidOffAria', { name: debt.name }))}">🎉 ${escapeHtml(t('debts.paidOffBtn'))}</button>` : ''}
                    <button class="btn-delete" data-debt-action="delete" data-debt-id="${debt.id}" aria-label="${escapeHtml(t('debts.deleteAria', { name: debt.name }))}">${escapeHtml(t('common.delete'))}</button>`
@@ -1136,7 +1139,7 @@ function buildDebtViewCard(app, debt, card, payoffDetailHTML, schedule) {
     else if (debt.debtType === 'retirementLoan') cardHTML = loanDebtViewHtml(app, debt, cardHTML, payoffDetailHTML);
     else cardHTML = standardDebtViewHtml(debt, cardHTML, payoffDetailHTML, schedule);
 
-    cardHTML += debtViewFooterHtml(debt);
+    cardHTML += debtViewFooterHtml(app, debt);
     card.innerHTML = cardHTML;
     card.querySelectorAll('[data-progress-width]').forEach(el =>
         el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));

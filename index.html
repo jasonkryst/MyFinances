@@ -7,7 +7,7 @@
     <!-- Path addresses like /liabilities/expenses (#730): every relative URL below resolves from the root. -->
     <base href="/">
     <meta name="description" content="MyFinances is a free, privacy-first personal finance tracker for debt payoff planning, budgeting, and net worth — self-hosted, with your data kept in your own PostgreSQL server.">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; object-src 'none'; base-uri 'self'; form-action 'self'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js; object-src 'none'; base-uri 'self'; form-action 'self'">
     <meta http-equiv="X-Content-Type-Options" content="nosniff">
     <meta http-equiv="X-UA-Compatible" content="ie=edge">
     <title>MyFinances - Track Your Money</title>
@@ -2530,13 +2530,20 @@
                             <button id="exportJsonBtn" class="btn btn-primary" data-i18n="dataTransfer.exportButton">Export Backup</button>
                             <button id="exportChartsPngBtn" class="btn" data-i18n="dataTransfer.exportChartsButton">Export Charts as PNG</button>
                         </div>
-                        <p class="modal-description" data-i18n="dataTransfer.importDescription">Restore from a previously exported JSON backup.</p>
+                        <label class="settings-toggle-row export-attachments-label" for="exportIncludeAttachments">
+                            <input type="checkbox" role="switch" id="exportIncludeAttachments">
+                            <span data-i18n="dataTransfer.exportIncludeFiles">Include attached files (downloads a .zip)</span>
+                        </label>
+                        <p class="modal-helper-text" id="attachmentUsageLine"></p>
+                        <p class="modal-helper-text" id="exportStatus" role="status" aria-live="polite"></p>
+                        <p class="modal-description" data-i18n="dataTransfer.importDescription">Restore from a previously exported backup: a JSON file, or a zip with attached files.</p>
                         <button id="importJsonBtn" class="btn" data-i18n="dataTransfer.importButton">Choose File…</button>
-                        <input type="file" id="importJsonInput" accept=".json,application/json" hidden aria-hidden="true">
+                        <input type="file" id="importJsonInput" accept=".json,application/json,.zip,application/zip" hidden aria-hidden="true">
                         <div id="importResultBanner" class="target-result hidden" role="status" aria-live="polite"></div>
                         <div id="importWarningsList" class="import-warnings-list hidden"></div>
                         <div id="importModeChoice" class="dt-import-choice hidden">
                             <p id="importModeSummary"></p>
+                            <p id="importModeAttachWarning" class="dt-import-warning hidden" role="note"></p>
                             <button id="importModeReplaceBtn" class="btn btn-primary" data-i18n="dataTransfer.replaceButton">Replace</button>
                             <button id="importModeMergeBtn" class="btn" data-i18n="dataTransfer.mergeButton">Merge</button>
                         </div>

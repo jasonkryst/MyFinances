@@ -1,4 +1,5 @@
 import { createCrudResource } from '../crudRouter.js';
+import { detachAttachmentsFor } from '../attachments/store.js';
 import { sanitizeManualTransaction, isValidManualTransaction } from '../sanitizers/index.js';
 
 // Manual one-off transactions (#584). The same validity rule as import: a
@@ -10,6 +11,7 @@ function sanitizeOrReject(body, idFallback) {
 }
 
 export default createCrudResource({
+    afterDelete: (userId, ids) => detachAttachmentsFor(userId, 'manualTransaction', ids), // #934
     table: 'manual_transactions',
     sanitize: sanitizeOrReject,
     requiredFields: ['accountId'],

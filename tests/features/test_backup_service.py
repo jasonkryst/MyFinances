@@ -199,7 +199,8 @@ def test_entrypoint_runs_args_or_cron_in_foreground():
 def test_backup_script_never_leaves_a_fake_backup():
     src = _read(BACKUP_SH)
     assert '-f "$PARTIAL"' in src and 'mv "$PARTIAL" "$FILE"' in src
-    assert re.search(r"trap 'rm -f \"\$PARTIAL\"' EXIT", src)
+    # #934: the attachments tar's partial file goes with it.
+    assert re.search(r"trap 'rm -f \"\$PARTIAL\" \"\$TAR_PARTIAL\"' EXIT", src)
     assert src.index('pg_dump') < src.index('mv "$PARTIAL" "$FILE"')
 
 
@@ -593,3 +594,101 @@ def test_the_build_override_builds_the_pre_update_image_like_the_backup():
     block = service_block(text, 'pre-update-backup').strip()
     assert 'dockerfile: server/backup.Dockerfile' in block
     assert block == service_block(text, 'backup').strip()
+
+# ----------------------------------------------------- attachments (#934) ---
+
+def test_attachments_volume_is_written_by_the_server_and_read_by_the_backups():
+    compose = _read(COMPOSE)
+    assert re.search(r'^\s+- attachments-data:/data/attachments\s*$', service_block(compose, 'server'), re.M), \
+        'the server stores uploads on the named volume'
+    for service in ('backup', 'pre-update-backup'):
+        assert re.search(r'^\s+- attachments-data:/data/attachments:ro\s*$', service_block(compose, service), re.M), \
+            f'{service} tars the files beside each dump and must never change them'
+    assert re.search(r'^  attachments-data:\s*$', compose, re.M), 'a named volume, never a bind mount (Portainer)'
+    server = service_block(compose, 'server')
+    assert 'ATTACHMENTS_MAX_MB: "${ATTACHMENTS_MAX_MB:-10}"' in server
+    assert 'ATTACHMENTS_QUOTA_MB: "${ATTACHMENTS_QUOTA_MB:-1024}"' in server
+
+
+def test_negative_attachments_volume_check_catches_a_writable_backup_mount():
+    writable = 'services:\n  backup:\n    volumes:\n      - attachments-data:/data/attachments\n'
+    assert not re.search(r'^\s+- attachments-data:/data/attachments:ro\s*$', service_block(writable, 'backup'), re.M)
+
+
+def test_backups_write_the_attachments_tar_beside_the_dump_and_prune_it_with_it():
+    script = _read(REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh')
+    assert 'TAR="${FILE%.dump}.attachments.tar"' in script
+    assert '--exclude=./.tmp' in script, 'uploads in flight are never backed up'
+    assert script.index('mv "$PARTIAL" "$FILE"') < script.index('tar -cf'), 'the dump first, then the files it names'
+    assert 'mv "$TAR_PARTIAL" "$TAR"' in script, 'a cut-off tar never looks like a backup'
+    assert re.search(r'find "\$BACKUP_DIR" -name "myfinances-\*\.attachments\.tar" ! -name "\*-before-v\*" -mtime', script)
+    pre = _read(REPO_ROOT / 'server' / 'scripts' / 'pre-update-backup.sh')
+    assert 'rm -f "$old" "${old%.dump}.attachments.tar"' in pre
+
+
+def test_restore_scripts_take_the_attachments_tar():
+    sh = _read(REPO_ROOT / 'restore.sh')
+    assert '[<path-to-attachments-tar>]' in sh
+    assert sh.index('is not a readable attachments tar') < sh.index('docker compose stop server'), \
+        'the tar is checked before the database is touched'
+    assert 'attachments were not restored' in sh
+    ps1 = _read(REPO_ROOT / 'restore.ps1')
+    assert '[string]$Attachments' in ps1
+    assert ps1.index('is not a readable attachments tar') < ps1.index('docker compose stop server')
+
+
+def test_restore_ps1_mounts_the_tar_instead_of_copying_into_a_read_only_container():
+    # The server container is read_only with a tmpfs /tmp: docker cp cannot write there.
+    ps1 = _read(REPO_ROOT / 'restore.ps1')
+    assert 'docker cp' not in ps1
+    assert ':/in/attachments.tar:ro' in ps1, 'the tar is mounted read-only'
+    scripts = re.findall(r"Invoke-AttachmentsShell '((?:[^']|'')*)'", ps1)
+    assert len(scripts) == 2
+    for script in scripts:
+        assert '"' not in script, 'Windows PowerShell 5.1 passes a double quote to sh unescaped'
+
+
+def test_restore_scripts_refuse_a_tar_holding_links():
+    for name in ('restore.sh', 'restore.ps1'):
+        script = _read(REPO_ROOT / name)
+        assert 'tar -tvf' in script and ' -> ' in script, f'{name}: a symlink or hard link entry is refused before anything changes'
+
+
+def test_manual_backup_scripts_stream_the_tar_out_of_the_server():
+    sh = _read(REPO_ROOT / 'backup.sh')
+    ps1 = _read(REPO_ROOT / 'backup.ps1')
+    for text in (sh, ps1):
+        assert '/tmp/attachments-' not in text, 'never staged in the server\'s tmpfs /tmp (memory)'
+        assert 'exec -T server tar -cf - -C /data/attachments' in text
+    assert 'mv "$TAR_PART" "$TAR"' in sh, 'a cut-off tar never looks like a backup'
+    assert 'cmd /c' in ps1 and '%MF_TAR_PART%' in ps1, 'Windows PowerShell 5.1 re-encodes a native redirect; cmd does not'
+    assert 'Move-Item' in ps1
+
+
+def test_every_tar_of_the_volume_leaves_out_uploads_in_flight_and_set_aside_files():
+    for path in (REPO_ROOT / 'server' / 'scripts' / 'docker-backup.sh', REPO_ROOT / 'backup.sh', REPO_ROOT / 'backup.ps1'):
+        text = _read(path)
+        assert '--exclude=./.tmp' in text and '--exclude=./.orphaned' in text, path.name
+
+
+def test_nginx_lets_an_attachment_through_unbuffered_up_to_the_server_cap():
+    nginx = _read(REPO_ROOT / 'nginx.conf')
+    m = re.search(r'location = /api/attachments \{(.*?)\n    \}', nginx, re.S)
+    assert m, 'a location of its own: /api/ allows only 1m'
+    block = m.group(1)
+    assert re.search(r'client_max_body_size\s+101m;', block), 'ATTACHMENTS_MAX_MB is capped at 100'
+    assert 'proxy_request_buffering off;' in block, 'the server cuts an oversized upload off as it arrives'
+    assert 'add_header' not in block, 'a location add_header drops the inherited security headers'
+
+
+def test_nginx_carries_backup_zips_with_their_own_limits():
+    nginx = _read(REPO_ROOT / 'nginx.conf')
+    def block(loc):
+        m = re.search(r'location = ' + re.escape(loc) + r' \{(.*?)\n    \}', nginx, re.S)
+        assert m, f'{loc} needs a location of its own: /api/ allows only 1m'
+        assert 'add_header' not in m.group(1), 'a location add_header drops the inherited security headers'
+        return m.group(1)
+    imp = block('/api/import/zip')
+    assert re.search(r'client_max_body_size\s+1100m;', imp), 'the server caps ATTACHMENTS_IMPORT_MAX_MB at 1100'
+    assert 'proxy_request_buffering off;' in imp
+    assert re.search(r'client_max_body_size\s+25m;', block('/api/export/zip')), 'the JSON backup, as /api/import'

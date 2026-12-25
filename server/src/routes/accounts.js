@@ -1,4 +1,5 @@
 import { createCrudResource } from '../crudRouter.js';
+import { deleteAttachmentsFor, deleteOrphanAttachments } from '../attachments/store.js';
 import { sanitizeAccount } from '../sanitizers/index.js';
 
 // A 401(k) loan borrows from a 401(k) account, so an account a loan references
@@ -17,6 +18,12 @@ async function validateLoanBorrowsFrom401k(userId, clean, db, patchedFields) {
 }
 
 export default createCrudResource({
+    // #934: its own attachments, and those of the posted rows the database
+    // deleted with it (ON DELETE CASCADE).
+    afterDelete: async (userId, ids) => {
+        await deleteAttachmentsFor(userId, 'account', ids);
+        await deleteOrphanAttachments(userId);
+    },
     table: 'accounts',
     sanitize: sanitizeAccount,
     validateRecord: validateLoanBorrowsFrom401k,

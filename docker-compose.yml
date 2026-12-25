@@ -152,9 +152,15 @@ services:
       # SERVER_BACKUP_DIR, not BACKUP_DIR: that name is backup.sh's host folder.
       BACKUP_DIR: "${SERVER_BACKUP_DIR:-/backups}"
       BACKUP_MAX_AGE_HOURS: "${BACKUP_MAX_AGE_HOURS:-26}"
+      # #934: attachments (receipts, statements). Largest file in MB (at most
+      # 100) and the space each user may fill, in MB. The files live on the
+      # attachments-data volume, which the backup service saves beside each dump.
+      ATTACHMENTS_MAX_MB: "${ATTACHMENTS_MAX_MB:-10}"
+      ATTACHMENTS_QUOTA_MB: "${ATTACHMENTS_QUOTA_MB:-1024}"
     volumes:
       # Read-only: the server reads file times and sizes, never a dump's contents.
       - backup-data:/backups:ro
+      - attachments-data:/data/attachments
     depends_on:
       postgres:
         condition: service_healthy
@@ -194,10 +200,12 @@ services:
       # How many of these to keep; BACKUP_RETENTION_DAYS does not apply to them.
       PRE_UPDATE_BACKUPS_KEPT: "${PRE_UPDATE_BACKUPS_KEPT:-5}"
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
+      BACKUP_ATTACHMENTS: "${BACKUP_ATTACHMENTS:-true}"
       TZ: "${TZ:-UTC}"
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
     volumes:
       - backup-data:/backups
+      - attachments-data:/data/attachments:ro
     # Images before 8.33.0 don't have the script: skip it there, so
     # MYFINANCES_VERSION can still go back to them.
     entrypoint: ["sh", "-c", "[ ! -f /usr/local/bin/pre-update-backup.sh ] || exec sh /usr/local/bin/pre-update-backup.sh"]
@@ -229,6 +237,7 @@ services:
     environment:
       BACKUP_SCHEDULE: "${BACKUP_SCHEDULE:-0 2 * * *}"
       BACKUP_RETENTION_DAYS: "${BACKUP_RETENTION_DAYS:-7}"
+      BACKUP_ATTACHMENTS: "${BACKUP_ATTACHMENTS:-true}"
       # BACKUP_SCHEDULE is read in this time zone (the same TZ as the server's
       # jobs, default UTC); dump file names use it too.
       TZ: "${TZ:-UTC}"
@@ -243,6 +252,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env or your stack variables (see DEPLOYMENT.md)}
     volumes:
       - backup-data:/backups
+      # #934: read-only; docker-backup.sh tars it beside each dump.
+      - attachments-data:/data/attachments:ro
     # A list, not a folded `>` block: YAML keeps the line breaks before
     # more-indented lines, which split the old `sh -c` chain and crash-looped
     # this container (#656). No args: cron in the foreground; with args
@@ -264,3 +275,5 @@ services:
 volumes:
   postgres-data:
   backup-data:
+  # #934: attachment files; back it up with the database (DEPLOYMENT.md, "Attachments").
+  attachments-data:

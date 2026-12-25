@@ -352,6 +352,9 @@ ALLOWED_CSP_ORIGINS = {
     "'self'",
     "'none'",
     'data:',
+    # #934: attachment previews are blob: URLs made from same-origin thumbnail
+    # responses; allowed in img-src only (test_blob_is_only_an_image_source).
+    'blob:',
     # #914: the one Chart.js file, never the whole CDN host (jsDelivr serves any
     # npm package or GitHub file, so trusting the host trusts anyone's script).
     CHART_JS_URL,
@@ -381,6 +384,21 @@ def test_no_new_external_origins_introduced():
 
     unexpected = origins - ALLOWED_CSP_ORIGINS
     assert not unexpected, f"Unreviewed new external origin(s) in CSP: {unexpected}"
+
+
+@pytest.mark.security
+def test_blob_is_only_an_image_source():
+    """#934: blob: may show an attachment preview, never run or frame anything:
+    a blob: script or frame source would let any page-made blob execute."""
+    with open(os.path.join(PROJECT_ROOT, 'index.html'), 'r', encoding='utf-8') as f:
+        csp = re.search(r'Content-Security-Policy" content="([^"]+)"', f.read()).group(1)
+    with open(os.path.join(PROJECT_ROOT, 'nginx.conf'), 'r', encoding='utf-8') as f:
+        nginx = f.read()
+    policies = [csp] + re.findall(r'Content-Security-Policy "([^"]+)"', nginx)
+    assert len(policies) > 1, 'expected the nginx CSP headers too'
+    for policy in policies:
+        with_blob = {d.strip().split()[0] for d in policy.split(';') if 'blob:' in d.strip().split()[1:]}
+        assert with_blob <= {'img-src'}, f'blob: is allowed outside img-src: {with_blob}'
 
 
 def _csp_sources(policy):

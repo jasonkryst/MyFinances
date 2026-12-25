@@ -16,6 +16,8 @@ import planHistoryRouter from './routes/planHistory.js';
 import assetsRouter from './routes/assets.js';
 import scenariosRouter from './routes/scenarios.js';
 import retirementIncomesRouter from './routes/retirementIncomes.js';
+import attachmentsRouter from './routes/attachments.js';
+import exportZipRouter from './routes/exportZip.js';
 import tagsRouter from './routes/tags.js';
 import retirementSnapshotsRouter from './routes/retirementSnapshots.js';
 import transfersRouter from './routes/transfers.js';
@@ -68,6 +70,8 @@ export function createApiMounts() {
         { path: '/backups', router: backupsRouter },
         { path: '/import', router: importRouter },
         { path: '/bank-import', router: bankImportRouter },
+        { path: '/attachments', router: attachmentsRouter },
+        { path: '/export', router: exportZipRouter },
         { path: '/notifications', router: createNotificationsRouter() },
         { path: '/audit-log', router: auditLogRouter },
         { path: '/sessions', router: sessionsRouter },

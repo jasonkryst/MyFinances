@@ -3,7 +3,7 @@
 // #exportChartsPngBtn, #importJsonBtn/#importJsonInput and the Replace/Merge
 // choice. The old standalone Backup & Restore modal is gone (7.20.0).
 
-import { t } from './i18n.js';
+import { t, plural } from './i18n.js';
 
 // Called on every Settings open: clears a previous import result (banner,
 // warnings list, Replace/Merge choice) and recomputes whether any chart is
@@ -15,6 +15,8 @@ export function resetBackupPage() {
     if (warningsList) { warningsList.innerHTML = ''; warningsList.classList.add('hidden'); }
     const choice = document.getElementById('importModeChoice');
     if (choice) choice.classList.add('hidden');
+    const exportStatus = document.getElementById('exportStatus');
+    if (exportStatus) exportStatus.textContent = '';
     const chartsBtn = document.getElementById('exportChartsPngBtn');
     if (chartsBtn) {
         const hasVisibleChart = Array.from(document.querySelectorAll('canvas'))
@@ -100,7 +102,9 @@ function _formatWarningValue(value) {
     return String(value);
 }
 
-export function requestImportModeChoice(parts) {
+// `attachedFiles`: how many files are attached now. Replace deletes them all
+// (a .zip backup brings its own back), so the choice says so first.
+export function requestImportModeChoice(parts, attachedFiles = 0) {
     return new Promise((resolve) => {
         const backupPage = document.getElementById('settingsPage-backup');
         const choice = document.getElementById('importModeChoice');
@@ -117,7 +121,13 @@ export function requestImportModeChoice(parts) {
             resolve(true);
             return;
         }
-        summary.textContent = `Found: ${parts.join(', ')}. Replace your current data entirely, or merge debts only (income & strategy will still be restored; duplicate debt names are skipped)?`;
+        summary.textContent = t('dataTransfer.importModeSummary', { parts: parts.join(', ') });
+        const warning = document.getElementById('importModeAttachWarning');
+        if (warning) {
+            const n = Math.max(0, Math.floor(Number(attachedFiles) || 0));
+            warning.textContent = n > 0 ? plural('dataTransfer.replaceDeletesFiles', n) : '';
+            warning.classList.toggle('hidden', n === 0);
+        }
         choice.classList.remove('hidden');
 
         const cleanup = () => {
