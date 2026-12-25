@@ -5,41 +5,28 @@
 // src/appFeatures.js (loaded by boot after Health paints), so none of them
 // may creep back into the static closure.
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { staticClosure, measure, summaryMarkdown, budget } = require('../../tools/firstPaintClosure.cjs');
 
 const SRC = path.resolve(__dirname, '../../src');
-const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s[^;]*?from\s*['"](\.[^'"]+)['"]|(?:^|\n)\s*import\s*['"](\.[^'"]+)['"]/g;
 
-function staticClosure(entry) {
-    const seen = new Set([path.resolve(SRC, entry)]);
-    const queue = [...seen];
-    while (queue.length) {
-        const file = queue.shift();
-        const source = fs.readFileSync(file, 'utf8');
-        IMPORT_RE.lastIndex = 0;
-        let m;
-        while ((m = IMPORT_RE.exec(source))) {
-            const dep = path.resolve(path.dirname(file), m[1] || m[2]);
-            if (!seen.has(dep) && fs.existsSync(dep)) { seen.add(dep); queue.push(dep); }
-        }
-    }
-    return [...seen].map(f => path.relative(SRC, f).split(path.sep).join('/'));
-}
-
-// Measured at 46 modules / 747 KB raw when the split landed. A little headroom
-// for ordinary changes; a jump means a page module was imported statically.
-// Raised from 52 to 53 on 2026-12-13 by the owner for the debt payoff schedule (#854).
-// Raised from 53 to 54 for the committed plan (#853): Health projects balances, so it is needed here.
-const MAX_MODULES = 54;
-// Raised from 800 to 850 on 2026-11-29 by the owner for the 401(k) loan work (loan maths,
-// engine inputs and the per-payday schedule are used synchronously by many render loops).
-// Raised from 850 KB to 1000 KB (1 MB) on 2026-12-01 by the owner for the posted-date
-// and late-item work, which added to the always-loaded projection closure.
-// Lowered to 950 on 2026-12-16 when What's New left the closure (#881).
-// Raised from 950 back to 1000 KB (1 MB) on 2026-12-23 by the owner for growth
-// (tags #932, inflation #928, retirement income #929); the plan to keep it there
-// is #965.
-const MAX_RAW_KB = 1000;
+// Measured at 46 modules / 747 KB raw when the split landed (#713).
+// How to raise a cap: ask the owner, and record the approval here (date, size,
+// the change that needs it), as below. Lower a cap after each saving, so the
+// room is not silently refilled (#965). CI prints the current size in the
+// test-unit job summary (tools/firstPaintClosure.cjs).
+// History: raised to 53 for the debt payoff schedule (#854) and 54 for the
+// committed plan (#853); lowered to 53 on 2026-12-24 when the command palette,
+// the confirm dialogs and the record sanitizers left the closure (#965: 51).
+const MAX_MODULES = 53;
+// Bytes with LF line endings (a CRLF checkout measures the same, #965).
+// History: 800, raised to 850 on 2026-11-29 (401(k) loans) and 1000 on
+// 2026-12-01 (posted dates) by the owner; 950 on 2026-12-16 (#881); 1000 again
+// on 2026-12-23 by the owner (#932, #928, #929). Lowered to 780 on 2026-12-24:
+// #965 moved 1700 strings to enPages.js and the palette, dialogs and record
+// sanitizers off the first page (730 KB measured).
+const MAX_RAW_KB = 780;
 
 // Modules only a page other than Health (or a form/modal) needs.
 const MUST_BE_LAZY = [
@@ -47,16 +34,19 @@ const MUST_BE_LAZY = [
     'savings.js', 'bills.js', 'strategy.js', 'reports.js', 'reportsNetWorth.js', 'people.js',
     'charts.js', 'forecast.js', 'spending.js', 'notificationsCenter.js', 'liveRefresh.js',
     'setupWizard.js', 'dataExport.js', 'dataTransferModal.js', 'calendarFeed.js',
-    'balanceHistory.js', 'keyboardShortcuts.js', 'retirement.js', 'reconciliation.js', 'whatsNew.js'
+    'balanceHistory.js', 'keyboardShortcuts.js', 'retirement.js', 'reconciliation.js', 'whatsNew.js',
+    // #965: every record sanitizer (the first page needs only the ownership split) and the palette.
+    'sanitizers.js', 'commandPalette.js'
 ];
 
 describe('first-paint static import graph', () => {
     const closure = staticClosure('app.js');
 
     test('app.js stays under the module and size budget', () => {
-        const kb = closure.reduce((n, f) => n + fs.statSync(path.join(SRC, f)).size, 0) / 1024;
-        expect(closure.length).toBeLessThanOrEqual(MAX_MODULES);
-        expect(kb).toBeLessThanOrEqual(MAX_RAW_KB);
+        const { modules, totalBytes } = measure();
+        expect(modules.length).toBe(closure.length);
+        expect(modules.length).toBeLessThanOrEqual(MAX_MODULES);
+        expect(totalBytes / 1024).toBeLessThanOrEqual(MAX_RAW_KB);
     });
 
     test.each(MUST_BE_LAZY)('%s is not in the static closure', (name) => {
@@ -91,5 +81,35 @@ describe('appFeatures.js exports', () => {
         const used = [...source.matchAll(/lazyFeature\('(\w+)'\)/g)].map(m => m[1]);
         expect(used.length).toBeGreaterThan(0);
         expect(used.filter(n => !exported.has(n))).toEqual([]);
+    });
+});
+
+describe('measuring the closure (tools/firstPaintClosure.cjs)', () => {
+    let dir;
+    beforeAll(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpc-'));
+        fs.writeFileSync(path.join(dir, 'lf.js'), "import { b } from './b.js';\nexport const a = b;\n");
+        fs.writeFileSync(path.join(dir, 'crlf.js'), "import { b } from './b.js';\r\nexport const a = b;\r\n");
+        fs.writeFileSync(path.join(dir, 'b.js'), 'export const b = 1;\r\n');
+    });
+    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+    test('a CRLF checkout measures the same as LF', () => {
+        const lf = measure('lf.js', dir);
+        const crlf = measure('crlf.js', dir);
+        expect(crlf.totalBytes).toBe(lf.totalBytes);
+        expect(lf.modules.map(m => m.name).sort()).toEqual(['b.js', 'lf.js']);
+        expect(lf.modules.find(m => m.name === 'b.js').bytes).toBe('export const b = 1;\n'.length);
+    });
+
+    test('the CI summary names the size, the budget and the largest modules', () => {
+        const md = summaryMarkdown(measure('lf.js', dir), { maxModules: 5, maxKb: 1 }, 1);
+        expect(md).toContain('in **2 modules** (budget 1 KB, 5 modules;');
+        expect(md).toMatch(/\| `(lf|b)\.js` \| 0\.0 \|/);
+        expect(md).toContain('| 1 more |');
+    });
+
+    test('the summary reads the budget from this file', () => {
+        expect(budget()).toEqual({ maxModules: MAX_MODULES, maxKb: MAX_RAW_KB });
     });
 });

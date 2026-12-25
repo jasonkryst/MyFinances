@@ -100,6 +100,9 @@ test('the filter order lists each table once', () => {
 
 test('every record type and op has an English label', () => {
     const { t } = require('../../src/i18n.js');
+    // Change history is a lazy page: its strings are in enPages.js, which the
+    // app merges into the English table before the page loads (#965).
+    Object.assign(require('../../src/locales/en.js').default, require('../../src/locales/enPages.js').default);
     for (const table of AUDIT_TABLE_ORDER) {
         expect(t(`history.table.${table}`)).not.toBe(`history.table.${table}`);
     }

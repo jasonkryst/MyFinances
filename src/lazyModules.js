@@ -121,6 +121,22 @@ export function loadBankImportModule() {
     return loadModule('bankImport', () => import('./bankImport.js'));
 }
 
+// Health's budget thresholds dialog (#965): loaded on first use.
+export function loadHealthThresholdsModule() {
+    return loadModule('healthThresholds', () => import('./healthThresholds.js'));
+}
+
+// Confirm and choice dialogs (#965): ui.js loads them on first use.
+export function loadDialogsModule() {
+    return loadModule('dialogs', () => import('./dialogs.js'));
+}
+
+// The command palette (#965): the toolbar button and Ctrl/Cmd+K load it on
+// first use, and boot warms it alongside the feature modules.
+export function loadCommandPaletteModule() {
+    return loadModule('commandPalette', () => import('./commandPalette.js'));
+}
+
 // Two-factor sign-in, second step of the sign-in gate (#682): loaded only for an
 // account that has it on.
 export function loadLoginGateTotpModule() {

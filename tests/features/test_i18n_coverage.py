@@ -141,3 +141,42 @@ def test_lazy_pages_wait_for_their_strings(app_page_no_sw):
     text = page.locator('#scenariosRoot').inner_text()
     assert 'scenarios.' not in text, text[:300]
     assert 'Baseline and scenario' in text
+
+
+@pytest.mark.feature
+def test_first_page_needs_no_page_strings(app_page_no_sw):
+    """#965: en.js keeps only the keys the first page may use; everything else
+    is in enPages.js. Holding enPages.js back, the signed-in first page (Health
+    with data, the header, the hidden pages' static markup) shows none of its
+    keys raw, in text or in an accessible name."""
+    import pathlib
+    import re
+    from tests.conftest import seed_state
+    from tests.features.i18n_render_support import SEEDED_STATE
+    page = app_page_no_sw
+    seed_state(page, SEEDED_STATE)
+    source = (pathlib.Path(__file__).resolve().parents[2] / 'src' / 'locales' / 'enPages.js').read_text(encoding='utf-8')
+    page_keys = set(re.findall(r"^\s+['\"]([^'\"]+)['\"]\s*:", source, re.M))
+    assert len(page_keys) > 1000
+    held = []
+    page.route('**/src/locales/enPages.js*', lambda route: held.append(route))
+    with page.expect_navigation(wait_until='domcontentloaded'):
+        page.evaluate("() => location.reload()")
+    page.wait_for_selector('#healthSection.active .health-metric-card', timeout=20000)
+    assert page.evaluate("() => document.documentElement.dataset.appReady") != 'true'
+    shown = page.evaluate("""() => {
+        const out = [];
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) out.push(walker.currentNode.nodeValue);
+        for (const el of document.querySelectorAll('[title],[aria-label],[placeholder],[alt]')) {
+            for (const a of ['title', 'aria-label', 'placeholder', 'alt']) if (el.hasAttribute(a)) out.push(el.getAttribute(a));
+        }
+        out.push(document.title);
+        return out.join('\\n');
+    }""")
+    assert held, 'enPages.js was never requested'
+    tokens = set(re.findall(r'[A-Za-z][\w-]*(?:\.[\w-]+)+', shown))
+    raw = sorted(tokens & page_keys)
+    assert raw == [], raw[:20]
+    for route in held:
+        route.continue_()
