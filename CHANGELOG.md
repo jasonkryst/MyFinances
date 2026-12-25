@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.47.2](https://github.com/jasonkryst/MyFinances/compare/v8.47.1...v8.47.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* a HEIC photo's metadata stored inside idat is cleared only within it ([2586860](https://github.com/jasonkryst/MyFinances/commit/2586860ef2451725810839d679e8b9979ecb0aa1))
+
 ## [8.47.1](https://github.com/jasonkryst/MyFinances/compare/v8.47.0...v8.47.1) (2026-12-25)
 
 
