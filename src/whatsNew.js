@@ -10,6 +10,13 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.47.0 — 2026-12-24',
+        items: [
+            '<strong>Attachments.</strong> Keep a receipt, a statement or a photo with a debt, an account, a Ledger transaction or a reconciliation: use its new Files button. PDF, JPEG, PNG, WebP and HEIC files are accepted (up to 10 MB each to start), images show a preview, and location data is removed from photos before they are stored.',
+            'Settings > Backup & Restore can export your backup as a zip with the files in it, and import that zip back. The server\'s nightly backup copies the files too.'
+        ]
+    },
+    {
         version: '8.46.0 — 2026-12-24',
         items: [
             '<strong>Retirement income streams.</strong> On Retirement, add Social Security, a pension, an annuity or other income that does not come from your savings. The projection now shows guaranteed income, what your savings give, the total and what is still short of today\'s spending at your retirement date.',

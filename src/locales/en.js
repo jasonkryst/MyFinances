@@ -215,7 +215,7 @@ export default {
     'dataTransfer.exportDescription': 'Download a full backup (accounts, debts, income, bills, plan, and settings) as a JSON file.',
     'dataTransfer.exportButton': 'Export Backup',
     'dataTransfer.exportChartsButton': 'Export Charts as PNG',
-    'dataTransfer.importDescription': 'Restore from a previously exported JSON backup.',
+    'dataTransfer.importDescription': 'Restore from a previously exported backup: a JSON file, or a zip with attached files.',
     'dataTransfer.importButton': 'Choose File…',
     'dataTransfer.replaceButton': 'Replace',
     'dataTransfer.mergeButton': 'Merge',
@@ -1152,4 +1152,5 @@ export default {
     "reports.tabMonthReview": "Monthly review",
     "settings.notify.monthlyReview": "Last month's review is ready (early each month)",
     "notifyPage.type.review": "Monthly review",
+    'dataTransfer.exportIncludeFiles': 'Include attached files (downloads a .zip)',
 };

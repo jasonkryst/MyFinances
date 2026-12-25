@@ -16,6 +16,7 @@ import { onSettingsPageShown, initSettingsNav, showSettingsPage, showSettingsLis
 import { APP_VERSION } from './utils.js';
 import { loadChangeHistoryModule, loadTagManagerModule } from './lazyModules.js';
 import { renderBackupStatus } from './backupStatusSection.js';
+import { renderAttachmentUsage } from './attachments.js';
 import { recordSettings, leaveSettings } from './router.js';
 import { focusSoon } from './overlayFocus.js';
 
@@ -104,7 +105,7 @@ export function initSettingsModal(app) {
         loadTagManagerModule().then(mod => mod.renderTagManager(app)).catch(() => {});
     });
     // #582: the Backup page shows the server's backup status each time it is shown.
-    onSettingsPageShown('backup', () => { renderBackupStatus(app); });
+    onSettingsPageShown('backup', () => { renderBackupStatus(app); renderAttachmentUsage(app); });
     // #580: the Change history page loads its module and entries when shown.
     onSettingsPageShown('history', () => {
         loadChangeHistoryModule()

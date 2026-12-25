@@ -7,10 +7,16 @@
 # rolls everything back and the database is left as it was. The server is
 # stopped for the restore and started again afterwards, whatever the outcome.
 #
-#   .\restore.ps1 -Path <dump-file> [-Yes]
+# Attachments (#934): -Attachments <the .attachments.tar beside the dump>
+# replaces the attachments volume with it, after the database restore
+# succeeded. Without it the files stay as they are (an attachment whose file
+# is not there shows as missing).
+#
+#   .\restore.ps1 -Path <dump-file> [-Attachments <tar-file>] [-Yes]
 param(
     [Parameter(Mandatory = $true)]
     [string]$Path,
+    [string]$Attachments = "",
     # Skip the confirmation prompt.
     [switch]$Yes
 )
@@ -29,6 +35,21 @@ if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
 }
 if ((Get-Item -LiteralPath $Path).Length -eq 0) {
     Stop-Restore "$Path is empty; the database was not touched."
+}
+if ($Attachments -and (-not (Test-Path -LiteralPath $Attachments -PathType Leaf) -or (Get-Item -LiteralPath $Attachments).Length -eq 0)) {
+    Stop-Restore "$Attachments not found or empty; the database was not touched."
+}
+
+# Runs $Script in a one-off container of the server image (the attachments
+# volume mounted), with the tar mounted read-only at /in/attachments.tar. Not a
+# pipe (Windows PowerShell 5.1 pipes text and would corrupt the tar) and not a
+# copy into the container (it is read-only, and its /tmp a small in-memory
+# mount). $Script holds no double quote: Windows PowerShell 5.1 passes those to
+# a native program unescaped, and sh would get a broken script.
+function Invoke-AttachmentsShell([string]$Script) {
+    $full = (Get-Item -LiteralPath $Attachments).FullName
+    docker compose run --rm --no-deps -T -v "${full}:/in/attachments.tar:ro" --entrypoint sh server -c $Script | Out-Null
+    return ($LASTEXITCODE -eq 0)
 }
 
 $running = docker compose ps --status running -q postgres
@@ -57,9 +78,20 @@ try {
         Stop-Restore "$Path is not a readable pg_dump archive; the database was not touched."
     }
 
+    # The whole tar is read here, so a cut-off or wrong file is refused now;
+    # and no entry may point outside the attachments folder.
+    if ($Attachments) {
+        # tar warns (on stderr) when it strips a leading / or ../ from a name: any
+        # warning refuses the tar. Only plain files and folders: busybox lists a
+        # symlink as l... and a hard link as "name -> target".
+        $ok = Invoke-AttachmentsShell 'tar -tvf /in/attachments.tar 2> /tmp/err > /tmp/list && [ ! -s /tmp/err ] && ! grep -Eq ''^[^d-]| -> '' /tmp/list'
+        if (-not $ok) { Stop-Restore "$Attachments is not a readable attachments tar; the database was not touched." }
+    }
+
     if (-not $Yes) {
         Write-Host "This will REPLACE all data in the myfinances-postgres database with the"
         Write-Host "contents of $Path. The server is stopped during the restore."
+        if ($Attachments) { Write-Host "The attachments are replaced with the files in $Attachments." }
         $confirm = Read-Host "Type 'yes' to continue"
         if ($confirm -ne "yes") {
             Write-Host "Aborted."
@@ -78,6 +110,18 @@ try {
     $restoring = $false
     if ($LASTEXITCODE -ne 0) {
         Stop-Restore "Restore failed; the transaction was rolled back and the database is unchanged."
+    }
+
+    if ($Attachments) {
+        Write-Host "Restoring the attachments from $Attachments"
+        $ok = Invoke-AttachmentsShell 'set -e; find /data/attachments -mindepth 1 -delete; tar -xf /in/attachments.tar -C /data/attachments'
+        if (-not $ok) { Stop-Restore "the database was restored, but the attachments were not; run the same command again." }
+    }
+    else {
+        Write-Host "WARNING: the attachments were not restored. The files on the attachments volume stay; any the restored" -ForegroundColor Yellow
+        Write-Host "database does not name are moved to .orphaned in the volume within a day and deleted 30 days later," -ForegroundColor Yellow
+        Write-Host "and an attachment whose file is not there shows as missing. Give -Attachments <the .attachments.tar" -ForegroundColor Yellow
+        Write-Host "beside the dump> to restore them." -ForegroundColor Yellow
     }
 
     Write-Host "Done."

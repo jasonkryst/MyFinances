@@ -43,6 +43,6 @@ case "$KEEP" in
     ''|*[!0-9]*|0) KEEP=5 ;;
 esac
 ls -t "$BACKUP_DIR"/myfinances-*-before-v*.dump | tail -n +"$((KEEP + 1))" | while IFS= read -r old; do
-    rm -f "$old"
+    rm -f "$old" "${old%.dump}.attachments.tar"
     echo "Removed $old (keeping the last $KEEP from before an update)"
 done

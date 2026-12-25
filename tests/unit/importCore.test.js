@@ -635,3 +635,51 @@ describe('the month-end marker survives both sanitizing passes (#876)', () => {
         expect(sanitizeParsedState(JSON.parse(toWireJson(once))).monthEndDueDates).toBe(want);
     });
 });
+
+// #934: an attachments zip names each file's record by the id it had in the
+// exported file; runImport says where each of those records ended up.
+describe('runImport idMaps (#934)', () => {
+    const attachableData = () => ({
+        accounts: [{ id: 1, name: 'Checking' }],
+        debts: [{ id: 10, name: 'Visa', accountId: 1 }],
+        manualTransactions: [{ id: 50, accountId: 1, date: '2026-03-05', amount: -4, name: 'Gas', category: 'Auto' }],
+        reconciliations: [{ id: 60, accountId: 1, date: '2026-03-01' }],
+    });
+
+    test('replace maps every attachable record from its old id to its new one', async () => {
+        const h = makeStore();
+        const { idMaps } = await runImport({ mode: 'replace', data: attachableData(), store: h.store });
+        expect(Object.keys(idMaps).sort()).toEqual(['account', 'debt', 'manualTransaction', 'postedTransaction', 'reconciliation']);
+        expect(idMaps.account).toEqual({ 1: rows(h, 'accounts')[0].id });
+        expect(idMaps.debt).toEqual({ 10: rows(h, 'debts')[0].id });
+        expect(idMaps.manualTransaction).toEqual({ 50: rows(h, 'manualTransactions')[0].id });
+        expect(idMaps.reconciliation).toEqual({ 60: rows(h, 'reconciliations')[0].id });
+        expect(idMaps.postedTransaction).toEqual({});
+    });
+
+    test('a record the store refuses has no entry', async () => {
+        const h = makeStore({ failOn: field => field === 'debts' });
+        await expect(runImport({ mode: 'replace', data: attachableData(), store: h.store })).rejects.toThrow('rejected debts[0]');
+        const quiet = makeStore();
+        quiet.store.create = async (field, record) => (field === 'debts' ? null : { ...record, id: 500 });
+        const { idMaps } = await runImport({ mode: 'replace', data: attachableData(), store: quiet.store });
+        expect(idMaps.debt).toEqual({});
+        expect(idMaps.account).toEqual({ 1: 500 });
+    });
+
+    test('merge maps a matched record to the one already there, a new one to its new id', async () => {
+        const h = makeStore();
+        const existing = { accounts: [{ id: 900, name: 'Checking' }], debts: [{ id: 901, name: 'Visa', accountId: 900 }] };
+        const data = { ...attachableData(), debts: [{ id: 10, name: 'Visa', accountId: 1 }, { id: 11, name: 'Amex', accountId: 1 }] };
+        const { idMaps } = await runImport({ mode: 'merge', data, existing, store: h.store });
+        expect(idMaps.account).toEqual({ 1: 900 });
+        expect(idMaps.debt[10]).toBe(901);
+        expect(idMaps.debt[11]).toBe(rows(h, 'debts').find(d => d.name === 'Amex').id);
+    });
+
+    test('an import with nothing attachable gives empty maps', async () => {
+        const h = makeStore();
+        const { idMaps } = await runImport({ mode: 'replace', data: {}, store: h.store });
+        expect(idMaps).toEqual({ account: {}, debt: {}, manualTransaction: {}, postedTransaction: {}, reconciliation: {} });
+    });
+});

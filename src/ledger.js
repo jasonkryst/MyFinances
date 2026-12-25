@@ -16,6 +16,7 @@ import { sanitizeLedgerSettings } from './sanitizers.js';
 import { transactionCategories } from './manualSplits.js';
 import { collectTags, tagChipsHtml } from './tags.js';
 import { focusSoon } from './overlayFocus.js';
+import { attachmentButtonHtml } from './attachments.js';
 
 // #688: the badge of a split manual transaction. The visible text is "Split
 // (n)"; the categories follow in screen-reader-only text so the accessible
@@ -620,10 +621,15 @@ function ledgerRowActions(app, tx, r, s) {
         : tx.hasOverride ? { text: 'ledger.editOverride', aria: 'ledger.editOverrideAria' }
         : { text: 'ledger.override', aria: 'ledger.overrideAria' };
     const txName = tx.name || '';
+    // #934: a manual transaction's or a posted row's files.
+    const attachButton = isManual && tx.sourceId != null
+        ? attachmentButtonHtml(app, 'manualTransaction', tx.sourceId, txName, 'ledger-override-btn')
+        : tx.postedRowId != null ? attachmentButtonHtml(app, 'postedTransaction', tx.postedRowId, txName, 'ledger-override-btn') : '';
+    const attachActions = attachButton ? `<div class="ledger-override-actions">${attachButton}</div>` : '';
     const overrideActions = canOverride
         ? `<div class="ledger-override-actions">${overrideKeys === null ? `<button class="ledger-override-btn ledger-enter-actual-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.enterActualAria', { name: txName }))}">${escapeHtml(t('ledger.enterActual'))}</button>` : `<button class="ledger-override-btn" data-ledger-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t(overrideKeys.aria, { name: txName }))}">${escapeHtml(t(overrideKeys.text))}</button>`}${tx.hasOverride ? `<button class="ledger-override-clear-btn" data-ledger-clear-override="${escapeHtml(tx.transactionId)}" aria-label="${escapeHtml(t('ledger.resetAria', { name: txName }))}">${escapeHtml(t('ledger.reset'))}</button>` : ''}</div>`
         : '';
-    return { otherLegKey, markBothBtn, autoPostedHtml, transferActions, manualActions, overrideKeys, txName, overrideActions };
+    return { otherLegKey, markBothBtn, autoPostedHtml, transferActions, manualActions, overrideKeys, txName, overrideActions, attachActions };
 }
 
 function ledgerRowCells(app, tx, r, s) {
@@ -670,14 +676,14 @@ function ledgerRowBalance(app, tx, r, s) {
 }
 
 function ledgerRowHtml(tx, r, s) {
-    const { isReconciliation, amountColorClass, amountCell, nameCell, autoPostedHtml, transferActions, manualActions, overrideActions, dateNote, clearedCell, selectCell, balanceClass, balanceFlag } = r;
+    const { isReconciliation, amountColorClass, amountCell, nameCell, autoPostedHtml, transferActions, manualActions, overrideActions, attachActions, dateNote, clearedCell, selectCell, balanceClass, balanceFlag } = r;
     const { hiddenCols, ch, hid } = s;
     return `<tr${isReconciliation ? ' class="ledger-row--reconciliation"' : ''}>
         <td data-col="select" class="ledger-select-col${hiddenCols.has('cleared') ? ' ledger-col-hidden' : ''}">${selectCell}</td>
         <td data-col="date"${ch('date')}>${tx.date ? formatShortDate(tx.date) : ''}${dateNote}</td>
         <td data-col="account"${ch('account')}>${escapeHtml(tx.account || '')}</td>
         <td data-col="name"${ch('name')}>${nameCell}${autoPostedHtml}</td>
-        <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}</td>
+        <td data-col="amount" class="text-right ${amountColorClass}${hid('amount')}">${amountCell}${overrideActions}${transferActions}${manualActions}${attachActions}</td>
         <td data-col="balance" class="text-right${balanceClass}${hid('balance')}">${balanceFlag}${formatCurrency(tx.balance)}</td>
         <td data-col="cleared" class="text-center${hid('cleared')}">${clearedCell}</td>
     </tr>`;

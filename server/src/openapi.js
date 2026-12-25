@@ -21,6 +21,9 @@ const TYPE_FILTER = q('type', { type: 'string', enum: [...FILTER_CATEGORIES, 'al
 const ACCOUNT_FILTER = q('account', { type: 'string', pattern: '^([1-9][0-9]*|all)$' }, 'Only notifications about this account id; all (or none) for every account.');
 const STATUS_FILTER = q('status', { type: 'string', enum: ['unread', 'read', 'active', 'resolved', 'all'] }, 'active means not yet resolved. None means all.');
 const ID_PARAM = { id: { schema: { type: 'integer', minimum: 1 } } };
+const OWNER_TYPE_Q = q('ownerType', { enum: ['manualTransaction', 'postedTransaction', 'debt', 'account', 'reconciliation'] }, 'The kind of record', true);
+const OWNER_ID_Q = q('ownerId', { type: 'integer', minimum: 1 }, "The record's id", true);
+const ATTACHMENT = { type: 'object', properties: { id: { type: 'integer' }, ownerType: { type: 'string' }, ownerId: { type: 'integer' }, fileName: { type: 'string' }, mime: { type: 'string' }, size: { type: 'integer' }, createdAt: { type: 'string', format: 'date-time' }, hasThumbnail: { type: 'boolean' } } };
 const UUID_PARAM = { id: { schema: { type: 'string', format: 'uuid' } } };
 const API_TOKEN = obj({
     id: { type: 'string' }, name: { type: 'string' }, prefix: { type: 'string', description: 'The first characters of the token, to recognise it' },
@@ -50,6 +53,40 @@ export const CUSTOM_OPERATIONS = {
         description: `Applies a whole backup in one transaction: a rejected record rolls everything back. Body limit ${IMPORT_BODY_LIMIT}.`,
         requestBody: obj({ mode: { enum: ['replace', 'merge'] }, data: { type: 'object', description: 'The backup\'s data, as exported' }, strategy: { type: ['object', 'null'] } }, ['mode', 'data']),
         response: ok(obj({ warnings: { type: 'array', items: {} }, skipped: {} }))
+    },
+    'POST /api/attachments': {
+        summary: 'Attach a file to a record',
+        description: 'Multipart, one part named file. JPEG, PNG, WebP, HEIC or PDF, typed by its bytes (the name and Content-Type are ignored); photos are stripped of location. Limited by ATTACHMENTS_MAX_MB per file and ATTACHMENTS_QUOTA_MB per user.',
+        query: [OWNER_TYPE_Q, OWNER_ID_Q],
+        requestBody: obj({ file: { type: 'string', format: 'binary' } }, ['file']),
+        requestMedia: 'multipart/form-data',
+        response: { status: 201, description: 'Attached', schema: ATTACHMENT }
+    },
+    'GET /api/attachments': { summary: "List a record's attachments", query: [OWNER_TYPE_Q, OWNER_ID_Q], response: ok({ type: 'array', items: ATTACHMENT }) },
+    'GET /api/attachments/summary': { summary: 'Count attachments per record', description: '{ ownerType: { ownerId: count } }, for the paperclips.', response: ok({ type: 'object' }) },
+    'GET /api/attachments/usage': { summary: 'Attachment storage used', response: ok(obj({ used: { type: 'integer' }, quota: { type: 'integer' }, maxFile: { type: 'integer' } })) },
+    'GET /api/attachments/{id}': { summary: 'Download an attachment', description: 'Always Content-Disposition: attachment, nosniff and a sandbox CSP. 410 FILE_MISSING when the file is gone from the volume.', pathParams: ID_PARAM, response: { status: 200, description: 'The file', schema: { type: 'string', format: 'binary' }, media: 'application/octet-stream' } },
+    'GET /api/attachments/{id}/thumbnail': { summary: 'An image attachment, inline', description: 'JPEG, PNG and WebP only (404 otherwise), under the same nosniff and sandbox headers.', pathParams: ID_PARAM, response: { status: 200, description: 'The image', schema: { type: 'string', format: 'binary' }, media: 'image/*' } },
+    'DELETE /api/attachments/{id}': { summary: 'Delete an attachment and its file', pathParams: ID_PARAM, response: NO_CONTENT },
+    'POST /api/attachments/reattach': {
+        summary: "Move a deleted record's files to the record that replaced it",
+        description: 'Deleting a record detaches its attachments and keeps them a day; Undo and Change history re-create the record under a new id and call this. Only detached files of fromId move. 404 when toId is not your record.',
+        requestBody: obj({ ownerType: { enum: ['manualTransaction', 'postedTransaction', 'debt', 'account', 'reconciliation'] }, fromId: { type: 'integer', minimum: 1 }, toId: { type: 'integer', minimum: 1 } }, ['ownerType', 'fromId', 'toId']),
+        response: ok(obj({ reattached: { type: 'integer' } }))
+    },
+    'POST /api/export/zip': {
+        summary: 'Export a backup zip',
+        description: 'Send the JSON backup; the answer is a zip of it (data.json), attachments.json and every attached file (attachments/<id>).',
+        requestBody: obj({ data: { type: 'object', description: 'The JSON backup, as exported' } }, ['data']),
+        response: { status: 200, description: 'The zip', schema: { type: 'string', format: 'binary' }, media: 'application/zip' }
+    },
+    'POST /api/import/zip': {
+        summary: 'Import a backup zip',
+        description: 'The body is a zip from POST /api/export/zip (at most ATTACHMENTS_IMPORT_MAX_MB). It is checked whole first (ZIP_INVALID, FILE_TOO_LARGE, QUOTA_EXCEEDED change nothing), then the data imports like POST /api/import and each file is attached to the record its owner became.',
+        query: [q('mode', { enum: ['replace', 'merge'] }, 'Replace everything, or merge into what is there', true)],
+        requestBody: { type: 'string', format: 'binary' },
+        requestMedia: 'application/zip',
+        response: ok(obj({ warnings: { type: 'array' }, skipped: { type: 'object' }, attachments: obj({ imported: { type: 'integer' }, skipped: { type: 'integer' } }) }))
     },
     'POST /api/bank-import': {
         summary: 'Import bank statement rows into an account',
@@ -106,10 +143,10 @@ export const CUSTOM_OPERATIONS = {
 // Every `code` an error body can carry, /auth included; the drift test compares it to the source.
 export const KNOWN_ERROR_CODES = [
     'ALREADY_ENABLED', 'BAD_REQUEST', 'CONFLICT', 'CSRF_MISMATCH', 'EMAIL_NOT_CONFIGURED', 'EMAIL_SEND_FAILED',
-    'INTERNAL_ERROR', 'INVALID_CODE', 'INVALID_CREDENTIALS', 'INVALID_CURRENT_PASSWORD', 'INVALID_TOKEN', 'IN_USE',
+    'FILE_MISSING', 'FILE_TOO_LARGE', 'INTERNAL_ERROR', 'INVALID_CODE', 'INVALID_CREDENTIALS', 'INVALID_CURRENT_PASSWORD', 'INVALID_TOKEN', 'IN_USE',
     'LINK_INVALID', 'NOT_CONFIGURED', 'NOT_ENABLED', 'NOT_FOUND', 'NO_ENROLMENT', 'PAYLOAD_TOO_LARGE',
-    'PENDING_EXPIRED', 'RATE_LIMITED', 'SETUP_COMPLETE', 'TOKEN_FORBIDDEN', 'TOKEN_LIMIT', 'TOKEN_READ_ONLY',
-    'TOTP_UNAVAILABLE', 'UNAUTHENTICATED', 'VALIDATION_FAILED'
+    'PENDING_EXPIRED', 'QUOTA_EXCEEDED', 'RATE_LIMITED', 'SETUP_COMPLETE', 'TOKEN_FORBIDDEN', 'TOKEN_LIMIT', 'TOKEN_READ_ONLY',
+    'TOTP_UNAVAILABLE', 'UNAUTHENTICATED', 'UNPARSABLE_IMAGE', 'UNSUPPORTED_FILE_TYPE', 'VALIDATION_FAILED', 'ZIP_INVALID'
 ];
 
 const ERROR_REF = { $ref: '#/components/schemas/Error' };
@@ -197,20 +234,21 @@ function queryParameters(query = []) {
     }));
 }
 
-function json(schema) {
-    return { 'application/json': { schema } };
+function json(schema, mediaType = 'application/json') {
+    return { [mediaType]: { schema } };
 }
 
-function operation(method, path, { summary, description, pathParams, query, requestBody, response }) {
+// requestMedia / response.media: a body that is not JSON (an upload, a file).
+function operation(method, path, { summary, description, pathParams, query, requestBody, requestMedia, response }) {
     const op = { summary };
     if (description) op.description = description;
     op.security = security(method, path);
     const params = [...pathParameters(method, path, pathParams), ...queryParameters(query)];
     if (params.length) op.parameters = params;
-    if (requestBody) op.requestBody = { required: true, content: json(requestBody) };
-    const { status = 200, description: okText = 'OK', schema } = response || {};
+    if (requestBody) op.requestBody = { required: true, content: json(requestBody, requestMedia) };
+    const { status = 200, description: okText = 'OK', schema, media } = response || {};
     op.responses = {
-        [status]: schema ? { description: okText, content: json(schema) } : { description: okText },
+        [status]: schema ? { description: okText, content: json(schema, media) } : { description: okText },
         default: { description: 'Error', content: json(ERROR_REF) }
     };
     return op;

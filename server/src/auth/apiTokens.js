@@ -18,7 +18,7 @@ export const MAX_TOKENS_PER_USER = 25;
 export const LAST_USED_THROTTLE_MS = 60 * 1000;
 const READ_METHODS = new Set(['GET', 'HEAD']);
 // Path prefixes a token may never read (credential management).
-export const TOKEN_DENIED_PATHS = ['/api/sessions', '/api/api-tokens', '/api/calendar'];
+export const TOKEN_DENIED_PATHS = ['/api/sessions', '/api/api-tokens', '/api/calendar', '/api/attachments'];
 
 export function generateApiToken() {
     return TOKEN_PREFIX + crypto.randomBytes(32).toString('base64url');

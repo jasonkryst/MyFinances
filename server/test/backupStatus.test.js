@@ -79,8 +79,25 @@ describe('getBackupStatus', () => {
             ageMinutes: 26 * 60 - 1,
             version: null,
             beforeVersion: null,
+            attachmentsBytes: null,
         });
         assert.equal(s.maxAgeHours, 26);
+    });
+
+    test('#934: the newest dump says how big the attachments tar beside it is', async () => {
+        const dir = await tmpDir();
+        await writeDump(dir, 'myfinances-20261209-020000-v8.47.0.dump', { minutes: 600 });
+        await writeDump(dir, 'myfinances-20261209-020000-v8.47.0.attachments.tar', { minutes: 600, bytes: 4096 });
+        await writeDump(dir, 'myfinances-20261210-020000-v8.47.0.dump', { minutes: 10 });
+        const without = await getBackupStatus({ dir, maxAgeHours: 26, now: NOW });
+        assert.equal(without.newest.name, 'myfinances-20261210-020000-v8.47.0.dump');
+        assert.equal(without.newest.attachmentsBytes, null, 'the older tar is not the newest dump\'s');
+        assert.equal(without.count, 2, 'a tar is not a backup of its own');
+        await writeDump(dir, 'myfinances-20261210-020000-v8.47.0.attachments.tar', { minutes: 10, bytes: 2048 });
+        await writeDump(dir, 'myfinances-20261210-020000-v8.47.0.attachments.tar.partial', { minutes: 1, bytes: 9 });
+        const withTar = await getBackupStatus({ dir, maxAgeHours: 26, now: NOW });
+        assert.equal(withTar.newest.attachmentsBytes, 2048);
+        assert.equal(withTar.count, 2);
     });
 
     test('reads the version that made the newest dump from its name', async () => {

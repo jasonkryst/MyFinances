@@ -10,7 +10,7 @@
 // runs it while it is showing (KEYBOARD_SHORTCUTS).
 
 import { t } from './i18n.js';
-import { pgCreate, pgPut, pgPatch, pgDelete } from './postgresSync.js';
+import { pgCreate, pgPost, pgPut, pgPatch, pgDelete } from './postgresSync.js';
 import { mapWithConcurrency } from './concurrency.js';
 import { planLedgerRekey, recordForRecreate, postedRowsForSource } from './undoCore.js';
 
@@ -157,6 +157,27 @@ const LEDGER_MAPS = [
 // 'recurring'). `history` (debts) is the balance history removed with it.
 // Returns the restored record, or null when the re-create failed (pgCreate has
 // shown the sync-error banner).
+// #934: the collections whose records carry attachments. Their delete detaches
+// the files for a day; the re-created record (a new id) takes them back.
+const ATTACHMENT_OWNER_BY_COLLECTION = {
+    debts: 'debt',
+    manualTransactions: 'manualTransaction',
+    postedTransactions: 'postedTransaction',
+    reconciliations: 'reconciliation'
+};
+
+async function reattachFiles(app, collection, fromId, toId) {
+    const ownerType = ATTACHMENT_OWNER_BY_COLLECTION[collection];
+    if (!ownerType || !Number.isSafeInteger(Number(fromId)) || !Number.isSafeInteger(Number(toId))) return;
+    const result = await pgPost(app, '/api/attachments/reattach', { ownerType, fromId: Number(fromId), toId: Number(toId) });
+    const n = Number(result?.reattached);
+    if (!Number.isInteger(n) || n <= 0) return;
+    const counts = app.attachmentCounts || (app.attachmentCounts = {});
+    const byOwner = counts[ownerType] || (counts[ownerType] = {});
+    delete byOwner[String(fromId)];
+    byOwner[String(toId)] = n;
+}
+
 export async function restoreDeletedRecord(app, { collection, path, record, index = -1, deletion, ledgerType, history = [] }) {
     try { await deletion; } catch { /* a failed DELETE was already reported */ }
     const body = recordForRecreate(record);
@@ -195,5 +216,6 @@ export async function restoreDeletedRecord(app, { collection, path, record, inde
         const copy = recordForRecreate(entry);
         if (copy) await pgCreate(app, 'balanceHistory', '/api/balance-history', { ...copy, debtId: created.id });
     }
+    await reattachFiles(app, collection, record.id, created.id);
     return created;
 }

@@ -3181,6 +3181,15 @@ body.dark-mode .rpt-tab-btn:hover {
 .dt-import-choice .btn {
     margin-right: 8px;
 }
+/* #934: a listed file that is not on the server. */
+.attach-missing {
+    display: block;
+    color: var(--danger-text);
+}
+/* #934: Replace deletes the attached files; said before the choice, in the body colour. */
+.dt-import-warning {
+    font-weight: 600;
+}
 .import-warnings-list {
     margin-top: 10px;
 }
@@ -6951,4 +6960,27 @@ body.dark-mode .scn-good { color: #4ade80; }
 @media (max-width: 768px), (pointer: coarse) {
     .plan-subtab-btn, .scn-remove, .scn-check-label { min-height: 44px; }
     .scn-remove { min-width: 44px; }
+}
+
+/* Attachments (#934): the Files dialog and the Backup page's zip export. */
+.attach-modal { max-width: 560px; }
+.attach-list { list-style: none; margin: 12px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.attach-item { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px; border: 1px solid var(--border-color); border-radius: 8px; }
+.attach-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: var(--bg-secondary); }
+.attach-thumb--none { display: flex; align-items: center; justify-content: center; font-size: 0.72rem; font-weight: 700; color: var(--text-secondary); }
+.attach-meta { min-width: 0; display: flex; flex-direction: column; }
+.attach-name { font-weight: 600; overflow-wrap: anywhere; }
+.attach-detail { font-size: 0.85rem; color: var(--text-secondary); }
+.attach-actions, .attach-confirm { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.attach-confirm { grid-column: 2 / -1; justify-content: flex-start; }
+.attach-error { color: var(--danger-text); margin: 4px 0; }
+.attach-error:empty { display: none; }
+.export-attachments-label { margin-top: 12px; }
+@media (max-width: 768px) {
+    .attach-item { grid-template-columns: 48px minmax(0, 1fr); }
+    .attach-actions { grid-column: 1 / -1; justify-content: flex-start; }
+}
+@media (max-width: 768px), (pointer: coarse) {
+    .attach-btn, .attach-actions .btn, .attach-confirm .btn, .export-attachments-label { min-height: 44px; }
+    .attach-btn, .attach-actions .btn, .attach-confirm .btn { min-width: 44px; }
 }

@@ -34,7 +34,7 @@ fail() {
 hostpath() { if command -v cygpath > /dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
 client() {
-    docker compose exec -T -e "DRILL_CMD=$1" -e "DRILL_SEED=${2:-}" -e TEST_EMAIL -e TEST_PASSWORD \
+    docker compose exec -T -e "DRILL_CMD=$1" -e "DRILL_SEED=${2:-}" -e "DRILL_ATTACHMENT=${ATT_ID:-}" -e TEST_EMAIL -e TEST_PASSWORD \
         server node --input-type=module - < "$ROOT/tools/backup-drill/client.mjs"
 }
 
@@ -90,15 +90,29 @@ healthcheck() { docker compose exec -T "$@" backup sh /usr/local/bin/backup-heal
 
 newest_dump() { docker compose exec -T backup sh -c 'ls -t /backups/myfinances-*.dump | head -n 1' | tr -d '\r'; }
 
-take_dump() {  # HOST_FILE
+# #934: the attachments' files, in a tar beside each dump with the same name.
+take_dump() {  # HOST_FILE (the .attachments.tar goes beside it)
+    local newest
     docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh > /dev/null || fail "docker-backup.sh failed"
-    docker compose cp "backup:$(newest_dump)" "$(hostpath "$1")" || fail "could not copy the dump out"
+    newest="$(newest_dump)"
+    docker compose cp "backup:$newest" "$(hostpath "$1")" || fail "could not copy the dump out"
+    docker compose cp "backup:${newest%.dump}.attachments.tar" "$(hostpath "${1%.dump}.attachments.tar")" || fail "no attachments tar beside $newest"
+}
+
+attachment_is() {  # EXPECTED LABEL: the drill's attachment downloads as EXPECTED (a sha256, or "status 410")
+    local got
+    got="$(client fetch-attachment | tr -d '\r')" || fail "$2: could not fetch the attachment"
+    [ "$got" = "$1" ] || fail "$2: the attachment gave '$got', expected '$1'"
+    echo "$2: the attachment gives $1"
 }
 
 # ---------------------------------------------------------------------------
 step "1. the backup container is healthy (start-up backup), then seed"
 wait_healthy backup 600
 client seed "$(cat "$ROOT/tools/backup-drill/seed.json")" || fail "seeding through the API failed"
+read -r ATT_ID ATT_SHA < <(client attach | tr -d '\r') || fail "attaching a file failed"
+[ -n "${ATT_SHA:-}" ] || fail "attaching a file printed nothing"
+attachment_is "$ATT_SHA" "after attaching"
 
 # Before the counts: its sign-in adds a session.
 app_role_check "after start-up"
@@ -110,7 +124,8 @@ cat "$TMP/before.txt"
 
 step "3. dump with the backup service's own script"
 take_dump "$DUMPS/drill.dump"
-echo "dump: $(wc -c < "$DUMPS/drill.dump") bytes"
+echo "dump: $(wc -c < "$DUMPS/drill.dump") bytes, attachments: $(wc -c < "$DUMPS/drill.attachments.tar") bytes"
+tar -tf "$DUMPS/drill.attachments.tar" | grep -q '\.png$' || fail "the attachments tar holds no PNG: $(tar -tf "$DUMPS/drill.attachments.tar")"
 
 step "4. healthcheck cases"
 healthcheck > /dev/null || fail "healthcheck: unhealthy after a fresh dump"
@@ -129,29 +144,49 @@ docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh >
 healthcheck > /dev/null || fail "healthcheck: not healthy again after a new dump"
 echo "healthcheck: fresh, CR value, newer .partial, old, cut-off and recovery all behave"
 
-step "5. wipe the database (a restore with postgres down is refused first)"
-PG_VOLUME="$(docker inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}{{end}}' "$(docker compose ps -q postgres)")"
+step "5. wipe the database and the attachments (a restore with postgres down is refused first)"
+volume_at() { docker inspect -f "{{range .Mounts}}{{if eq .Type \"volume\"}}{{if eq .Destination \"$2\"}}{{.Name}}{{end}}{{end}}{{end}}" "$(docker compose ps -q "$1")"; }
+PG_VOLUME="$(volume_at postgres /var/lib/postgresql/data)"
 [ -n "$PG_VOLUME" ] || fail "could not find the postgres volume"
+ATT_VOLUME="$(volume_at server /data/attachments)"
+[ -n "$ATT_VOLUME" ] || fail "could not find the attachments volume"
 docker compose stop server postgres > /dev/null
 if out="$("$ROOT/restore.sh" --yes "$DUMPS/drill.dump" 2>&1)"; then fail "restore.sh ran with postgres down"; fi
 echo "$out" | grep -q 'postgres is not running' || fail "restore.sh with postgres down said: $out"
 docker compose rm -f postgres > /dev/null
 docker volume rm "$PG_VOLUME" > /dev/null
+# The backup containers mount the attachments too (read-only): all three go
+# first, the pre-update one included (it has exited, but its container stays).
+docker compose rm -sf server backup pre-update-backup > /dev/null
+docker volume rm "$ATT_VOLUME" > /dev/null || fail "could not remove the attachments volume"
 docker compose up -d --no-build --no-deps postgres > /dev/null
 wait_healthy postgres 120
 [ "$(counts | wc -l)" = 0 ] || fail "the new database is not empty"
 
-step "6. restore with restore.sh"
-"$ROOT/restore.sh" --yes "$DUMPS/drill.dump" || fail "restore.sh failed on a good dump"
+step "6. restore with restore.sh, the database and the attachments"
+"$ROOT/restore.sh" --yes "$DUMPS/drill.dump" "$DUMPS/drill.attachments.tar" || fail "restore.sh failed on a good dump"
 
 step "7. every table's row count matches"
 same_counts "$TMP/before.txt" "restored"
 
 step "8. the server starts on the restored database and the user signs in"
-docker compose up -d --no-build server > /dev/null
+docker compose up -d --no-build server backup > /dev/null
 wait_healthy server 120
 client signin-check || fail "sign-in on the restored database failed"
 app_role_check "after the restore"
+attachment_is "$ATT_SHA" "after the restore"
+
+step "8b. a restore without the tar keeps the files there are, and says so"
+docker compose exec -T server sh -c 'rm -rf /data/attachments/*'
+out="$("$ROOT/restore.sh" --yes "$DUMPS/drill.dump" 2>&1)" || { echo "$out"; fail "restore.sh without a tar failed"; }
+echo "$out" | grep -q 'attachments were not restored' || fail "restore.sh without a tar did not warn: $out"
+wait_healthy server 120
+attachment_is "status 410" "a row without its file"
+"$ROOT/restore.sh" --yes "$DUMPS/drill.dump" "$DUMPS/drill.attachments.tar" > /dev/null || fail "restoring the files again failed"
+wait_healthy server 120
+attachment_is "$ATT_SHA" "with the files back"
+if "$ROOT/restore.sh" --yes "$DUMPS/drill.dump" "$DUMPS/drill.dump" > /dev/null 2>&1; then fail "restore.sh took a dump as the attachments tar"; fi
+attachment_is "$ATT_SHA" "after a refused tar"
 
 step "9. a cut-off dump is refused or rolled back; nothing changes"
 counts > "$TMP/before9.txt"
@@ -204,7 +239,9 @@ same_counts "$TMP/before.txt" "restored from the backup container"
 step "12. a backup before an update, and only then"
 NEW="$(docker compose exec -T backup cat /etc/myfinances-version | tr -d '\r')"
 pre_update() { docker compose run --rm --no-deps -T "$@" pre-update-backup 2>&1; }
-pre_dumps() { docker compose exec -T backup sh -c 'ls /backups | grep -c -- "-before-v" || true' | tr -d '\r'; }
+pre_dumps() { docker compose exec -T backup sh -c 'ls /backups | grep -- "-before-v" | grep -c "\.dump$" || true' | tr -d '\r'; }
+# Every tar from before an update has its dump: retention removes both.
+pre_tars_match() { docker compose exec -T backup sh -c 'for t in /backups/*-before-v*.attachments.tar; do [ -e "$t" ] || continue; [ -e "${t%.attachments.tar}.dump" ] || { echo "$t"; exit 1; }; done' || fail "a pre-update tar outlived its dump"; }
 docker compose exec -T backup sh -c 'rm -f /backups/*-before-v*'
 [ "$(sql "select version from app_versions order by id desc limit 1")" = "$NEW" ] || fail "the server did not record v$NEW"
 [[ "$(newest_dump)" == *"-v$NEW.dump" ]] || fail "an ordinary backup is not named after v$NEW: $(newest_dump)"
@@ -220,6 +257,7 @@ docker compose run --rm --no-deps -T backup sh /usr/local/bin/docker-backup.sh >
 [ "$(pre_dumps)" = 4 ] || fail "the nightly clean-up removed a pre-update backup ($(pre_dumps) left)"
 out="$(pre_update -e PRE_UPDATE_BACKUPS_KEPT=2)" || fail "the pre-update backup failed: $out"
 [ "$(pre_dumps)" = 2 ] || fail "PRE_UPDATE_BACKUPS_KEPT=2 kept $(pre_dumps)"
+pre_tars_match
 docker compose exec -T backup sh -c 'ls /backups | grep -q old' && fail "the oldest pre-update backups were kept"
 
 if out="$(pre_update -e BACKUP_DIR=/proc/nowhere)"; then fail "a failed backup did not stop the update"; fi

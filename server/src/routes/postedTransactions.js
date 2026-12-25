@@ -1,4 +1,5 @@
 import { createCrudResource } from '../crudRouter.js';
+import { detachAttachmentsFor } from '../attachments/store.js';
 import { sanitizePostedTransaction, isValidPostedTransaction } from '../sanitizers/index.js';
 import { validatedSanitizer } from '../validity.js';
 import { query } from '../db.js';
@@ -21,6 +22,7 @@ async function bankMatchedGuard(userId, id) {
 }
 
 export default createCrudResource({
+    afterDelete: (userId, ids) => detachAttachmentsFor(userId, 'postedTransaction', ids), // #934
     table: 'posted_transactions',
     sanitize: sanitizeOrReject,
     requiredFields: ['accountId'],

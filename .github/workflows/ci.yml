@@ -267,6 +267,7 @@ jobs:
       - run: |
           pytest \
             tests/features/test_storage_import.py \
+            tests/features/test_attachments.py \
             tests/features/test_i18n.py \
             tests/features/test_i18n_coverage.py \
             tests/features/test_i18n_leftovers.py \
