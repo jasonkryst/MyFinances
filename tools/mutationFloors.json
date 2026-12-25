@@ -36,6 +36,7 @@
     "src/refreshPolicy.js": 97,
     "src/resourceDeletion.js": 97,
     "src/pagination.js": 87,
+    "src/ownershipSplit.js": 0,
     "src/paletteSearch.js": 89,
     "src/retirementCalculator.js": 88,
     "src/retirementLoan.js": 81,

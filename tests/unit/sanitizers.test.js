@@ -5,7 +5,6 @@ const {
     isValidRetirementLoan,
     withLoanOwner,
     asPlainDebt,
-    sanitizeOwnershipSplit,
     remapDebtPersonRefs,
     remapAccountPersonRefs,
     remapIncomePersonRef,
@@ -30,6 +29,8 @@ const {
     sanitizePlanHistoryDebts,
     sanitizeParsedState,
 } = require('../../src/sanitizers.js');
+// #965: the first page loads it without the rest of sanitizers.js.
+const { sanitizeOwnershipSplit } = require('../../src/ownershipSplit.js');
 
 describe('sanitizePerson', () => {
     test('passes through a well-formed record', () => {

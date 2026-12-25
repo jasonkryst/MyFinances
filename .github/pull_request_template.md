@@ -14,7 +14,7 @@ Closes #
 
 - [ ] Tests added or updated, covering both accepted and rejected input
 - [ ] New `tests/features/` or `tests/ui/` files are listed in a CI shard (`.github/workflows/ci.yml`)
-- [ ] User-visible strings have keys in `src/locales/en.js` (or `enPages.js` for a lazily loaded page), `es.js` and `pl.js`
+- [ ] User-visible strings have keys in `src/locales/en.js` (or `enPages.js` when no first-paint code uses it; `enPagesStrings.test.js` says which), `es.js` and `pl.js`
 - [ ] User data rendered through `innerHTML` goes through `escapeHtml()`; no inline styles or scripts (CSP)
 - [ ] New persisted fields have a sanitizer, a migration and a route `columns` entry
 - [ ] Keyboard and screen-reader use still work (accessible names, focus, contrast)

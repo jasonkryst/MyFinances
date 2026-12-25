@@ -793,6 +793,9 @@ jobs:
           node-version: "26"
           cache: npm
       - run: npm ci
+      # #965: the first page's JavaScript against its budget, on every PR.
+      - name: First-page JavaScript size
+        run: node tools/firstPaintClosure.cjs >> "$GITHUB_STEP_SUMMARY"
       # #560: a leaked timer or handle makes Jest force-exit its worker with a
       # warning but still pass; fail the job on that warning instead.
       - name: Unit tests (fail on leaked handles)
