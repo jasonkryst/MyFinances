@@ -1,5 +1,5 @@
 // #971: a person's birth month ('YYYY-MM') and the ages Retirement shows.
-const { sanitizeBirthMonth, ageOnDate, dateAtAge, MIN_BIRTH_YEAR, MAX_AGE } = require('../../src/birthMonth.js');
+const { sanitizeBirthMonth, ageOnDate, dateAtAge, agePerson, personsWithBirthMonth, MIN_BIRTH_YEAR, MAX_AGE } = require('../../src/birthMonth.js');
 
 const TODAY = '2026-12-25';
 
@@ -77,5 +77,41 @@ describe('dateAtAge', () => {
     test('no birth month gives no date', () => {
         expect(dateAtAge(null, 60)).toBeNull();
         expect(dateAtAge('1980-13', 60)).toBeNull();
+    });
+});
+
+
+// Whose age Retirement shows beside the household's target date.
+describe('agePerson', () => {
+    const ann = { id: 1, name: 'Ann', birthMonth: '1980-03' };
+    const bob = { id: 2, name: 'Bob', birthMonth: null };
+    const cy = { id: 3, name: 'Cy', birthMonth: '1978-11' };
+
+    test('the chosen person, when they have a birth month', () => {
+        expect(agePerson([ann, bob, cy], 3)).toBe(cy);
+        expect(agePerson([ann, bob, cy], '3')).toBe(cy);
+    });
+    test('otherwise the first person with a birth month (0, unknown or no birth month)', () => {
+        expect(agePerson([bob, ann, cy], 0)).toBe(ann);
+        expect(agePerson([bob, ann, cy], 99)).toBe(ann);
+        expect(agePerson([bob, ann, cy], 2)).toBe(ann);
+        expect(agePerson([bob, ann, cy], undefined)).toBe(ann);
+    });
+    test('no one with a birth month gives null (negative)', () => {
+        expect(agePerson([bob], 2)).toBeNull();
+        expect(agePerson([], 0)).toBeNull();
+        expect(agePerson(null, 0)).toBeNull();
+        expect(agePerson([{ id: 4, birthMonth: '1980-13' }], 4)).toBeNull();
+    });
+});
+
+
+describe('personsWithBirthMonth', () => {
+    test('keeps, in order, only people with a well-formed birth month', () => {
+        const a = { id: 1, birthMonth: '1980-03' };
+        const b = { id: 2, birthMonth: null };
+        const c = { id: 3, birthMonth: '1978-11' };
+        expect(personsWithBirthMonth([a, b, c, { id: 4, birthMonth: '1980-3' }, null])).toEqual([a, c]);
+        expect(personsWithBirthMonth(undefined)).toEqual([]);
     });
 });

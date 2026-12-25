@@ -12,6 +12,7 @@ import { forView, getInflationRate, getDollarsView } from './dollarsView.js';
 import { inflationFactor } from './inflation.js';
 import { monthsBetween, chosenStart, streamFaceValueOn, guaranteedFaceValueOn, claimingComparison } from './retirementIncomeCore.js';
 import { t } from './i18n.js';
+import { ageOnDate, dateAtAge, MAX_AGE } from './birthMonth.js';
 
 const COLLECTION = 'retirementIncomes';
 const BASE = '/api/retirement-incomes';
@@ -19,9 +20,16 @@ const PATH = id => `${BASE}/${encodeURIComponent(id)}`;
 
 const kindLabel = kind => t(`retireIncome.kind.${RETIREMENT_INCOME_KINDS.includes(kind) ? kind : 'other'}`);
 const findStream = (app, id) => (app.retirementIncomes || []).find(s => String(s.id) === String(id));
+const personById = (app, id) => (id == null || id === '' ? null : (app.persons || []).find(p => String(p.id) === String(id)) || null);
 const ownerName = (app, stream) => {
-    const person = stream.personId == null ? null : (app.persons || []).find(p => String(p.id) === String(stream.personId));
+    const person = personById(app, stream.personId);
     return person ? person.name : t('retireIncome.noOwner');
+};
+// #971: the stream's person's age on `iso`, or null (no owner, or no birth month).
+const ownerAgeOn = (app, stream, iso) => ageOnDate(personById(app, stream.personId)?.birthMonth, iso);
+const dateWithAge = (app, stream, iso) => {
+    const age = ownerAgeOn(app, stream, iso);
+    return age == null ? formatShortDate(iso) : t('retireIncome.dateAtAge', { date: formatShortDate(iso), age });
 };
 
 // An amount paid on `iso`, in the view the user chose.
@@ -37,7 +45,7 @@ function comparisonHtml(app, stream, view) {
         const monthly = view === 'real' ? r.monthlyAtStartToday : streamFaceValueOn(stream, r.startDate, today, rate, r.index);
         const breakeven = r.index === 0 ? '—' : (r.breakevenISO ? formatShortDate(r.breakevenISO) : t('retireIncome.never'));
         const chosen = r.index === stream.chosenOption ? ` <span class="retire-income-chosen">${escapeHtml(t('retireIncome.inPlan'))}</span>` : '';
-        return `<tr data-breakeven="${escapeHtml(r.breakevenISO || '')}"><td>${escapeHtml(formatShortDate(r.startDate))}${chosen}</td><td>${formatCurrency(monthly)}</td><td>${escapeHtml(breakeven)}</td></tr>`;
+        return `<tr data-breakeven="${escapeHtml(r.breakevenISO || '')}"><td>${escapeHtml(dateWithAge(app, stream, r.startDate))}${chosen}</td><td>${formatCurrency(monthly)}</td><td>${escapeHtml(breakeven)}</td></tr>`;
     }).join('');
     return `<div class="table-wrapper"><table class="retire-income-compare" id="retireIncomeCompare-${escapeHtml(String(stream.id))}">
         <caption>${escapeHtml(t('retireIncome.compareCaption'))}</caption>
@@ -57,7 +65,7 @@ function rowHtml(app, stream, view) {
             <span class="retire-income-name">${name}</span>
             <span class="retire-income-meta">${escapeHtml(kindLabel(stream.kind))} · ${escapeHtml(ownerName(app, stream))}${stream.archived ? ` · ${escapeHtml(t('retireIncome.archived'))}` : ''}</span>
         </div>
-        <p class="retire-income-detail">${start ? `<span data-retire-income-start="${escapeHtml(start)}">${escapeHtml(t('retireIncome.startsOn', { date: formatShortDate(start) }))}</span> · ` : ''}${escapeHtml(t('retireIncome.monthlyAtStart', { amount: formatCurrency(monthly) }))}</p>
+        <p class="retire-income-detail">${start ? `<span data-retire-income-start="${escapeHtml(start)}">${escapeHtml(t('retireIncome.startsOn', { date: dateWithAge(app, stream, start) }))}</span> · ` : ''}${escapeHtml(t('retireIncome.monthlyAtStart', { amount: formatCurrency(monthly) }))}</p>
         ${stream.archived ? '' : comparisonHtml(app, stream, view)}
         <div class="retire-income-actions">
             ${action('edit', t('common.edit'))}
@@ -242,6 +250,10 @@ function optionRowHtml(option, chosen) {
             <input type="date" id="retireIncomeOptDate${n}" class="form-control" data-option-date value="${escapeHtml(option?.startDate || '')}">
             <p class="field-error hidden" id="retireIncomeOptDate${n}Error" role="alert">${escapeHtml(t('retireIncome.dateInvalid'))}</p>
         </div>
+        <div class="form-group modal-form-group hidden" data-option-age-group>
+            <label for="retireIncomeOptAge${n}">${escapeHtml(t('retireIncome.atAgeLabel'))}</label>
+            <input type="number" id="retireIncomeOptAge${n}" class="form-control" data-option-age min="0" max="${MAX_AGE}" step="1" inputmode="numeric">
+        </div>
         <div class="form-group modal-form-group">
             <label for="retireIncomeOptAmount${n}">${escapeHtml(t('retireIncome.monthlyAmount'))}</label>
             <input type="number" id="retireIncomeOptAmount${n}" class="form-control" data-option-amount step="0.01" min="0" max="${RETIREMENT_INCOME_AMOUNT_MAX}" inputmode="decimal" value="${escapeHtml(option?.monthlyAmount == null ? '' : String(option.monthlyAmount))}">
@@ -326,10 +338,37 @@ export function openRetirementIncomeForm(app, id, rerender) {
         modal.querySelector('#retireIncomeOptionsHint').classList.toggle('hidden', !ss);
     };
     kindSelect.addEventListener('change', sync);
+    // #971: "or at age" for each start, when the stream's person has a birth month.
+    // The age fills the date and the date fills the age; the date is what is saved.
+    const personSelect = modal.querySelector('#retireIncomePerson');
+    const birthMonth = () => personById(app, personSelect.value)?.birthMonth || null;
+    const syncAges = () => {
+        const bm = birthMonth();
+        list.querySelectorAll('[data-option-row]').forEach(row => {
+            row.querySelector('[data-option-age-group]').classList.toggle('hidden', !bm);
+            const age = bm ? ageOnDate(bm, sanitizeDateISO(row.querySelector('[data-option-date]').value)) : null;
+            row.querySelector('[data-option-age]').value = age == null ? '' : String(age);
+        });
+    };
+    personSelect.addEventListener('change', syncAges);
+    list.addEventListener('input', e => {
+        const row = e.target.closest('[data-option-row]');
+        const bm = birthMonth();
+        if (!row || !bm) return;
+        if (e.target.matches('[data-option-age]')) {
+            const raw = e.target.value.trim();
+            const date = /^\d{1,3}$/.test(raw) ? dateAtAge(bm, Number(raw)) : null;
+            if (date) row.querySelector('[data-option-date]').value = date;
+        } else if (e.target.matches('[data-option-date]')) {
+            const age = ageOnDate(bm, sanitizeDateISO(e.target.value));
+            row.querySelector('[data-option-age]').value = age == null ? '' : String(age);
+        }
+    });
     modal.querySelector('#retireIncomeAddOption').addEventListener('click', () => {
         if (list.querySelectorAll('[data-option-row]').length >= RETIREMENT_INCOME_MAX_OPTIONS) return;
         list.insertAdjacentHTML('beforeend', optionRowHtml({}, false));
         sync();
+        syncAges();
         list.lastElementChild.querySelector('[data-option-date]').focus();
     });
     list.addEventListener('click', e => {
@@ -340,6 +379,7 @@ export function openRetirementIncomeForm(app, id, rerender) {
         modal.querySelector('#retireIncomeAddOption').focus();
     });
     sync();
+    syncAges();
 }
 
 function check(input, ok) {

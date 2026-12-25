@@ -59,3 +59,18 @@ export function dateAtAge(birthMonth, age) {
     if (!born || !Number.isInteger(age) || age < 0 || age > MAX_AGE) return null;
     return `${String(born.y + age).padStart(4, '0')}-${String(born.mo).padStart(2, '0')}-01`;
 }
+
+/**
+ * Whose age Retirement shows beside the household's target date: the chosen
+ * person when they have a birth month, otherwise the first person who has one
+ * (0 or an unknown id means automatic). Null when no one has one.
+ */
+export function agePerson(persons, chosenId) {
+    const withMonth = personsWithBirthMonth(persons);
+    return withMonth.find(p => String(p.id) === String(chosenId)) || withMonth[0] || null;
+}
+
+/** The people with a well-formed birth month, in their order. */
+export function personsWithBirthMonth(persons) {
+    return (Array.isArray(persons) ? persons : []).filter(p => p && parseMonth(p.birthMonth));
+}

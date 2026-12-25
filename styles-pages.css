@@ -4183,6 +4183,10 @@ body.dark-mode .acct-rate-badge { background: #064e3b; color: #6ee7b7; }
 .retire-card-header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; min-width: 0; }
 .retire-stat { display: flex; flex-direction: column; margin-left: auto; min-width: 0; }
 .retire-target-date-row { max-width: 260px; margin-bottom: 20px; }
+/* #971: the target as an age, and whose age (the picker shows for two or more people). */
+.retire-target-age-row { margin-top: -8px; }
+.retire-target-age-row select { margin-top: 4px; }
+.person-age { color: var(--text-secondary); font-size: 0.875rem; white-space: nowrap; }
 .retire-snapshot-table { width: 100%; border-collapse: collapse; }
 .retire-snapshot-table th, .retire-snapshot-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border-color); font-size: 0.85rem; }
 .retire-empty-msg { text-align: center; color: var(--text-muted); padding: 24px 0; }
