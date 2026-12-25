@@ -331,7 +331,7 @@ tests/
 
 #### test_i18n_coverage.py (issue #317)
 - **Tests:** Translation completeness guards
-- **Coverage:** `es.js`/`pl.js` have exactly the English keys (`en.js` plus `enPages.js`, #962), the same `{placeholder}` tokens and no empty values; no value is identical to English unless listed in `SAME_AS_ENGLISH`. `setLocale` re-renders the open page.
+- **Coverage:** `es.js`/`pl.js` have exactly the English keys (`en.js` plus `enPages.js`, #962), the same `{placeholder}` tokens and no empty values; no value is identical to English unless listed in `SAME_AS_ENGLISH`. `setLocale` re-renders the open page. With `enPages.js` held back, a lazy page waits for its strings (#962) and the signed-in first page shows none of its keys raw (#965).
 
 #### test_i18n_render_guard.py and test_i18n_render_guard_empty.py (issues #317, #527)
 - **Tests:** Pseudo-locale render scan, split out of `test_i18n_coverage.py` and then by data state: seeded plus the two control tests in `test_i18n_render_guard.py` (shard `test-features-l`), empty in `test_i18n_render_guard_empty.py` (shard `test-features-m`). Pages, seeds, scanner and fixture are in `i18n_render_support.py`

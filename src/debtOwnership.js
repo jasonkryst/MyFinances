@@ -3,11 +3,11 @@
 //
 // Data model: debt.ownershipSplit is null/absent (= equal share among
 // debt.personIds, what every pre-existing debt gets) or { [personId]: fraction }
-// summing to 1.0 (sanitized by sanitizeOwnershipSplit in sanitizers.js).
+// summing to 1.0 (sanitized by sanitizeOwnershipSplit in ownershipSplit.js).
 // Income is deliberately NOT split: each income has at most one personId.
 import { escapeHtml } from './utils.js';
 import { t } from './i18n.js';
-import { sanitizeOwnershipSplit } from './sanitizers.js';
+import { sanitizeOwnershipSplit } from './ownershipSplit.js';
 
 // ---- Pure share math ----------------------------------------------------
 
