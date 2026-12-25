@@ -4,6 +4,13 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.48.0](https://github.com/jasonkryst/MyFinances/compare/v8.47.2...v8.48.0) (2026-12-25)
+
+
+### Features
+
+* plan Retirement by age (a birth month on a person) ([fb008f1](https://github.com/jasonkryst/MyFinances/commit/fb008f19d793603481a7281f53d344f2c26a5e1c))
+
 ## [8.47.2](https://github.com/jasonkryst/MyFinances/compare/v8.47.1...v8.47.2) (2026-12-25)
 
 
