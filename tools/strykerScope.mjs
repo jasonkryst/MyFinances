@@ -86,6 +86,7 @@ export const MUTATE_SCOPE = {
         'computeRetirementProjection', 'splitGrowthFromContribution', 'getContributionLimit',
         'computeYtdContributions', 'computeMonthlyWithdrawal', 'computeScenarioRates',
         'computeRetirementProjectionScenarios', 'computeRetirementProjectionSeries', 'computeCoastFire',
+        'sortSnapshots', 'balanceStep', 'computeBalanceHistory', 'lastEnteredContribution', 'countMissingContributions',
     ],
     'src/balanceHistoryCore.js': true,
     // #585: estimated net-worth trend points from balance history.

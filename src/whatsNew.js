@@ -10,6 +10,13 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.50.0 — 2026-12-28',
+        items: [
+            '<strong>History for each retirement account.</strong> Every account on the Retirement page now charts its own balances, with the net change and growth over the whole period. Each snapshot shows how much changed since the one before. It only needs the balances you log, and the growth includes money paid in.',
+            'A snapshot\'s contribution is now optional: leave it blank when you don\'t know it, and the projection keeps using the last one you entered. Contributions saved as $0.00 before this version now count as blank.'
+        ]
+    },
+    {
         version: '8.49.0 — 2026-12-28',
         items: [
             '<strong>Planned payment against the minimum.</strong> When you plan to pay more than the minimum on a debt, its Payoff Analysis now draws both lines and says how much interest and time the planned payment saves, without calculating a plan first.'
