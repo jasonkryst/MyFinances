@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.49.0](https://github.com/jasonkryst/MyFinances/compare/v8.48.0...v8.49.0) (2026-12-28)
+
+
+### Features
+
+* compare a debt's planned payment with the minimum in Payoff Analysis ([60f1c62](https://github.com/jasonkryst/MyFinances/commit/60f1c629e8b8bd1e989cb20333b4a0c1f35cb336))
+* compare a debt's planned payment with the minimum in Payoff Analysis ([5b6a003](https://github.com/jasonkryst/MyFinances/commit/5b6a0032b4dc429156d042d1def1758f44f65c3c))
+
 ## [8.48.0](https://github.com/jasonkryst/MyFinances/compare/v8.47.2...v8.48.0) (2026-12-25)
 
 
