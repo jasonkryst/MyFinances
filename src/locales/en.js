@@ -367,7 +367,9 @@ export default {
     'retirement.modalLogBalance': 'Log Balance',
     'retirement.modalDateLabel': 'Date',
     'retirement.modalBalanceLabel': 'Balance ($)',
-    'retirement.modalContributionLabel': 'Contribution This Period ($)',
+    'retirement.modalBalanceError': 'Enter a balance of 0 or more.',
+    'retirement.modalContributionLabel': 'Your contribution this period ($), optional',
+    'retirement.modalContributionHint': 'Leave blank if you don\'t know it.',
     'retirement.modalAnnualSalaryLabel': 'Annual Salary ($)',
 
     'common.save': 'Save',

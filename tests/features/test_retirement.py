@@ -8,7 +8,7 @@ export/import round-trip for the local/session storage backends.
 import json
 import pytest
 
-from tests.conftest import assert_no_errors
+from tests.conftest import assert_no_errors, wait_for_api, wait_for_app_ready
 
 
 def _add_retirement_account(page, name="401k Test", subtype="401k", rate="7", match="50"):
@@ -142,6 +142,200 @@ def test_add_and_delete_snapshot_via_modal(app_page):
     page.click('[data-retire-action="delete-snapshot"]')
     snapshots = page.evaluate("() => window.app.retirementSnapshots")
     assert snapshots == []
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_blank_contribution_saves_as_not_entered(app_page):
+    """The contribution starts blank even after one was logged, and blank is stored as null, not 0."""
+    page = app_page
+    _add_retirement_account(page)
+    account_id = page.evaluate("() => window.app.accounts.find(a => a.type === 'Retirement').id")
+    page.evaluate("(id) => window.app.addRetirementSnapshot(id, '2026-01-01', 10000, 300)", account_id)
+    page.click('button[data-page="retirement"]')
+    page.click('[data-retire-action="add-snapshot"]')
+    page.wait_for_selector('#retirementSnapshotModal.flex-visible', timeout=5000)
+    assert page.input_value('#retirementSnapshotModalContribution') == ''
+    page.fill('#retirementSnapshotModalDate', '2026-02-01')
+    page.fill('#retirementSnapshotModalBalance', '11000')
+    page.click('#retirementSnapshotModalConfirmBtn')
+    page.wait_for_selector('#retirementSnapshotModal', state='hidden', timeout=5000)
+
+    wait_for_api(page, '/api/retirement-snapshots',
+                 lambda rows: [r['contribution'] for r in rows if r['date'] == '2026-02-01'] == [None])
+    page.reload()
+    wait_for_app_ready(page)
+    page.click('button[data-page="retirement"]')
+    row = page.locator('#retirementSection .retire-snapshot-table tbody tr', has_text='2026-02-01')
+    assert row.locator('td[data-col="contribution"]').inner_text() == '—'
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_blank_contribution_keeps_projection(app_page):
+    """A snapshot with no contribution projects from the last one entered, not from 0."""
+    page = app_page
+    _add_retirement_account(page)
+    result = page.evaluate("""async () => {
+        const app = window.app;
+        const id = app.accounts.find(a => a.type === 'Retirement').id;
+        app.retirementTargetDate = '2060-01-01';
+        await app.addRetirementSnapshot(id, '2026-01-01', 10000, 400.25);
+        await app.addRetirementSnapshot(id, '2026-02-01', 12000, null);
+        const { computeAccountProjection, computeAccountProjectionScenarios } = await import('/src/retirement.js');
+        const read = () => [computeAccountProjection(app, id), computeAccountProjectionScenarios(app, id, -2, 3).aggressive];
+        const blank = read();
+        app.retirementSnapshots.find(s => s.date === '2026-02-01').contribution = 400.25;
+        const entered = read();
+        app.retirementSnapshots.find(s => s.date === '2026-02-01').contribution = 0;
+        return { blank, entered, zero: read() };
+    }""")
+    assert result['blank'] == result['entered']
+    assert result['zero'][0] < result['entered'][0]
+    assert_no_errors(page)
+
+
+HISTORY_SNAPSHOTS = [
+    ('2026-09-27', 50000, 0), ('2026-10-26', 50500, 400.25),
+    ('2026-11-28', 49000, 400.25), ('2026-12-27', 51250, None),
+]
+
+
+def _open_retirement_with(page, snapshots):
+    """One 401k with these (date, balance, contribution) snapshots, on the Retirement page. Returns the account id."""
+    _add_retirement_account(page)
+    account_id = page.evaluate("""async (snaps) => {
+        const id = window.app.accounts.find(a => a.type === 'Retirement').id;
+        for (const [date, balance, contribution] of snaps) await window.app.addRetirementSnapshot(id, date, balance, contribution);
+        return id;
+    }""", [list(s) for s in snapshots])
+    page.click('button[data-page="retirement"]')
+    page.wait_for_selector('#retirementSection .retire-snapshot-table', timeout=5000)
+    return account_id
+
+
+def _history_chart_balances(page, account_id):
+    return page.evaluate("(id) => Chart.getChart(`retireHistoryChart-${id}`)?.data.datasets[0].data ?? null", account_id)
+
+
+@pytest.mark.feature
+def test_account_card_shows_history(app_page):
+    """The card charts the account's own balances and totals the change and growth."""
+    page = app_page
+    account_id = _open_retirement_with(page, HISTORY_SNAPSHOTS)
+    page.wait_for_function("(id) => window.Chart && Chart.getChart?.(`retireHistoryChart-${id}`)", arg=account_id)
+    assert _history_chart_balances(page, account_id) == [s[1] for s in HISTORY_SNAPSHOTS]
+    assert page.locator(f'#retireHistoryChart-{account_id}-sr-table tbody tr').count() == 4
+    summary = page.locator(f'.retire-history-summary[data-retire-account-id="{account_id}"]').inner_text()
+    assert '+$1,250.00' in summary
+    assert '+2.5%' in summary
+    assert 'Balance growth, including contributions' in summary
+    assert 'Sep 27, 2026' in summary and 'Dec 27, 2026' in summary
+    assert '401k Test' in page.get_attribute(f'#retireHistoryChart-{account_id}', 'aria-label')
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_snapshot_table_shows_change_and_growth(app_page):
+    """Each row is measured against the snapshot before it; the oldest has nothing to compare with."""
+    page = app_page
+    _open_retirement_with(page, HISTORY_SNAPSHOTS)
+    rows = page.locator('#retirementSection .retire-snapshot-table tbody tr')
+
+    def cell(date, col):
+        return rows.filter(has_text=date).locator(f'td[data-col="{col}"]').inner_text()
+
+    assert (cell('2026-11-28', 'change'), cell('2026-11-28', 'growth')) == ('−$1,500.00', '−3.0%')
+    assert (cell('2026-12-27', 'change'), cell('2026-12-27', 'growth')) == ('+$2,250.00', '+4.6%')
+    assert (cell('2026-09-27', 'change'), cell('2026-09-27', 'growth')) == ('—', '—')
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+@pytest.mark.parametrize('snapshots', [[], HISTORY_SNAPSHOTS[:1]], ids=['none', 'one'])
+def test_too_few_snapshots_show_hint_not_chart(app_page, snapshots):
+    page = app_page
+    _open_retirement_with(page, snapshots)
+    card = page.locator('.retire-cards .retire-card')
+    assert 'Log at least two balances to see how this account has changed.' in card.inner_text()
+    assert card.locator('canvas').count() == 0
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_zero_start_balance_has_no_rate(app_page):
+    """A first balance of 0 has a change but no growth rate."""
+    page = app_page
+    _open_retirement_with(page, [('2026-01-01', 0, None), ('2026-02-01', 500, None)])
+    text = page.locator('.retire-cards .retire-card').inner_text()
+    assert '+$500.00' in text
+    assert 'Infinity' not in text and 'NaN' not in text
+    assert page.locator('.retire-history-growth').inner_text() == '—'
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_unchanged_balance_has_no_sign(app_page):
+    """No change reads as $0.00 and 0.0%, without a plus or a minus."""
+    page = app_page
+    _open_retirement_with(page, [('2026-01-01', 500, None), ('2026-02-01', 500, None)])
+    row = page.locator('.retire-snapshot-table tbody tr', has_text='2026-02-01')
+    assert row.locator('td[data-col="change"]').inner_text() == '$0.00'
+    assert row.locator('td[data-col="growth"]').inner_text() == '0.0%'
+
+
+@pytest.mark.feature
+def test_delete_snapshot_redraws_history(app_page):
+    page = app_page
+    account_id = _open_retirement_with(page, HISTORY_SNAPSHOTS)
+    page.wait_for_function("(id) => window.Chart && Chart.getChart?.(`retireHistoryChart-${id}`)", arg=account_id)
+    charts_before = page.evaluate("() => Object.keys(Chart.instances).length")
+    page.click('[aria-label="Delete snapshot dated 2026-12-27"]')
+    page.wait_for_function("(id) => Chart.getChart(`retireHistoryChart-${id}`)?.data.labels.length === 3", arg=account_id)
+    assert page.evaluate("() => window.app._retireHistoryCharts.size") == 1
+    assert page.evaluate("() => Object.keys(Chart.instances).length") == charts_before  # the old one was destroyed
+    assert '−$1,000.00' in page.locator('.retire-history-summary').inner_text()
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_limit_bar_says_when_contributions_are_missing(app_page):
+    """A blank contribution makes the year's total incomplete, so the limit bar says so."""
+    import datetime
+    page = app_page
+    year = datetime.date.today().year
+    _open_retirement_with(page, [(f'{year}-01-01', 100, 400.25), (f'{year}-01-02', 200, None), (f'{year}-01-03', 300, None)])
+    note = page.locator('.retire-limit-missing')
+    assert note.inner_text() == "2 snapshots this year have no contribution, so the real total may be higher."
+    page.click(f'[aria-label="Delete snapshot dated {year}-01-02"]')
+    page.wait_for_function("() => document.querySelector('.retire-limit-missing').textContent.startsWith('1 snapshot ')")
+    page.click(f'[aria-label="Delete snapshot dated {year}-01-03"]')
+    page.wait_for_selector('.retire-limit-missing', state='detached')
+    assert_no_errors(page)
+
+
+@pytest.mark.feature
+def test_empty_balance_is_rejected(app_page):
+    """Clearing the balance is a mistake, not a $0 balance: nothing is saved and the field says why."""
+    page = app_page
+    _open_retirement_with(page, HISTORY_SNAPSHOTS)
+    page.click('[data-retire-action="add-snapshot"]')
+    page.wait_for_selector('#retirementSnapshotModal.flex-visible', timeout=5000)
+    page.fill('#retirementSnapshotModalBalance', '')
+    page.click('#retirementSnapshotModalConfirmBtn')
+    page.wait_for_selector('#retirementSnapshotModalBalanceError:not(.hidden)', timeout=5000)
+    assert page.get_attribute('#retirementSnapshotModalBalance', 'aria-invalid') == 'true'
+    assert page.is_visible('#retirementSnapshotModal')
+    assert page.evaluate("() => window.app.retirementSnapshots.length") == 4
+    # Reopening starts clean, and a real 0 is still accepted.
+    page.click('#retirementSnapshotModalCancelBtn')
+    page.click('[data-retire-action="add-snapshot"]')
+    assert page.is_hidden('#retirementSnapshotModalBalanceError')
+    assert page.get_attribute('#retirementSnapshotModalBalance', 'aria-invalid') is None
+    page.fill('#retirementSnapshotModalBalance', '0')
+    page.click('#retirementSnapshotModalConfirmBtn')
+    page.wait_for_selector('#retirementSnapshotModal', state='hidden', timeout=5000)
+    assert page.evaluate("() => window.app.retirementSnapshots.length") == 5
     assert_no_errors(page)
 
 
@@ -490,6 +684,7 @@ def test_pension_card_shows_salary_history_table(app_page):
     assert 'Annual Salary' in headers
     assert 'Monthly Contribution' in headers
     assert 'Balance' not in headers
+    assert page.locator('.retire-cards canvas, .retire-history-summary, .retire-history-hint').count() == 0
     assert_no_errors(page)
 
 

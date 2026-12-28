@@ -56,6 +56,15 @@ export function computeYtdContributions(snapshots, accountId, year) {
         .reduce((sum, s) => sum + (Number(s.contribution) || 0), 0);
 }
 
+// Snapshots in `year` with no contribution entered: with any, the year-to-date
+// total above is only a lower bound.
+export function countMissingContributions(snapshots, accountId, year) {
+    const prefix = String(year);
+    return (snapshots || [])
+        .filter(s => s.accountId === accountId && String(s.date || '').startsWith(prefix))
+        .filter(s => s.contribution === null || s.contribution === undefined).length;
+}
+
 export function computeRetirementProjection(currentBalance, monthlyContribution, annualRatePct, monthsUntilTarget) {
     if (!(monthsUntilTarget > 0)) return currentBalance;
     const monthlyRate = (Number(annualRatePct) || 0) / 100 / 12;
@@ -213,4 +222,35 @@ export function splitGrowthFromContribution(snapshotsForOneAccount) {
         const balance = Number(snap.balance) || 0;
         return { date: snap.date, contribution, growth: balance - prevBalance - contribution };
     });
+}
+
+// Oldest first; the id settles two snapshots on one day.
+function sortSnapshots(snapshots) {
+    return [...(snapshots || [])].sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+}
+
+// No rate exists against an earlier balance of 0, so growthPct is null there.
+function balanceStep(earlier, later) {
+    const change = later - earlier;
+    return { change, growthPct: earlier > 0 ? (change / earlier) * 100 : null };
+}
+
+// An account's balance history from its snapshots alone. The figures include
+// money paid in, so they are balance growth, never an investment return.
+export function computeBalanceHistory(snapshots) {
+    const sorted = sortSnapshots(snapshots).map(s => ({ id: s.id, date: s.date, balance: Number(s.balance) || 0 }));
+    const points = sorted.map((s, i) => ({
+        ...s,
+        ...(i === 0 ? { change: null, growthPct: null } : balanceStep(sorted[i - 1].balance, s.balance))
+    }));
+    if (sorted.length < 2) return { points, overall: null };
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    return { points, overall: { from: first.date, to: last.date, ...balanceStep(first.balance, last.balance) } };
+}
+
+// The newest contribution actually entered: null means "not entered", 0 is a real zero.
+export function lastEnteredContribution(snapshots) {
+    const entered = sortSnapshots(snapshots).filter(s => s.contribution !== null && s.contribution !== undefined);
+    return entered.length ? Number(entered[entered.length - 1].contribution) || 0 : 0;
 }

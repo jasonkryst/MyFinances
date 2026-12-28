@@ -129,7 +129,8 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 ---
 
 ### Retirement
-- **Retirement accounts** — a Retirement account type (401k, Traditional IRA, Roth IRA, HSA, Other) with an assumed rate of return and an optional employer match; you log balance and contribution snapshots per period
+- **Retirement accounts** — a Retirement account type (401k, Traditional IRA, Roth IRA, HSA, Other) with an assumed rate of return and an optional employer match; you log balance snapshots per period, with your contribution if you know it
+- **Account history** — each account charts its own balances with the net change and growth, and every snapshot shows the change since the one before (growth includes money paid in)
 - **Charts and projection** — balance over time, contributions versus growth, a balance breakdown, and a projection to a target date with conservative, moderate and aggressive scenarios
 - **Monthly income in retirement** — a withdrawal-rate slider (2% to 8%) turns each projected balance into a monthly estimate
 - **Coast FIRE** — shows the earliest month you could stop contributing and still reach your target, using your own target or the FIRE number from Health

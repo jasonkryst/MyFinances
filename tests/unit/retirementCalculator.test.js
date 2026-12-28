@@ -9,6 +9,9 @@ const {
     computeRetirementProjectionScenarios,
     computeRetirementProjectionSeries,
     computeCoastFire,
+    computeBalanceHistory,
+    lastEnteredContribution,
+    countMissingContributions,
     DEFAULT_CONSERVATIVE_DELTA,
     DEFAULT_AGGRESSIVE_DELTA,
 } = require('../../src/retirementCalculator.js');
@@ -403,5 +406,66 @@ describe('computeRetirementProjectionSeries', () => {
     test('defaults sampleEveryMonths to 1 when omitted', () => {
         const series = computeRetirementProjectionSeries(1000, 50, 5, 5);
         expect(series.map(p => p.month)).toEqual([0, 1, 2, 3, 4, 5]);
+    });
+});
+
+// ── Balance history per account ──────────────────────────────────────────────
+describe('balance history', () => {
+    const snap = (id, date, balance, contribution = null) => ({ id, date, balance, contribution });
+    const sample = [snap(4, '2026-12-27', 51250), snap(1, '2026-09-27', 50000, 0),
+        snap(3, '2026-11-28', 49000, 400.25), snap(2, '2026-10-26', 50500, 400.25)];
+
+    test('sorts and measures each step and the whole', () => {
+        const { points, overall } = computeBalanceHistory(sample);
+        expect(points.map(p => p.id)).toEqual([1, 2, 3, 4]);
+        expect(points[0]).toEqual({ id: 1, date: '2026-09-27', balance: 50000, change: null, growthPct: null });
+        expect(points[2].change).toBeCloseTo(-1500, 2);
+        expect(points[3].growthPct).toBeCloseTo(4.592, 2);
+        expect(overall).toMatchObject({ from: '2026-09-27', to: '2026-12-27' });
+        expect(overall.change).toBeCloseTo(1250, 2);
+        expect(overall.growthPct).toBeCloseTo(2.5, 2);
+    });
+
+    test('does not reorder the caller\'s array', () => {
+        const input = [...sample];
+        computeBalanceHistory(input);
+        lastEnteredContribution(input);
+        expect(input.map(s => s.id)).toEqual([4, 1, 3, 2]);
+    });
+
+    test('a zero earlier balance has a change but no rate', () => {
+        const { points, overall } = computeBalanceHistory([snap(1, '2026-01-01', 0), snap(2, '2026-02-01', 50)]);
+        expect(points[1]).toMatchObject({ change: 50, growthPct: null });
+        expect(overall).toMatchObject({ change: 50, growthPct: null });
+    });
+
+    test('same-day snapshots order by id', () => {
+        const { points } = computeBalanceHistory([snap(9, '2026-01-01', 2), snap(3, '2026-01-01', 1)]);
+        expect(points.map(p => p.id)).toEqual([3, 9]);
+    });
+
+    test('fewer than two snapshots have no overall figure', () => {
+        expect(computeBalanceHistory([])).toEqual({ points: [], overall: null });
+        expect(computeBalanceHistory(undefined)).toEqual({ points: [], overall: null });
+        expect(computeBalanceHistory([snap(1, '2026-01-01', 5)]).overall).toBeNull();
+    });
+
+    test('counts this year\'s blank contributions for one account', () => {
+        const rows = [
+            { accountId: 1, date: '2026-01-31', contribution: 400.25 }, { accountId: 1, date: '2026-02-28', contribution: null },
+            { accountId: 1, date: '2026-03-31' }, { accountId: 1, date: '2026-04-30', contribution: 0 },
+            { accountId: 1, date: '2025-12-31', contribution: null }, { accountId: 2, date: '2026-02-28', contribution: null }
+        ];
+        expect(countMissingContributions(rows, 1, 2026)).toBe(2);
+        expect(countMissingContributions(rows, 3, 2026)).toBe(0);
+        expect(countMissingContributions(undefined, 1, 2026)).toBe(0);
+    });
+
+    test('last entered contribution skips blanks and keeps a real zero', () => {
+        expect(lastEnteredContribution(sample)).toBe(400.25);
+        expect(lastEnteredContribution([...sample, snap(5, '2026-12-28', 1, 0)])).toBe(0);
+        expect(lastEnteredContribution([snap(8, '2026-01-01', 5, 20), snap(2, '2026-01-01', 5, 10)])).toBe(20);
+        expect(lastEnteredContribution([snap(1, '2026-01-01', 5)])).toBe(0);
+        expect(lastEnteredContribution(undefined)).toBe(0);
     });
 });
