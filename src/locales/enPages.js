@@ -581,6 +581,8 @@ export default {
     'retirement.historyChartAria': 'Balance history for {name}',
     'retirement.historyHint': 'Log at least two balances to see how this account has changed.',
     'retirement.limitMissing.one': '{count} snapshot this year has no contribution, so the real total may be higher.',
+    'retirement.limitMissing.few': '{count} snapshots this year have no contribution, so the real total may be higher.',
+    'retirement.limitMissing.many': '{count} snapshots this year have no contribution, so the real total may be higher.',
     'retirement.limitMissing.other': '{count} snapshots this year have no contribution, so the real total may be higher.',
     'retirement.colAnnualSalary': 'Annual Salary',
     'retirement.colMonthlyContrib': 'Monthly Contribution',

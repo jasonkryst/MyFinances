@@ -546,6 +546,8 @@ export default {
     'retirement.historyChartAria': 'Historial de saldo de {name}',
     'retirement.historyHint': 'Registra al menos dos saldos para ver cómo ha cambiado esta cuenta.',
     'retirement.limitMissing.one': '{count} registro de este año no tiene aportación, así que el total real puede ser mayor.',
+    'retirement.limitMissing.few': '{count} registros de este año no tienen aportación, así que el total real puede ser mayor.',
+    'retirement.limitMissing.many': '{count} registros de este año no tienen aportación, así que el total real puede ser mayor.',
     'retirement.limitMissing.other': '{count} registros de este año no tienen aportación, así que el total real puede ser mayor.',
     'retirement.colAnnualSalary': 'Salario anual',
     'retirement.colMonthlyContrib': 'Aportación mensual',
