@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.49.0 — 2026-12-28',
+        items: [
+            '<strong>Planned payment against the minimum.</strong> When you plan to pay more than the minimum on a debt, its Payoff Analysis now draws both lines and says how much interest and time the planned payment saves, without calculating a plan first.'
+        ]
+    },
+    {
         version: '8.48.0 — 2026-12-25',
         items: [
             '<strong>Plan by age.</strong> Give a family member a birth month (just the month and year) on Family Members, and their age shows on their card.',
