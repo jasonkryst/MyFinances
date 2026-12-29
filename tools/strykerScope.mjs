@@ -86,6 +86,7 @@ export const MUTATE_SCOPE = {
         'computeRetirementProjection', 'splitGrowthFromContribution', 'getContributionLimit',
         'computeYtdContributions', 'computeMonthlyWithdrawal', 'computeScenarioRates',
         'computeRetirementProjectionScenarios', 'computeRetirementProjectionSeries', 'computeCoastFire',
+        'sortSnapshots', 'balanceStep', 'computeBalanceHistory', 'lastEnteredContribution', 'countMissingContributions',
     ],
     'src/balanceHistoryCore.js': true,
     // #585: estimated net-worth trend points from balance history.
@@ -116,6 +117,9 @@ export const MUTATE_SCOPE = {
     'src/spendingRuleCore.js': true,
     // #930: Scenarios (adjustments on a copy, baseline beside scenario).
     'src/scenarioCore.js': true,
+    // #942: the debt-free date (shared with Scenarios) and GET /api/summary's figures.
+    'src/debtFreeDate.js': true,
+    'src/summaryCore.js': true,
     // #928
     'src/inflation.js': true,
     // #929: retirement income streams.

@@ -4188,6 +4188,16 @@ body.dark-mode .acct-rate-badge { background: #064e3b; color: #6ee7b7; }
 .retire-target-age-row select { margin-top: 4px; }
 .person-age { color: var(--text-secondary); font-size: 0.875rem; white-space: nowrap; }
 .retire-snapshot-table { width: 100%; border-collapse: collapse; }
+.retire-date-cell, .retire-snapshot-table td[data-col] { white-space: nowrap; }
+.retire-history-chart { position: relative; height: 180px; min-width: 0; margin-bottom: 8px; }
+.retire-history-chart canvas { max-width: 100%; }
+.retire-history-summary { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0 0 12px; }
+.retire-history-summary > div { min-width: 0; }
+.retire-history-summary dt { font-size: 0.8rem; color: var(--text-muted); }
+.retire-history-summary dd { margin: 0; font-weight: 700; }
+.retire-limit-missing { font-size: 0.8rem; color: var(--text-muted); margin: 6px 0 0; }
+.retire-balance-error { font-size: 0.85rem; color: var(--danger-text); margin: 4px 0 0; }
+.retire-history-hint { font-size: 0.85rem; color: var(--text-muted); margin: 0 0 12px; }
 .retire-snapshot-table th, .retire-snapshot-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border-color); font-size: 0.85rem; }
 .retire-empty-msg { text-align: center; color: var(--text-muted); padding: 24px 0; }
 .retire-pension-meta { display: flex; gap: 20px; flex-wrap: wrap; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 10px; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
@@ -5271,7 +5281,7 @@ body.dark-mode .rpt-tab-group:has(.rpt-tab-btn--active) .rpt-tab-group-label {
 }
 .break-even-label {
     color: var(--text-secondary, #6b7280);
-    min-width: 5.5rem;
+    min-width: 7rem;
     font-weight: 500;
 }
 .break-even-value {

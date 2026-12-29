@@ -540,18 +540,22 @@ describe('sanitizeRetirementSnapshot', () => {
         expect(result).toEqual({ id: 1, accountId: 5, date: '2026-01-01', balance: 10000, contribution: 500, annualSalary: null });
     });
 
-    test('defaults date to today and numbers to 0 when missing', () => {
+    test('defaults date to today, balance to 0 and contribution to not entered when missing', () => {
         const result = sanitizeRetirementSnapshot({ accountId: 5 }, 42);
         expect(result.id).toBe(42);
         expect(result.accountId).toBe(5);
         expect(result.balance).toBe(0);
-        expect(result.contribution).toBe(0);
+        expect(result.contribution).toBeNull();
         expect(typeof result.date).toBe('string');
     });
 
     test('rejects a negative balance by clamping to 0', () => {
         const result = sanitizeRetirementSnapshot({ accountId: 1, date: '2026-01-01', balance: -500 }, 1);
         expect(result.balance).toBe(0);
+    });
+
+    test.each([[null, null], ['', null], ['abc', null], [0, 0], [400.25, 400.25], [-5, 0]])('contribution %p is stored as %p', (given, stored) => {
+        expect(sanitizeRetirementSnapshot({ accountId: 5, contribution: given }, 1).contribution).toBe(stored);
     });
 
     test('round-trips annualSalary null as null', () => {

@@ -1341,7 +1341,7 @@ export function sanitizeRetirementSnapshot(record, idFallback) {
         accountId: sanitizeInteger(record?.accountId, null),
         date: sanitizeDateISO(record?.date) || todayISO(),
         balance: sanitizeFiniteNumber(record?.balance, 0, { min: 0 }),
-        contribution: sanitizeFiniteNumber(record?.contribution, 0, { min: 0 }),
+        contribution: sanitizeFiniteNumber(record?.contribution, null, { min: 0 }), // null = not entered
         annualSalary: sanitizeFiniteNumber(record?.annualSalary, null, { min: 0 })
     };
 }

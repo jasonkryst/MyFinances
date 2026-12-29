@@ -10,6 +10,7 @@ import { FILTER_CATEGORIES } from '../../src/notificationsFilter.js';
 import { MAX_LIST_LIMIT as NOTIFICATIONS_MAX } from './routes/notifications.js';
 import { AUDIT_MAX_LIST_LIMIT, AUDITED_TABLES } from './routes/auditLog.js';
 import { IMPORT_BODY_LIMIT } from './routes/import.js';
+import { SUMMARY_FIELDS, LOW_BALANCE_DAYS } from '../../src/summaryCore.js';
 
 const obj = (properties, required) => (required ? { type: 'object', required, properties } : { type: 'object', properties });
 const ok = (schema, description = 'OK') => ({ status: 200, description, schema });
@@ -36,6 +37,24 @@ const NOTIFICATION = { type: 'object', description: 'One notification (type, tit
 // response?: { status, description, schema? } }.
 export const CUSTOM_OPERATIONS = {
     'GET /api/openapi.json': { summary: 'This document', response: ok({ type: 'object' }) },
+
+    'GET /api/summary': {
+        summary: 'The main figures in one small document, for dashboards',
+        description: 'Balances are today\'s; netWorth uses month-end balances, like the Net Worth report. A figure with nothing to show is null. Up to a minute old.',
+        query: [q('fields', { type: 'string' }, `A comma-separated list, to get only these: ${SUMMARY_FIELDS.join(', ')}.`)],
+        response: ok(obj({
+            asOf: { type: 'string', format: 'date', description: 'Today, in the server\'s time zone' },
+            netWorth: { type: 'number' },
+            liquid: { type: 'number', description: 'Accounts that are not a credit card, loan, retirement or investment' },
+            totalDebt: { type: 'number', description: 'Without archived debts and 401(k) loans' },
+            debtFreeDate: { type: ['string', 'null'], description: 'YYYY-MM; null with no debt, or when one never pays off' },
+            nextBill: { ...obj({ name: { type: 'string' }, date: { type: 'string', format: 'date' }, amount: { type: 'number' } }), type: ['object', 'null'], description: 'The next bill that is not Cleared' },
+            nextPayday: { ...obj({ date: { type: 'string', format: 'date' }, amount: { type: 'number' } }), type: ['object', 'null'], description: 'Take-home pay of every income paid that day' },
+            projectedLowBalance: { ...obj({ account: { type: 'string' }, date: { type: 'string', format: 'date' }, amount: { type: 'number' } }), type: ['object', 'null'], description: `The lowest balance one liquid account reaches in the next ${LOW_BALANCE_DAYS} days` },
+            unreadNotifications: { type: 'integer' },
+            accounts: { type: 'array', items: obj({ id: { type: 'integer' }, name: { type: 'string' }, type: { type: 'string' }, balance: { type: 'number' } }) }
+        }))
+    },
 
     'GET /api/plan-settings': { summary: 'Get your plan settings', description: 'Strategy, monthly payment, Ledger and Forecast settings, the committed plan and the other per-user settings.', response: ok({ type: 'object' }) },
     'PATCH /api/plan-settings': { summary: 'Update some plan settings', description: 'Send only the fields to change.', requestBody: { type: 'object' }, response: ok({ type: 'object' }) },

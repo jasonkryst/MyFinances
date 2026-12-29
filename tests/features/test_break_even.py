@@ -4,7 +4,7 @@ Break-Even Analysis Tests
 Tests per-debt payoff comparison badge, accelerate modal, and plan table columns.
 """
 import pytest
-from tests.conftest import create_debt
+from tests.conftest import create_debt, seed_state
 
 BASE_URL = "http://localhost:32900/"
 
@@ -82,6 +82,68 @@ def test_break_even_badge_with_plan(app_page):
     # Savings line should be present
     savings = page.query_selector('.break-even-savings')
     assert savings is not None, "Expected savings summary line"
+
+
+def _seed_planned_debt(page, rate, planned):
+    """A $1,200 card with a $30 minimum, paid at `planned` a month."""
+    seed_state(page, {"debts": [{
+        "id": 1, "name": "Planned Card", "debtType": "creditCard", "accountBalance": 1200,
+        "originalBalance": 1200, "interestRate": rate, "minimumPayment": 30, "dueDate": 20,
+        "paymentMethod": "fixed" if planned else "minimum", "paymentAmount": planned}]})
+    _nav_debts(page)
+    page.locator('#liabilitiesSection [data-be-show]').click()
+    page.wait_for_function("() => Object.keys(window.app._breakEvenCharts || {}).length === 1")
+    return page.evaluate("""() => {
+        const chart = Object.values(window.app._breakEvenCharts)[0];
+        return chart.data.datasets.map(d => ({ label: d.label, data: d.data }));
+    }""")
+
+
+@pytest.mark.feature
+def test_planned_payment_is_compared_with_the_minimum(app_page):
+    """With no plan, a planned payment above the minimum gets its own line and its savings."""
+    page = app_page
+    series = _seed_planned_debt(page, rate=18, planned=200)
+
+    assert [s["label"] for s in series] == ["Planned Payment", "Min Only"]
+    assert len(series[0]["data"]) == len(series[1]["data"])
+    assert series[0]["data"][3] < series[1]["data"][3]
+
+    section = page.locator('.break-even-section')
+    assert section.locator('.break-even-label').all_inner_texts() == ["Planned payment:", "Min only:"]
+    assert "$200.00" in section.locator('.break-even-no-plan-banner').inner_text()
+    expected = page.evaluate("""async () => {
+        const { computeBreakEven } = await import('/src/breakEven.js');
+        const { formatCurrency } = await import('/src/utils.js');
+        const r = computeBreakEven(window.app.debts[0], { planPayment: 200 });
+        return { saved: r.interestSaved, text: formatCurrency(r.interestSaved), months: r.monthsSaved };
+    }""")
+    assert expected["saved"] > 0
+    savings = section.locator('.break-even-savings').inner_text()
+    assert expected["text"] in savings and f'{expected["months"]} months' in savings
+
+    # The data table covers the whole chart, not just the months of the shorter line.
+    rows = page.evaluate("() => document.querySelectorAll('.break-even-section table tbody tr').length")
+    assert rows == len(series[1]["data"])
+
+
+@pytest.mark.feature
+def test_planned_payment_at_zero_interest_says_only_sooner(app_page):
+    """At 0% there is no interest to save: $1,200 takes 6 months at $200 and 40 at $30."""
+    page = app_page
+    series = _seed_planned_debt(page, rate=0, planned=200)
+    assert len(series) == 2
+    savings = page.locator('.break-even-section .break-even-savings').inner_text()
+    assert savings == "No interest to save, but paid off 34 months sooner."
+
+
+@pytest.mark.feature
+def test_minimum_payment_method_draws_only_the_minimum(app_page):
+    """A debt paid at its minimum has nothing to compare."""
+    page = app_page
+    series = _seed_planned_debt(page, rate=18, planned=None)
+    assert [s["label"] for s in series] == ["Min Only"]
+    assert page.locator('.break-even-section .break-even-savings').count() == 0
 
 
 @pytest.mark.feature
