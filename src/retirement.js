@@ -4,10 +4,10 @@ import {
     computeRetirementProjection, computePensionContributionProjection, splitGrowthFromContribution,
     getContributionLimit, computeYtdContributions, computeMonthlyWithdrawal,
     computeScenarioRates, computeRetirementProjectionScenarios, computeRetirementProjectionSeries,
-    computeCoastFire, DEFAULT_CONSERVATIVE_DELTA, DEFAULT_AGGRESSIVE_DELTA
+    computeCoastFire, computeBalanceHistory, lastEnteredContribution, countMissingContributions, DEFAULT_CONSERVATIVE_DELTA, DEFAULT_AGGRESSIVE_DELTA
 } from './retirementCalculator.js';
 import { pgCreate, pgDelete, pgPatch } from './postgresSync.js';
-import { formatCurrency, formatCurrencyAxis, formatMonthYear, formatShortDate, escapeHtml, todayISO, renderChartDataTable, withBusy, markFieldInvalid } from './utils.js';
+import { formatCurrency, formatCurrencyAxis, formatMonthYear, formatShortDate, escapeHtml, todayISO, renderChartDataTable, withBusy, markFieldInvalid, clearFieldInvalid } from './utils.js';
 import { ageOnDate, dateAtAge, agePerson, personsWithBirthMonth, MAX_AGE } from './birthMonth.js';
 import {
     getSetting, setSetting, RETIREMENT_WITHDRAWAL_RATE,
@@ -15,7 +15,7 @@ import {
     RETIREMENT_COAST_TARGET, COAST_FIRE_TARGET_MAX, getCoastFireTarget, computeFireNumber, getFireMultiplier,
     RETIREMENT_AGE_PERSON_ID
 } from './settings.js';
-import { t } from './i18n.js';
+import { t, plural } from './i18n.js';
 import { getDollarsView, forView, getInflationRate, dollarsControlsHtml, bindDollarsControls } from './dollarsView.js';
 import { inflationFactor } from './inflation.js';
 import { fireGuaranteedAnnual } from './retirementIncomeCore.js';
@@ -58,7 +58,8 @@ export function getSnapshotsForAccount(app, accountId) {
         .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-// annualSalary is only populated for pension accounts; balance/contribution remain 0 for those.
+// annualSalary is only populated for pension accounts, whose balance stays 0.
+// A null contribution means "not entered"; 0 is a real zero.
 export async function addRetirementSnapshot(app, accountId, date, balance, contribution, annualSalary = null) {
     const snapshot = { id: Date.now(), accountId, date, balance, contribution, annualSalary };
     if (!(await pgCreate(app, 'retirementSnapshots', '/api/retirement-snapshots', snapshot))) return null;
@@ -147,7 +148,7 @@ export function computeAccountProjection(app, accountId) {
     const snapshots = getSnapshotsForAccount(app, accountId);
     const latest = snapshots[snapshots.length - 1];
     const currentBalance = latest ? latest.balance : (Number(account.startingBalance) || 0);
-    const lastContribution = latest ? latest.contribution : 0;
+    const lastContribution = lastEnteredContribution(snapshots);
     const employerMultiplier = 1 + (Number(account.employerMatchPercent) || 0) / 100;
     const monthlyContribution = lastContribution * employerMultiplier;
 
@@ -161,7 +162,7 @@ function getAccountProjectionInputs(app, account) {
     const snapshots = getSnapshotsForAccount(app, account.id);
     const latest = snapshots[snapshots.length - 1];
     const currentBalance = latest ? latest.balance : (Number(account.startingBalance) || 0);
-    const lastContribution = latest ? latest.contribution : 0;
+    const lastContribution = lastEnteredContribution(snapshots);
     const employerMultiplier = 1 + (Number(account.employerMatchPercent) || 0) / 100;
     return { currentBalance, monthlyContribution: lastContribution * employerMultiplier };
 }
@@ -262,8 +263,17 @@ export function openRetirementSnapshotModal(app, accountId) {
         salaryInput.value = latest?.annualSalary != null ? latest.annualSalary : (Number(account.pensionAnnualSalary) || 0);
     } else {
         balanceInput.value = latest ? latest.balance : (Number(account.startingBalance) || 0);
-        contributionInput.value = latest ? latest.contribution : 0;
+        contributionInput.value = '';
     }
+
+    const balanceError = document.getElementById('retirementSnapshotModalBalanceError');
+    const showBalanceError = (show) => {
+        balanceError?.classList.toggle('hidden', !show);
+        if (show) { markFieldInvalid(balanceInput, balanceError); balanceInput.focus(); }
+        else clearFieldInvalid(balanceInput, balanceError);
+    };
+    showBalanceError(false);
+    balanceInput.oninput = () => balanceError?.classList.add('hidden');
 
     const lastFocused = document.activeElement;
     const close = () => {
@@ -281,8 +291,9 @@ export function openRetirementSnapshotModal(app, accountId) {
             saved = await app.addRetirementSnapshot(accountId, dateInput.value || todayISO(), 0, monthlyContribution, annualSalary);
         } else {
             const balance = Number(balanceInput.value);
-            const contribution = Number(contributionInput.value) || 0;
-            if (!Number.isFinite(balance) || balance < 0) return;
+            const contribution = contributionInput.value === '' ? null : Number(contributionInput.value) || 0;
+            // An empty field is a mistake, not a $0 balance; a typed 0 is fine.
+            if (balanceInput.value === '' || !Number.isFinite(balance) || balance < 0) { showBalanceError(true); return; }
             saved = await app.addRetirementSnapshot(accountId, dateInput.value || todayISO(), balance, contribution, null);
         }
         // A failed save keeps the modal open with the values, so the user can retry (#460).
@@ -323,6 +334,7 @@ function renderContributionLimitSection(app, account) {
     if (limit === null) return ''; // Pension / Other — no statutory limit
 
     const ytd = computeYtdContributions(app.retirementSnapshots, account.id, year);
+    const missing = countMissingContributions(app.retirementSnapshots, account.id, year);
     const pctRaw = (ytd / limit) * 100;
     const pctClamped = Math.min(pctRaw, 100);
     const state = pctRaw >= 100 ? 'over' : pctRaw >= 80 ? 'near' : 'ok';
@@ -358,7 +370,38 @@ function renderContributionLimitSection(app, account) {
                 </div>
                 <span class="retire-limit-label">${t('retirement.ytdOfLimit', { ytd: formatCurrency(ytd), limit: formatCurrency(limit) })}</span>
             </div>
+            ${missing > 0 ? `<p class="retire-limit-missing">${plural('retirement.limitMissing', missing)}</p>` : ''}
         </div>`;
+}
+
+// "+$5.00", "−$5.00", "$0.00", or a dash when there is nothing to compare with.
+// The sign comes from the rounded text, so a sliver never reads as "−0.0%".
+function signedText(value, format) {
+    if (value === null) return '—';
+    const text = format(Math.abs(value));
+    if (text === format(0)) return text;
+    return `${value > 0 ? '+' : '−'}${text}`;
+}
+
+const signedMoney = value => signedText(value, formatCurrency);
+const signedPct = value => signedText(value, v => `${v.toFixed(1)}%`);
+
+function changeClass(value) {
+    if (!value) return '';
+    return value > 0 ? 'nw-change--up' : 'nw-change--down';
+}
+
+// Chart and totals for one account, from its logged balances alone. The growth
+// includes money paid in, so the label says so and it is never annualized.
+function renderAccountHistory(account, overall) {
+    if (!overall) return `<p class="retire-history-hint">${t('retirement.historyHint')}</p>`;
+    return `
+            <div class="retire-history-chart"><canvas id="retireHistoryChart-${account.id}" role="img" aria-label="${escapeHtml(t('retirement.historyChartAria', { name: account.name }))}"></canvas></div>
+            <dl class="retire-history-summary" data-retire-account-id="${account.id}">
+                <div><dt>${t('retirement.netChangeLabel')}</dt><dd class="${changeClass(overall.change)}">${signedMoney(overall.change)}</dd></div>
+                <div><dt>${t('retirement.balanceGrowthLabel')}</dt><dd class="retire-history-growth ${changeClass(overall.growthPct)}">${signedPct(overall.growthPct)}</dd></div>
+                <div><dt>${t('retirement.historyPeriodLabel')}</dt><dd>${escapeHtml(t('retirement.historyPeriod', { from: formatShortDate(overall.from), to: formatShortDate(overall.to) }))}</dd></div>
+            </dl>`;
 }
 
 function renderAccountCard(app, account) {
@@ -375,7 +418,7 @@ function renderAccountCard(app, account) {
                 <tr>
                     <td>${escapeHtml(s.date)}</td>
                     <td>${formatCurrency(s.annualSalary != null ? s.annualSalary : 0)}</td>
-                    <td>${formatCurrency(s.contribution)}</td>
+                    <td>${formatCurrency(s.contribution ?? 0)}</td>
                     <td><button class="btn btn-danger btn-small" data-retire-action="delete-snapshot" data-retire-snapshot-id="${s.id}" aria-label="${escapeHtml(t('retirement.deleteSnapshotAria', { date: s.date }))}">${t('retirement.deleteBtn')}</button></td>
                 </tr>`).join('');
         return `
@@ -407,13 +450,17 @@ function renderAccountCard(app, account) {
     }
 
     const currentBalance = latest ? latest.balance : (Number(account.startingBalance) || 0);
+    const { points, overall } = computeBalanceHistory(snapshots);
+    const contributionById = new Map(snapshots.map(s => [s.id, s.contribution]));
     const rows = snapshots.length === 0
-        ? `<tr><td colspan="4" class="retire-empty-msg">${t('retirement.noBalancesMsg')}</td></tr>`
-        : [...snapshots].reverse().map(s => `
+        ? `<tr><td colspan="6" class="retire-empty-msg">${t('retirement.noBalancesMsg')}</td></tr>`
+        : [...points].reverse().map(s => `
             <tr>
-                <td>${escapeHtml(s.date)}</td>
+                <td class="retire-date-cell">${escapeHtml(s.date)}</td>
                 <td>${formatCurrency(s.balance)}</td>
-                <td>${formatCurrency(s.contribution)}</td>
+                <td data-col="change" class="${changeClass(s.change)}">${signedMoney(s.change)}</td>
+                <td data-col="growth" class="${changeClass(s.growthPct)}">${signedPct(s.growthPct)}</td>
+                <td data-col="contribution">${contributionById.get(s.id) == null ? '—' : formatCurrency(contributionById.get(s.id))}</td>
                 <td><button class="btn btn-danger btn-small" data-retire-action="delete-snapshot" data-retire-snapshot-id="${s.id}" aria-label="${escapeHtml(t('retirement.deleteSnapshotAria', { date: s.date }))}">${t('retirement.deleteBtn')}</button></td>
             </tr>`).join('');
 
@@ -431,9 +478,10 @@ function renderAccountCard(app, account) {
                 </div>
                 <button class="btn btn-primary btn-small" data-retire-action="add-snapshot" data-retire-account-id="${account.id}" aria-label="${escapeHtml(t('retirement.addSnapshotAria', { name: account.name }))}">${t('retirement.addSnapshotBtn')}</button>
             </div>
+            ${renderAccountHistory(account, overall)}
             <div class="table-wrapper">
                 <table class="retire-snapshot-table">
-                    <thead><tr><th scope="col">${t('retirement.colDate')}</th><th scope="col">${t('retirement.colBalance')}</th><th scope="col">${t('retirement.colContribution')}</th><th scope="col"><span class="sr-only">${t('retirement.colActions')}</span></th></tr></thead>
+                    <thead><tr><th scope="col">${t('retirement.colDate')}</th><th scope="col">${t('retirement.colBalance')}</th><th scope="col">${t('retirement.colChange')}</th><th scope="col">${t('retirement.colGrowth')}</th><th scope="col">${t('retirement.colContribution')}</th><th scope="col"><span class="sr-only">${t('retirement.colActions')}</span></th></tr></thead>
                     <tbody>${rows}</tbody>
                 </table>
             </div>
@@ -453,6 +501,37 @@ function chartColors() {
 }
 
 const ACCOUNT_LINE_COLORS = ['#2563eb', '#10b981', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2'];
+
+// One small chart per account card. The page rebuild replaced the canvases, so
+// every old chart goes first, including those of accounts since deleted.
+function renderAccountHistoryCharts(app, accounts) {
+    app._retireHistoryCharts?.forEach(chart => chart.destroy());
+    app._retireHistoryCharts = new Map();
+    const { grid, label } = chartColors();
+    for (const account of accounts) {
+        const canvasId = `retireHistoryChart-${account.id}`;
+        const canvas = document.getElementById(canvasId);
+        if (!canvas) continue;
+        const { points } = computeBalanceHistory(getSnapshotsForAccount(app, account.id));
+        app._retireHistoryCharts.set(account.id, new Chart(canvas, {
+            type: 'line',
+            data: {
+                labels: points.map(p => formatShortDate(p.date)),
+                datasets: [{ label: account.name, data: points.map(p => p.balance), borderColor: ACCOUNT_LINE_COLORS[0], tension: 0.3, pointRadius: 3 }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => formatCurrency(ctx.parsed.y) } } },
+                scales: { y: { ticks: { color: label, callback: v => formatCurrencyAxis(v) }, grid: { color: grid } }, x: { ticks: { color: label }, grid: { color: grid } } }
+            }
+        }));
+        renderChartDataTable(canvasId, {
+            caption: t('retirement.historyChartAria', { name: account.name }),
+            columns: [t('retirement.colDate'), t('retirement.colBalance')],
+            rows: points.map(p => [formatShortDate(p.date), formatCurrency(p.balance)])
+        });
+    }
+}
 
 function renderBalanceChart(app, accounts) {
     // Pension accounts don't track an investable balance — exclude them from this chart.
@@ -960,6 +1039,7 @@ export function renderRetirementPage(app) {
     container.querySelectorAll('[data-progress-width]').forEach(el =>
         el.style.setProperty('--progress-width', el.dataset.progressWidth + '%'));
 
+    renderAccountHistoryCharts(app, accounts);
     renderBalanceChart(app, accounts);
     renderContributionChart(app, accounts);
     renderBreakdownChart(app, accounts);
