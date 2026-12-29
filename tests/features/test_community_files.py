@@ -26,6 +26,7 @@ COMMUNITY_DOCS = [
     'ACCESSIBILITY.md',
     'SECURITY.md',
     'README.md',
+    'docs/integrations.md',
     '.github/pull_request_template.md',
 ]
 ISSUE_FORMS = ['bug_report.yml', 'feature_request.yml', 'accessibility.yml']

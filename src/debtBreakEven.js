@@ -37,7 +37,11 @@ export function renderBreakEvenBadge(app, debt, container) {
         return;
     }
 
-    const opts = { minType, minPct, planPayment: planPayment || plannedDebtPayment(debt, app.incomes) };
+    const planned = plannedDebtPayment(debt, app.incomes);
+    // Without a calculated plan, a planned payment above the minimum is still compared with it.
+    const showPlanned = !hasPlan && planned > (Number(debt.minimumPayment) || 0);
+    const comparing = hasPlan || showPlanned;
+    const opts = { minType, minPct, planPayment: planPayment || planned };
     const result = computeBreakEven(debt, opts);
 
     container.querySelector('.break-even-section')?.remove();
@@ -64,18 +68,23 @@ export function renderBreakEvenBadge(app, debt, container) {
     let contentHTML = `<div class="break-even-header">${escapeHtml(t('breakEven.header'))}</div>${toggleHTML}`;
 
     if (!hasPlan) {
-        contentHTML += `<div class="break-even-no-plan-banner">${escapeHtml(t('breakEven.estimateOnly'))}</div>`;
+        const banner = showPlanned ? t('breakEven.estimatePlanned', { amount: formatCurrency(planned) }) : t('breakEven.estimateOnly');
+        contentHTML += `<div class="break-even-no-plan-banner">${escapeHtml(banner)}</div>`;
+    }
+    if (!comparing) {
         contentHTML += `
             <div class="break-even-row"><span class="break-even-label">${escapeHtml(t('breakEven.minOnly'))}</span>
                 <span class="break-even-value">${escapeHtml(t('breakEven.monthsInterest', { months: payoffMonthLabel(result.minMonths), interest: formatCurrency(result.minInterest) }))}</span></div>`;
     } else {
         contentHTML += `
-            <div class="break-even-row"><span class="break-even-label">${escapeHtml(t('breakEven.yourPlan'))}</span>
+            <div class="break-even-row"><span class="break-even-label">${escapeHtml(t(hasPlan ? 'breakEven.yourPlan' : 'breakEven.plannedPayment'))}</span>
                 <span class="break-even-value">${escapeHtml(t('breakEven.monthsInterest', { months: payoffMonthLabel(result.planMonths), interest: formatCurrency(result.planInterest) }))}</span></div>
             <div class="break-even-row"><span class="break-even-label">${escapeHtml(t('breakEven.minOnly'))}</span>
                 <span class="break-even-value">${escapeHtml(t('breakEven.monthsInterest', { months: payoffMonthLabel(result.minMonths), interest: formatCurrency(result.minInterest) }))}</span></div>`;
 
-        if (result.interestSaved > 0 || result.monthsSaved > 0) {
+        if (result.interestSaved === 0 && result.monthsSaved > 0) {
+            contentHTML += `<div class="break-even-savings break-even-savings--positive">${escapeHtml(t('breakEven.soonerOnly', { months: payoffMonthLabel(result.monthsSaved) }))}</div>`;
+        } else if (result.interestSaved > 0) {
             contentHTML += `<div class="break-even-savings break-even-savings--positive">${escapeHtml(t('breakEven.youSave', { amount: formatCurrency(result.interestSaved), months: payoffMonthLabel(result.monthsSaved) }))}</div>`;
         } else {
             contentHTML += `<div class="break-even-savings">${escapeHtml(t('breakEven.noSavings'))}</div>`;
@@ -90,18 +99,29 @@ export function renderBreakEvenBadge(app, debt, container) {
     container.querySelector('.debt-details').after(s);
 
     // Render mini chart
-    _renderBreakEvenChart(app, chartId, result, hasPlan);
+    const planSeriesLabel = comparing ? t(hasPlan ? 'breakEven.seriesYourPlan' : 'breakEven.seriesPlanned') : null;
+    _renderBreakEvenChart(app, chartId, result, planSeriesLabel);
 
     // Accessibility data table
-    const rows = result.planBalances.map((b, i) => [i === 0 ? t('breakEven.start') : t('breakEven.monthShort', { n: i }), formatCurrency(b), formatCurrency(result.minBalances[i] ?? 0)]);
+    const rowCount = Math.max(comparing ? result.planBalances.length : 0, result.minBalances.length);
+    const rows = Array.from({ length: rowCount }, (_, i) => [
+        i === 0 ? t('breakEven.start') : t('breakEven.monthShort', { n: i }),
+        ...(comparing ? [formatCurrency(result.planBalances[i] ?? 0)] : []),
+        formatCurrency(result.minBalances[i] ?? 0)
+    ]);
     renderChartDataTable(chartId, {
         caption: t('breakEven.tableCaption', { name: debt.name }),
-        columns: [t('breakEven.colMonth'), t('breakEven.colPlanBalance'), t('breakEven.colMinBalance')],
+        columns: [
+            t('breakEven.colMonth'),
+            ...(comparing ? [t(hasPlan ? 'breakEven.colPlanBalance' : 'breakEven.colPlannedBalance')] : []),
+            t('breakEven.colMinBalance')
+        ],
         rows
     });
 }
 
-function _renderBreakEvenChart(app, chartId, result, hasPlan) {
+// planSeriesLabel: the name of the plan or planned-payment line; null draws the minimum alone.
+function _renderBreakEvenChart(app, chartId, result, planSeriesLabel) {
     app._breakEvenCharts = app._breakEvenCharts || {};
     if (app._breakEvenCharts[chartId]) {
         try { app._breakEvenCharts[chartId].destroy(); } catch (_) { /* ignore */ }
@@ -111,14 +131,14 @@ function _renderBreakEvenChart(app, chartId, result, hasPlan) {
     if (!canvas || typeof Chart === 'undefined') return;
     const ctx = canvas.getContext('2d');
 
-    const maxLen = Math.max(result.planBalances.length, result.minBalances.length);
+    const maxLen = Math.max(planSeriesLabel ? result.planBalances.length : 0, result.minBalances.length);
     const labels = Array.from({ length: maxLen }, (_, i) => i === 0 ? t('breakEven.now') : t('breakEven.monthShort', { n: i }));
-    const planData = [...result.planBalances, ...Array(maxLen - result.planBalances.length).fill(0)];
+    const planData = Array.from({ length: maxLen }, (_, i) => result.planBalances[i] ?? 0);
     const minData = [...result.minBalances, ...Array(maxLen - result.minBalances.length).fill(0)];
 
-    const datasets = hasPlan
+    const datasets = planSeriesLabel
         ? [
-            { label: t('breakEven.seriesYourPlan'), data: planData, borderColor: '#2563eb', backgroundColor: 'transparent', pointRadius: 0, tension: 0.3 },
+            { label: planSeriesLabel, data: planData, borderColor: '#2563eb', backgroundColor: 'transparent', pointRadius: 0, tension: 0.3 },
             { label: t('breakEven.seriesMinOnly'), data: minData, borderColor: '#dc2626', backgroundColor: 'transparent', pointRadius: 0, tension: 0.3, borderDash: [4, 4] }
           ]
         : [

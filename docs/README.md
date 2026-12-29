@@ -12,6 +12,7 @@ This directory holds design specs, implementation plans, and audit reports gener
 |------|----------|
 | `features.md` | The complete feature list by area (the root README has the short overview) |
 | `user-guide.md` | A walkthrough of the main pages and the payoff strategies (`guide.html` is the in-app version) |
+| `integrations.md` | Showing figures in Home Assistant, Homepage or Glance through `GET /api/summary` |
 | `architecture/` | Module map and internals: `overview.md` (file structure, technologies, formulas, security implementation), `features.md`, `storage.md`, `testing.md` |
 
 ### `audit/`
