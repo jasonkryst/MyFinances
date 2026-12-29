@@ -75,7 +75,8 @@ function filterWhere(userId, filter, withStatus) {
 
 const NO_FILTER = { types: null, status: 'all', accountId: null };
 
-async function countUnread(userId, filter = NO_FILTER) {
+// Also GET /api/summary's unread count (#942).
+export async function countUnread(userId, filter = NO_FILTER) {
     const { sql, params } = filterWhere(userId, filter, false);
     const { rows } = await query(
         `SELECT count(*)::int AS n FROM notifications WHERE ${sql} AND read_at IS NULL`,

@@ -61,7 +61,7 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 - **Priority levels** — assign 1–100 priority for custom strategy ordering
 - **Payoff Date display** — every debt card shows a 📅 Payoff Date sourced from the plan calculation; shows "Run a plan to see" hint until a plan exists
 - **Interest Paid to Date** — estimate shown on each debt card, based on original balance and opened date
-- **Payoff Analysis badge** — each credit-card debt card shows a break-even comparison: your plan payment vs. minimum-only, with months saved and interest saved; no-plan state shows minimum-only estimate with a clear banner; toggle between Fixed and % of Balance minimum-payment mode
+- **Payoff Analysis badge** — each credit-card debt card shows a break-even comparison: your plan payment vs. minimum-only, with months saved and interest saved; with no plan calculated, a planned payment above the minimum is compared with it the same way, and otherwise only the minimum-only estimate shows, with a clear banner; toggle between Fixed and % of Balance minimum-payment mode
 - **Accelerate modal** — "Accelerate this debt →" button opens a live-preview modal: type an extra monthly payment and instantly see updated payoff date and interest saved; "Apply to Plan" wires the total into the Strategy page
 - **Promotional APR** — a debt can have an intro rate and an inclusive end date. The payoff plan uses the promo rate until that date and the regular rate after it, and the card shows "0% until Jun 2027 (then 24.99%)". An optional deferred-interest amount adds the interest that accrued during the promo if a balance remains when it ends. A notification fires within 60 days of the end date
 - **How you pay it** — each debt is paid its minimum, a fixed amount, or (a card paid in full) its statement balance with a usual monthly amount. Projections and cash flow use what you will really pay; debt-to-income uses the minimum, and cards paid by statement balance stay out of the payoff plan
@@ -129,7 +129,8 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 ---
 
 ### Retirement
-- **Retirement accounts** — a Retirement account type (401k, Traditional IRA, Roth IRA, HSA, Other) with an assumed rate of return and an optional employer match; you log balance and contribution snapshots per period
+- **Retirement accounts** — a Retirement account type (401k, Traditional IRA, Roth IRA, HSA, Other) with an assumed rate of return and an optional employer match; you log balance snapshots per period, with your contribution if you know it
+- **Account history** — each account charts its own balances with the net change and growth, and every snapshot shows the change since the one before (growth includes money paid in)
 - **Charts and projection** — balance over time, contributions versus growth, a balance breakdown, and a projection to a target date with conservative, moderate and aggressive scenarios
 - **Monthly income in retirement** — a withdrawal-rate slider (2% to 8%) turns each projected balance into a monthly estimate
 - **Coast FIRE** — shows the earliest month you could stop contributing and still reach your target, using your own target or the FIRE number from Health
@@ -195,6 +196,7 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 ### Data Management
 - **Server storage** — every change is saved to your PostgreSQL server as you make it; sign in from any device to see the same data. Data left in a browser by a pre-7.0 version is offered for a one-time import (or download/removal) after sign-in
 - **JSON export** — one-click full backup including accounts, debts, income, bills, expenses, recurring templates, snapshots, overrides, reconciliations, and settings
+- **Dashboard summary** — `GET /api/summary` gives Home Assistant, Homepage or Glance your main figures (net worth, today's balances, next bill, next payday, debt-free month and more) in one small document, with a read-only token; `?fields=` limits it to what you show ([setup](integrations.md))
 - **Settings-only backup** — a small separate file for just your preferences (theme, language, currency and option toggles), never your financial data
 - **JSON import** — Replace (full restore) or Merge (append debts; restore income, bills, expenses, overrides); legacy v1.0 files accepted; 2 MB max; full re-sanitization after import; a collapsible warning list reports any coerced fields or rejected records, and a malformed file shows the specific parse error inline
 - **CSV export** — debt payment schedule + per-debt summary; Ledger CSV with custom column picker

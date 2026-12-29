@@ -76,6 +76,7 @@ New to the app? Start with the [user guide](docs/user-guide.md), or click **❓ 
 - **[ROADMAP.md](ROADMAP.md)** — current roadmap (Now / Next / Later) and recent releases; the earlier v4-era roadmap is in [docs/history/ROADMAP-v4.md](docs/history/ROADMAP-v4.md)
 - **[docs/features.md](docs/features.md)** — the full feature list
 - **[docs/user-guide.md](docs/user-guide.md)** — a walkthrough of the main pages and the payoff strategies
+- **[docs/integrations.md](docs/integrations.md)** — show your figures in Home Assistant, Homepage or Glance with a read-only token
 - **[SECURITY.md](SECURITY.md)** — security practices, CSP policy, vulnerability reporting
 - **[DEPLOYMENT.md](DEPLOYMENT.md)** — production deployment (Nginx, Apache, Docker)
 - **[CONTRIBUTING.md](CONTRIBUTING.md)**, **[AGENTS.md](AGENTS.md)** and **[CLAUDE.md](CLAUDE.md)** — how to contribute, operational notes for automated agents, and the project rulebook (commands, architecture, conventions)

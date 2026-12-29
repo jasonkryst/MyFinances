@@ -2043,10 +2043,12 @@
             <div class="form-group modal-form-group" id="retirementSnapshotModalBalanceGroup">
                 <label for="retirementSnapshotModalBalance" data-i18n="retirement.modalBalanceLabel">Balance ($)</label>
                 <input type="number" id="retirementSnapshotModalBalance" step="0.01" placeholder="0.00">
+                <p id="retirementSnapshotModalBalanceError" class="retire-balance-error hidden" role="alert" data-i18n="retirement.modalBalanceError">Enter a balance of 0 or more.</p>
             </div>
             <div class="form-group modal-form-group" id="retirementSnapshotModalContributionGroup">
-                <label for="retirementSnapshotModalContribution" data-i18n="retirement.modalContributionLabel">Contribution This Period ($)</label>
-                <input type="number" id="retirementSnapshotModalContribution" step="0.01" placeholder="0.00">
+                <label for="retirementSnapshotModalContribution" data-i18n="retirement.modalContributionLabel">Your contribution this period ($), optional</label>
+                <input type="number" id="retirementSnapshotModalContribution" step="0.01" aria-describedby="retirementSnapshotModalContributionHint">
+                <small id="retirementSnapshotModalContributionHint" data-i18n="retirement.modalContributionHint">Leave blank if you don't know it.</small>
             </div>
             <div class="form-group modal-form-group hidden" id="retirementSnapshotModalSalaryGroup">
                 <label for="retirementSnapshotModalAnnualSalary" data-i18n="retirement.modalAnnualSalaryLabel">Annual Salary ($)</label>

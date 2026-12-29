@@ -213,6 +213,7 @@ export class DebtTrackerApp {
         this.reconDrafts = {};
         this.balanceHistory = [];
         this._retireBalanceChart = null;
+        this._retireHistoryCharts = null;
         this._efBalanceChart = null;
         this._retireContributionChart = null;
         this._retireBreakdownChart = null;

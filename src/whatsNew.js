@@ -10,6 +10,25 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.51.0 — 2026-12-29',
+        items: [
+            '<strong>Your figures on your own dashboard.</strong> Home Assistant, Homepage and Glance can now show your balances, next bill, next payday, debt-free month and more, with a read-only token from Settings → Security. The setup page (docs/integrations.md on GitHub) has examples to copy, and shows how to share only the figures you want.'
+        ]
+    },
+    {
+        version: '8.50.0 — 2026-12-28',
+        items: [
+            '<strong>History for each retirement account.</strong> Every account on the Retirement page now charts its own balances, with the net change and growth over the whole period. Each snapshot shows how much changed since the one before. It only needs the balances you log, and the growth includes money paid in.',
+            'A snapshot\'s contribution is now optional: leave it blank when you don\'t know it, and the projection keeps using the last one you entered. Contributions saved as $0.00 before this version now count as blank.'
+        ]
+    },
+    {
+        version: '8.49.0 — 2026-12-28',
+        items: [
+            '<strong>Planned payment against the minimum.</strong> When you plan to pay more than the minimum on a debt, its Payoff Analysis now draws both lines and says how much interest and time the planned payment saves, without calculating a plan first.'
+        ]
+    },
+    {
         version: '8.48.0 — 2026-12-25',
         items: [
             '<strong>Plan by age.</strong> Give a family member a birth month (just the month and year) on Family Members, and their age shows on their card.',

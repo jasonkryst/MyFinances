@@ -8,10 +8,11 @@ import { getForecastAssetAccounts } from './forecast.js';
 import { buildDebtSchedules } from './committedPlan.js';
 import { plannedDebtPayment, isStatementPaid } from './debtPayoffSchedule.js';
 import { getDebtRateOn, hasPromo } from './promoApr.js';
-import { isRetirementLoan, getLoanMinimumPayment } from './retirementLoan.js';
+import { isRetirementLoan } from './retirementLoan.js';
+import { computeDebtFree, PAYOFF_SEARCH_MONTHS } from './debtFreeDate.js';
 import { computeNetWorthProjection } from './reportsNetWorth.js';
 import { withProjectionCache } from './projectionCache.js';
-import { dateToISO, isIncomeEnded } from './utils.js';
+import { dateToISO } from './utils.js';
 
 // The shape of a change lives with its sanitizer (#957).
 import {
@@ -19,8 +20,6 @@ import {
 } from './sanitizers.js';
 export { ADJUSTMENT_KINDS, MAX_ADJUSTMENTS, HORIZONS };
 export const NET_WORTH_MONTHS = [12, 60];
-// How far a debt or a 401(k) loan is followed to find its payoff (50 years).
-export const PAYOFF_SEARCH_MONTHS = 600;
 const RUNWAY_MONTHS = 60;
 const ISO_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_AMOUNT = 1e9;
@@ -192,35 +191,15 @@ function cashFigures(state, now, months) {
     return { perAccount, total, runway };
 }
 
-// A 401(k) loan is repaid from payroll: its installment while the linked income
-// runs (the income may end in a scenario), at its stated rate.
-function loanPayoff(debt, incomes, now) {
-    let balance = Number(debt.accountBalance) || 0;
-    if (!(balance > 0)) return { paidOffOn: null, neverPaysOff: false };
-    const income = (incomes || []).find(i => i && i.id === debt.incomeId);
-    const monthly = getLoanMinimumPayment(debt, incomes).amount;
-    const rate = (Number(debt.interestRate) || 0) / 1200;
-    for (let i = 1; i <= PAYOFF_SEARCH_MONTHS; i++) {
-        const { year, month0 } = monthAhead(now, i);
-        if (income && isIncomeEnded(income, dateToISO(new Date(year, month0, 1)))) break;
-        balance = balance * (1 + rate) - monthly;
-        if (balance <= 0.005) return { paidOffOn: lastDayIso(year, month0), neverPaysOff: false };
-    }
-    return { paidOffOn: null, neverPaysOff: true };
-}
-
 function debtFigures(state, now, horizon) {
     const todayIso = dateToISO(now);
     const schedules = buildDebtSchedules(state, todayIso);
     const thisMonthEnd = lastDayIso(now.getFullYear(), now.getMonth());
     let interest = 0;
-    let debtFree = null;
-    let neverPaysOff = false;
+    const { debtFree, neverPaysOff } = computeDebtFree(state, now, schedules);
     const liabilities = [];
     const live = [...schedules].filter(([debt]) => !debt.archived && !isStatementPaid(debt));
     for (const [, schedule] of live) {
-        if (schedule.neverPaysOff) neverPaysOff = true;
-        else if (schedule.paidOffOn && (!debtFree || schedule.paidOffOn > debtFree)) debtFree = schedule.paidOffOn;
         // Interest from next month on: payments minus the fall in balance.
         let paid = 0;
         let endIso = thisMonthEnd;
@@ -238,14 +217,7 @@ function debtFigures(state, now, horizon) {
         const iso = i === 0 ? todayIso : lastDayIso(year, month0);
         liabilities.push(round2(live.reduce((s, [, schedule]) => s + Math.max(0, Number(schedule.balanceOn(iso)) || 0), 0)));
     }
-    // 401(k) loans count toward the debt-free date (never toward net worth).
-    for (const debt of state.debts || []) {
-        if (debt.archived || !isRetirementLoan(debt)) continue;
-        const r = loanPayoff(debt, state.incomes, now);
-        if (r.neverPaysOff) neverPaysOff = true;
-        else if (r.paidOffOn && (!debtFree || r.paidOffOn > debtFree)) debtFree = r.paidOffOn;
-    }
-    return { debtFree: neverPaysOff ? null : debtFree, neverPaysOff, interest: round2(interest), liabilities, hasDebts: live.length > 0 || (state.debts || []).some(d => !d.archived && isRetirementLoan(d)) };
+    return { debtFree, neverPaysOff, interest: round2(interest), liabilities, hasDebts: live.length > 0 || (state.debts || []).some(d => !d.archived && isRetirementLoan(d)) };
 }
 
 function figuresFor(state, now, horizon) {
