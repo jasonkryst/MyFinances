@@ -99,6 +99,14 @@ describe('nextBill', () => {
         expect(build({ recurringTemplates: [rent(), rent({ id: 32, name: 'Phone', amount: 40, dayOfMonth: 28, startDate: '2026-01-28', accountId: 2 })] }).nextBill.name).toBe('Phone');
         expect(build({ recurringTemplates: [yearly] }).nextBill).toEqual({ name: 'Insurance', date: '2027-10-05', amount: 600 });
     });
+    test('a debt payment changed to $0 in the Ledger is not shown', () => {
+        const debts = [{ id: 20, name: 'Visa', accountBalance: 1000, interestRate: 0, minimumPayment: 100, dueDate: 20, accountId: 1, balanceAsOf: '2026-12-15' }];
+        const app = makeApp({ debts });
+        expect(buildSummary(app, NOW).nextBill).toEqual({ name: 'Visa', date: '2026-12-20', amount: 100 });
+        const row = buildProjectedAccountTransactions(app, 2026, 11, 1, NOW)[1].txs.find(t => t.type === 'debt');
+        app.ledgerAmountOverrides = { [row.transactionId]: { overrideKey: row.transactionId, amount: 0 } };
+        expect(buildSummary(app, NOW).nextBill.name).toBe('Rent');
+    });
     test('a $0 bill is not shown', () => {
         expect(build({ recurringTemplates: [rent({ amount: 0, dayOfMonth: 16, startDate: '2026-01-16' }), rent({ id: 33 })] }).nextBill.date).toBe('2027-01-03');
     });
