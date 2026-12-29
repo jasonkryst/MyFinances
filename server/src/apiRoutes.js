@@ -1,7 +1,7 @@
 // The routers mounted under /api, in mount order (#906). createApp() mounts
 // them, and the OpenAPI document and its drift test walk the same list.
 // A factory, not a constant: createNotificationsRouter() builds per-app rate
-// limiters, so each createApp() needs its own.
+// limiters and createSummaryRouter() a per-app cache, so each createApp() needs its own.
 import accountsRouter from './routes/accounts.js';
 import billsRouter from './routes/bills.js';
 import expensesRouter from './routes/expenses.js';
@@ -38,6 +38,7 @@ import auditLogRouter from './routes/auditLog.js';
 import sessionsRouter from './routes/sessions.js';
 import apiTokensRouter from './routes/apiTokens.js';
 import calendarRouter from './routes/calendar.js';
+import createSummaryRouter from './routes/summary.js';
 
 export function createApiMounts() {
     return [
@@ -76,6 +77,7 @@ export function createApiMounts() {
         { path: '/audit-log', router: auditLogRouter },
         { path: '/sessions', router: sessionsRouter },
         { path: '/api-tokens', router: apiTokensRouter },
-        { path: '/calendar', router: calendarRouter }
+        { path: '/calendar', router: calendarRouter },
+        { path: '/summary', router: createSummaryRouter() }
     ];
 }

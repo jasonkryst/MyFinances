@@ -10,6 +10,12 @@ import { APP_VERSION, escapeHtml } from './utils.js';
 // doesn't match APP_VERSION.
 export const WHATS_NEW_ENTRIES = [
     {
+        version: '8.51.0 — 2026-12-29',
+        items: [
+            '<strong>Your figures on your own dashboard.</strong> Home Assistant, Homepage and Glance can now show your balances, next bill, next payday, debt-free month and more, with a read-only token from Settings → Security. The setup page (docs/integrations.md on GitHub) has examples to copy, and shows how to share only the figures you want.'
+        ]
+    },
+    {
         version: '8.50.0 — 2026-12-28',
         items: [
             '<strong>History for each retirement account.</strong> Every account on the Retirement page now charts its own balances, with the net change and growth over the whole period. Each snapshot shows how much changed since the one before. It only needs the balances you log, and the growth includes money paid in.',
