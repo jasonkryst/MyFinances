@@ -14,7 +14,7 @@ test('createApiMounts lists the /api mounts in order', () => {
         '/posted-transactions', '/balance-history', '/net-worth-snapshots', '/settings',
         '/ledger-overrides', '/ledger-cleared', '/persons', '/plan-settings', '/backups',
         '/import', '/bank-import', '/attachments', '/export', '/notifications', '/audit-log', '/sessions',
-        '/api-tokens', '/calendar'
+        '/api-tokens', '/calendar', '/summary'
     ]);
 });
 

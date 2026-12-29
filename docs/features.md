@@ -196,6 +196,7 @@ Internal links on each card navigate directly to the relevant page (Savings, Lia
 ### Data Management
 - **Server storage** — every change is saved to your PostgreSQL server as you make it; sign in from any device to see the same data. Data left in a browser by a pre-7.0 version is offered for a one-time import (or download/removal) after sign-in
 - **JSON export** — one-click full backup including accounts, debts, income, bills, expenses, recurring templates, snapshots, overrides, reconciliations, and settings
+- **Dashboard summary** — `GET /api/summary` gives Home Assistant, Homepage or Glance your main figures (net worth, today's balances, next bill, next payday, debt-free month and more) in one small document, with a read-only token; `?fields=` limits it to what you show ([setup](integrations.md))
 - **Settings-only backup** — a small separate file for just your preferences (theme, language, currency and option toggles), never your financial data
 - **JSON import** — Replace (full restore) or Merge (append debts; restore income, bills, expenses, overrides); legacy v1.0 files accepted; 2 MB max; full re-sanitization after import; a collapsible warning list reports any coerced fields or rejected records, and a malformed file shows the specific parse error inline
 - **CSV export** — debt payment schedule + per-debt summary; Ledger CSV with custom column picker
