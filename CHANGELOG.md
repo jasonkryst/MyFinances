@@ -4,6 +4,19 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.51.0](https://github.com/jasonkryst/MyFinances/compare/v8.50.0...v8.51.0) (2026-12-29)
+
+
+### Features
+
+* show your main figures in Home Assistant, Homepage or Glance ([5149cfe](https://github.com/jasonkryst/MyFinances/commit/5149cfec2811a2c0bc20d7d87e642dc5b7d15e29))
+* show your main figures in Home Assistant, Homepage or Glance ([86df147](https://github.com/jasonkryst/MyFinances/commit/86df1474991589981683539ca5f0d9947f811507)), refs [#942](https://github.com/jasonkryst/MyFinances/issues/942)
+
+
+### Bug Fixes
+
+* **deps:** bump nodemailer from 10.6.7 to 10.6.11 in /server in the server-deps group ([13979ba](https://github.com/jasonkryst/MyFinances/commit/13979ba7b2a6bfa63a88870c7f985106bd2392e7))
+
 ## [8.50.0](https://github.com/jasonkryst/MyFinances/compare/v8.49.0...v8.50.0) (2026-12-28)
 
 
