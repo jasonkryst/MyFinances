@@ -4,6 +4,14 @@ All notable changes to MyFinances are documented here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).  
 Detailed specs and implementation notes live in [`docs/superpowers/`](docs/superpowers/).
 
+## [8.51.1](https://github.com/jasonkryst/MyFinances/compare/v8.51.0...v8.51.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** bump minimatch from 11.0.10 to 11.0.31 in /server ([7af9a90](https://github.com/jasonkryst/MyFinances/commit/7af9a900e0cd949c086d796109604f57114cc7fe))
+* **deps:** bump minimatch from 11.0.10 to 11.0.31 in /server ([1ed41b4](https://github.com/jasonkryst/MyFinances/commit/1ed41b4b21c22905d40d0fb374583ae30e3f863b))
+
 ## [8.51.0](https://github.com/jasonkryst/MyFinances/compare/v8.50.0...v8.51.0) (2026-12-29)
 
 
